@@ -31,7 +31,11 @@ export default function MarkAttendancePage() {
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
   const [activeAcademicYearId, setActiveAcademicYearId] = useState("");
   const [selectedClass, setSelectedClass] = useState("");
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0]);
+  // Local (IST) calendar date, not UTC, so it matches the dashboard
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const t = new Date();
+    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  });
   const [students, setStudents] = useState<Student[]>([]);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(false);

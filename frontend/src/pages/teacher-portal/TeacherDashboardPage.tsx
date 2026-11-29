@@ -227,7 +227,8 @@ export default function TeacherDashboardPage() {
   // Today's present / absent count + names for the class-teacher section
   useEffect(() => {
     if (!section?.classId || !section?.id) return;
-    const today = new Date().toISOString().split("T")[0];
+    const t = new Date();
+    const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
     axios
       .get(getFullUrl("/api/attendance/class"), {
         headers,

@@ -13,8 +13,8 @@ export const markAttendanceService = async (
   tenantId: string
 ) => {
   const { classId, sectionId, academicYearId, date, students } = data;
-  const attendanceDate = new Date(date);
-  attendanceDate.setHours(0, 0, 0, 0);
+  // Normalize to UTC midnight of the calendar date, so local (IST) and Render (UTC) store the same day
+  const attendanceDate = new Date(`${String(date).slice(0, 10)}T00:00:00.000Z`);
 
   // ⚡ PERF: Single bulk query instead of N+1
   const existingRecords = await prisma.attendance.findMany({
@@ -68,8 +68,7 @@ export const updateAttendanceService = async (
   tenantId: string
 ) => {
   const { classId, sectionId, academicYearId, date, students } = data;
-  const attendanceDate = new Date(date);
-  attendanceDate.setHours(0, 0, 0, 0);
+  const attendanceDate = new Date(`${String(date).slice(0, 10)}T00:00:00.000Z`);
 
   // ⚡ PERF: Single bulk query to find all existing records
   const existingRecords = await prisma.attendance.findMany({
@@ -136,8 +135,7 @@ export const getClassAttendanceService = async (
   tenantId: string,
   academicYearId?: string
 ) => {
-  const attendanceDate = new Date(date);
-  attendanceDate.setHours(0, 0, 0, 0);
+  const attendanceDate = new Date(`${String(date).slice(0, 10)}T00:00:00.000Z`);
 
   // Get all students in this class/section — scoped by academicYearId
   const enrollmentWhere: any = {

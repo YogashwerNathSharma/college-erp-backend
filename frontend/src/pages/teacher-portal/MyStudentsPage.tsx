@@ -2,10 +2,10 @@ import { useState, useEffect, useMemo } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { getFullUrl } from "../../utils/url";
-import { FiBook, FiUsers, FiSearch } from "react-icons/fi";
+import { FiUsers, FiSearch, FiCamera } from "react-icons/fi";
 
 interface ClassItem { id: string; name: string; section?: string; students?: string[]; }
-interface Student { id: string; firstName: string; lastName: string; rollNumber?: string; phone?: string; guardianName?: string; guardianPhone?: string; classId?: string; className?: string; email?: string; address?: string; }
+interface Student { id: string; firstName: string; lastName: string; rollNumber?: string; phone?: string; guardianName?: string; guardianPhone?: string; classId?: string; className?: string; email?: string; address?: string; photoUrl?: string | null; }
 
 function getAuthHeaders() {
   const token = localStorage.getItem("token");
@@ -24,6 +24,19 @@ function Spinner() {
   );
 }
 
+// Student photo, or initial letter when no photo is saved
+function StudentAvatar({ student }: { student: Student }) {
+  const url = getFullUrl(student.photoUrl || undefined);
+  if (url) {
+    return <img src={url} alt={student.firstName} className="w-7 h-7 rounded-full object-cover border border-gray-200" />;
+  }
+  return (
+    <div className="w-7 h-7 bg-indigo-100 rounded-full flex items-center justify-center text-xs font-bold text-indigo-600">
+      {student.firstName?.[0] || "S"}
+    </div>
+  );
+}
+
 export default function MyStudentsPage() {
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
@@ -33,6 +46,7 @@ export default function MyStudentsPage() {
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [editForm, setEditForm] = useState({ phone: "", address: "", guardianName: "", guardianPhone: "" });
   const [saving, setSaving] = useState(false);
+  const [uploadingId, setUploadingId] = useState<string | null>(null);
 
   useEffect(() => {
     axios.get(getFullUrl("/api/section/my-class"), { headers: getAuthHeaders() })
@@ -84,6 +98,28 @@ export default function MyStudentsPage() {
     finally { setSaving(false); }
   }
 
+  // Upload or replace a student's photo (class teacher only; backend checks scope)
+  async function uploadPhoto(student: Student, file: File) {
+    const sid = normalizeId(student);
+    if (!file.type.startsWith("image/")) { toast.error("Please select an image file"); return; }
+    if (file.size > 5 * 1024 * 1024) { toast.error("Photo must be under 5MB"); return; }
+    const form = new FormData();
+    form.append("photo", file);
+    setUploadingId(sid);
+    try {
+      const res = await axios.post(getFullUrl(`/api/students/${sid}/photo`), form, { headers: getAuthHeaders() });
+      const newUrl: string | null = res.data?.data?.photoUrl || res.data?.photoUrl || null;
+      setStudents((prev) => prev.map((s) => (normalizeId(s) === sid ? { ...s, photoUrl: newUrl } : s)));
+      // Keep the edit popup in sync if it is open for this student
+      setEditingStudent((cur) => (cur && normalizeId(cur) === sid ? { ...cur, photoUrl: newUrl } : cur));
+      toast.success("Photo updated!");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Photo upload failed");
+    } finally {
+      setUploadingId(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <h2 className="text-xl font-bold text-gray-800">My Students</h2>
@@ -125,11 +161,13 @@ export default function MyStudentsPage() {
                   const sid = normalizeId(student);
                   return (
                     <tr key={sid} className="hover:bg-gray-50">
-                      <td className="px-5 py-3"><div className="flex items-center gap-2"><div className="w-7 h-7 bg-indigo-100 rounded-full flex items-center justify-center text-xs font-bold text-indigo-600">{student.firstName?.[0] || "S"}</div><span className="font-medium text-gray-800">{student.firstName} {student.lastName}</span></div></td>
+                      <td className="px-5 py-3"><div className="flex items-center gap-2"><StudentAvatar student={student} /><span className="font-medium text-gray-800">{student.lastName && student.lastName.trim().toLowerCase() !== student.firstName?.trim().toLowerCase() ? `${student.firstName} ${student.lastName}` : student.firstName}</span></div></td>
                       <td className="px-5 py-3 text-gray-600 hidden sm:table-cell">{student.rollNumber || "-"}</td>
                       <td className="px-5 py-3 text-gray-600 hidden md:table-cell">{student.phone || "-"}</td>
                       <td className="px-5 py-3 text-gray-600 hidden lg:table-cell">{student.guardianName || "-"}</td>
-                      <td className="px-5 py-3 text-right"><button onClick={() => openEdit(student)} className="text-xs px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100 font-medium">Edit</button></td>
+                      <td className="px-5 py-3 text-right">
+                        <button onClick={() => openEdit(student)} className="text-xs px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100 font-medium">Edit</button>
+                      </td>
                     </tr>
                   );
                 })}
@@ -147,6 +185,37 @@ export default function MyStudentsPage() {
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-xl">
             <h3 className="text-lg font-bold text-gray-800 mb-4">Edit Student: {editingStudent.firstName} {editingStudent.lastName}</h3>
+
+            {/* Photo: shows current photo, or an upload option when there is none */}
+            <div className="flex items-center gap-4 mb-5 pb-5 border-b border-gray-100">
+              <div className="w-20 h-20 rounded-full overflow-hidden bg-indigo-50 border border-gray-200 flex items-center justify-center shrink-0">
+                {getFullUrl(editingStudent.photoUrl || undefined) ? (
+                  <img src={getFullUrl(editingStudent.photoUrl || undefined)} alt={editingStudent.firstName} className="w-full h-full object-cover" />
+                ) : (
+                  <span className="text-2xl font-bold text-indigo-600">{editingStudent.firstName?.[0] || "S"}</span>
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-gray-700 mb-1">
+                  {editingStudent.photoUrl ? "Change photo" : "No photo yet"}
+                </p>
+                <label className={`inline-flex items-center gap-2 px-3 py-2 text-sm rounded-lg cursor-pointer border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 ${uploadingId === normalizeId(editingStudent) ? "opacity-50 pointer-events-none" : ""}`}>
+                  <FiCamera />
+                  {uploadingId === normalizeId(editingStudent) ? "Uploading..." : editingStudent.photoUrl ? "Replace photo" : "Upload photo"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (file) uploadPhoto(editingStudent, file);
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+
             <div className="space-y-4">
               <div><label className="block text-sm font-medium text-gray-700 mb-1">Phone</label><input type="tel" className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" value={editForm.phone} onChange={(e) => setEditForm((p) => ({ ...p, phone: e.target.value }))} /></div>
               <div><label className="block text-sm font-medium text-gray-700 mb-1">Address</label><textarea className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" rows={2} value={editForm.address} onChange={(e) => setEditForm((p) => ({ ...p, address: e.target.value }))} /></div>

@@ -1,6 +1,7 @@
 import express from "express";
 import { create, getAll, getById, update, partialUpdate, remove, upload, dashboard } from "./teacher.controller";
 import { saveAssignments } from "./teacher.assignment.controller";
+import { uploadMyPhoto, getMyPhoto } from "./teacher.me.controller";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
 import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
@@ -12,6 +13,18 @@ const router = express.Router();
 
 // DASHBOARD (must be before /:id to avoid matching "dashboard" as an id)
 router.get("/dashboard", authMiddleware, resolveTenant, resolveAcademicYear, dashboard);
+
+// Logged-in teacher uploads their OWN photo (before /:id routes)
+router.get("/me/photo", authMiddleware, resolveTenant, resolveAcademicYear, getMyPhoto);
+
+router.post(
+  "/me/photo",
+  authMiddleware,
+  resolveTenant,
+  resolveAcademicYear,
+  upload.single("photo"),
+  uploadMyPhoto
+);
 
 // Teacher management is available to both institution admins and super admins.
 const teacherAdminRoles = allowRoles("ADMIN", "SUPER_ADMIN");

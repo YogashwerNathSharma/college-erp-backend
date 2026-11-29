@@ -12,27 +12,76 @@ import {
   FiDollarSign,
   FiBell,
   FiUser,
+  FiCheckCircle,
+  FiXCircle,
+  FiAlertCircle,
+  FiX,
 } from "react-icons/fi";
 import { getFullUrl } from "../../utils/url";
 
 //////////////////////////////////////////////////////
 // Teacher dashboard
 // - Class teacher banner (only if this teacher is a class teacher)
-// - Icon cards for the sidebar items. "Enter Skill" sits right after "Enter Marks".
-// Backend: GET /api/section/my-class
+// - Today's Present / Absent / Yesterday's absent in one row (clickable tiles, open a list)
+// - Menu cards in ERP style: tinted card, solid icon box, label below.
+// Backend: GET /api/section/my-class, GET /api/attendance/class
 //////////////////////////////////////////////////////
 
+// Each menu card has its own colour family, matching the ERP Masters style
+const TONES = {
+  blue: {
+    card: "bg-blue-50 border-blue-100 dark:bg-blue-950/40 dark:border-blue-900/60",
+    icon: "bg-blue-500",
+  },
+  emerald: {
+    card: "bg-emerald-50 border-emerald-100 dark:bg-emerald-950/40 dark:border-emerald-900/60",
+    icon: "bg-emerald-500",
+  },
+  violet: {
+    card: "bg-violet-50 border-violet-100 dark:bg-violet-950/40 dark:border-violet-900/60",
+    icon: "bg-violet-500",
+  },
+  pink: {
+    card: "bg-pink-50 border-pink-100 dark:bg-pink-950/40 dark:border-pink-900/60",
+    icon: "bg-pink-500",
+  },
+  amber: {
+    card: "bg-amber-50 border-amber-100 dark:bg-amber-950/40 dark:border-amber-900/60",
+    icon: "bg-amber-500",
+  },
+  cyan: {
+    card: "bg-cyan-50 border-cyan-100 dark:bg-cyan-950/40 dark:border-cyan-900/60",
+    icon: "bg-cyan-500",
+  },
+  rose: {
+    card: "bg-rose-50 border-rose-100 dark:bg-rose-950/40 dark:border-rose-900/60",
+    icon: "bg-rose-500",
+  },
+  teal: {
+    card: "bg-teal-50 border-teal-100 dark:bg-teal-950/40 dark:border-teal-900/60",
+    icon: "bg-teal-500",
+  },
+  orange: {
+    card: "bg-orange-50 border-orange-100 dark:bg-orange-950/40 dark:border-orange-900/60",
+    icon: "bg-orange-500",
+  },
+  indigo: {
+    card: "bg-indigo-50 border-indigo-100 dark:bg-indigo-950/40 dark:border-indigo-900/60",
+    icon: "bg-indigo-500",
+  },
+};
+
 const CARDS = [
-  { label: "My Students", path: "/teacher/my-students", icon: FiUsers, tone: "bg-blue-100 text-blue-700" },
-  { label: "Mark Attendance", path: "/teacher/attendance", icon: FiCheckSquare, tone: "bg-green-100 text-green-700" },
-  { label: "Enter Marks", path: "/teacher/marks", icon: FiEdit3, tone: "bg-purple-100 text-purple-700" },
-  { label: "Enter Skill", path: "/teacher/skills", icon: FiStar, tone: "bg-pink-100 text-pink-700" },
-  { label: "Homework", path: "/teacher/homework", icon: FiBookOpen, tone: "bg-amber-100 text-amber-700" },
-  { label: "My Timetable", path: "/teacher/timetable", icon: FiCalendar, tone: "bg-cyan-100 text-cyan-700" },
-  { label: "My Leave", path: "/teacher/leave", icon: FiFileText, tone: "bg-rose-100 text-rose-700" },
-  { label: "My Salary", path: "/teacher/salary", icon: FiDollarSign, tone: "bg-emerald-100 text-emerald-700" },
-  { label: "Notices", path: "/teacher/notices", icon: FiBell, tone: "bg-orange-100 text-orange-700" },
-  { label: "My Profile", path: "/teacher/profile", icon: FiUser, tone: "bg-indigo-100 text-indigo-700" },
+  { label: "My Students", path: "/teacher/my-students", icon: FiUsers, tone: TONES.blue },
+  { label: "Mark Attendance", path: "/teacher/attendance", icon: FiCheckSquare, tone: TONES.emerald },
+  { label: "Enter Marks", path: "/teacher/marks", icon: FiEdit3, tone: TONES.violet },
+  { label: "Enter Skill", path: "/teacher/skills", icon: FiStar, tone: TONES.pink },
+  { label: "Homework", path: "/teacher/homework", icon: FiBookOpen, tone: TONES.amber },
+  { label: "My Timetable", path: "/teacher/timetable", icon: FiCalendar, tone: TONES.cyan },
+  { label: "My Leave", path: "/teacher/leave", icon: FiFileText, tone: TONES.rose },
+  { label: "My Salary", path: "/teacher/salary", icon: FiDollarSign, tone: TONES.teal },
+  { label: "Notices", path: "/teacher/notices", icon: FiBell, tone: TONES.orange },
+  { label: "My Profile", path: "/teacher/profile", icon: FiUser, tone: TONES.indigo },
 ];
 
 interface SectionInfo {
@@ -41,6 +90,115 @@ interface SectionInfo {
   classId: string;
   academicYearId: string;
   label: string;
+}
+
+interface TodayCounts {
+  submitted: boolean;
+  present: number;
+  absent: number;
+  total: number;
+  presentNames: string[];
+  absentNames: string[];
+}
+
+interface YesterdayAbsent {
+  date: Date;
+  marked: boolean;
+  names: string[];
+}
+
+interface ListModalState {
+  title: string;
+  subtitle?: string;
+  items: string[];
+  empty: string;
+}
+
+// "AAYUSH AAYUSH" -> "AAYUSH"; adds roll number in brackets when present
+function displayName(rawName: string, rollNumber?: string | number | null): string {
+  const parts = (rawName || "").trim().split(/\s+/).filter(Boolean);
+  const name =
+    parts.length === 2 && parts[0].toLowerCase() === parts[1].toLowerCase() ? parts[0] : parts.join(" ");
+  return rollNumber ? `${name} (${rollNumber})` : name;
+}
+
+// Compact tile used for the Present / Absent / Yesterday row. Clickable, opens the list.
+function StatTile({
+  icon: Icon,
+  label,
+  value,
+  sub,
+  tone,
+  onClick,
+}: {
+  icon: React.ElementType;
+  label: string;
+  value: React.ReactNode;
+  sub?: string;
+  tone: "green" | "red" | "amber";
+  onClick?: () => void;
+}) {
+  // Light + dark variants so the tiles look right in both themes
+  const TILE = {
+    green: { card: "bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-900/60", icon: "bg-emerald-500 text-white", label: "text-emerald-700 dark:text-emerald-300", value: "text-emerald-800 dark:text-white", sub: "text-emerald-700/80 dark:text-emerald-200/70" },
+    red: { card: "bg-rose-50 border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/60", icon: "bg-rose-500 text-white", label: "text-rose-700 dark:text-rose-300", value: "text-rose-800 dark:text-white", sub: "text-rose-700/80 dark:text-rose-200/70" },
+    amber: { card: "bg-amber-50 border-amber-200 dark:bg-amber-950/40 dark:border-amber-900/60", icon: "bg-amber-500 text-white", label: "text-amber-700 dark:text-amber-300", value: "text-amber-800 dark:text-white", sub: "text-amber-700/80 dark:text-amber-200/70" },
+  }[tone];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full text-left flex items-center gap-3 rounded-xl border p-3 min-w-0 shadow-sm transition hover:shadow-md hover:-translate-y-0.5 ${TILE.card}`}
+    >
+      <span className={`shrink-0 w-10 h-10 rounded-lg flex items-center justify-center shadow-sm ${TILE.icon}`}>
+        <Icon className="w-5 h-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className={`text-[11px] font-semibold uppercase tracking-wide leading-tight break-words ${TILE.label}`}>{label}</p>
+        <p className={`text-xl font-bold leading-tight ${TILE.value}`}>{value}</p>
+        {sub && <p className={`text-[11px] leading-snug break-words ${TILE.sub}`}>{sub}</p>}
+      </div>
+    </button>
+  );
+}
+
+// Popup listing students for a tile
+function ListModal({ state, onClose }: { state: ListModalState; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+      <div
+        className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 shadow-xl p-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 mb-3">
+          <div>
+            <h3 className="text-base font-bold text-gray-800 dark:text-white">{state.title}</h3>
+            {state.subtitle && <p className="text-xs text-gray-500 dark:text-slate-400">{state.subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-slate-800"
+            aria-label="Close"
+          >
+            <FiX className="w-5 h-5" />
+          </button>
+        </div>
+        {state.items.length === 0 ? (
+          <p className="text-sm text-gray-500 dark:text-slate-400 py-6 text-center">{state.empty}</p>
+        ) : (
+          <ol className="max-h-80 overflow-y-auto divide-y divide-gray-100 dark:divide-slate-800">
+            {state.items.map((n, i) => (
+              <li key={`${n}-${i}`} className="py-2 text-sm text-gray-800 dark:text-slate-100 flex items-center gap-3">
+                <span className="w-6 text-xs text-gray-400 dark:text-slate-500">{i + 1}.</span>
+                {n}
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export default function TeacherDashboardPage() {
@@ -55,7 +213,9 @@ export default function TeacherDashboardPage() {
   }, []);
 
   const [section, setSection] = useState<SectionInfo | null>(null);
-  const [todayCounts, setTodayCounts] = useState<{ submitted: boolean; present: number; absent: number; total: number } | null>(null);
+  const [todayCounts, setTodayCounts] = useState<TodayCounts | null>(null);
+  const [yesterdayAbsent, setYesterdayAbsent] = useState<YesterdayAbsent | null>(null);
+  const [listModal, setListModal] = useState<ListModalState | null>(null);
 
   useEffect(() => {
     axios
@@ -64,7 +224,7 @@ export default function TeacherDashboardPage() {
       .catch(() => setSection(null));
   }, [headers]);
 
-  // Today's present / absent count for the class-teacher section
+  // Today's present / absent count + names for the class-teacher section
   useEffect(() => {
     if (!section?.classId || !section?.id) return;
     const today = new Date().toISOString().split("T")[0];
@@ -77,15 +237,94 @@ export default function TeacherDashboardPage() {
         // Backend returns the service object directly (no { success, data } wrapper)
         const d = (res.data?.isMarked !== undefined ? res.data : res.data?.data) || {};
         const list: any[] = Array.isArray(d.students) ? d.students : [];
-        const present = list.filter((s: any) => (s.status || "").toUpperCase() === "PRESENT").length;
-        const absent = list.filter((s: any) => (s.status || "").toUpperCase() === "ABSENT").length;
+        const presentList = list.filter((s: any) => (s.status || "").toUpperCase() === "PRESENT");
+        const absentList = list.filter((s: any) => (s.status || "").toUpperCase() === "ABSENT");
+        const present = presentList.length;
+        const absent = absentList.length;
         // markedCount 0 => attendance not taken for today yet
         // Submitted if the API says so, or if any student already has a saved status
         const submitted = !!d.isMarked || (d.markedCount ?? 0) > 0 || present + absent > 0;
-        setTodayCounts({ submitted, present, absent, total: list.length });
+        setTodayCounts({
+          submitted,
+          present,
+          absent,
+          total: list.length,
+          presentNames: presentList.map((s: any) => displayName(s.name, s.rollNumber)),
+          absentNames: absentList.map((s: any) => displayName(s.name, s.rollNumber)),
+        });
       })
       .catch(() => setTodayCounts(null));
   }, [section, headers]);
+
+  // Yesterday's absent students (local IST date, not UTC) for follow-up reminders
+  useEffect(() => {
+    if (!section?.classId || !section?.id) return;
+    const y = new Date();
+    y.setDate(y.getDate() - 1);
+    const yesterday = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, "0")}-${String(y.getDate()).padStart(2, "0")}`;
+    axios
+      .get(getFullUrl("/api/attendance/class"), {
+        headers,
+        params: { classId: section.classId, sectionId: section.id, date: yesterday, academicYearId: section.academicYearId },
+      })
+      .then((res) => {
+        const d = (res.data?.isMarked !== undefined ? res.data : res.data?.data) || {};
+        const list: any[] = Array.isArray(d.students) ? d.students : [];
+        const names = list
+          .filter((s: any) => (s.status || "").toUpperCase() === "ABSENT")
+          .map((s: any) => displayName(s.name, s.rollNumber));
+        setYesterdayAbsent({ date: y, marked: !!d.isMarked, names });
+      })
+      .catch(() => setYesterdayAbsent(null));
+  }, [section, headers]);
+
+  const openPresent = () => {
+    if (!todayCounts) return;
+    setListModal({
+      title: "Present today",
+      subtitle: `${todayCounts.present} students`,
+      items: todayCounts.presentNames,
+      empty: "No student is present today.",
+    });
+  };
+
+  const openAbsent = () => {
+    if (!todayCounts) return;
+    setListModal({
+      title: "Absent today",
+      subtitle: `${todayCounts.absent} students`,
+      items: todayCounts.absentNames,
+      empty: "No student is absent today.",
+    });
+  };
+
+  const openYesterday = () => {
+    if (!yesterdayAbsent) return;
+    setListModal({
+      title: "Yesterday's absent students",
+      subtitle: yesterdayAbsent.date.toLocaleDateString("en-IN"),
+      items: yesterdayAbsent.names,
+      empty: yesterdayAbsent.marked ? "No student was absent yesterday." : "Yesterday's attendance was not taken.",
+    });
+  };
+
+  // Yesterday tile: same row as Present / Absent
+  const yesterdayTile = yesterdayAbsent ? (
+    <StatTile
+      icon={FiAlertCircle}
+      tone="amber"
+      label="Yesterday absent"
+      onClick={openYesterday}
+      value={yesterdayAbsent.marked ? yesterdayAbsent.names.length : "—"}
+      sub={
+        !yesterdayAbsent.marked
+          ? "Attendance not taken"
+          : yesterdayAbsent.names.length === 0
+          ? "No one was absent"
+          : "Tap to view names"
+      }
+    />
+  ) : null;
 
   return (
     <div className="space-y-5">
@@ -106,49 +345,63 @@ export default function TeacherDashboardPage() {
 
       {section && todayCounts && todayCounts.submitted && (
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-gray-600">Aaj ki attendance submit ho gayi</p>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-green-50 border border-green-100 p-4">
-              <p className="text-xs text-green-700">Present today</p>
-              <p className="text-2xl font-bold text-green-800">{todayCounts.present}</p>
-            </div>
-            <div className="rounded-2xl bg-red-50 border border-red-100 p-4">
-              <p className="text-xs text-red-700">Absent today</p>
-              <p className="text-2xl font-bold text-red-800">{todayCounts.absent}</p>
-            </div>
+          <p className="text-xs font-semibold text-gray-600">Today's attendance is submitted</p>
+          <div className="grid grid-cols-3 gap-3">
+            <StatTile
+              icon={FiCheckCircle}
+              tone="green"
+              label="Present"
+              onClick={openPresent}
+              value={todayCounts.present}
+              sub={todayCounts.total ? `${Math.round((todayCounts.present / todayCounts.total) * 100)}% of ${todayCounts.total}` : undefined}
+            />
+            <StatTile
+              icon={FiXCircle}
+              tone="red"
+              label="Absent"
+              onClick={openAbsent}
+              value={todayCounts.absent}
+              sub={todayCounts.total ? `${Math.round((todayCounts.absent / todayCounts.total) * 100)}% of ${todayCounts.total}` : undefined}
+            />
+            {yesterdayTile}
           </div>
         </div>
       )}
 
       {section && todayCounts && !todayCounts.submitted && (
-        <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold text-amber-800">Aaj ki attendance abhi nahi li gayi</p>
-            <p className="text-xs text-amber-700">Present aur absent count yahan submit ke baad dikhega.</p>
+        <>
+          <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-amber-800">Today's attendance is not taken yet</p>
+              <p className="text-xs text-amber-700">Present and absent counts will show here after submission.</p>
+            </div>
+            <Link to="/teacher/attendance" className="shrink-0 rounded-lg bg-amber-500 px-3 py-2 text-sm font-medium text-white">
+              Mark
+            </Link>
           </div>
-          <Link to="/teacher/attendance" className="shrink-0 rounded-lg bg-amber-500 px-3 py-2 text-sm font-medium text-white">
-            Mark
-          </Link>
-        </div>
+          {yesterdayTile && <div className="grid grid-cols-1 gap-3">{yesterdayTile}</div>}
+        </>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {CARDS.map((c) => {
           const Icon = c.icon;
           return (
             <Link
               key={c.path}
               to={c.path}
-              className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-white border border-gray-100 shadow-sm py-6 active:scale-95 transition"
+              className={`flex flex-col items-center justify-center gap-2 rounded-xl border py-4 px-2 transition ${c.tone.card}`}
             >
-              <span className={`w-14 h-14 rounded-2xl flex items-center justify-center ${c.tone}`}>
-                <Icon className="w-6 h-6" />
+              <span className={`w-11 h-11 rounded-xl flex items-center justify-center text-white shadow-sm ${c.tone.icon}`}>
+                <Icon className="w-5 h-5" />
               </span>
-              <span className="text-sm font-semibold text-gray-800 text-center">{c.label}</span>
+              <span className="text-xs font-semibold text-gray-800 dark:text-white text-center leading-tight">{c.label}</span>
             </Link>
           );
         })}
       </div>
+
+      {listModal && <ListModal state={listModal} onClose={() => setListModal(null)} />}
     </div>
   );
 }

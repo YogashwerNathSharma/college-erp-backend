@@ -1,7 +1,11 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { getFullUrl } from "../../utils/url";
+import { FiCamera } from "react-icons/fi";
+
+// Same event name the sidebar listens to, so its photo updates right after upload
+export const TEACHER_PHOTO_EVENT = "teacher-photo-changed";
 
 function getAuthHeaders() {
   const token = localStorage.getItem("token");
@@ -17,8 +21,47 @@ function getCurrentUser() {
 
 export default function MyProfilePage() {
   const user = useMemo(() => getCurrentUser(), []);
+  const photoKey = `teacherPhoto:${user?.id || ""}`;
   const [passwords, setPasswords] = useState({ current: "", newPass: "", confirm: "" });
   const [changingPassword, setChangingPassword] = useState(false);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(() => localStorage.getItem(photoKey));
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  // Load the saved photo from the server so it survives reload
+  useEffect(() => {
+    axios
+      .get(getFullUrl("/api/teacher/me/photo"), { headers: getAuthHeaders() })
+      .then((res) => {
+        const url: string | null = res.data?.data?.photoUrl || null;
+        setPhotoUrl(url);
+        if (url) localStorage.setItem(photoKey, url);
+        else localStorage.removeItem(photoKey);
+      })
+      .catch(() => {});
+  }, [photoKey]);
+
+  // Teacher uploads their own photo (backend matches the Teacher record by login email)
+  async function handlePhotoChange(file: File) {
+    if (!file.type.startsWith("image/")) { toast.error("Please select an image file"); return; }
+    if (file.size > 5 * 1024 * 1024) { toast.error("Photo must be under 5MB"); return; }
+    const form = new FormData();
+    form.append("photo", file);
+    setUploadingPhoto(true);
+    try {
+      const res = await axios.post(getFullUrl("/api/teacher/me/photo"), form, { headers: getAuthHeaders() });
+      const url: string | null = res.data?.data?.photoUrl || null;
+      setPhotoUrl(url);
+      if (url) localStorage.setItem(photoKey, url);
+      window.dispatchEvent(new Event(TEACHER_PHOTO_EVENT));
+      toast.success("Photo updated!");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Photo upload failed");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  }
+
+  const displayPhoto = getFullUrl(photoUrl || undefined);
 
   async function handleChangePassword() {
     if (!passwords.current || !passwords.newPass) { toast.error("Please fill in all password fields"); return; }
@@ -38,7 +81,29 @@ export default function MyProfilePage() {
       <h2 className="text-xl font-bold text-gray-800">My Profile</h2>
       <div className="bg-white rounded-xl border border-gray-200 p-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-          <div className="w-16 h-16 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-white text-2xl font-bold">{user?.name?.[0] || "T"}</div>
+          <div className="relative w-16 h-16 shrink-0">
+            {displayPhoto ? (
+              <img src={displayPhoto} alt={user?.name || "Teacher"} className="w-16 h-16 rounded-full object-cover border border-gray-200" />
+            ) : (
+              <div className="w-16 h-16 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full flex items-center justify-center text-white text-2xl font-bold">{user?.name?.[0] || "T"}</div>
+            )}
+            <label
+              title="Upload photo"
+              className={`absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-indigo-600 text-white flex items-center justify-center cursor-pointer shadow ${uploadingPhoto ? "opacity-50 pointer-events-none" : "hover:bg-indigo-700"}`}
+            >
+              <FiCamera className="text-sm" />
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) handlePhotoChange(file);
+                }}
+              />
+            </label>
+          </div>
           <div>
             <h3 className="text-lg font-bold text-gray-800">{user?.name || "Teacher"}</h3>
             <p className="text-sm text-gray-500">{user?.email || "-"}</p>

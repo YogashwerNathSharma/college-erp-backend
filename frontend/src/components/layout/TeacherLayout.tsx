@@ -1,7 +1,10 @@
 import { useState, useEffect, useMemo } from "react";
 import { performLogout } from "../../utils/logout";
-import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Outlet, NavLink, Link, useLocation, useNavigate } from "react-router-dom";
+import axios from "axios";
+import { getFullUrl } from "../../utils/url";
 import { useAcademicYear } from "../../context/AcademicYearContext";
+import { useThemeContext } from "../../context/ThemeContext";
 import {
   FiHome,
   FiBook,
@@ -19,6 +22,8 @@ import {
   FiShield,
   FiClipboard,
   FiBookOpen,
+  FiSun,
+  FiMoon,
 } from "react-icons/fi";
 
 // ─────────────────────────────────────────────────────────────
@@ -68,13 +73,52 @@ function TeacherSidebar({
   onClose,
   isPrincipal,
   user,
+  myPhotoSrc,
 }: {
   isOpen: boolean;
   onClose: () => void;
   isPrincipal: boolean;
   user: User | null;
+  myPhotoSrc: string | undefined;
 }) {
   const location = useLocation();
+
+  // Developer profile (Super Admin → Developer Profile). Cached like the admin sidebar does.
+  const [devProfile, setDevProfile] = useState<any>(null);
+  useEffect(() => {
+    const cached = localStorage.getItem("devProfile");
+    if (cached) {
+      try { setDevProfile(JSON.parse(cached)); } catch {}
+    }
+    axios
+      .get(getFullUrl("/api/developer-profile"))
+      .then((res) => {
+        const data = res.data?.data;
+        if (data) {
+          setDevProfile(data);
+          localStorage.setItem("devProfile", JSON.stringify(data));
+        } else {
+          setDevProfile(null);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const devLogo = devProfile?.photoUrl ? getFullUrl(devProfile.photoUrl) : "/ynlogo.png";
+  const devPhone = devProfile?.phone || "";
+  const devEmail = devProfile?.email || "";
+  const devName = devProfile?.name || "YN Software";
+
+  // Tenant (school) logo, saved at login / by TenantContext
+  const tenant = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem("tenant") || "null");
+    } catch {
+      return null;
+    }
+  }, []);
+  const tenantLogo = getFullUrl(tenant?.logoUrl || tenant?.logo);
+
   const filteredItems = navItems.filter(
     (item) => !item.principalOnly || isPrincipal
   );
@@ -97,9 +141,18 @@ function TeacherSidebar({
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-5 border-b border-gray-100">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
-              <FiBook className="text-white text-sm" />
-            </div>
+            {tenantLogo ? (
+              <img
+                src={tenantLogo}
+                alt={tenant?.name ? `${tenant.name} logo` : "School logo"}
+                title={tenant?.name || ""}
+                className="w-8 h-8 rounded-lg object-contain bg-white border border-gray-100"
+              />
+            ) : (
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
+                <FiBook className="text-white text-sm" />
+              </div>
+            )}
             <span className="font-bold text-gray-800 text-sm">
               {isPrincipal ? "Principal Portal" : "Teacher Portal"}
             </span>
@@ -112,9 +165,13 @@ function TeacherSidebar({
         {/* User info */}
         <div className="px-4 py-3 border-b border-gray-100">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-indigo-100 flex items-center justify-center">
-              <FiUser className="text-indigo-600" />
-            </div>
+            {myPhotoSrc ? (
+              <img src={myPhotoSrc} alt={user?.name || "Teacher"} className="w-9 h-9 rounded-full object-cover border border-gray-200 shrink-0" />
+            ) : (
+              <div className="w-9 h-9 rounded-full bg-indigo-100 flex items-center justify-center shrink-0">
+                <FiUser className="text-indigo-600" />
+              </div>
+            )}
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-gray-800 truncate">
                 {user?.name || "Teacher"}
@@ -159,6 +216,21 @@ function TeacherSidebar({
             Logout
           </button>
         </div>
+
+        {/* Developer details: separate section below Logout */}
+        <div className="px-3 pb-4">
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+            <div className="flex items-center gap-3">
+              <img src={devLogo} alt={devName} className="w-9 h-9 rounded-lg object-contain bg-white border border-gray-100 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400 leading-tight">Developed by</p>
+                <p className="text-sm font-semibold text-gray-800 truncate">{devName}</p>
+                {devPhone && <p className="text-xs text-gray-600 truncate">📞 {devPhone}</p>}
+                {devEmail && <p className="text-xs text-gray-600 truncate">✉️ {devEmail}</p>}
+              </div>
+            </div>
+          </div>
+        </div>
       </aside>
     </>
   );
@@ -172,6 +244,7 @@ export default function TeacherLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+  const { darkMode, toggleDarkMode } = useThemeContext();
 
   const user: User | null = useMemo(() => {
     try {
@@ -181,6 +254,27 @@ export default function TeacherLayout() {
       return null;
     }
   }, []);
+
+  // Teacher's own photo: fetched from server, cached per user, refreshed after upload.
+  // Lives here (not in the sidebar) so both the sidebar and the top bar can use it.
+  const photoKey = `teacherPhoto:${user?.id || ""}`;
+  const [myPhoto, setMyPhoto] = useState<string | null>(() => localStorage.getItem(photoKey));
+  useEffect(() => {
+    const refresh = () => setMyPhoto(localStorage.getItem(photoKey));
+    window.addEventListener("teacher-photo-changed", refresh);
+    refresh();
+    axios
+      .get(getFullUrl("/api/teacher/me/photo"), { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } })
+      .then((res) => {
+        const url: string | null = res.data?.data?.photoUrl || null;
+        if (url) localStorage.setItem(photoKey, url);
+        else localStorage.removeItem(photoKey);
+        setMyPhoto(url);
+      })
+      .catch(() => {});
+    return () => window.removeEventListener("teacher-photo-changed", refresh);
+  }, [photoKey]);
+  const myPhotoSrc = getFullUrl(myPhoto || undefined);
 
   const isPrincipal = user?.role === "PRINCIPAL";
 
@@ -200,6 +294,7 @@ export default function TeacherLayout() {
         onClose={() => setSidebarOpen(false)}
         isPrincipal={isPrincipal}
         user={user}
+        myPhotoSrc={myPhotoSrc}
       />
 
       {/* Main Content */}
@@ -228,8 +323,20 @@ export default function TeacherLayout() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button className="relative p-2 text-gray-500 hover:bg-gray-100 rounded-lg">
+            <Link
+              to="/teacher/notices"
+              title="Notices"
+              className="relative p-2 text-gray-500 hover:bg-gray-100 rounded-lg"
+            >
               <FiBell size={18} />
+            </Link>
+            <button
+              type="button"
+              onClick={toggleDarkMode}
+              title={darkMode ? "Light mode" : "Dark mode"}
+              className="p-2 text-gray-500 hover:bg-gray-100 rounded-lg"
+            >
+              {darkMode ? <FiSun size={18} /> : <FiMoon size={18} />}
             </button>
             <button
               onClick={() => performLogout()}
@@ -238,9 +345,17 @@ export default function TeacherLayout() {
             >
               <FiLogOut size={18} />
             </button>
-            <div className="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center">
-              <FiUser className="text-indigo-600 text-sm" />
-            </div>
+            <Link
+              to="/teacher/profile"
+              title="My Profile"
+              className="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center hover:ring-2 hover:ring-indigo-300 overflow-hidden"
+            >
+              {myPhotoSrc ? (
+                <img src={myPhotoSrc} alt="Me" className="w-full h-full object-cover" />
+              ) : (
+                <FiUser className="text-indigo-600 text-sm" />
+              )}
+            </Link>
           </div>
         </header>
 

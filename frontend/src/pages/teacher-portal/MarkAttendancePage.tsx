@@ -143,7 +143,7 @@ export default function MarkAttendancePage() {
                 <div key={sid} className="flex items-center justify-between px-5 py-3 hover:bg-gray-50">
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center text-xs font-bold text-indigo-600">{student.firstName?.[0] || "S"}</div>
-                    <div><p className="text-sm font-medium text-gray-800">{student.firstName} {student.lastName}</p>{student.rollNumber && <p className="text-xs text-gray-500">Roll: {student.rollNumber}</p>}</div>
+                    <div><p className="text-sm font-medium text-gray-800">{student.lastName && student.lastName.trim().toLowerCase() !== student.firstName?.trim().toLowerCase() ? `${student.firstName} ${student.lastName}` : student.firstName}</p>{student.rollNumber && <p className="text-xs text-gray-500">Roll: {student.rollNumber}</p>}</div>
                   </div>
                   <div className="flex gap-1.5">
                     {(["present", "absent", "late"] as const).map((status) => (

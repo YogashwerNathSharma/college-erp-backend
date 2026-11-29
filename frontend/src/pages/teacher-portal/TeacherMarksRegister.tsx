@@ -121,7 +121,7 @@ export default function TeacherMarksRegister({ examId, sectionId }: TeacherMarks
           })
         );
       })
-      .catch(() => toast.error("Marks load nahi hue"))
+      .catch(() => toast.error("Failed to load marks"))
       .finally(() => setLoading(false));
   }, [examId, sectionId]);
 
@@ -223,7 +223,7 @@ export default function TeacherMarksRegister({ examId, sectionId }: TeacherMarks
 
   const handleSave = async () => {
     if (rows.length === 0 || subjects.length === 0) {
-      toast.error("Save karne ke liye koi data nahi hai");
+      toast.error("There is no data to save");
       return;
     }
     setSaving(true);
@@ -262,7 +262,7 @@ export default function TeacherMarksRegister({ examId, sectionId }: TeacherMarks
   if (rows.length === 0) {
     return (
       <div className="text-center py-10 text-gray-500 bg-white rounded-xl border border-gray-200">
-        Is section me students nahi mile.
+        No students found in this section.
       </div>
     );
   }
@@ -276,7 +276,7 @@ export default function TeacherMarksRegister({ examId, sectionId }: TeacherMarks
     <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
       {/* Mode toggle: single subject or all subjects */}
       <div className="px-3 py-3 border-b border-gray-100 bg-gray-50 space-y-2">
-        <p className="text-xs font-semibold text-gray-600">Marks kaise bharna chahte hain?</p>
+        <p className="text-xs font-semibold text-gray-600">How would you like to enter marks?</p>
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -324,7 +324,7 @@ export default function TeacherMarksRegister({ examId, sectionId }: TeacherMarks
 
       {shownSubjects.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="text-sm border-collapse min-w-max">
+          <table className="w-full text-sm border-collapse min-w-max">
             <thead className="bg-gray-50">
               <tr>
                 <th rowSpan={2} className="sticky left-0 z-20 bg-gray-50 px-3 py-2 text-left min-w-[140px] border-r border-gray-200">
@@ -415,7 +415,7 @@ export default function TeacherMarksRegister({ examId, sectionId }: TeacherMarks
         <div>
           {mode === "single" && active && (
             <p className="text-xs text-gray-600">
-              {activeComplete ? "Is subject ke sab marks bhar gaye." : "Is subject ke sab students ke marks bharein."}
+              {activeComplete ? "All marks for this subject are entered." : "Enter marks for all students in this subject."}
             </p>
           )}
         </div>

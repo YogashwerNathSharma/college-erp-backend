@@ -40,11 +40,13 @@ export default function MarkAttendancePage() {
 
   useEffect(() => {
     Promise.all([
-      axios.get(getFullUrl("/api/class"), { headers: getAuthHeaders() }),
+      axios.get(getFullUrl("/api/section/my-class"), { headers: getAuthHeaders() }),
       axios.get(getFullUrl("/api/academic"), { headers: getAuthHeaders() }),
     ]).then(([classRes, yearRes]) => {
-      const classData = classRes.data?.data?.data || classRes.data?.data || [];
-      setClasses(Array.isArray(classData) ? classData : []);
+      // Only the class-teacher section is shown (one section per teacher)
+      const s = classRes.data?.data?.section;
+      setClasses(s ? [{ id: s.classId, name: s.label || s.name, section: s.name, sectionId: s.id } as any] : []);
+      if (s) setSelectedClass(s.classId);
       const yearData = yearRes.data?.data?.data || yearRes.data?.data || [];
       const years: AcademicYear[] = Array.isArray(yearData) ? yearData : [];
       setAcademicYears(years);
@@ -57,14 +59,16 @@ export default function MarkAttendancePage() {
   useEffect(() => {
     if (!selectedClass) return;
     setLoading(true);
-    axios.get(getFullUrl("/api/students"), { headers: getAuthHeaders(), params: { classId: selectedClass } })
+    const sectionId = classes.find((c: any) => c.id === selectedClass)?.sectionId;
+    axios.get(getFullUrl("/api/students"), { headers: getAuthHeaders(), params: { sectionId } })
       .then((res) => {
-        const rawData = res.data?.data?.data || res.data?.data || [];
+        // Students API returns: { success, data: { students, total, page, totalPages } }
+        const rawData = res.data?.data?.students || res.data?.data?.data || res.data?.data || [];
         const studentList: Student[] = Array.isArray(rawData) ? rawData : [];
         setStudents(studentList);
         setRecords(studentList.map((s) => ({ studentId: normalizeId(s), status: "present" as const })));
       }).catch(() => toast.error("Failed to load students")).finally(() => setLoading(false));
-  }, [selectedClass]);
+  }, [selectedClass, classes]);
 
   function updateStatus(studentId: string, status: "present" | "absent" | "late") {
     setRecords((prev) => prev.map((r) => (r.studentId === studentId ? { ...r, status } : r)));
@@ -73,9 +77,23 @@ export default function MarkAttendancePage() {
   async function handleSubmit() {
     if (!selectedClass || records.length === 0) { toast.error("Please select a class and mark attendance"); return; }
     if (!activeAcademicYearId) { toast.error("No active academic year found. Please contact administration."); return; }
+    const sectionId = classes.find((c: any) => c.id === selectedClass)?.sectionId;
+    if (!sectionId) { toast.error("Your class section is not set. Contact admin."); return; }
     setSubmitting(true);
     try {
-      await axios.post(getFullUrl("/api/attendance"), { classId: selectedClass, date: selectedDate, academicYearId: activeAcademicYearId, records }, { headers: getAuthHeaders() });
+      // Backend contract: { classId, sectionId, academicYearId, date, students: [{ studentId, status: PRESENT|ABSENT }] }
+      // "late" is not a backend status, so it is saved as PRESENT.
+      const payload = {
+        classId: selectedClass,
+        sectionId,
+        academicYearId: activeAcademicYearId,
+        date: selectedDate,
+        students: records.map((r) => ({
+          studentId: r.studentId,
+          status: r.status === "absent" ? "ABSENT" : "PRESENT",
+        })),
+      };
+      await axios.post(getFullUrl("/api/attendance/mark"), payload, { headers: getAuthHeaders() });
       toast.success("Attendance marked successfully!");
     } catch (err: any) { toast.error(err?.response?.data?.message || "Failed to submit attendance"); }
     finally { setSubmitting(false); }

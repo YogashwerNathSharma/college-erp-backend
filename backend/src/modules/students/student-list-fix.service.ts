@@ -7,7 +7,8 @@ export const getStudentsSimple = async (
   page: number = 1,
   academicYearId?: string,
   classId?: string,
-  sectionId?: string
+  sectionId?: string,
+  scopedSectionIds?: string[]
 ) => {
   try {
     const skip = (page - 1) * limit;
@@ -35,6 +36,11 @@ export const getStudentsSimple = async (
     }
     if (sectionId) {
       enrollmentFilter.sectionId = sectionId;
+      hasEnrollmentFilter = true;
+    }
+    // Teacher scope: only students enrolled in the given section(s)
+    if (scopedSectionIds) {
+      enrollmentFilter.sectionId = { in: scopedSectionIds };
       hasEnrollmentFilter = true;
     }
 

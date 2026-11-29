@@ -1,4 +1,5 @@
 import { invalidateCache } from "../../utils/cache";
+import { getTeacherStudentScope } from "../../utils/teacherStudentScope";
 
 import prisma from "../../utils/prisma";
 import { getStudentsSimple } from "./student-list-fix.service";
@@ -70,9 +71,24 @@ export const getAllStudentsHandler = async (req: any, res: any) => {
   try {
     const { page, limit, academicYearId: queryAcademicYearId, classId, sectionId } = req.query;
     const academicYearId = req.academicYearId || queryAcademicYearId;
-    
+
     console.log("🔍 getAllStudentsHandler:", { tenantId: req.tenantId, academicYearId, classId, sectionId, limit });
-    
+
+    // Teacher: only students of the section(s) where this teacher is the CLASS TEACHER
+    const scope = await getTeacherStudentScope(req.user, academicYearId);
+    if (scope !== null) {
+      if (scope.sectionIds.length === 0) {
+        return res.json({ success: true, data: { students: [], total: 0, page: 1, totalPages: 0 } });
+      }
+      // A teacher may not ask for a section outside their class-teacher scope
+      if (sectionId && !scope.sectionIds.includes(String(sectionId))) {
+        return res.json({ success: true, data: { students: [], total: 0, page: 1, totalPages: 0 } });
+      }
+      const allowedSection = sectionId ? String(sectionId) : undefined;
+      const result = await getStudentsSimple(req.tenantId, parseInt(limit) || 50, parseInt(page) || 1, academicYearId, classId, allowedSection, scope.sectionIds);
+      return res.json({ success: true, data: { students: result.students, total: result.total, page: result.page, totalPages: result.totalPages } });
+    }
+
     // Use simple service with academic year filtering
     const result = await getStudentsSimple(req.tenantId, parseInt(limit) || 50, parseInt(page) || 1, academicYearId, classId, sectionId);
     

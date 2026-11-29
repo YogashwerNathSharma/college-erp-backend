@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import prisma from "../../utils/prisma";
+import { getTeacherStudentScope } from "../../utils/teacherStudentScope";
 import {
   createSectionService,
   getSectionsService,
@@ -34,7 +35,7 @@ export const getSectionDropdown = async (req: Request, res: Response) => {
     if (classId) where.classId = classId;
     const sections = await prisma.section.findMany({
       where,
-      select: { id: true, name: true, classId: true, isActive: true },
+      select: { id: true, name: true, classId: true, isActive: true, classTeacherId: true },
       orderBy: { name: "asc" },
     });
     return res.status(200).json({ success: true, data: sections });
@@ -74,6 +75,17 @@ export const getSections = async (req: Request, res: Response) => {
     const allYears = req.query.allYears === "true";
 
     if (!tenantId) return res.status(401).json({ success: false, message: "Unauthorized" });
+
+    // Teacher: only the section(s) where this teacher is the CLASS TEACHER
+    const scope = await getTeacherStudentScope((req as any).user, academicYearId);
+    if (scope !== null) {
+      const sections = await prisma.section.findMany({
+        where: { id: { in: scope.sectionIds }, tenantId, academicYearId, isActive: true },
+        select: { id: true, name: true, classId: true, academicYearId: true, isActive: true, classTeacherId: true, class: { select: { name: true } } },
+        orderBy: { name: "asc" },
+      });
+      return res.status(200).json({ success: true, data: sections });
+    }
 
     // Timetable lookup may request all academic years. Use the same lightweight
     // projection as the dropdown endpoint so this path cannot fail because of

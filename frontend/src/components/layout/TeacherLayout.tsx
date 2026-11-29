@@ -216,6 +216,15 @@ export default function TeacherLayout() {
             <h1 className="text-lg font-bold text-gray-800 hidden sm:block">
               {currentTitle}
             </h1>
+            {location.pathname !== "/teacher/dashboard" && (
+              <button
+                type="button"
+                onClick={() => navigate("/teacher/dashboard")}
+                className="px-3 py-1.5 text-sm font-medium rounded-lg border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100"
+              >
+                ← Dashboard
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-3">

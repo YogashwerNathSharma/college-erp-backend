@@ -6,6 +6,7 @@ import {
   Outlet,
   useLocation,
 } from "react-router-dom";
+import { Toaster } from "react-hot-toast";
 
 import { useState, useEffect, lazy, Suspense, Component, ReactNode } from "react";
 import axios from "axios";
@@ -158,6 +159,7 @@ const PlanComparison = lazyWithRetry(() => import("./pages/subscriptions/PlanCom
 const TenantAdminSettings = lazyWithRetry(() => import("./pages/settings/TenantAdminSettings"));
 const SignatureMaster = lazyWithRetry(() => import("./pages/settings/SignatureMaster"));
 const ThemePage = lazyWithRetry(() => import("./pages/settings/theme/ThemePage"));
+const RolesPermissions = lazyWithRetry(() => import("./pages/settings/RolesPermissions"));
 const SettingsPage = lazyWithRetry(() => import("./pages/SettingsPage"));
 
 // Academic Year
@@ -195,6 +197,7 @@ const TeacherLayoutComponent = lazyWithRetry(() => import("./components/layout/T
 const TeacherDashboardPage = lazyWithRetry(() => import("./pages/teacher-portal/TeacherDashboardPage"));
 const MyStudentsPage = lazyWithRetry(() => import("./pages/teacher-portal/MyStudentsPage"));
 const MarkAttendancePage = lazyWithRetry(() => import("./pages/teacher-portal/MarkAttendancePage"));
+const TeacherSkillsPage = lazyWithRetry(() => import("./pages/teacher-portal/TeacherSkillsPage"));
 const MarksEntryPage = lazyWithRetry(() => import("./pages/teacher-portal/MarksEntryPage"));
 const TeacherHomeworkPage = lazyWithRetry(() => import("./pages/teacher-portal/HomeworkPage"));
 const MyTimetablePage = lazyWithRetry(() => import("./pages/teacher-portal/MyTimetablePage"));
@@ -738,6 +741,7 @@ export default function App() {
   return (
     <ThemeProvider>
       <BrowserRouter>
+        <Toaster position="top-center" />
       <ModuleProvider>
         <PortalProvider>
           <AcademicYearProvider>
@@ -794,6 +798,7 @@ export default function App() {
               <Route path="my-students" element={<MyStudentsPage />} />
               <Route path="attendance" element={<MarkAttendancePage />} />
               <Route path="marks" element={<MarksEntryPage />} />
+              <Route path="skills" element={<TeacherSkillsPage />} />
               <Route path="homework" element={<TeacherHomeworkPage />} />
               <Route path="timetable" element={<MyTimetablePage />} />
               <Route path="leave" element={<MyLeavePage />} />
@@ -847,6 +852,7 @@ export default function App() {
               {/* SETTINGS */}
               <Route path="/settings" element={<RoleSettings />} />
               <Route path="/settings/users" element={<TenantAdminSettings />} />
+              <Route path="/settings/roles" element={<RolesPermissions />} />
               <Route path="/settings/theme" element={<ThemePage />} />
               <Route path="/settings/subscription" element={<SubscriptionSettings />} />
 

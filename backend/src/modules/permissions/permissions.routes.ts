@@ -9,6 +9,7 @@ import {
   getAllUsersWithPermissionsController,
   resetUserPermissionsController,
 } from "./permissions.controller";
+import { setUserActiveStatusController } from "./permissions.status.controller";
 
 const router = express.Router();
 
@@ -31,6 +32,11 @@ router.get("/:userId", authMiddleware, getUserPermissionsController);
 // UPDATE USER PERMISSIONS (ADMIN ONLY)
 //////////////////////////////////////////////////////
 router.put("/:userId", authMiddleware, updateUserPermissionsController);
+
+//////////////////////////////////////////////////////
+// ACTIVATE / DEACTIVATE TENANT USER (ADMIN ONLY)
+//////////////////////////////////////////////////////
+router.patch("/:userId/status", authMiddleware, setUserActiveStatusController);
 
 //////////////////////////////////////////////////////
 // RESET USER PERMISSIONS TO DEFAULTS (ADMIN ONLY)

@@ -1,5 +1,6 @@
 
 import { Request, Response } from "express";
+import { getTeacherStudentScope } from "../../utils/teacherStudentScope";
 import {
   createClassService,
   getClassesService,
@@ -50,7 +51,14 @@ export const getClasses = async (req: Request, res: Response) => {
     // ✅ Primary: middleware-injected academicYearId, fallback: query param
     const academicYearId = (req as any).academicYearId || (req.query.academicYearId as string | undefined);
 
-    const classes = await getClassesService(tenantId, academicYearId);
+    let classes = await getClassesService(tenantId, academicYearId);
+
+    // Teacher: only the class(es) where this teacher is the CLASS TEACHER (current year)
+    const scope = await getTeacherStudentScope((req as any).user, academicYearId);
+    if (scope !== null) {
+      const allowed = new Set(scope.sectionClassIds);
+      classes = classes.filter((c: any) => allowed.has(c.id));
+    }
 
     return res.status(200).json({
       success: true,

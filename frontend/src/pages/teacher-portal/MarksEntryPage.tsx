@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { getFullUrl } from "../../utils/url";
+import TeacherMarksRegister from "./TeacherMarksRegister";
 import { FiUsers } from "react-icons/fi";
 
 interface ClassItem { id: string; name: string; section?: string; }
@@ -39,29 +40,33 @@ export default function MarksEntryPage() {
 
   useEffect(() => {
     Promise.all([
-      axios.get(getFullUrl("/api/class"), { headers: getAuthHeaders() }),
+      axios.get(getFullUrl("/api/section/my-class"), { headers: getAuthHeaders() }),
       axios.get(getFullUrl("/api/exam"), { headers: getAuthHeaders() }),
     ]).then(([classRes, examRes]) => {
-      const classData = classRes.data?.data?.data || classRes.data?.data || [];
       const examData = examRes.data?.data?.data || examRes.data?.data || [];
-      setClasses(Array.isArray(classData) ? classData : []);
       setExams(Array.isArray(examData) ? examData : []);
+      // Only the class-teacher section is shown (one section per teacher)
+      const s = classRes.data?.data?.section;
+      setClasses(s ? [{ id: s.classId, name: s.label || s.name, section: s.name, sectionId: s.id } as any] : []);
+      if (s) setSelectedClass(s.classId);
     }).catch(() => toast.error("Failed to load data"));
   }, []);
 
   useEffect(() => {
     if (!selectedClass) return;
     setLoading(true);
-    axios.get(getFullUrl("/api/students"), { headers: getAuthHeaders(), params: { classId: selectedClass } })
+    const sectionId = classes.find((c: any) => c.id === selectedClass)?.sectionId;
+    axios.get(getFullUrl("/api/students"), { headers: getAuthHeaders(), params: { sectionId } })
       .then((res) => {
-        const data = res.data?.data?.data || res.data?.data || [];
+        // Students API returns: { success, data: { students, total, page, totalPages } }
+        const data = res.data?.data?.students || res.data?.data?.data || res.data?.data || [];
         const studentList: Student[] = Array.isArray(data) ? data : [];
         setStudents(studentList);
         const initial: Record<string, number> = {};
         studentList.forEach((s) => { initial[normalizeId(s)] = 0; });
         setMarks(initial);
       }).catch(() => toast.error("Failed to load students")).finally(() => setLoading(false));
-  }, [selectedClass]);
+  }, [selectedClass, classes]);
 
   const selectedExamObj = useMemo(() => exams.find((e) => normalizeId(e) === selectedExam), [exams, selectedExam]);
 
@@ -92,43 +97,15 @@ export default function MarksEntryPage() {
             <label className="block text-sm font-medium text-gray-700 mb-1">Select Exam</label>
             <select className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" value={selectedExam} onChange={(e) => setSelectedExam(e.target.value)}>
               <option value="">-- Select Exam --</option>
-              {exams.map((exam) => (<option key={normalizeId(exam)} value={normalizeId(exam)}>{exam.name}</option>))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Select Subject</label>
-            <select className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" value={selectedSubject} onChange={(e) => setSelectedSubject(e.target.value)}>
-              <option value="">-- Select Subject --</option>
-              {selectedExamObj?.subjects?.map((sub) => (<option key={sub.subjectId} value={sub.subjectId}>{sub.subjectName} (Max: {sub.maxMarks})</option>))}
+              {exams.filter((exam) => !selectedClass || exam.classId === selectedClass).map((exam) => (<option key={normalizeId(exam)} value={normalizeId(exam)}>{exam.name}</option>))}
             </select>
           </div>
         </div>
       </div>
 
-      {loading ? <Spinner /> : students.length > 0 && selectedSubject ? (
-        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-100"><p className="text-sm font-medium text-gray-700">Enter marks for {students.length} student{students.length !== 1 ? "s" : ""}</p></div>
-          <div className="divide-y divide-gray-100 max-h-[400px] overflow-y-auto">
-            {students.map((student) => {
-              const sid = normalizeId(student);
-              return (
-                <div key={sid} className="flex items-center justify-between px-5 py-3 hover:bg-gray-50">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center text-xs font-bold text-purple-600">{student.firstName?.[0] || "S"}</div>
-                    <div><p className="text-sm font-medium text-gray-800">{student.firstName} {student.lastName}</p>{student.rollNumber && <p className="text-xs text-gray-500">Roll: {student.rollNumber}</p>}</div>
-                  </div>
-                  <input type="number" min={0} max={selectedExamObj?.subjects?.find((s) => s.subjectId === selectedSubject)?.maxMarks || 100} className="w-20 px-3 py-2 border border-gray-300 rounded-lg text-sm text-center focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" value={marks[sid] ?? 0} onChange={(e) => setMarks((prev) => ({ ...prev, [sid]: Number(e.target.value) }))} />
-                </div>
-              );
-            })}
-          </div>
-          <div className="px-5 py-4 border-t border-gray-100 bg-gray-50">
-            <button onClick={handleSubmit} disabled={submitting} className="w-full sm:w-auto px-6 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">{submitting ? "Submitting..." : "Submit Marks"}</button>
-          </div>
-        </div>
-      ) : selectedClass && selectedExam && selectedSubject ? (
-        <div className="text-center py-12 text-gray-500 bg-white rounded-xl border border-gray-200"><FiUsers className="mx-auto text-4xl mb-3 text-gray-300" /><p>No students found in this class.</p></div>
-      ) : null}
+      {selectedClass && selectedExam && (
+        <TeacherMarksRegister examId={selectedExam} sectionId={classes.find((c: any) => c.id === selectedClass)?.sectionId || ""} />
+      )}
     </div>
   );
 }

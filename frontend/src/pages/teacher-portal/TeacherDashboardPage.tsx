@@ -1,179 +1,153 @@
-import { useState, useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import { Link } from "react-router-dom";
+import {
+  FiUsers,
+  FiCheckSquare,
+  FiEdit3,
+  FiStar,
+  FiBookOpen,
+  FiCalendar,
+  FiFileText,
+  FiDollarSign,
+  FiBell,
+  FiUser,
+} from "react-icons/fi";
 import { getFullUrl } from "../../utils/url";
-import { useAcademicYear } from "../../context/AcademicYearContext";
-import { FiBook, FiUsers, FiClock, FiCalendar, FiBell } from "react-icons/fi";
 
-interface TimetableEntry {
-  id?: string;
-  day: string;
-  period: number;
-  subject?: { id: string; name: string };
-  class?: { id: string; name: string };
-  section?: { id: string; name: string };
-}
+//////////////////////////////////////////////////////
+// Teacher dashboard
+// - Class teacher banner (only if this teacher is a class teacher)
+// - Icon cards for the sidebar items. "Enter Skill" sits right after "Enter Marks".
+// Backend: GET /api/section/my-class
+//////////////////////////////////////////////////////
 
-function getAuthHeaders() {
-  const token = localStorage.getItem("token");
-  return { Authorization: `Bearer ${token}` };
-}
+const CARDS = [
+  { label: "My Students", path: "/teacher/my-students", icon: FiUsers, tone: "bg-blue-100 text-blue-700" },
+  { label: "Mark Attendance", path: "/teacher/attendance", icon: FiCheckSquare, tone: "bg-green-100 text-green-700" },
+  { label: "Enter Marks", path: "/teacher/marks", icon: FiEdit3, tone: "bg-purple-100 text-purple-700" },
+  { label: "Enter Skill", path: "/teacher/skills", icon: FiStar, tone: "bg-pink-100 text-pink-700" },
+  { label: "Homework", path: "/teacher/homework", icon: FiBookOpen, tone: "bg-amber-100 text-amber-700" },
+  { label: "My Timetable", path: "/teacher/timetable", icon: FiCalendar, tone: "bg-cyan-100 text-cyan-700" },
+  { label: "My Leave", path: "/teacher/leave", icon: FiFileText, tone: "bg-rose-100 text-rose-700" },
+  { label: "My Salary", path: "/teacher/salary", icon: FiDollarSign, tone: "bg-emerald-100 text-emerald-700" },
+  { label: "Notices", path: "/teacher/notices", icon: FiBell, tone: "bg-orange-100 text-orange-700" },
+  { label: "My Profile", path: "/teacher/profile", icon: FiUser, tone: "bg-indigo-100 text-indigo-700" },
+];
 
-function normalizeId(item: any): string {
-  return item?.id || item?._id || "";
-}
-
-function Spinner() {
-  return (
-    <div className="flex items-center justify-center py-12">
-      <div className="w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
-    </div>
-  );
-}
-
-function getCurrentUser() {
-  try {
-    const raw = localStorage.getItem("user");
-    return raw ? JSON.parse(raw) : null;
-  } catch { return null; }
-}
-
-function formatDate(dateStr: string | undefined): string {
-  if (!dateStr) return "N/A";
-  try { return new Date(dateStr).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }); }
-  catch { return dateStr; }
-}
-
-const TIME_SLOTS = ["08:00 - 09:00","09:00 - 10:00","10:00 - 11:00","11:00 - 12:00","12:00 - 01:00","01:00 - 02:00","02:00 - 03:00","03:00 - 04:00"];
-
-function getTodayDayCode(): string {
-  const days = ["SUN","MON","TUE","WED","THU","FRI","SAT"];
-  return days[new Date().getDay()];
+interface SectionInfo {
+  id: string;
+  name: string;
+  classId: string;
+  academicYearId: string;
+  label: string;
 }
 
 export default function TeacherDashboardPage() {
-  const { selectedAcademicYearId } = useAcademicYear();
-  const user = useMemo(() => getCurrentUser(), []);
-  const isPrincipal = user?.role === "PRINCIPAL";
+  const token = localStorage.getItem("token");
+  const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
+  const user = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem("user") || "{}");
+    } catch {
+      return {};
+    }
+  }, []);
 
-  const [stats, setStats] = useState({ todayClasses: 0, totalStudents: 0, pendingAttendance: 0 });
-  const [todaySchedule, setTodaySchedule] = useState<TimetableEntry[]>([]);
-  const [notifications, setNotifications] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [section, setSection] = useState<SectionInfo | null>(null);
+  const [todayCounts, setTodayCounts] = useState<{ submitted: boolean; present: number; absent: number; total: number } | null>(null);
 
   useEffect(() => {
-    async function fetchDashboard() {
-      try {
-        const todayCode = getTodayDayCode();
-        const academicYearId = selectedAcademicYearId || undefined;
+    axios
+      .get(getFullUrl("/api/section/my-class"), { headers })
+      .then((res) => setSection(res.data?.data?.section || null))
+      .catch(() => setSection(null));
+  }, [headers]);
 
-        const [timetableRes, studentRes, notifRes] = await Promise.allSettled([
-          axios.get(getFullUrl("/api/timetable"), {
-            headers: getAuthHeaders(),
-            params: { day: todayCode, ...(academicYearId ? { academicYearId } : {}) },
-          }),
-          axios.get(getFullUrl("/api/students"), { headers: getAuthHeaders(), params: academicYearId ? { academicYearId } : undefined }),
-          axios.get(getFullUrl("/api/notifications"), { headers: getAuthHeaders(), params: { limit: 5 } }),
-        ]);
-
-        let schedule: TimetableEntry[] = [];
-        if (timetableRes.status === "fulfilled") {
-          const ttData = timetableRes.value.data?.data?.data || timetableRes.value.data?.data || [];
-          schedule = Array.isArray(ttData) ? ttData : [];
-        }
-        setTodaySchedule(schedule);
-
-        let studentCount = 0;
-        if (studentRes.status === "fulfilled") {
-          const stuData = studentRes.value.data?.data || studentRes.value.data || [];
-          const stuMeta = studentRes.value.data?.data?.meta;
-          studentCount = stuMeta?.total || (Array.isArray(stuData) ? stuData.length : 0);
-        }
-
-        if (notifRes.status === "fulfilled") {
-          const nData = notifRes.value.data?.data || notifRes.value.data || [];
-          setNotifications(Array.isArray(nData) ? nData.slice(0, 5) : []);
-        }
-
-        setStats({ todayClasses: schedule.length, totalStudents: studentCount, pendingAttendance: schedule.length });
-      } catch { /* silently fail */ } finally { setLoading(false); }
-    }
-    fetchDashboard();
-  }, [selectedAcademicYearId]);
-
-  if (loading) return <Spinner />;
-
-  const statCards = [
-    { label: "Today's Classes", value: stats.todayClasses, color: "bg-blue-500", icon: FiBook },
-    { label: "Total Students", value: stats.totalStudents, color: "bg-green-500", icon: FiUsers },
-    { label: "Pending Attendance", value: stats.pendingAttendance, color: "bg-amber-500", icon: FiClock },
-  ];
+  // Today's present / absent count for the class-teacher section
+  useEffect(() => {
+    if (!section?.classId || !section?.id) return;
+    const today = new Date().toISOString().split("T")[0];
+    axios
+      .get(getFullUrl("/api/attendance/class"), {
+        headers,
+        params: { classId: section.classId, sectionId: section.id, date: today, academicYearId: section.academicYearId },
+      })
+      .then((res) => {
+        // Backend returns the service object directly (no { success, data } wrapper)
+        const d = (res.data?.isMarked !== undefined ? res.data : res.data?.data) || {};
+        const list: any[] = Array.isArray(d.students) ? d.students : [];
+        const present = list.filter((s: any) => (s.status || "").toUpperCase() === "PRESENT").length;
+        const absent = list.filter((s: any) => (s.status || "").toUpperCase() === "ABSENT").length;
+        // markedCount 0 => attendance not taken for today yet
+        // Submitted if the API says so, or if any student already has a saved status
+        const submitted = !!d.isMarked || (d.markedCount ?? 0) > 0 || present + absent > 0;
+        setTodayCounts({ submitted, present, absent, total: list.length });
+      })
+      .catch(() => setTodayCounts(null));
+  }, [section, headers]);
 
   return (
-    <div className="space-y-6">
-      <div className="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-2xl p-6 text-white">
-        <h2 className="text-2xl font-bold">Welcome back, {user?.name || "Teacher"}! 👋</h2>
-        <p className="mt-1 text-indigo-100">
-          {isPrincipal ? "Manage your school from here. All reports and approvals at your fingertips." : "Here's what's happening in your classes today."}
-        </p>
+    <div className="space-y-5">
+      <div>
+        <p className="text-sm text-gray-500">Welcome</p>
+        <h2 className="text-xl font-bold text-gray-800">{user?.name || "Teacher"}</h2>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {statCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <div key={card.label} className="bg-white rounded-xl border border-gray-200 p-5 flex items-center gap-4">
-              <div className={`w-12 h-12 ${card.color} rounded-xl flex items-center justify-center`}>
-                <Icon className="text-white text-xl" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold text-gray-800">{card.value}</p>
-                <p className="text-sm text-gray-500">{card.label}</p>
-              </div>
+      {section && (
+        <div className="rounded-2xl bg-white border border-indigo-100 shadow-sm px-4 py-3 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center text-lg">🏫</div>
+          <div>
+            <p className="text-xs text-gray-500">Class Teacher of</p>
+            <p className="text-base font-bold text-indigo-700">{section.label}</p>
+          </div>
+        </div>
+      )}
+
+      {section && todayCounts && todayCounts.submitted && (
+        <div className="space-y-2">
+          <p className="text-xs font-semibold text-gray-600">Aaj ki attendance submit ho gayi</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl bg-green-50 border border-green-100 p-4">
+              <p className="text-xs text-green-700">Present today</p>
+              <p className="text-2xl font-bold text-green-800">{todayCounts.present}</p>
             </div>
+            <div className="rounded-2xl bg-red-50 border border-red-100 p-4">
+              <p className="text-xs text-red-700">Absent today</p>
+              <p className="text-2xl font-bold text-red-800">{todayCounts.absent}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {section && todayCounts && !todayCounts.submitted && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold text-amber-800">Aaj ki attendance abhi nahi li gayi</p>
+            <p className="text-xs text-amber-700">Present aur absent count yahan submit ke baad dikhega.</p>
+          </div>
+          <Link to="/teacher/attendance" className="shrink-0 rounded-lg bg-amber-500 px-3 py-2 text-sm font-medium text-white">
+            Mark
+          </Link>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+        {CARDS.map((c) => {
+          const Icon = c.icon;
+          return (
+            <Link
+              key={c.path}
+              to={c.path}
+              className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-white border border-gray-100 shadow-sm py-6 active:scale-95 transition"
+            >
+              <span className={`w-14 h-14 rounded-2xl flex items-center justify-center ${c.tone}`}>
+                <Icon className="w-6 h-6" />
+              </span>
+              <span className="text-sm font-semibold text-gray-800 text-center">{c.label}</span>
+            </Link>
           );
         })}
-      </div>
-
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
-        <h3 className="text-lg font-semibold text-gray-800 mb-4">Today's Schedule</h3>
-        {todaySchedule.length === 0 ? (
-          <div className="text-center py-8 text-gray-500"><FiCalendar className="mx-auto text-3xl mb-2 text-gray-300" /><p className="text-sm">No classes scheduled for today.</p></div>
-        ) : (
-          <div className="space-y-3">
-            {todaySchedule.map((entry, i) => {
-              const timeSlot = TIME_SLOTS[entry.period - 1] || `Period ${entry.period}`;
-              return (
-                <div key={normalizeId(entry) || i} className="flex items-center gap-4 p-3 bg-gray-50 rounded-lg">
-                  <div className="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center"><FiClock className="text-indigo-600" /></div>
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-gray-800">{entry.subject?.name || "N/A"}</p>
-                    <p className="text-xs text-gray-500">{entry.class?.name || "N/A"}{entry.section?.name ? ` (${entry.section.name})` : ""}</p>
-                  </div>
-                  <span className="text-xs font-medium text-gray-600 bg-gray-200 px-2 py-1 rounded">{timeSlot}</span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
-        <h3 className="text-lg font-semibold text-gray-800 mb-4">Recent Notifications</h3>
-        {notifications.length === 0 ? (
-          <div className="text-center py-8 text-gray-500"><FiBell className="mx-auto text-3xl mb-2 text-gray-300" /><p className="text-sm">No recent notifications.</p></div>
-        ) : (
-          <div className="space-y-3">
-            {notifications.map((n: any, i: number) => (
-              <div key={normalizeId(n) || i} className="flex items-start gap-3 p-3 bg-gray-50 rounded-lg">
-                <FiBell className="text-indigo-500 mt-0.5 flex-shrink-0" />
-                <div className="flex-1">
-                  <p className="text-sm text-gray-700">{n.message || n.title || n.text || "Notification"}</p>
-                  {n.createdAt && <p className="text-xs text-gray-400 mt-1">{formatDate(n.createdAt)}</p>}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );

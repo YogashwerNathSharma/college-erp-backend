@@ -273,8 +273,8 @@ export const requirePermission = (permission: string, options?: { allowSelf?: bo
       });
     } catch (error) {
       console.error("Permission check error:", error);
-      // Fail-open to not break existing functionality
-      return next();
+      // Fail-closed: a permission lookup error must never grant access
+      return res.status(500).json({ success: false, message: "Permission check failed" });
     }
   };
 };
@@ -314,7 +314,7 @@ export const requireAnyPermission = (...permissions: string[]) => {
       });
     } catch (error) {
       console.error("Permission check error:", error);
-      return next();
+      return res.status(500).json({ success: false, message: "Permission check failed" });
     }
   };
 };

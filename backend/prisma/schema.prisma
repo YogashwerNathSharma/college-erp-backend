@@ -1308,6 +1308,10 @@ model Section {
   enrollments Enrollment[]
   timetables  Timetable[]
 
+  // Class teacher of this section (Teacher.id). Null = no class teacher yet.
+  // One teacher may be class teacher of only ONE section (enforced in service).
+  classTeacherId String? @db.ObjectId
+
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 

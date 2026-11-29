@@ -35,20 +35,24 @@ export default function MyStudentsPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    axios.get(getFullUrl("/api/class"), { headers: getAuthHeaders() })
+    axios.get(getFullUrl("/api/section/my-class"), { headers: getAuthHeaders() })
       .then((res) => {
-        const data = res.data?.data?.data || res.data?.data || [];
-        setClasses(Array.isArray(data) ? data : []);
+        const d = res.data?.data;
+        const s = d?.section;
+        // Only the class-teacher section is shown (one section per teacher)
+        setClasses(s ? [{ id: s.id, name: s.label || s.name, classId: s.classId } as any] : []);
+        if (s) setSelectedClass(s.id);
       })
-      .catch(() => toast.error("Failed to load classes"));
+      .catch(() => toast.error("Failed to load your class"));
   }, []);
 
   useEffect(() => {
     if (!selectedClass) return;
     setLoading(true);
-    axios.get(getFullUrl("/api/students"), { headers: getAuthHeaders(), params: { classId: selectedClass } })
+    axios.get(getFullUrl("/api/students"), { headers: getAuthHeaders(), params: { sectionId: selectedClass } })
       .then((res) => {
-        const data = res.data?.data?.data || res.data?.data || [];
+        // Students API returns: { success, data: { students, total, page, totalPages } }
+        const data = res.data?.data?.students || res.data?.data?.data || res.data?.data || [];
         setStudents(Array.isArray(data) ? data : []);
       })
       .catch(() => toast.error("Failed to load students"))

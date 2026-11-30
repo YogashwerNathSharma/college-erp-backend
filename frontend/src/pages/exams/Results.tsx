@@ -57,6 +57,8 @@ const Results: React.FC = () => {
   const [exam, setExam] = useState<Exam | null>(null);
   const [results, setResults] = useState<ResultItem[]>([]);
   const [sectionFilter, setSectionFilter] = useState<string>("all");
+  const [allSections, setAllSections] = useState<{ id: string; name: string }[]>([]);
+  const [enrolledCountBySection, setEnrolledCountBySection] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<any[]>([]);
@@ -102,6 +104,7 @@ const fetchResults = async () => {
     const examData = examRes.data?.data || examRes.data;
     setExam(examData);
 
+
     // Then fetch results
     const res = await axios.get(getFullUrl(`/api/exam/${id}/results`),
       { headers }
@@ -110,6 +113,24 @@ const fetchResults = async () => {
     const data = res.data?.data || res.data;
     const resultsList = Array.isArray(data) ? data : (data.results || data || []);
     setResults(resultsList);
+
+    // Section list: reuse the EXACT SAME endpoint/list Marks Entry shows
+    // (GET /api/exam/:id/marks -> data.sections), instead of re-deriving it
+    // from Section master or Enrollment separately. That endpoint already
+    // resolves "real" sections for this exam's class+year the right way —
+    // mirroring it here guarantees this dropdown always matches Marks Entry
+    // exactly, with no separate logic that can drift out of sync.
+    try {
+      const marksRes = await axios.get(getFullUrl(`/api/exam/${id}/marks`), { headers });
+      const marksData = marksRes.data?.data || marksRes.data || {};
+      const secList = Array.isArray(marksData.sections) ? marksData.sections : [];
+      setAllSections(secList.map((s: any) => ({ id: s.id, name: s.name })));
+      const countMap: Record<string, number> = {};
+      (marksData.students || []).forEach((s: any) => {
+        if (s.sectionId) countMap[s.sectionId] = (countMap[s.sectionId] || 0) + 1;
+      });
+      setEnrolledCountBySection(countMap);
+    } catch { setAllSections([]); }
   } catch (error) {
     console.error("Fetch results error:", error);
     setResults([]);
@@ -138,14 +159,16 @@ const fetchResults = async () => {
 };
 
 
-  // Section options from the results themselves
-  const sectionOptions = Array.from(
-    new Map(
-      results
-        .filter((r) => r.sectionId)
-        .map((r) => [r.sectionId as string, r.sectionName || "Section"])
-    ).entries()
+  // Section options: the full section master list is authoritative (shows
+  // every section of the class even with 0 results yet); fall back to
+  // whatever section names appear in `results` only if the master list
+  // couldn't be loaded, so the filter never silently disappears.
+  const sectionOptionsMap = new Map<string, string>(
+    allSections.length > 0
+      ? allSections.map((s) => [s.id, s.name])
+      : results.filter((r) => r.sectionId).map((r) => [r.sectionId as string, r.sectionName || "Section"])
   );
+  const sectionOptions = Array.from(sectionOptionsMap.entries());
   const visibleResults =
     sectionFilter === "all"
       ? results
@@ -222,11 +245,15 @@ const fetchResults = async () => {
               className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
             >
               <option value="all">All sections ({results.length})</option>
-              {sectionOptions.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name} ({results.filter((r) => r.sectionId === id).length})
-                </option>
-              ))}
+              {sectionOptions.map(([id, name]) => {
+                const resultCount = results.filter((r) => r.sectionId === id).length;
+                const enrolledCount = enrolledCountBySection[id];
+                return (
+                  <option key={id} value={id}>
+                    {name} ({resultCount} result{resultCount === 1 ? "" : "s"}{enrolledCount != null ? ` · ${enrolledCount} student${enrolledCount === 1 ? "" : "s"}` : ""})
+                  </option>
+                );
+              })}
             </select>
           </div>
         )}
@@ -565,10 +592,10 @@ const fetchResults = async () => {
                             }
                           }}
                           className="inline-flex items-center whitespace-nowrap px-3 py-1.5 bg-primary-50 text-primary-700 text-xs font-medium rounded-lg hover:bg-primary-100 transition-colors"
-                          title="View Report Card"
+                          title="View Half Yearly Report Card"
                         >
                           <FileText className="w-3.5 h-3.5 mr-1" />
-                          Report Card
+                          Half Yearly
                         </button>
 
                         {/* Consolidated — print route (no sidebar) */}
@@ -584,9 +611,9 @@ const fetchResults = async () => {
                             }
                           }}
                           className="inline-flex items-center whitespace-nowrap px-3 py-1.5 bg-purple-50 text-purple-700 text-xs font-medium rounded-lg hover:bg-purple-100 transition-colors"
-                          title="Consolidated Report"
+                          title="Annual Report Card"
                         >
-                          📊 Consolidated
+                          📊 Annual Report Card
                         </button>
 
                         {/* Life Skills & Health entry (DB-backed) */}

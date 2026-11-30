@@ -22,12 +22,15 @@ interface Value {
 }
 
 // Desktop table cell input
+// Explicit bg-white + text-gray-900: the admin shell runs a dark theme, and
+// without these the input inherits white-on-white text (invisible, as seen
+// on this page) instead of the dark text these plain-white cells need.
 const cellInput =
-  "w-24 border border-gray-300 rounded px-2 py-1 text-sm text-center focus:outline-none focus:ring-2 focus:ring-primary-500";
+  "w-24 border border-gray-300 rounded px-2 py-1 text-sm text-center bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500";
 
 // Mobile input: taller, touch friendly
 const mobileInput =
-  "w-full min-h-[44px] border border-gray-300 rounded-lg px-3 py-2 text-base text-center focus:outline-none focus:ring-2 focus:ring-primary-500";
+  "w-full min-h-[44px] border border-gray-300 rounded-lg px-3 py-2 text-base text-center bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500";
 
 export default function LifeSkillsBulkEntry() {
   const navigate = useNavigate();
@@ -179,7 +182,7 @@ export default function LifeSkillsBulkEntry() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Student ya admission no. search karein"
-              className="w-full min-h-[44px] pl-9 pr-3 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+              className="w-full min-h-[44px] pl-9 pr-3 border border-gray-300 rounded-lg text-sm bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
             />
           </div>
 

@@ -557,7 +557,17 @@ export async function bulkCreate(req: Request, res: Response) {
         results.success++;
       } catch (err: any) {
         results.failed++;
-        results.errors.push({ row: i + 1, error: err.message });
+        // Prisma unique-constraint violation (P2002) reads as a raw Mongo
+        // error otherwise — give a message the admin can act on.
+        // err.meta?.target can be an array, a string, or missing depending
+        // on the Mongo/Prisma version, so normalise before joining.
+        let friendly = err.message;
+        if (err.code === 'P2002') {
+          const target = err.meta?.target;
+          const targetStr = Array.isArray(target) ? target.join(', ') : (target ? String(target) : '');
+          friendly = `Already exists for this combination${targetStr ? ` (${targetStr})` : ''}`;
+        }
+        results.errors.push({ row: i + 1, error: friendly });
       }
     }
 

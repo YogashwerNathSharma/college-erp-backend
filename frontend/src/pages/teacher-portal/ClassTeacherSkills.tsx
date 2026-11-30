@@ -8,10 +8,16 @@ import { getFullUrl } from "../../utils/url";
 // Class Teacher Evaluation card (same format as admin Life Skills & Health)
 //   - Student dropdown
 //   - Skill table: Skill | TERM - 1st | TERM - 2nd (skills from admin master only)
-//   - Health Status: Height, Weight, Blood Group, Dental Hygiene,
-//     Passed and Promoted to Class, School Reopen
+//   - Health Status: Height, Weight, Blood Group, Dental Hygiene (free text),
+//     Passed and Promoted to Class (dropdown, admin master, teacher picks),
+//     Class Teacher's Remark (dropdown, admin master, teacher picks)
+//   - School Reopen is NOT shown here: it's an admin-only, class+year-wide
+//     setting (Masters -> School Reopen) and appears read-only on the
+//     printed report card — the teacher never edits it per student.
 // Backend:
 //   GET  /api/exam/report-card-skills?classId=&academicYearId=
+//   GET  /api/masters/promotion-status-master?classId=&academicYearId=
+//   GET  /api/masters/class-teacher-remark-master?classId=&academicYearId=
 //   GET  /api/exam/report-card-extras/:studentId?academicYearId=   (lifeSkills + health)
 //   POST /api/exam/report-card-extras/:studentId/life-skills
 //   POST /api/exam/report-card-extras/:studentId/health
@@ -22,6 +28,11 @@ interface SkillItem {
   name: string;
   isActive: boolean;
   sortOrder: number;
+}
+
+interface MasterOption {
+  id: string;
+  name: string;
 }
 
 interface StudentOption {
@@ -41,7 +52,7 @@ interface HealthValue {
   bloodGroup: string;
   dentalHygiene: string;
   passedPromotedToClass: string;
-  schoolReopen: string;
+  classTeacherRemark: string;
 }
 
 const emptyHealth: HealthValue = {
@@ -50,20 +61,21 @@ const emptyHealth: HealthValue = {
   bloodGroup: "",
   dentalHygiene: "",
   passedPromotedToClass: "",
-  schoolReopen: "",
+  classTeacherRemark: "",
 };
 
-const HEALTH_FIELDS: [keyof HealthValue, string][] = [
+// Free-text health fields only — Passed and Promoted to Class / Class
+// Teacher's Remark are rendered separately below as master-backed dropdowns.
+const HEALTH_TEXT_FIELDS: [keyof HealthValue, string][] = [
   ["height", "Height"],
   ["weight", "Weight"],
   ["bloodGroup", "Blood Group"],
   ["dentalHygiene", "Dental Hygiene"],
-  ["passedPromotedToClass", "Passed and Promoted to Class"],
-  ["schoolReopen", "School Reopen"],
 ];
 
 const inputClass =
   "w-full min-w-[60px] border border-gray-300 rounded-lg px-2 py-1.5 text-sm text-gray-900 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500";
+const selectClass = inputClass;
 
 export interface ClassTeacherSkillsProps {
   classId: string;
@@ -77,6 +89,9 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
   const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
 
   const [skills, setSkills] = useState<SkillItem[]>([]);
+  const [promotionOptions, setPromotionOptions] = useState<MasterOption[]>([]);
+  const [remarkOptions, setRemarkOptions] = useState<MasterOption[]>([]);
+  const [schoolReopenValue, setSchoolReopenValue] = useState<string>("");
   const [loadingSkills, setLoadingSkills] = useState(false);
   const [localStudentId, setLocalStudentId] = useState("");
   // When the page passes a student, use it and hide the built-in dropdown (no duplicate)
@@ -87,17 +102,33 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
   const [loadingValues, setLoadingValues] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Skill master for this class + year (admin defined only)
+  // Skill master + the two admin-managed dropdown masters, all for this
+  // class + year (admin defined only).
   useEffect(() => {
     if (!classId || !academicYearId) return;
     setLoadingSkills(true);
-    axios
-      .get(getFullUrl(`/api/exam/report-card-skills?classId=${classId}&academicYearId=${academicYearId}`), { headers })
-      .then((res) => {
-        const list = res.data?.data || [];
-        setSkills(Array.isArray(list) ? list.filter((s: SkillItem) => s.isActive) : []);
+    const safe = (p: Promise<any>) => p.then((r) => r).catch(() => null);
+    Promise.all([
+      safe(axios.get(getFullUrl(`/api/exam/report-card-skills?classId=${classId}&academicYearId=${academicYearId}`), { headers })),
+      safe(axios.get(getFullUrl(`/api/masters/promotion-status-master?classId=${classId}&academicYearId=${academicYearId}&limit=200`), { headers })),
+      safe(axios.get(getFullUrl(`/api/masters/class-teacher-remark-master?classId=${classId}&academicYearId=${academicYearId}&limit=200`), { headers })),
+      safe(axios.get(getFullUrl(`/api/masters/school-reopen-master?classId=${classId}&academicYearId=${academicYearId}&limit=1`), { headers })),
+    ])
+      .then(([skillRes, promoRes, remarkRes, reopenRes]) => {
+        const skillList = skillRes?.data?.data || [];
+        setSkills(Array.isArray(skillList) ? skillList.filter((s: SkillItem) => s.isActive) : []);
+
+        const promoList = promoRes?.data?.data || [];
+        setPromotionOptions(Array.isArray(promoList) ? promoList.map((p: any) => ({ id: p.id, name: p.name })) : []);
+
+        const remarkList = remarkRes?.data?.data || [];
+        setRemarkOptions(Array.isArray(remarkList) ? remarkList.map((r: any) => ({ id: r.id, name: r.name })) : []);
+
+        const reopenList = reopenRes?.data?.data || [];
+        setSchoolReopenValue(Array.isArray(reopenList) && reopenList.length > 0 ? reopenList[0].name : "");
+
+        if (!skillRes) toast.error("Skills load nahi hue");
       })
-      .catch(() => toast.error("Skills load nahi hue"))
       .finally(() => setLoadingSkills(false));
   }, [classId, academicYearId]);
 
@@ -127,7 +158,7 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
                 bloodGroup: h.bloodGroup || "",
                 dentalHygiene: h.dentalHygiene || "",
                 passedPromotedToClass: h.passedPromotedToClass || "",
-                schoolReopen: h.schoolReopen || "",
+                classTeacherRemark: h.classTeacherRemark || "",
               }
             : emptyHealth
         );
@@ -164,6 +195,8 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
         { academicYearId, skills: skillsPayload },
         { headers }
       );
+      // schoolReopen is admin-managed (School Reopen master), never saved from
+      // this teacher screen — it is read into the printed report separately.
       await axios.post(
         getFullUrl(`/api/exam/report-card-extras/${studentId}/health`),
         { academicYearId, health },
@@ -250,7 +283,7 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
           <div>
             <h3 className="text-sm font-semibold text-gray-700 mb-2">Health Status</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {HEALTH_FIELDS.map(([key, label]) => (
+              {HEALTH_TEXT_FIELDS.map(([key, label]) => (
                 <div key={key}>
                   <label className="block text-xs font-medium text-gray-600 mb-1">{label}</label>
                   <input
@@ -260,7 +293,63 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
                   />
                 </div>
               ))}
+
+              {/* Passed and Promoted to Class — admin master, teacher picks one */}
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Passed and Promoted to Class</label>
+                <select
+                  className={selectClass}
+                  value={health.passedPromotedToClass}
+                  onChange={(e) => setHealthValue("passedPromotedToClass", e.target.value)}
+                >
+                  <option value="">-- Select --</option>
+                  {promotionOptions.map((o) => (
+                    <option key={o.id} value={o.name}>{o.name}</option>
+                  ))}
+                  {/* Keep a previously-saved value selectable even if it's no
+                      longer an active master option, so it doesn't silently vanish. */}
+                  {health.passedPromotedToClass && !promotionOptions.some((o) => o.name === health.passedPromotedToClass) && (
+                    <option value={health.passedPromotedToClass}>{health.passedPromotedToClass}</option>
+                  )}
+                </select>
+                {promotionOptions.length === 0 && (
+                  <p className="text-xs text-amber-600 mt-1">Admin ne abhi options set nahi ki hain (Masters → Promotion Status).</p>
+                )}
+              </div>
+
+              {/* School Reopen — admin-managed, class+year wide, read-only here */}
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">School Reopen</label>
+                <input
+                  className={`${inputClass} bg-gray-100 text-gray-500 cursor-not-allowed`}
+                  value={schoolReopenValue || "Admin ne set nahi kiya"}
+                  readOnly
+                  disabled
+                  title="Admin-managed (Masters → School Reopen) — not editable here"
+                />
+              </div>
             </div>
+          </div>
+
+          {/* Class Teacher's Remark — admin master, teacher picks one */}
+          <div>
+            <h3 className="text-sm font-semibold text-gray-700 mb-2">Class Teacher's Remark</h3>
+            <select
+              className={selectClass}
+              value={health.classTeacherRemark}
+              onChange={(e) => setHealthValue("classTeacherRemark", e.target.value)}
+            >
+              <option value="">-- Select Remark --</option>
+              {remarkOptions.map((o) => (
+                <option key={o.id} value={o.name}>{o.name}</option>
+              ))}
+              {health.classTeacherRemark && !remarkOptions.some((o) => o.name === health.classTeacherRemark) && (
+                <option value={health.classTeacherRemark}>{health.classTeacherRemark}</option>
+              )}
+            </select>
+            {remarkOptions.length === 0 && (
+              <p className="text-xs text-amber-600 mt-1">Admin ne abhi remarks set nahi ki hain (Masters → Class Teacher Remark).</p>
+            )}
           </div>
 
           <div className="flex justify-end">

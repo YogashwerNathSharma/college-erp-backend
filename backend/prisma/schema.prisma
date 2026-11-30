@@ -41,6 +41,8 @@ model ReportCardHealth {
   dentalHygiene         String?
   passedPromotedToClass String?
   schoolReopen          String?
+  // Teacher-picked remark, selected from ClassTeacherRemarkMaster at skill-fill time.
+  classTeacherRemark    String?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
@@ -65,6 +67,61 @@ model ReportCardSkillMaster {
   updatedAt DateTime @updatedAt
 
   @@unique([tenantId, academicYearId, classId, sectionId, name])
+}
+
+// Admin-managed list of promotion-status options (e.g. "Promoted to Class
+// IX", "Not Promoted", "Promoted with Grace Marks"). The class teacher picks
+// one per student on the Class Teacher Evaluation / Life Skills screen —
+// this replaces the old free-text "Passed and Promoted to Class" input.
+model PromotionStatusMaster {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId  String   @db.ObjectId
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  academicYearId String @db.ObjectId
+  classId   String   @db.ObjectId
+  name      String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, academicYearId, classId, name])
+}
+
+// Admin-managed list of canned remarks (e.g. "Good performance, keep it
+// up", "Needs to improve attendance"). The class teacher picks one per
+// student on the same screen — this is the new "Class Teacher's Remark"
+// field shown at the bottom of the Annual/Consolidated report card.
+model ClassTeacherRemarkMaster {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId  String   @db.ObjectId
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  academicYearId String @db.ObjectId
+  classId   String   @db.ObjectId
+  name      String
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, academicYearId, classId, name])
+}
+
+// Admin sets ONE "School Reopen" value per class per academic year (not
+// per student — the whole class reopens on the same date). The teacher's
+// Health section shows this value read-only; it is never editable there.
+model SchoolReopenMaster {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId  String   @db.ObjectId
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  academicYearId String @db.ObjectId
+  classId   String   @db.ObjectId
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, academicYearId, classId])
 }
 
 // Report card template: one per exam (exam already belongs to one class).
@@ -526,6 +583,9 @@ model Tenant {
   reportCardSkillMasters ReportCardSkillMaster[]
   reportCardTemplates    ReportCardTemplate[]
   reportCardTemplateSkills ReportCardTemplateSkill[]
+  promotionStatusMasters     PromotionStatusMaster[]
+  classTeacherRemarkMasters  ClassTeacherRemarkMaster[]
+  schoolReopenMasters        SchoolReopenMaster[]
   levels                 Level[]
   examSchedules          ExamSchedule[]
   seatingArrangements    SeatingArrangement[]

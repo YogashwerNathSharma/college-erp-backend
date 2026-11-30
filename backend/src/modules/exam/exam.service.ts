@@ -780,9 +780,15 @@ export const getResultsService = async (
 
   // Section of each student (from their enrollment for this exam's academic year)
   const exam = await prisma.exam.findFirst({ where: { id: examId, tenantId }, select: { academicYearId: true, classId: true } });
+  // IMPORTANT: filter by classId too, not just academicYearId. Without it, a
+  // student who has more than one Enrollment row in the same academic year
+  // (e.g. a stale/duplicate row from another class, or a mid-year section
+  // change) gets whichever row the DB happens to return last — which can
+  // make every student resolve to the SAME section regardless of their real
+  // one, hiding the other section(s) from the filter dropdown entirely.
   const enrolls = exam
     ? await prisma.enrollment.findMany({
-        where: { studentId: { in: studentIds }, academicYearId: exam.academicYearId, tenantId, isDeleted: false },
+        where: { studentId: { in: studentIds }, classId: exam.classId, academicYearId: exam.academicYearId, tenantId, isDeleted: false },
         select: { studentId: true, sectionId: true },
       })
     : [];

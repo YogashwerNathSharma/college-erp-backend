@@ -134,6 +134,9 @@ const ConsolidatedReportCard: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [showWatermark, setShowWatermark] = useState<boolean>(true);
   const [schoolNameColor, setSchoolNameColor] = useState<string>("#167d3f");
+  // Print scale — shrinks the whole report (via CSS zoom) ONLY when printing,
+  // so a long report (many subjects/skills) can still be forced onto one A4 page.
+  const [printScale, setPrintScale] = useState<string>("1");
   const printRef = useRef<HTMLDivElement>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [isMobile] = useState(() =>
@@ -309,6 +312,22 @@ const ConsolidatedReportCard: React.FC = () => {
               title="Pick school name color"
             />
           </label>
+
+          <label className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer ml-2">
+            Fit to Page:
+            <select
+              value={printScale}
+              onChange={(e) => setPrintScale(e.target.value)}
+              className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              title="Shrinks the printed report so it stays on one A4 page"
+            >
+              <option value="1">100% (original size)</option>
+              <option value="0.95">95%</option>
+              <option value="0.9">90%</option>
+              <option value="0.85">85% (fits one A4 page)</option>
+              <option value="0.8">80%</option>
+            </select>
+          </label>
         </div>
       </div>
 
@@ -319,6 +338,7 @@ const ConsolidatedReportCard: React.FC = () => {
           ref={printRef}
           id="print-area"
           style={{
+            ["--print-zoom" as any]: printScale,
             fontFamily: "'Times New Roman', Times, serif",
             width: "850px",
             backgroundColor: "#fff",
@@ -377,14 +397,14 @@ const ConsolidatedReportCard: React.FC = () => {
                 {tenant.name}
               </h1>
               {tenant.address && (
-                <p style={{ fontSize: "13px", margin: "0", color: "#222", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                <p style={{ fontSize: "13px", margin: "0", lineHeight: "1.2", color: "#222", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.5px" }}>
                   {tenant.address}
                 </p>
               )}
-              <p style={{ fontSize: "17px", margin: "2px 0 0 0", color: "#167d3f", fontWeight: "bold" }}>
+              <p style={{ fontSize: "17px", margin: "1px 0 0 0", lineHeight: "1.2", color: "#167d3f", fontWeight: "bold" }}>
                 Progress Report (Annual)
               </p>
-              <p style={{ fontSize: "16px", margin: "0", color: "#444", fontWeight: 600 }}>
+              <p style={{ fontSize: "16px", margin: "0", lineHeight: "1.2", color: "#444", fontWeight: 600 }}>
                 Session : {academicYear}
               </p>
             </div>
@@ -407,7 +427,7 @@ const ConsolidatedReportCard: React.FC = () => {
           </div>
 
           {/* ====== STUDENT INFO ====== */}
-          <div style={{ display: "flex", flexWrap: "wrap", fontSize: "13px", lineHeight: "1.9", marginTop: "10px", marginBottom: "8px", border: "1.5px solid #111", padding: "8px 14px" }}>
+          <div className="student-info-block" style={{ display: "flex", flexWrap: "wrap", fontSize: "14px", fontWeight: 600, lineHeight: "1.7", marginTop: "8px", marginBottom: "6px", border: "1px solid #333", padding: "7px 14px" }}>
             {[
               ["Name of the Student", student.name, "Class", `${student.className}${student.section ? ` ${student.section}` : ""}`],
               ["Admission Number", student.admissionNo, "Roll No.", student.rollNo || ""],
@@ -430,25 +450,25 @@ const ConsolidatedReportCard: React.FC = () => {
           </div>
 
           {/* ====== ACADEMIC ACHIEVEMENTS ====== */}
-          <p style={{ fontSize: "15px", fontWeight: "bold", margin: "8px 0 6px 0", color: "#1d3b8b", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+          <p className="academic-heading" style={{ fontSize: "15px", fontWeight: "bold", margin: "8px 0 6px 0", color: "#1d3b8b", textTransform: "uppercase", letterSpacing: "0.5px" }}>
             Academic Achievements
           </p>
 
           {/* ====== MARKS TABLE ====== */}
           <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11px", border: "1.5px solid #111", fontFamily: "'Times New Roman', Times, serif" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px", fontWeight: 600, border: "1px solid #333", fontFamily: "'Times New Roman', Times, serif" }}>
               <thead>
                 {/* Row 1: Subject | each exam name | Grand Total */}
                 <tr>
-                  <th rowSpan={3} style={{ border: "1px solid #333", padding: "5px 6px", textAlign: "left", fontWeight: "bold", verticalAlign: "middle", width: "110px" }}>
+                  <th rowSpan={3} style={{ border: "1px solid #333", padding: "7px 8px", textAlign: "left", fontWeight: "bold", fontSize: "12px", verticalAlign: "middle", width: "110px" }}>
                     SUBJECT
                   </th>
                   {exams.map((exam) => (
-                    <th key={exam.id} colSpan={showGrade ? 2 : 1} style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center", fontWeight: "bold" }}>
+                    <th key={exam.id} colSpan={showGrade ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold", fontSize: "12px" }}>
                       {exam.name}
                     </th>
                   ))}
-                  <th colSpan={showGrade ? 3 : 2} style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center", fontWeight: "bold" }}>
+                  <th colSpan={showGrade ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold", fontSize: "12px" }}>
                     Grand Total
                   </th>
                 </tr>
@@ -456,20 +476,20 @@ const ConsolidatedReportCard: React.FC = () => {
                 <tr>
                   {exams.map((exam) => (
                     <React.Fragment key={`mo-${exam.id}`}>
-                      <th style={{ border: "1px solid #333", padding: "3px", textAlign: "center", fontSize: "10px", fontWeight: "bold" }}>
+                      <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>
                         Marks Obtained
                       </th>
                       {showGrade && (
-                        <th style={{ border: "1px solid #333", padding: "3px", textAlign: "center", fontSize: "10px", fontWeight: "bold" }}>
+                        <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>
                           Grade
                         </th>
                       )}
                     </React.Fragment>
                   ))}
-                  <th style={{ border: "1px solid #333", padding: "3px", textAlign: "center", fontSize: "10px", fontWeight: "bold" }}>Maximum Marks</th>
-                  <th style={{ border: "1px solid #333", padding: "3px", textAlign: "center", fontSize: "10px", fontWeight: "bold" }}>Marks Obtained</th>
+                  <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "80px" }}>Maximum Marks</th>
+                  <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "80px" }}>Marks Obtained</th>
                   {showGrade && (
-                    <th style={{ border: "1px solid #333", padding: "3px", textAlign: "center", fontSize: "10px", fontWeight: "bold" }}>Grade</th>
+                    <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "60px" }}>Grade</th>
                   )}
                 </tr>
                 {/* Row 3: max marks per exam e.g. (20) + Total/Total */}
@@ -479,19 +499,19 @@ const ConsolidatedReportCard: React.FC = () => {
                     const examMax = first?.maxMarks ?? exam.totalMaxMarks ?? 0;
                     return (
                       <React.Fragment key={`mx-${exam.id}`}>
-                        <th style={{ border: "1px solid #333", padding: "3px", textAlign: "center", fontSize: "10px", fontWeight: "bold" }}>
+                        <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>
                           ({examMax})
                         </th>
                         {showGrade && (
-                          <th style={{ border: "1px solid #333", padding: "3px", textAlign: "center", fontSize: "10px", fontWeight: "bold" }}></th>
+                          <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}></th>
                         )}
                       </React.Fragment>
                     );
                   })}
-                  <th style={{ border: "1px solid #333", padding: "3px", textAlign: "center", fontSize: "10px", fontWeight: "bold" }}>Total</th>
-                  <th style={{ border: "1px solid #333", padding: "3px", textAlign: "center", fontSize: "10px", fontWeight: "bold" }}>Total</th>
+                  <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>Total</th>
+                  <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>Total</th>
                   {showGrade && (
-                    <th style={{ border: "1px solid #333", padding: "3px", textAlign: "center", fontSize: "10px", fontWeight: "bold" }}>Total</th>
+                    <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>Total</th>
                   )}
                 </tr>
               </thead>
@@ -499,36 +519,36 @@ const ConsolidatedReportCard: React.FC = () => {
               <tbody>
                 {subjects.map((subject, idx) => (
                   <tr key={idx}>
-                    <td style={{ border: "1px solid #333", padding: "4px 6px", fontWeight: "600", textTransform: "uppercase" }}>
+                    <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "700", fontSize: "13px", textTransform: "uppercase" }}>
                       {subject.subjectName}
                     </td>
                     {exams.map((exam) => {
                       const em = subject.examMarks.find((x) => x.examId === exam.id);
                       return (
                         <React.Fragment key={exam.id}>
-                          <td style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center" }}>
+                          <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>
                             {em?.isAbsent ? (
                               <span style={{ color: "#b91c1c", fontWeight: "600" }}>AB</span>
                             ) : (
-                              <span>{em?.marks ?? "-"}</span>
+                              <span style={{ fontWeight: "700", fontSize: "12px" }}>{em?.marks ?? "-"}</span>
                             )}
                           </td>
                           {showGrade && (
-                            <td style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center", fontWeight: "600" }}>
+                            <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "600" }}>
                               {em?.isAbsent ? "AB" : (em?.grade || "—")}
                             </td>
                           )}
                         </React.Fragment>
                       );
                     })}
-                    <td style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center" }}>
+                    <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>
                       {subject.totalMaxMarks}
                     </td>
-                    <td style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center", fontWeight: "bold" }}>
+                    <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold", fontSize: "13px" }}>
                       {subject.totalMarks}
                     </td>
                     {showGrade && (
-                      <td style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center", fontWeight: "600" }}>
+                      <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "600", fontSize: "13px" }}>
                         {subject.finalGrade || "—"}
                       </td>
                     )}
@@ -537,7 +557,7 @@ const ConsolidatedReportCard: React.FC = () => {
 
                 {/* TOTAL */}
                 <tr style={{ fontWeight: "bold" }}>
-                  <td style={{ border: "1px solid #333", padding: "4px 6px", fontWeight: "bold", textAlign: "center", textTransform: "uppercase" }}>
+                  <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "bold", textAlign: "center", textTransform: "uppercase" }}>
                     Total
                   </td>
                   {exams.map((exam) => {
@@ -548,23 +568,23 @@ const ConsolidatedReportCard: React.FC = () => {
                     });
                     return (
                       <React.Fragment key={`total-${exam.id}`}>
-                        <td style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center" }}>{examTotal}</td>
+                        <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{examTotal}</td>
                         {showGrade && (
-                          <td style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center", fontWeight: "bold" }}>{exam.grade || "—"}</td>
+                          <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>{exam.grade || "—"}</td>
                         )}
                       </React.Fragment>
                     );
                   })}
-                  <td style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center" }}>{grandTotal.totalMaxMarks}</td>
-                  <td style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center" }}>{grandTotal.totalMarks}</td>
+                  <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{grandTotal.totalMaxMarks}</td>
+                  <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{grandTotal.totalMarks}</td>
                   {showGrade && (
-                    <td style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center", fontWeight: "bold" }}>{grandTotal.grade || "—"}</td>
+                    <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>{grandTotal.grade || "—"}</td>
                   )}
                 </tr>
 
                 {/* PERCENTAGE */}
                 <tr style={{ fontWeight: "bold" }}>
-                  <td style={{ border: "1px solid #333", padding: "4px 6px", fontWeight: "bold", textAlign: "center", textTransform: "uppercase" }}>
+                  <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "bold", textAlign: "center", textTransform: "uppercase" }}>
                     Percentage
                   </td>
                   {exams.map((exam) => {
@@ -579,128 +599,155 @@ const ConsolidatedReportCard: React.FC = () => {
                     });
                     const p = examMax > 0 ? ((examTotal / examMax) * 100).toFixed(2) : "0";
                     return (
-                      <td key={`pct-${exam.id}`} colSpan={showGrade ? 2 : 1} style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center" }}>{p}%</td>
+                      <td key={`pct-${exam.id}`} colSpan={showGrade ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{p}%</td>
                     );
                   })}
-                  <td colSpan={showGrade ? 3 : 2} style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center", fontWeight: "bold" }}>
+                  <td colSpan={showGrade ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>
                     {grandTotal.percentage}%
                   </td>
                 </tr>
 
                 {/* DIVISION */}
                 <tr style={{ fontWeight: "bold" }}>
-                  <td style={{ border: "1px solid #333", padding: "4px 6px", fontWeight: "bold", textAlign: "center", textTransform: "uppercase" }}>
+                  <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "bold", textAlign: "center", textTransform: "uppercase" }}>
                     Division
                   </td>
                   {exams.map((exam) => (
-                    <td key={`div-${exam.id}`} colSpan={showGrade ? 2 : 1} style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center" }}>{divisionLabel}</td>
+                    <td key={`div-${exam.id}`} colSpan={showGrade ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{divisionLabel}</td>
                   ))}
-                  <td colSpan={showGrade ? 3 : 2} style={{ border: "1px solid #333", padding: "4px 3px", textAlign: "center" }}>{divisionLabel}</td>
+                  <td colSpan={showGrade ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{divisionLabel}</td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          {/* ====== REMARK + ATTENDANCE ====== */}
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px", border: "1.5px solid #111", borderTop: "none" }}>
-            <tbody>
-              <tr>
-                <td style={{ border: "1px solid #333", padding: "4px 6px", fontWeight: "bold", width: "55%", textAlign: "center", backgroundColor: "#fff" }}>
-                  Class Teacher's Remark
-                </td>
-                <td colSpan={2} style={{ border: "1px solid #333", padding: "4px 6px", fontWeight: "bold", textAlign: "center", backgroundColor: "#fff" }}>
-                  Attendance
-                </td>
-              </tr>
-              <tr>
-                <td rowSpan={2} style={{ border: "1px solid #333", padding: "6px 10px", verticalAlign: "top", height: "54px" }}></td>
-                <td style={{ border: "1px solid #333", padding: "4px 8px", fontWeight: 600, width: "30%" }}>Total Working Days</td>
-                <td style={{ border: "1px solid #333", padding: "4px 8px", textAlign: "center" }}></td>
-              </tr>
-              <tr>
-                <td style={{ border: "1px solid #333", padding: "4px 8px", fontWeight: 600 }}>Total Presents</td>
-                <td style={{ border: "1px solid #333", padding: "4px 8px", textAlign: "center" }}></td>
-              </tr>
-            </tbody>
-          </table>
-
           {/* ====== RESULT STRIP ====== */}
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px", border: "1.5px solid #111", borderTop: "none" }}>
+          <table className="result-strip-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px", border: "1px solid #333", borderTop: "none" }}>
             <tbody>
               <tr style={{ backgroundColor: "#fff", fontWeight: "bold" }}>
-                <td style={{ border: "1px solid #333", padding: "4px 6px", textAlign: "center" }}>Overall Marks</td>
-                <td style={{ border: "1px solid #333", padding: "4px 6px", textAlign: "center" }}>Percentage</td>
-                <td style={{ border: "1px solid #333", padding: "4px 6px", textAlign: "center" }}>Result</td>
-                <td style={{ border: "1px solid #333", padding: "4px 6px", textAlign: "center" }}>Overall Grade</td>
-                <td style={{ border: "1px solid #333", padding: "4px 6px", textAlign: "center" }}>Rank</td>
+                <td style={{ border: "1px solid #333", padding: "6px 8px", textAlign: "center" }}>Overall Marks</td>
+                <td style={{ border: "1px solid #333", padding: "6px 8px", textAlign: "center" }}>Percentage</td>
+                <td style={{ border: "1px solid #333", padding: "6px 8px", textAlign: "center" }}>Result</td>
+                <td style={{ border: "1px solid #333", padding: "6px 8px", textAlign: "center" }}>Overall Grade</td>
+                <td style={{ border: "1px solid #333", padding: "6px 8px", textAlign: "center" }}>Rank</td>
               </tr>
-              <tr style={{ fontWeight: "bold", color: "#1d3b8b" }}>
-                <td style={{ border: "1px solid #333", padding: "6px", textAlign: "center" }}>{grandTotal.totalMarks} / {grandTotal.totalMaxMarks}</td>
-                <td style={{ border: "1px solid #333", padding: "6px", textAlign: "center" }}>{grandTotal.percentage}%</td>
-                <td style={{ border: "1px solid #333", padding: "6px", textAlign: "center" }}>{pct >= 33 ? "Pass" : "Fail"}</td>
-                <td style={{ border: "1px solid #333", padding: "6px", textAlign: "center" }}>{showGrade ? (grandTotal.grade || "—") : "—"}</td>
-                <td style={{ border: "1px solid #333", padding: "6px", textAlign: "center" }}>{grandTotal.rank || ""}</td>
+              <tr style={{ fontWeight: "bold", color: "#000", fontSize: "14px" }}>
+                <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.totalMarks} / {grandTotal.totalMaxMarks}</td>
+                <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.percentage}%</td>
+                <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{pct >= 33 ? "Pass" : "Fail"}</td>
+                <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{showGrade ? (grandTotal.grade || "—") : "—"}</td>
+                <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.rank || ""}</td>
               </tr>
             </tbody>
           </table>
 
-          {/* ====== LIFE SKILLS (fill in on screen; not saved yet) ====== */}
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11px", border: "1.5px solid #111", borderTop: "none", marginTop: "10px" }}>
+          {/* ====== LIFE SKILLS (left) + HEALTH (right), SIDE BY SIDE ====== */}
+          {(() => {
+            const skillRows: any[] = (reportData as any)?.lifeSkills || [];
+            const health = (reportData as any)?.health || {};
+            const healthRows: [string, any][] = [
+              ["Height", health.height],
+              ["Weight", health.weight],
+              ["Blood Group", health.bloodGroup],
+              ["Dental Hygiene", health.dentalHygiene],
+            ];
+            const attendanceRows: [string, any][] = [
+              ["Total Working Days", ""],
+              ["Total Presents", ""],
+            ];
+            const statusRows: [string, any][] = [
+              ["Passed and Promoted to Class", health.passedPromotedToClass],
+              ["School Reopen", health.schoolReopen],
+            ];
+            const cellStyle: React.CSSProperties = { border: "1px solid #333", padding: "4px 10px", lineHeight: "1.3", fontSize: "13px" };
+            const headerCellStyle: React.CSSProperties = { ...cellStyle, fontSize: "15px", fontWeight: "bold" };
+            const tableStyle: React.CSSProperties = { borderCollapse: "collapse", fontSize: "12px", fontFamily: "Calibri, 'Segoe UI', Arial, sans-serif", border: "1px solid #333", width: "100%" };
+
+            // Right column = Health + Attendance + Student Status, stacked.
+            // Each table's share of the column's height is proportional to
+            // its own row count (fewer rows → shorter table), and the WHOLE
+            // right column stretches (via the parent flex alignItems:
+            // "stretch") to exactly match the left Teacher Evaluation
+            // table's height, filling any blank space automatically no
+            // matter how many rows each of the three tables has.
+            const rightTables: { title: string; rows: [string, any][] }[] = [
+              { title: "Health", rows: healthRows },
+              { title: "Attendance", rows: attendanceRows },
+              { title: "Student Status", rows: statusRows },
+            ];
+            return (
+              <div className="skills-health-row" style={{ display: "flex", alignItems: "stretch", gap: "10px", marginTop: "6px" }}>
+                <table style={{ ...tableStyle, flex: "3 1 0%", alignSelf: "stretch" }}>
+                  <tbody>
+                    <tr>
+                      <td style={{ ...headerCellStyle, textAlign: "center", width: "60%" }}>Class Teacher Evaluation</td>
+                      <td style={{ ...headerCellStyle, textAlign: "center", width: "20%" }}>Term – 1st</td>
+                      <td style={{ ...headerCellStyle, textAlign: "center", width: "20%" }}>Term-2nd</td>
+                    </tr>
+                    {skillRows.map((skill: any, i: number) => (
+                      <tr key={i}>
+                        <td style={cellStyle}>{skill?.skillName || ""}</td>
+                        <td style={{ ...cellStyle, textAlign: "center" }}>{skill?.term1Value || ""}</td>
+                        <td style={{ ...cellStyle, textAlign: "center" }}>{skill?.term2Value || ""}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                {/* Right column: Health / Attendance / Student Status,
+                    stacked. The column stretches to the left table's height
+                    (flex "stretch" on the parent); each table's flex-grow is
+                    set to its own row count so all three share that height
+                    proportionally to how many rows they each have. */}
+                <div style={{ flex: "2 1 0%", display: "flex", flexDirection: "column", gap: "6px" }}>
+                  {rightTables.map(({ title, rows }, ti) => {
+                    const rowCount = rows.length + 1; // +1 header
+                    return (
+                      <table key={title} style={{ ...tableStyle, flex: `${rowCount} 1 0%`, height: "100%" }}>
+                        <tbody style={{ height: "100%" }}>
+                          <tr style={{ height: `${100 / rowCount}%` }}>
+                            <td colSpan={2} style={{ ...headerCellStyle, textAlign: "center" }}>{title}</td>
+                          </tr>
+                          {rows.map(([label, value], i) => (
+                            <tr key={i} style={{ height: `${100 / rowCount}%` }}>
+                              <td style={{ ...cellStyle, width: "55%", fontWeight: 600, verticalAlign: "middle" }}>{label}</td>
+                              <td style={{ ...cellStyle, width: "45%", verticalAlign: "middle" }}>{value || ""}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* ====== CLASS TEACHER'S REMARK — bottom-most, full-width ====== */}
+          <table className="remark-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: "15px", border: "1px solid #333", borderTop: "none", marginTop: "6px" }}>
             <tbody>
-              <tr style={{ backgroundColor: "#d9d9d9", fontWeight: "bold" }}>
-                <td style={{ border: "1px solid #333", padding: "3px 6px" }}>Class Teacher Evaluation</td>
-                <td style={{ border: "1px solid #333", padding: "3px 6px", textAlign: "center", width: "25%" }}>TERM - 1st</td>
-                <td style={{ border: "1px solid #333", padding: "3px 6px", textAlign: "center", width: "25%" }}>TERM - 2nd</td>
-              </tr>
-              {((reportData as any)?.lifeSkills || []).map((row: any) => (
-                <tr key={row.skillName}>
-                  <td style={{ border: "1px solid #333", padding: "3px 6px" }}>{row.skillName}</td>
-                  <td style={{ border: "1px solid #333", padding: "3px 6px", textAlign: "center" }}>{row.term1Value}</td>
-                  <td style={{ border: "1px solid #333", padding: "3px 6px", textAlign: "center" }}>{row.term2Value}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {/* ====== HEALTH STATUS (fill in on screen; not saved yet) ====== */}
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11px", border: "1.5px solid #111", borderTop: "none", marginTop: "10px" }}>
-            <tbody>
               <tr>
-                <td style={{ border: "1px solid #333", padding: "3px 6px", fontWeight: 600, width: "15%" }}>Height</td>
-                <td style={{ border: "1px solid #333", padding: "3px 6px", width: "35%" }}>
-                  {(reportData as any)?.health?.height}
+                <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "bold", width: "22%", textAlign: "center", backgroundColor: "#fff" }}>
+                  Class Teacher's Remark
                 </td>
-                <td style={{ border: "1px solid #333", padding: "3px 6px", fontWeight: 600, width: "15%" }}>Weight</td>
-                <td style={{ border: "1px solid #333", padding: "3px 6px", width: "35%" }}>
-                  {(reportData as any)?.health?.weight}
-                </td>
-              </tr>
-              <tr>
-                <td style={{ border: "1px solid #333", padding: "3px 6px", fontWeight: 600, width: "15%" }}>Blood Group</td>
-                <td style={{ border: "1px solid #333", padding: "3px 6px", width: "35%" }}>
-                  {(reportData as any)?.health?.bloodGroup}
-                </td>
-                <td style={{ border: "1px solid #333", padding: "3px 6px", fontWeight: 600, width: "15%" }}>Dental Hygiene</td>
-                <td style={{ border: "1px solid #333", padding: "3px 6px", width: "35%" }}>
-                  {(reportData as any)?.health?.dentalHygiene}
-                </td>
-              </tr>
-              <tr>
-                <td style={{ border: "1px solid #333", padding: "3px 6px", fontWeight: 600 }}>Passed and Promoted to Class</td>
-                <td style={{ border: "1px solid #333", padding: "3px 6px" }}>
-                  {(reportData as any)?.health?.passedPromotedToClass}
-                </td>
-                <td style={{ border: "1px solid #333", padding: "3px 6px", fontWeight: 600 }}>School Reopen</td>
-                <td style={{ border: "1px solid #333", padding: "3px 6px" }}>
-                  {(reportData as any)?.health?.schoolReopen}
+                <td style={{ border: "1px solid #333", padding: "6px 10px", height: "45px", verticalAlign: "top", fontSize: "13px" }}>
+                  {(reportData as any)?.health?.classTeacherRemark || ""}
                 </td>
               </tr>
             </tbody>
           </table>
 
-          <div className="print-signatures" style={{ marginTop: "40px", display: "flex", justifyContent: "space-between", alignItems: "flex-end", padding: "0 10px" }}>
+          {/* Both signature blocks share the SAME reserved height above
+              their line (52px = the Principal's 48px signature image +
+              4px margin from PrintSignature), even though Class Teacher
+              has no image to show there. That is what keeps both lines —
+              and both "Class Teacher" / "Principal" labels — level with
+              each other instead of the line floating at a different
+              height on each side (which is what "upar neeche" was). */}
+          <div className="print-signatures" style={{ marginTop: "40px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: "0 10px" }}>
             <div style={{ textAlign: "center" }}>
-              <div style={{ borderTop: "1.5px solid #222", paddingTop: "6px", width: "140px" }}>
+              <div style={{ height: "52px" }} />
+              <div style={{ borderTop: "1.5px solid #222", paddingTop: "6px", width: "140px", margin: "0 auto" }}>
                 <p style={{ fontSize: "12px", fontWeight: "bold", margin: 0 }}>Class Teacher</p>
               </div>
             </div>
@@ -737,21 +784,38 @@ const ConsolidatedReportCard: React.FC = () => {
             border: 2px solid #111 !important;
             box-shadow: none !important;
             min-width: unset !important;
+            zoom: var(--print-zoom, 1) !important;
           }
           body { margin: 0 !important; padding: 0 !important; }
           aside, nav, .sidebar, [class*="sidebar"], [class*="TopNavbar"] { display: none !important; }
           main, [class*="ml-64"], [class*="main-content"] { margin-left: 0 !important; padding: 0 !important; width: 100% !important; }
-        @page { size: A4 portrait; margin: 8mm; }
+        @page { size: A4 portrait; margin: 4mm; }
           tr { page-break-inside: avoid; }
           table { font-size: 10px; }
-          #print-area { padding: 8px 14px !important; }
-          #print-area table td, #print-area table th { padding: 2px 4px !important; }
+          #print-area { padding: 10px 16px !important; border-width: 1px !important; }
+          #print-area table td, #print-area table th { padding: 5px 7px !important; }
           .report-print-wrap { padding: 0 !important; }
-          #print-area table { font-size: 9px !important; line-height: 1.2 !important; }
-          #print-area h1.school-name-title { font-size: 30px !important; }
-          #print-area img[alt="School Logo"] { width: 60px !important; height: 60px !important; }
-          #print-area p { margin-top: 2px !important; margin-bottom: 2px !important; }
-          #print-area .print-signatures { margin-top: 14px !important; }
+          #print-area table { font-size: 13px !important; line-height: 1.3 !important; }
+          #print-area h1.school-name-title { font-size: 32px !important; }
+          #print-area img[alt="School Logo"] { width: 64px !important; height: 64px !important; }
+          #print-area img[alt="Student"], #print-area div[style*="98px"] { width: 78px !important; height: 92px !important; }
+          #print-area p { font-size: inherit; }
+          #print-area .academic-heading + div { margin-top: 4px !important; }
+          #print-area p { margin-top: 3px !important; margin-bottom: 3px !important; }
+          #print-area .print-signatures { margin-top: 24px !important; }
+          /* The Student Info block and the Class Teacher Evaluation / Health
+             section below the marks table are plain <div>/<span> layouts,
+             not <table> cells, so the "table { font-size: 9px }" rule above
+             never reaches them — they kept their larger on-screen sizes
+             (13-15px) and that extra height is what pushed the signature
+             block onto a second page. Shrink them for print specifically. */
+          #print-area .student-info-block { font-size: 13px !important; line-height: 1.5 !important; padding: 6px 12px !important; margin-top: 5px !important; margin-bottom: 5px !important; }
+          #print-area .skills-health-row { font-size: 12px !important; margin-top: 8px !important; }
+          #print-area .skills-health-row td { padding: 4px 8px !important; font-size: 12px !important; }
+          #print-area .skills-health-row tr:first-child td { font-size: 13.5px !important; }
+          #print-area .remark-table td, #print-area .result-strip-table td { padding: 5px 8px !important; font-size: 13px !important; }
+          #print-area .result-strip-table tr:last-child td { font-size: 15px !important; }
+          #print-area .academic-heading { margin: 6px 0 4px 0 !important; font-size: 14px !important; }
           #print-area span[contenteditable] { min-height: 0 !important; display: block; }
           /* Watermark stays centered inside the report card (same as on screen),
              always visible whether or not "Background graphics" is enabled. */

@@ -22,6 +22,7 @@ import {
   FiShield,
   FiClipboard,
   FiBookOpen,
+  FiStar,
   FiSun,
   FiMoon,
 } from "react-icons/fi";
@@ -54,6 +55,7 @@ const navItems: NavItem[] = [
   { label: "My Students", icon: FiUsers, path: "/teacher/my-students" },
   { label: "Mark Attendance", icon: FiCheckSquare, path: "/teacher/attendance" },
   { label: "Enter Marks", icon: FiEdit3, path: "/teacher/marks" },
+  { label: "Enter Skill", icon: FiStar, path: "/teacher/skills" },
   { label: "Homework", icon: FiBookOpen, path: "/teacher/homework" },
   { label: "My Timetable", icon: FiCalendar, path: "/teacher/timetable" },
   { label: "My Leave", icon: FiFileText, path: "/teacher/leave" },

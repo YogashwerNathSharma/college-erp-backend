@@ -54,6 +54,15 @@ export const getReportCardPrintExtrasService = async (
     where: { tenantId, studentId, academicYearId },
   });
 
+  // School Reopen is admin-set ONCE per class per academic year (not per
+  // student, not teacher-editable) — always read it from the master, never
+  // from the per-student ReportCardHealth row.
+  const schoolReopenMaster = exam
+    ? await prisma.schoolReopenMaster.findFirst({
+        where: { tenantId, academicYearId: exam.academicYearId, classId: exam.classId, isActive: true },
+      })
+    : null;
+
   return {
     lifeSkills,
     health: {
@@ -62,7 +71,8 @@ export const getReportCardPrintExtrasService = async (
       bloodGroup: health?.bloodGroup || "",
       dentalHygiene: health?.dentalHygiene || "",
       passedPromotedToClass: health?.passedPromotedToClass || "",
-      schoolReopen: health?.schoolReopen || "",
+      schoolReopen: schoolReopenMaster?.name || health?.schoolReopen || "",
+      classTeacherRemark: health?.classTeacherRemark || "",
     },
   };
 };

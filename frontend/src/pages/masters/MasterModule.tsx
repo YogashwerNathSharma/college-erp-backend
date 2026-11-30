@@ -156,9 +156,20 @@ export default function MasterModule() {
     setBulkLoading(true);
     try {
       const res = await axios.post(getFullUrl(`/api/masters/${selectedModel}/bulk`), { entries: rows });
-      alert(res.data?.message || "Bulk add complete");
-      setShowBulkForm(false);
-      fetchEntries(selectedModel, 1);
+      const data = res.data?.data;
+      const errorList: any[] = Array.isArray(data?.errors) ? data.errors : [];
+      let message = res.data?.message || "Bulk add complete";
+      if (errorList.length > 0) {
+        const preview = errorList.slice(0, 5).map((e: any) => `Row ${e.row}: ${e.error}`).join("\n");
+        message += `\n\n${preview}${errorList.length > 5 ? `\n...and ${errorList.length - 5} more` : ""}`;
+      }
+      alert(message);
+      // Keep the modal open when nothing was created, so the admin can see
+      // the error above and fix the form without re-typing everything.
+      if ((data?.success || 0) > 0) {
+        setShowBulkForm(false);
+        fetchEntries(selectedModel, 1);
+      }
     } catch (err: any) { alert(err.response?.data?.message || err.message || "Bulk add failed"); } finally { setBulkLoading(false); }
   };
   const bulkMultiField = fields.find((f) => f.name === "name" && f.type === "text") || fields.find((f) => f.required && f.type === "text");

@@ -174,9 +174,12 @@ export default function TeacherMarksRegister({ examId, sectionId }: TeacherMarks
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows]);
 
-  const gradeFor = (marks: number | null): string => {
-    if (marks === null || !bands.length) return "";
-    const band = bands.find((b) => marks >= b.min && marks <= b.max);
+  const gradeFor = (marks: number | null, maxMarks: number): string => {
+    if (marks === null || !bands.length || !maxMarks) return "";
+    // Grade bands are defined as percentage ranges, so marks must be
+    // converted to a percentage of maxMarks before matching a band.
+    const percent = (marks / maxMarks) * 100;
+    const band = bands.find((b) => percent >= b.min && percent <= b.max);
     return band?.grade || "";
   };
 
@@ -361,7 +364,7 @@ export default function TeacherMarksRegister({ examId, sectionId }: TeacherMarks
                     {shownSubjects.map((sub) => {
                       const c = row.cells[sub.subjectId] || { marks: null, status: "PRESENT" as MarkStatus };
                       const appeared = c.status === "PRESENT";
-                      const grade = appeared ? gradeFor(c.marks) : STATUS_SHORT[c.status];
+                      const grade = appeared ? gradeFor(c.marks, sub.maxMarks) : STATUS_SHORT[c.status];
                       return (
                         <Fragment key={sub.subjectId}>
                           <td className="px-2 py-1 border-l border-gray-200">

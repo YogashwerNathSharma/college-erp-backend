@@ -572,14 +572,52 @@ export const generateResultService = async (
   });
   if (!exam) throw new Error("Exam not found");
 
-  const examSubjects = await prisma.examSubject.findMany({
+  let examSubjects = await prisma.examSubject.findMany({
     where: { examId, tenantId, isDeleted: false },
   });
+  // Resolve a default max/passing from the Masters marking scheme matching
+  // this exam's name (same lookup Marks Entry uses), for any subject with no
+  // explicit max configured.
+  const schemes = await prisma.markingScheme.findMany({
+    where: { tenantId, isActive: true },
+  });
+  const normName = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const examKeyName = normName(exam.name);
+  const scheme =
+    schemes.find((s) => normName(s.name) === examKeyName) ||
+    schemes.find((s) => examKeyName && normName(s.name).includes(examKeyName)) ||
+    null;
+  const schemeMax = scheme ? Number(scheme.maxMarks) : 100;
+  const schemePass = scheme ? Number(scheme.passingMarks) : 33;
+
+  // If this exam has NO ExamSubject rows configured at all (common when
+  // "Add Subjects" was skipped but marks were entered anyway via Marks
+  // Entry, which builds its subject list on the fly from the class's
+  // subjects), fall back to that same resolution here — otherwise results
+  // see an empty subject list and totalMaxMarks stays 0 even though marks
+  // exist. Matches the per-class subjects for this exam's class+year.
+  if (examSubjects.length === 0) {
+    const classSubjects = await prisma.subject.findMany({
+      where: { classId: exam.classId, academicYearId: exam.academicYearId, tenantId, isDeleted: false },
+    });
+    examSubjects = classSubjects.map((s) => ({ subjectId: s.id, maxMarks: schemeMax, passingMarks: schemePass })) as any;
+  } else {
+    for (const es of examSubjects) {
+      if (!es.maxMarks || es.maxMarks <= 0) es.maxMarks = schemeMax;
+    }
+  }
   const totalMaxMarks = examSubjects.reduce((sum, es) => sum + es.maxMarks, 0);
 
-  const allMarks = await prisma.marksEntry.findMany({
+  // Only students of this exam's class (and section, if the exam is section-specific)
+  const enrollWhere = { classId: exam.classId, academicYearId: exam.academicYearId, tenantId, status: "active", isDeleted: false };
+  if (exam.sectionId) enrollWhere.sectionId = exam.sectionId;
+  const enrollments = await prisma.enrollment.findMany({ where: enrollWhere, select: { studentId: true } });
+  const allowedStudentIds = new Set(enrollments.map((e) => e.studentId));
+
+  const allMarks = (await prisma.marksEntry.findMany({
     where: { examId, tenantId, isDeleted: false },
-  });
+  })).filter((m) => allowedStudentIds.size === 0 || allowedStudentIds.has(m.studentId));
+
 
   const studentMarksMap: Record<string, typeof allMarks> = {};
   allMarks.forEach((m) => {
@@ -740,14 +778,32 @@ export const getResultsService = async (
     where: { id: { in: studentIds } },
   });
 
+  // Section of each student (from their enrollment for this exam's academic year)
+  const exam = await prisma.exam.findFirst({ where: { id: examId, tenantId }, select: { academicYearId: true, classId: true } });
+  const enrolls = exam
+    ? await prisma.enrollment.findMany({
+        where: { studentId: { in: studentIds }, academicYearId: exam.academicYearId, tenantId, isDeleted: false },
+        select: { studentId: true, sectionId: true },
+      })
+    : [];
+  const sectionIds = [...new Set(enrolls.map((e) => e.sectionId).filter(Boolean))];
+  const sections = sectionIds.length
+    ? await prisma.section.findMany({ where: { id: { in: sectionIds } }, select: { id: true, name: true } })
+    : [];
+  const sectionNameById = new Map(sections.map((s) => [s.id, s.name]));
+  const sectionByStudent = new Map(enrolls.map((e) => [e.studentId, e.sectionId]));
+
   return results.map((r) => {
     const student = students.find((s) => s.id === r.studentId);
+    const sid = sectionByStudent.get(r.studentId) || null;
     return {
       ...r,
       studentName: student
         ? formatStudentName(student.firstName, student.lastName)
         : "Unknown",
       admissionNo: student?.admissionNo || "",
+      sectionId: sid,
+      sectionName: sid ? sectionNameById.get(sid) || "" : "",
     };
   });
 };
@@ -772,11 +828,32 @@ export const getReportCardService = async (
   });
   if (!student) throw new Error("Student not found");
 
-  const examSubjects = await prisma.examSubject.findMany({
+  let examSubjects = await prisma.examSubject.findMany({
     where: { examId, tenantId, isDeleted: false },
   });
 
-  const subjectIds = examSubjects.map((es) => es.subjectId);
+  // Same fallback as generateResultService / getMarksService: if this exam
+  // never had "Add Subjects" completed (ExamSubject rows = none) but marks
+  // were still entered via Marks Entry (which builds its own subject list on
+  // the fly), resolve the same class-subjects + Marking Scheme default here —
+  // otherwise the report card shows zero subjects despite marks existing.
+  if (examSubjects.length === 0) {
+    const schemes = await prisma.markingScheme.findMany({ where: { tenantId, isActive: true } });
+    const normName = (v: any) => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const examKeyName = normName(exam.name);
+    const scheme =
+      schemes.find((s: any) => normName(s.name) === examKeyName) ||
+      schemes.find((s: any) => examKeyName && normName(s.name).includes(examKeyName)) ||
+      null;
+    const schemeMax = scheme ? Number(scheme.maxMarks) : 100;
+    const schemePass = scheme ? Number(scheme.passingMarks) : 33;
+    const classSubjects = await prisma.subject.findMany({
+      where: { classId: exam.classId, academicYearId: exam.academicYearId, tenantId, isDeleted: false },
+    });
+    examSubjects = classSubjects.map((s: any) => ({ subjectId: s.id, maxMarks: schemeMax, passingMarks: schemePass })) as any;
+  }
+
+  const subjectIds = examSubjects.map((es: any) => es.subjectId);
   const subjects = await prisma.subject.findMany({
     where: { id: { in: subjectIds } },
   });
@@ -1081,9 +1158,30 @@ export const getConsolidatedReportService = async (
   // 7. Get exam subjects for each exam + all marks for this student
   const examIds = exams.map((e) => e.id);
 
-  const allExamSubjects = await prisma.examSubject.findMany({
+  let allExamSubjects = await prisma.examSubject.findMany({
     where: { examId: { in: examIds }, tenantId, isDeleted: false },
   });
+
+  // Same fallback as generateResultService / getReportCardService: any exam
+  // in this list with ZERO ExamSubject rows (subjects were never explicitly
+  // added, but marks were entered via Marks Entry) gets a virtual subject
+  // list built from this class's subjects + the matching Marking Scheme —
+  // otherwise that exam contributes nothing to the consolidated report.
+  const examIdsWithSubjects = new Set(allExamSubjects.map((es: any) => es.examId));
+  const examsMissingSubjects = exams.filter((e: any) => !examIdsWithSubjects.has(e.id));
+  if (examsMissingSubjects.length > 0) {
+    const classSubjects = await prisma.subject.findMany({
+      where: { classId, academicYearId, tenantId, isDeleted: false },
+    });
+    const fallbackRows: any[] = [];
+    for (const e of examsMissingSubjects) {
+      const fbMax = schemeMaxForExam(e.name) || 100;
+      for (const s of classSubjects) {
+        fallbackRows.push({ examId: e.id, subjectId: s.id, maxMarks: fbMax, passingMarks: Math.round(fbMax * 0.33) });
+      }
+    }
+    allExamSubjects = [...allExamSubjects, ...fallbackRows];
+  }
 
   const allMarks = await prisma.marksEntry.findMany({
     where: {

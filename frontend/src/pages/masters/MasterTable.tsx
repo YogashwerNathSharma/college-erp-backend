@@ -130,6 +130,9 @@ export default function MasterTable({ entries, fields, loading, pagination, onPa
   const isHiddenField = (name: string) => {
     if (isTimetableSlot && TIMETABLE_FIELDS.some(f => f.name === name)) return false;
     if (name === "academicYearId") return true; // shown as academicYearName instead
+    // classId / sectionId are meaningful lookup columns (e.g. Student Skill's
+    // Class), unlike internal ids such as tenantId — keep them visible.
+    if (name === "classId" || name === "sectionId") return false;
     return [/^(id|_id)$/i, /Id$/, /^(tenantId|createdAt|updatedAt|deletedAt|isDeleted|isActive)$/].some(p => p.test(name));
   };
   const yearColumn: FieldConfig[] = entries.some((e: any) => e && e.academicYearName !== undefined)

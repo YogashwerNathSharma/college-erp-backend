@@ -120,6 +120,9 @@ export async function listEntries(req: Request, res: Response) {
     const where: any = {};
     if (tenantId) where.tenantId = tenantId;
     if (req.query.academicYearId) where.academicYearId = req.query.academicYearId as string;
+    // Generic class filter — applies to any master that has a classId field
+    // (Student Skill, Timetable Slot, etc.), so admins can scope by class.
+    if (req.query.classId) where.classId = req.query.classId as string;
 
     // Safely attempt the full query; fall back without isActive/orderBy if model lacks them
     let hasIsActive = true;

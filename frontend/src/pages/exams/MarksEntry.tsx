@@ -297,9 +297,12 @@ const MarksEntry: React.FC = () => {
   const gradeForMarks = (marks: number, maxMarks: number): string => {
     if (!gradeScale.length) return "";
     if (!maxMarks || maxMarks <= 0) return "";
-    // Grade bands are stored as RAW MARKS ranges (e.g. A+ = 55..60 for a 60-mark subject),
-    // not percentages. Match the entered marks directly against the band.
-    const m = Math.round(marks * 100) / 100;
+    // Grade bands are stored as PERCENTAGE ranges (0-100), the same scale the
+    // backend report card uses. Convert the raw marks to a percentage of this
+    // subject's max marks first, so FA (out of 20) and SA (out of 60) land on
+    // the same scale — e.g. 18/20 = 90% and 54/60 = 90% both match the same band.
+    const pct = (marks / maxMarks) * 100;
+    const m = Math.round(pct * 100) / 100;
     const band = gradeScale.find(
       (g) => m >= g.minPercentage && m <= g.maxPercentage
     );

@@ -23,6 +23,8 @@ interface ResultItem {
   studentId: string;
   studentName: string;
   admissionNo: string;
+  sectionId?: string | null;
+  sectionName?: string;
   totalMarks: number;
   totalMaxMarks: number;
   percentage: number;
@@ -54,6 +56,7 @@ const Results: React.FC = () => {
 
   const [exam, setExam] = useState<Exam | null>(null);
   const [results, setResults] = useState<ResultItem[]>([]);
+  const [sectionFilter, setSectionFilter] = useState<string>("all");
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<any[]>([]);
@@ -134,17 +137,30 @@ const fetchResults = async () => {
   }
 };
 
-  // Summary stats
-  const totalStudents = results.length;
-  const passed = results.filter(
+
+  // Section options from the results themselves
+  const sectionOptions = Array.from(
+    new Map(
+      results
+        .filter((r) => r.sectionId)
+        .map((r) => [r.sectionId as string, r.sectionName || "Section"])
+    ).entries()
+  );
+  const visibleResults =
+    sectionFilter === "all"
+      ? results
+      : results.filter((r) => r.sectionId === sectionFilter);
+
+  const totalStudents = visibleResults.length;
+  const passed = visibleResults.filter(
     (r) => r.status?.toLowerCase() === "pass"
   ).length;
   const failed = totalStudents - passed;
   const highestPercentage =
-    results.length > 0 ? Math.max(...results.map((r) => r.percentage)) : 0;
+    visibleResults.length > 0 ? Math.max(...visibleResults.map((r) => r.percentage)) : 0;
   const averagePercentage =
-    results.length > 0
-      ? results.reduce((acc, r) => acc + r.percentage, 0) / results.length
+    visibleResults.length > 0
+      ? visibleResults.reduce((acc, r) => acc + r.percentage, 0) / visibleResults.length
       : 0;
 
   if (loading) {
@@ -195,6 +211,25 @@ const fetchResults = async () => {
             {results.length > 0 ? "Regenerate Results" : "Generate Results"}
           </button>
         </div>
+
+        {/* Section filter */}
+        {results.length > 0 && sectionOptions.length > 0 && (
+          <div className="mb-4 flex items-center gap-3">
+            <label className="text-sm font-medium text-gray-700">Section</label>
+            <select
+              value={sectionFilter}
+              onChange={(e) => setSectionFilter(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+            >
+              <option value="all">All sections ({results.length})</option>
+              {sectionOptions.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name} ({results.filter((r) => r.sectionId === id).length})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* YN-UDP Designer Template Panel */}
         {results.length > 0 && (
@@ -467,7 +502,7 @@ const fetchResults = async () => {
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
-                  {results.map((result) => (
+                  {visibleResults.map((result) => (
                     <tr
                       key={result.id || result.studentId}
                       className="hover:bg-gray-50 transition-colors"

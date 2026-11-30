@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import MasterTable from "./MasterTable";
 import MasterForm from "./MasterForm";
+import BulkAddForm from "./BulkAddForm";
 
 const RECENT_COLORS = [
   { iconBg: "bg-blue-500", lightBg: "bg-blue-50 dark:bg-blue-950/50" },
@@ -95,6 +96,10 @@ export default function MasterModule() {
   const [showInactive, setShowInactive] = useState(false);
   const [yearFilter, setYearFilter] = useState("");
   const [yearOptions, setYearOptions] = useState<{ id: string; name: string }[]>([]);
+  const [classFilter, setClassFilter] = useState("");
+  const [classOptions, setClassOptions] = useState<{ id: string; name: string }[]>([]);
+  const [showBulkForm, setShowBulkForm] = useState(false);
+  const [bulkLoading, setBulkLoading] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingEntry, setEditingEntry] = useState<any>(null);
   const [formLoading, setFormLoading] = useState(false);
@@ -112,10 +117,19 @@ export default function MasterModule() {
       .catch(() => setYearOptions([]));
   }, []);
 
+  useEffect(() => {
+    axios.get(getFullUrl(`/api/class`))
+      .then((res) => {
+        const list = res.data?.data || res.data || [];
+        setClassOptions(Array.isArray(list) ? list.map((c: any) => ({ id: c.id, name: c.name })) : []);
+      })
+      .catch(() => setClassOptions([]));
+  }, []);
+
   const fetchEntries = useCallback(async (modelKey: string, page = 1) => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ page: page.toString(), limit: "25", search, showInactive: showInactive.toString(), ...(yearFilter && { academicYearId: yearFilter }) });
+      const params = new URLSearchParams({ page: page.toString(), limit: "25", search, showInactive: showInactive.toString(), ...(yearFilter && { academicYearId: yearFilter }), ...(classFilter && { classId: classFilter }) });
       const res = await axios.get(getFullUrl(`/api/masters/${modelKey}?${params}`));
       if (res.data.success) {
         setEntries(res.data.data);
@@ -123,11 +137,11 @@ export default function MasterModule() {
         if (res.data.config?.fields) setFields(getEffectiveFields(modelKey, res.data.config.fields));
       }
     } catch (err) { console.error("Failed to load entries:", err); } finally { setLoading(false); }
-  }, [search, showInactive, yearFilter]);
+  }, [search, showInactive, yearFilter, classFilter]);
 
-  useEffect(() => { if (selectedModel) fetchEntries(selectedModel); }, [selectedModel, search, showInactive, yearFilter, fetchEntries]);
+  useEffect(() => { if (selectedModel) fetchEntries(selectedModel); }, [selectedModel, search, showInactive, yearFilter, classFilter, fetchEntries]);
   const handleCategoryClick = (category: MasterCategory) => { setSelectedCategory(category); setCurrentView("child_grid"); };
-  const handleModelClick = (model: MasterModel) => { setSelectedModel(model.key); setSelectedModelLabel(model.label); setSearch(""); setPagination({ page: 1, limit: 25, total: 0, totalPages: 0, hasNext: false, hasPrev: false }); setCurrentView("table_view"); };
+  const handleModelClick = (model: MasterModel) => { setSelectedModel(model.key); setSelectedModelLabel(model.label); setSearch(""); setYearFilter(""); setClassFilter(""); setPagination({ page: 1, limit: 25, total: 0, totalPages: 0, hasNext: false, hasPrev: false }); setCurrentView("table_view"); };
   const handleBackToCategories = () => { setSelectedCategory(null); setSelectedModel(null); setCurrentView("categories"); };
   const handleBackToChildGrid = () => { setSelectedModel(null); setCurrentView("child_grid"); };
   const handleCreate = () => { setEditingEntry(null); setShowForm(true); };
@@ -137,19 +151,45 @@ export default function MasterModule() {
   const handleClone = async (id: string) => { if (!selectedModel) return; try { await axios.post(getFullUrl(`/api/masters/${selectedModel}/${id}/clone`)); fetchEntries(selectedModel, pagination.page); } catch (err) { console.error("Clone failed:", err); } };
   const handleExport = async () => { if (!selectedModel) return; try { const res = await axios.get(getFullUrl(`/api/masters/${selectedModel}/export`)); if (res.data.success) { const blob = new Blob([JSON.stringify(res.data.data, null, 2)], { type: "application/json" }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `${selectedModel}-export.json`; a.click(); URL.revokeObjectURL(url); } } catch (err) { console.error("Export failed:", err); } };
   const handleFormSubmit = async (data: any) => { if (!selectedModel) return; setFormLoading(true); try { if (editingEntry) { const id = getEntryId(editingEntry); if (!id) throw new Error("This record has no valid ID and cannot be updated."); await axios.put(getFullUrl(`/api/masters/${selectedModel}/${id}`), data); } else { await axios.post(getFullUrl(`/api/masters/${selectedModel}`), data); } setShowForm(false); setEditingEntry(null); fetchEntries(selectedModel, pagination.page); } catch (err: any) { alert(err.response?.data?.message || err.message || "Operation failed"); } finally { setFormLoading(false); } };
+  const handleBulkSubmit = async (rows: Record<string, any>[]) => {
+    if (!selectedModel) return;
+    setBulkLoading(true);
+    try {
+      const res = await axios.post(getFullUrl(`/api/masters/${selectedModel}/bulk`), { entries: rows });
+      alert(res.data?.message || "Bulk add complete");
+      setShowBulkForm(false);
+      fetchEntries(selectedModel, 1);
+    } catch (err: any) { alert(err.response?.data?.message || err.message || "Bulk add failed"); } finally { setBulkLoading(false); }
+  };
+  const bulkMultiField = fields.find((f) => f.name === "name" && f.type === "text") || fields.find((f) => f.required && f.type === "text");
+  const showClassFilter = fields.some((f) => f.name === "classId");
+  const showYearFilterGeneric = fields.some((f) => f.name === "academicYearId");
 
   return (
     <div className="h-[calc(100vh-64px)] w-full bg-gray-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 overflow-y-auto p-4 md:p-6 [scrollbar-gutter:stable]">
       {currentView === "categories" && <div className="max-w-7xl mx-auto space-y-6 animate-fadeIn"><div className="border-b border-slate-200 dark:border-slate-800 pb-4 flex items-center gap-3"><button onClick={() => navigate("/dashboard")} className="md:hidden p-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 transition-colors flex-shrink-0 tap-target" aria-label="Back"><ArrowLeft size={18} /></button><div><h1 className="text-lg md:text-2xl font-bold flex items-center gap-2"><Grid className="text-indigo-500" size={24} />Master Control Setup</h1><p className="text-xs text-slate-400 mt-1">Select any architecture base matrix block to handle child structural models</p></div></div><div className="grid grid-cols-4 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-5 gap-1.5 sm:gap-3">{categories.map((category, index) => { const color = RECENT_COLORS[index % RECENT_COLORS.length]; return <button key={category.id} onClick={() => handleCategoryClick(category)} className={`flex flex-col items-center gap-1 py-2 sm:py-3 px-1 sm:px-2 rounded-lg ${color.lightBg} hover:scale-105 transition-all duration-200 group relative outline-none active:scale-95 cursor-pointer`}><div className={`w-7 h-7 sm:w-9 sm:h-9 md:w-10 md:h-10 rounded-md sm:rounded-lg ${color.iconBg} flex items-center justify-center`}>{getCategoryIcon(category.icon, 16)}</div><span className="text-[9px] sm:text-[10px] md:text-xs font-medium text-slate-600 dark:text-slate-300 truncate w-full text-center leading-tight">{category.label}</span></button>; })}</div></div>}
       {currentView === "child_grid" && selectedCategory && <div className="max-w-7xl mx-auto space-y-6 animate-fadeIn"><div className="flex items-center gap-4 border-b border-slate-200 dark:border-slate-800 pb-4"><button onClick={handleBackToCategories} className="p-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors cursor-pointer flex items-center justify-center" title="Back to Main Menu"><ArrowLeft size={20} /></button><div><div className="flex items-center gap-2"><span>{getCategoryIcon(selectedCategory.icon, 20, "text-indigo-400")}</span><h1 className="text-lg md:text-xl font-bold text-slate-900 dark:text-white">{selectedCategory.label}</h1></div><p className="text-xs text-slate-400 mt-0.5">Select a master target collection mapping below</p></div></div><div className="grid grid-cols-4 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-5 gap-1.5 sm:gap-3">{selectedCategory.models.map((model, idx) => <button key={model.key} onClick={() => handleModelClick(model)} className={`flex flex-col items-center gap-1 py-2 sm:py-3 px-1 sm:px-2 rounded-lg ${RECENT_COLORS[idx % RECENT_COLORS.length].lightBg} hover:scale-105 transition-all duration-200 active:scale-95 cursor-pointer`}><div className={`w-7 h-7 sm:w-9 sm:h-9 rounded-md sm:rounded-lg ${RECENT_COLORS[idx % RECENT_COLORS.length].iconBg} flex items-center justify-center`}>{getCategoryIcon(model.icon || selectedCategory.icon, 16)}</div><span className="text-[9px] sm:text-[10px] md:text-xs font-medium text-slate-600 dark:text-slate-300 truncate w-full text-center leading-tight">{model.label}</span></button>)}</div></div>}
       {currentView === "table_view" && selectedModel && <div className="max-w-7xl mx-auto animate-fadeIn">
-        {selectedModel === "level-master" && (
-          <div className="flex items-center gap-2 mb-3">
+        {(selectedModel === "level-master" || showYearFilterGeneric || showClassFilter) && (
+          <div className="flex items-center gap-4 mb-3 flex-wrap">
+            {(selectedModel === "level-master" || showYearFilterGeneric) && (
+              <div className="flex items-center gap-2">
             <label className="text-xs text-slate-500">Academic Year</label>
             <select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white dark:bg-slate-900">
               <option value="">All years</option>
               {yearOptions.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
             </select>
+              </div>
+            )}
+            {showClassFilter && (
+              <div className="flex items-center gap-2">
+                <label className="text-xs text-slate-500">Class</label>
+                <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white dark:bg-slate-900">
+                  <option value="">All classes</option>
+                  {classOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+            )}
           </div>
         )}
         <div className="flex items-center justify-between gap-3 mb-4">
@@ -162,12 +202,14 @@ export default function MasterModule() {
           </div>
           <div className="flex items-center gap-2">
             <button onClick={handleCreate} className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700"><Plus size={18} />Add</button>
+            {bulkMultiField && <button onClick={() => setShowBulkForm(true)} className="flex items-center gap-2 px-4 py-2 border border-indigo-200 text-indigo-700 rounded-xl hover:bg-indigo-50 dark:border-indigo-800 dark:text-indigo-300"><Upload size={18} />Bulk Add</button>}
             <button onClick={handleExport} className="hidden sm:flex items-center gap-2 px-4 py-2 border rounded-xl"><Download size={18} />Export</button>
           </div>
         </div>
         <MasterTable entries={entries} fields={fields} loading={loading} search={search} onSearch={setSearch} showInactive={showInactive} onShowInactive={setShowInactive} pagination={pagination} onPageChange={(page) => fetchEntries(selectedModel, page)} onEdit={handleEdit} onDelete={handleDelete} onToggle={handleToggle} onClone={handleClone} />
       </div>}
       {showForm && selectedModel && <MasterForm modelKey={selectedModel} fields={fields} initialData={editingEntry} onSubmit={handleFormSubmit} onClose={() => { setShowForm(false); setEditingEntry(null); }} loading={formLoading} title={`${editingEntry ? "Edit" : "Add"} ${selectedModelLabel}`} />}
+      {showBulkForm && selectedModel && <BulkAddForm fields={fields} onSubmit={handleBulkSubmit} onClose={() => setShowBulkForm(false)} loading={bulkLoading} title={`Bulk Add ${selectedModelLabel}`} />}
     </div>
   );
 }

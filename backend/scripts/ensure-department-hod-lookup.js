@@ -64,7 +64,7 @@ for (const filePath of [sourceConfigPath, distConfigPath]) {
   patchFile(filePath, shelfLevelFrom, shelfLevelTo);
 }
 
-const sourceConfig = fs.readFileSync(sourceConfigPath, "utf8");
+const sourceConfig = fs.readFileSync(sourceConfigPath, "utf8").replace(/\r\n/g, "\n");
 const required = [
   hodTo,
   feeClassesTo,

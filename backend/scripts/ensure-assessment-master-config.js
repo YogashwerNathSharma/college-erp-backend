@@ -20,7 +20,7 @@ function patchFile(filePath) {
 patchFile(sourceConfigPath);
 patchFile(distConfigPath);
 
-const sourceConfig = fs.readFileSync(sourceConfigPath, "utf8");
+const sourceConfig = fs.readFileSync(sourceConfigPath, "utf8").replace(/\r\n/g, "\n");
 if (!sourceConfig.includes("key: 'assessment-master',\n        label: 'Assessment Master',\n        model: 'AssessmentMaster',")) {
   throw new Error("Assessment Master config verification failed: model must be AssessmentMaster");
 }

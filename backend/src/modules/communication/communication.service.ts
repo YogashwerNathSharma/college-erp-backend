@@ -20,6 +20,8 @@ export const createNotice = async (data: any, tenantId: string, createdBy: strin
       tenantId,
       publishedBy: createdBy,
       createdBy,
+      classId: data.classId || null,
+      dueDate: data.dueDate ? new Date(data.dueDate) : null,
       publishDate: data.publishDate ? new Date(data.publishDate) : new Date(),
       expiryDate: data.expiryDate ? new Date(data.expiryDate) : null,
     },
@@ -29,6 +31,7 @@ export const createNotice = async (data: any, tenantId: string, createdBy: strin
 export const getAllNotices = async (tenantId: string, filters?: {
   type?: string;
   targetAudience?: string;
+  classId?: string;
   search?: string;
   page?: number;
   limit?: number;
@@ -40,6 +43,7 @@ export const getAllNotices = async (tenantId: string, filters?: {
   const where: any = { tenantId, isDeleted: false };
   if (filters?.type) where.type = filters.type;
   if (filters?.targetAudience) where.targetAudience = filters.targetAudience;
+  if (filters?.classId) where.classId = filters.classId;
   if (filters?.search) {
     where.OR = [
       { title: { contains: filters.search, mode: "insensitive" } },
@@ -57,7 +61,15 @@ export const getAllNotices = async (tenantId: string, filters?: {
     prisma.notice.count({ where }),
   ]);
 
-  return { notices, total, page, limit, totalPages: Math.ceil(total / limit) };
+  // Resolve publishedBy (a raw User id) to a display name for the UI
+  const userIds = [...new Set(notices.map((n: any) => n.publishedBy).filter(Boolean))];
+  const users = userIds.length
+    ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } })
+    : [];
+  const userNameMap = new Map(users.map((u: any) => [u.id, u.name]));
+  const noticesWithNames = notices.map((n: any) => ({ ...n, publishedByName: userNameMap.get(n.publishedBy) || "Admin" }));
+
+  return { notices: noticesWithNames, total, page, limit, totalPages: Math.ceil(total / limit) };
 };
 
 export const getNoticeById = async (id: string, tenantId: string) => {
@@ -67,9 +79,24 @@ export const getNoticeById = async (id: string, tenantId: string) => {
 };
 
 export const updateNotice = async (id: string, data: any, tenantId: string) => {
+  const updateData: any = {};
+  if (data.title !== undefined) updateData.title = data.title;
+  if (data.content !== undefined) updateData.content = data.content;
+  if (data.type !== undefined) updateData.type = data.type;
+  if (data.audience !== undefined) updateData.audience = data.audience;
+  if (data.targetAudience !== undefined) updateData.targetAudience = data.targetAudience;
+  if (data.attachmentUrl !== undefined) updateData.attachmentUrl = data.attachmentUrl;
+  if (data.isPinned !== undefined || data.isImportant !== undefined) {
+    updateData.isPinned = data.isPinned === "true" || data.isPinned === true || data.isImportant === "true" || data.isImportant === true;
+  }
+  if (data.classId !== undefined) updateData.classId = data.classId || null;
+  if (data.dueDate !== undefined) updateData.dueDate = data.dueDate ? new Date(data.dueDate) : null;
+  if (data.publishDate !== undefined) updateData.publishDate = data.publishDate ? new Date(data.publishDate) : undefined;
+  if (data.expiryDate !== undefined) updateData.expiryDate = data.expiryDate ? new Date(data.expiryDate) : null;
+
   return prisma.notice.update({
     where: { id, tenantId },
-    data,
+    data: updateData,
   });
 };
 

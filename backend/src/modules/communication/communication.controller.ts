@@ -16,10 +16,11 @@ export const createNoticeHandler = async (req: any, res: Response) => {
 
 export const getAllNoticesHandler = async (req: any, res: Response) => {
   try {
-    const { type, targetAudience, search, page, limit } = req.query;
+    const { type, targetAudience, classId, search, page, limit } = req.query;
     const result = await commService.getAllNotices(req.tenantId, {
       type,
       targetAudience,
+      classId,
       search,
       page: page ? parseInt(page) : 1,
       limit: limit ? parseInt(limit) : 20,

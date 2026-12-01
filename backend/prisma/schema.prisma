@@ -394,6 +394,7 @@ enum NoticeType {
   EXAM
   FEE
   EVENT
+  HOMEWORK
 }
 
 enum NoticeAudience {
@@ -1343,6 +1344,7 @@ model Class {
   sections        Section[]
   enrollments     Enrollment[]
   timetables      Timetable[]
+  notices         Notice[]
   classAgeConfigs ClassAgeConfig[]
   feeStructures   FeeStructure[]
 
@@ -3165,6 +3167,9 @@ model Notice {
   publishedBy   String         @db.ObjectId
   tenantId      String         @db.ObjectId
   tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  classId       String?        @db.ObjectId
+  class         Class?         @relation(fields: [classId], references: [id])
+  dueDate       DateTime?
   publishDate   DateTime?
   expiryDate    DateTime?
   isPinned      Boolean        @default(false)
@@ -3178,6 +3183,7 @@ model Notice {
   @@index([tenantId, type])
   @@index([tenantId, audience])
   @@index([tenantId, isDeleted])
+  @@index([tenantId, type, dueDate])
   @@map("notices")
 }
 

@@ -4,10 +4,12 @@ import { z } from "zod";
 export const createNoticeSchema = z.object({
   title: z.string().min(1, "Title is required").trim(),
   content: z.string().min(1, "Content is required"),
-  type: z.enum(["GENERAL", "ACADEMIC", "EVENT", "EXAM", "FEE", "HOLIDAY", "URGENT"]),
+  type: z.enum(["GENERAL", "ACADEMIC", "EVENT", "EXAM", "FEE", "HOLIDAY", "URGENT", "HOMEWORK"]),
   targetAudience: z.enum(["ALL", "STUDENTS", "TEACHERS", "PARENTS", "STAFF"]).default("ALL"),
   classIds: z.array(z.string()).optional(),
   sectionIds: z.array(z.string()).optional(),
+  classId: z.string().optional(),
+  dueDate: z.string().optional(),
   publishDate: z.string().optional(),
   expiryDate: z.string().optional(),
   attachmentUrl: z.string().optional(),

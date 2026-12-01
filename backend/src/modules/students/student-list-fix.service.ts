@@ -60,6 +60,8 @@ export const getStudentsSimple = async (
         rollNumber: true,
         gender: true,
         dob: true,
+        categoryId: true,
+        religionId: true,
         status: true,
         phone: true,
         email: true,
@@ -94,8 +96,23 @@ export const getStudentsSimple = async (
 
     const total = await prisma.student.count({ where });
 
+    // Resolve categoryId/religionId (raw lookup FKs) to readable names.
+    const categoryIds = [...new Set(students.map((s: any) => s.categoryId).filter(Boolean))];
+    const religionIds = [...new Set(students.map((s: any) => s.religionId).filter(Boolean))];
+    const [categories, religions] = await Promise.all([
+      categoryIds.length ? prisma.category.findMany({ where: { id: { in: categoryIds } }, select: { id: true, name: true } }) : [],
+      religionIds.length ? prisma.religion.findMany({ where: { id: { in: religionIds } }, select: { id: true, name: true } }) : [],
+    ]);
+    const categoryMap = new Map(categories.map((c: any) => [c.id, c.name]));
+    const religionMap = new Map(religions.map((r: any) => [r.id, r.name]));
+    const studentsResolved = students.map((s: any) => ({
+      ...s,
+      category: s.categoryId ? categoryMap.get(s.categoryId) || null : null,
+      religion: s.religionId ? religionMap.get(s.religionId) || null : null,
+    }));
+
     return {
-      students,
+      students: studentsResolved,
       total,
       page,
       limit,

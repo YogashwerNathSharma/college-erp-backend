@@ -310,7 +310,9 @@ export const getMonthlyAdmissionTrendOptimized = async (
   const baseWhere: any = { tenantId, isDeleted: false };
 
   if (academicYearId) {
-    baseWhere.academicYearId = academicYearId;
+    baseWhere.enrollments = {
+      some: { academicYearId, isDeleted: false },
+    };
   }
 
   const admissions = await prisma.student.findMany({

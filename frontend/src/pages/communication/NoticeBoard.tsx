@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
+import { useSearchParams } from "react-router-dom";
 import { getFullUrl } from "../../utils/url";
 import {
   Bell,
@@ -18,7 +19,7 @@ import {
 } from "lucide-react";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
-type NoticeType = "GENERAL" | "ACADEMIC" | "EXAM" | "FEE";
+type NoticeType = "GENERAL" | "ACADEMIC" | "EXAM" | "FEE" | "EVENT" | "HOMEWORK";
 type Audience = "ALL" | "STUDENTS" | "TEACHERS" | "PARENTS";
 
 interface Notice {
@@ -30,13 +31,14 @@ interface Notice {
   isImportant: boolean;
   publishDate: string;
   expiryDate?: string;
+  dueDate?: string;
   publishedBy: string;
   attachments: string[];
   createdAt: string;
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
-const NOTICE_TYPES: NoticeType[] = ["GENERAL", "ACADEMIC", "EXAM", "FEE"];
+const NOTICE_TYPES: NoticeType[] = ["GENERAL", "ACADEMIC", "EXAM", "FEE", "EVENT", "HOMEWORK"];
 const AUDIENCES: Audience[] = ["ALL", "STUDENTS", "TEACHERS", "PARENTS"];
 
 const TYPE_COLORS: Record<NoticeType, string> = {
@@ -44,13 +46,15 @@ const TYPE_COLORS: Record<NoticeType, string> = {
   ACADEMIC: "bg-purple-50 text-purple-700 border-purple-200",
   EXAM: "bg-amber-50 text-amber-700 border-amber-200",
   FEE: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  EVENT: "bg-pink-50 text-pink-700 border-pink-200",
+  HOMEWORK: "bg-orange-50 text-orange-700 border-orange-200",
 };
 
 const AUDIENCE_COLORS: Record<Audience, string> = {
-  ALL: "bg-gray-100 text-gray-700",
-  STUDENTS: "bg-indigo-100 text-indigo-700",
-  TEACHERS: "bg-teal-100 text-teal-700",
-  PARENTS: "bg-rose-100 text-rose-700",
+  ALL: "bg-slate-600 text-white border border-slate-500",
+  STUDENTS: "bg-indigo-600 text-white border border-indigo-500",
+  TEACHERS: "bg-teal-600 text-white border border-teal-500",
+  PARENTS: "bg-rose-600 text-white border border-rose-500",
 };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -103,10 +107,11 @@ function NoticeSkeleton() {
 
 // ─── Main Component ──────────────────────────────────────────────────────────
 export default function NoticeBoard() {
+  const [searchParams] = useSearchParams();
   const [notices, setNotices] = useState<Notice[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterType, setFilterType] = useState<NoticeType | "">("");
+  const [filterType, setFilterType] = useState<NoticeType | "">((searchParams.get("type") as NoticeType) || "");
   const [filterAudience, setFilterAudience] = useState<Audience | "">("");
   const [showForm, setShowForm] = useState(false);
   const [editingNotice, setEditingNotice] = useState<Notice | null>(null);
@@ -125,7 +130,7 @@ export default function NoticeBoard() {
       if (filterAudience) params.targetAudience = filterAudience;
       if (searchQuery) params.search = searchQuery;
 
-      const res = await axios.get(getFullUrl("/api/communication-new/notices"), { headers, params });
+      const res = await axios.get(getFullUrl("/api/communication/notices"), { headers, params });
       const data = res.data?.data;
       const list = Array.isArray(data) ? data : (Array.isArray(data?.notices) ? data.notices : []);
       setNotices(list);
@@ -143,7 +148,7 @@ export default function NoticeBoard() {
   // ─── Delete Notice ─────────────────────────────────────────────────────────
   const handleDelete = async (id: string) => {
     try {
-      await axios.delete(getFullUrl(`/api/communication-new/notices/${id}`), { headers });
+      await axios.delete(getFullUrl(`/api/communication/notices/${id}`), { headers });
       setNotices((prev) => prev.filter((n) => n.id !== id));
       setToast({ message: "Notice deleted successfully", type: "success" });
     } catch {
@@ -275,9 +280,15 @@ export default function NoticeBoard() {
                       <Calendar size={12} />
                       {formatDate(notice.publishDate || notice.createdAt)}
                     </span>
+                    {notice.type === "HOMEWORK" && (
+                      <span className="flex items-center gap-1 text-orange-500 font-medium">
+                        <Calendar size={12} />
+                        Due: {notice.dueDate ? formatDate(notice.dueDate) : "Not set"}
+                      </span>
+                    )}
                     <span className="flex items-center gap-1">
                       <User size={12} />
-                      {notice.publishedBy || "Admin"}
+                      {(notice as any).publishedByName || "Admin"}
                     </span>
                     {notice.attachments?.length > 0 && (
                       <span className="flex items-center gap-1">
@@ -378,6 +389,7 @@ function NoticeFormModal({
     type: notice?.type || ("GENERAL" as NoticeType),
     audience: notice?.audience || ("ALL" as Audience),
     isImportant: notice?.isImportant || false,
+    dueDate: notice?.dueDate ? notice.dueDate.slice(0, 10) : "",
   });
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
@@ -400,14 +412,15 @@ function NoticeFormModal({
       formData.append("type", form.type);
       formData.append("audience", form.audience);
       formData.append("isImportant", String(form.isImportant));
+      if (form.type === "HOMEWORK" && form.dueDate) formData.append("dueDate", form.dueDate);
       if (file) formData.append("attachment", file);
 
       if (notice) {
-        await axios.put(getFullUrl(`/api/communication-new/notices/${notice.id}`), formData, {
+        await axios.put(getFullUrl(`/api/communication/notices/${notice.id}`), formData, {
           headers: { ...headers, "Content-Type": "multipart/form-data" },
         });
       } else {
-        await axios.post(getFullUrl("/api/communication-new/notices"), formData, {
+        await axios.post(getFullUrl("/api/communication/notices"), formData, {
           headers: { ...headers, "Content-Type": "multipart/form-data" },
         });
       }
@@ -487,6 +500,19 @@ function NoticeFormModal({
               </select>
             </div>
           </div>
+
+          {/* Due Date — only for Homework/Assignment notices */}
+          {form.type === "HOMEWORK" && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Due Date</label>
+              <input
+                type="date"
+                value={form.dueDate}
+                onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+                className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+              />
+            </div>
+          )}
 
           {/* Attachment */}
           <div>

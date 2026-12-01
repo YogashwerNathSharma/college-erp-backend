@@ -77,7 +77,7 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
 
       const [totalStudents, totalClasses, totalTeachers, fees, tenant] = await Promise.all([
         academicYearId
-          ? prisma.enrollment.count({ where: enrollmentWhere })
+          ? prisma.student.count({ where: { tenantId, isDeleted: false, enrollments: { some: { academicYearId, status: "active", isDeleted: false } } } })
           : prisma.student.count({ where: { tenantId, isDeleted: false } }),
         prisma.class.count({ where: { tenantId, isDeleted: false, ...(academicYearId ? { academicYearId } : {}) } }),
         prisma.teacher.count({ where: { tenantId, isDeleted: false, ...(academicYearId ? { academicYearId } : {}) } }),
@@ -108,9 +108,10 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
       const attendanceYearFilter: any = academicYearId ? { academicYearId } : {};
       const classYearFilter: any = academicYearId ? { academicYearId } : {};
 
-      const [maleCount, femaleCount, totalAttendanceToday, presentToday, classRecords, weekRecords] = await Promise.all([
+      const [maleCount, femaleCount, otherCount, totalAttendanceToday, presentToday, classRecords, weekRecords] = await Promise.all([
         prisma.student.count({ where: { tenantId, isDeleted: false, gender: "MALE", ...genderEnrollmentFilter } }),
         prisma.student.count({ where: { tenantId, isDeleted: false, gender: "FEMALE", ...genderEnrollmentFilter } }),
+        prisma.student.count({ where: { tenantId, isDeleted: false, gender: "OTHER", ...genderEnrollmentFilter } }),
         prisma.attendance.count({ where: { tenantId, date: { gte: today, lt: tomorrow }, ...attendanceYearFilter } }),
         prisma.attendance.count({ where: { tenantId, date: { gte: today, lt: tomorrow }, status: { in: ["PRESENT", "LATE"] }, ...attendanceYearFilter } }),
         prisma.class.findMany({ where: { tenantId, isDeleted: false, ...classYearFilter }, select: { id: true, name: true } }),
@@ -118,7 +119,6 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
       ]);
 
       const attendanceToday = totalAttendanceToday > 0 ? Math.round((presentToday / totalAttendanceToday) * 100) : null;
-      const otherGenderCount = Math.max(0, totalStudents - maleCount - femaleCount);
       const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       const trendMap = new Map<string, { present: number; total: number }>();
       for (const r of weekRecords) {
@@ -185,6 +185,36 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
         return { name: nameOf(s.firstName, s.lastName), className: e?.class?.name || "", section: e?.section?.name || "" };
       }).filter((b: any) => b.name).slice(0, 10);
 
+      // ─── Today's Timetable (tenant-wide, current day-of-week) ───
+      const DOW_MAP = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
+      const todayDow = DOW_MAP[today.getDay()];
+      const todayTimetableRaw = await prisma.timetable.findMany({
+        where: { tenantId, isDeleted: false, day: todayDow as any, ...(academicYearId ? { class: { academicYearId } } : {}) },
+        orderBy: { period: "asc" },
+        take: 10,
+        include: {
+          subject: { select: { name: true } },
+          class: { select: { name: true } },
+          section: { select: { name: true } },
+        },
+      });
+      const todayTimetable = todayTimetableRaw.map((t: any) => ({
+        subject: t.subject?.name ? `${t.subject.name} (${t.class?.name || ""}-${t.section?.name || ""})` : "Class",
+        period: `Period ${t.period}`,
+      }));
+
+      // ─── Upcoming Assignments / Homework (tenant-wide) ───
+      const assignmentsRaw = await prisma.notice.findMany({
+        where: { tenantId, isDeleted: false, type: "HOMEWORK", OR: [{ dueDate: { gte: today } }, { dueDate: null }] },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: { title: true, dueDate: true, class: { select: { name: true } } },
+      });
+      const assignments = assignmentsRaw.map((a: any) => ({
+        title: a.class?.name ? `${a.title} (${a.class.name})` : a.title,
+        dueDate: a.dueDate ? new Date(a.dueDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : "No due date",
+      }));
+
       // Bounded monthly read: selected academic year, or only the last 12 months
       // when no year is selected. This removes the previous unbounded tenant-wide
       // payment scan from the dashboard hot path.
@@ -214,10 +244,10 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
       return {
         totalStudents, totalClasses, totalPaid, totalPending, totalTeachers,
         attendanceToday, monthlyData, recentPayments, defaulters, insights,
-        genderData: [{ name: "Boys", value: maleCount }, { name: "Girls", value: femaleCount }, { name: "Other", value: otherGenderCount }],
+        genderData: [{ name: "Boys", value: maleCount }, { name: "Girls", value: femaleCount }, { name: "Other", value: otherCount }],
         classWiseStrength, attendanceTrend,
-        todayTimetable: [], events: upcomingEvents, notifications: [], birthdays,
-        announcements: [], upcomingExams: [], tenant,
+        todayTimetable, events: upcomingEvents, notifications: [], birthdays,
+        announcements: [], upcomingExams: [], assignments, tenant,
         academicYearId: academicYearId || null,
       };
     }, DASHBOARD_CACHE_TTL);

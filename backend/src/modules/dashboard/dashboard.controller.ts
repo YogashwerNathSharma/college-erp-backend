@@ -196,6 +196,42 @@ export const getDashboard = async (
         select: { date: true, status: true },
       });
 
+      // ─── Today's Timetable (tenant-wide, current day-of-week) ───
+      const DOW_MAP = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
+      const todayDow = DOW_MAP[today.getDay()];
+      const todayTimetableRaw = await prisma.timetable.findMany({
+        where: { tenantId, isDeleted: false, day: todayDow as any, ...(academicYearId ? { class: { academicYearId } } : {}) },
+        orderBy: { period: "asc" },
+        take: 10,
+        include: {
+          subject: { select: { name: true } },
+          class: { select: { name: true } },
+          section: { select: { name: true } },
+        },
+      });
+      const todayTimetable = todayTimetableRaw.map((t: any) => ({
+        subject: t.subject?.name ? `${t.subject.name} (${t.class?.name || ""}-${t.section?.name || ""})` : "Class",
+        period: `Period ${t.period}`,
+      }));
+
+      // ─── Upcoming Assignments / Homework (tenant-wide, not yet due) ───
+      const assignmentsRaw = await prisma.notice.findMany({
+        where: {
+          tenantId, isDeleted: false, type: "HOMEWORK",
+          OR: [
+            { dueDate: { gte: today } },
+            { dueDate: null },
+          ],
+        },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: { title: true, dueDate: true, createdAt: true, class: { select: { name: true } } },
+      });
+      const assignments = assignmentsRaw.map((a: any) => ({
+        title: a.class?.name ? `${a.title} (${a.class.name})` : a.title,
+        dueDate: a.dueDate ? new Date(a.dueDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : "No due date",
+      }));
+
       const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       const trendMap = new Map<string, { present: number; total: number }>();
       for (const r of weekRecords) {
@@ -369,12 +405,13 @@ export const getDashboard = async (
         recentPayments, defaulters, insights,
         genderData, classWiseStrength,
         attendanceTrend,
-        todayTimetable: [],
+        todayTimetable,
         events: upcomingEvents,
         notifications: [],
         birthdays,
         announcements: [],
         upcomingExams: [],
+        assignments,
         tenant,
         // Include academicYearId in response for frontend confirmation
         academicYearId: academicYearId || null,

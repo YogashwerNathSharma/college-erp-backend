@@ -60,6 +60,29 @@ function calculateGrade(
       if (percentage >= gs.minPercent && percentage <= gs.maxPercent) return gs.grade;
     }
   }
+  // 3. Still nothing → the configured bands have a small gap that doesn't
+  //    cover this exact percentage (e.g. band A ends at 89.99 and band A+
+  //    starts at 91, leaving 90–90.99 uncovered). Rather than showing a
+  //    blank grade, pick whichever configured band (primary + fallback) is
+  //    numerically closest to this percentage, so every percentage always
+  //    resolves to a sensible grade. No bands are hardcoded here — only the
+  //    ones already configured in Grade Settings are considered.
+  const allBands = [...(gradeSettings || []), ...(fallbackSettings || [])];
+  if (allBands.length > 0) {
+    let closest = allBands[0];
+    let closestDist = Infinity;
+    for (const gs of allBands) {
+      const dist =
+        percentage < gs.minPercent ? gs.minPercent - percentage
+        : percentage > gs.maxPercent ? percentage - gs.maxPercent
+        : 0;
+      if (dist < closestDist) {
+        closestDist = dist;
+        closest = gs;
+      }
+    }
+    return closest.grade;
+  }
   return null;
 }
 

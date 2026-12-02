@@ -41,6 +41,10 @@ model ReportCardHealth {
   dentalHygiene         String?
   passedPromotedToClass String?
   schoolReopen          String?
+  // Printed on the report card's Attendance block (entered by the class
+  // teacher, same as Height/Weight/etc.).
+  totalWorkingDays      String?
+  totalPresents         String?
   // Teacher-picked remark, selected from ClassTeacherRemarkMaster at skill-fill time.
   classTeacherRemark    String?
   createdAt             DateTime @default(now())

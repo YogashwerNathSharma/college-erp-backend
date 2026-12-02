@@ -52,6 +52,8 @@ interface HealthValue {
   bloodGroup: string;
   dentalHygiene: string;
   passedPromotedToClass: string;
+  totalWorkingDays: string;
+  totalPresents: string;
   classTeacherRemark: string;
 }
 
@@ -61,6 +63,8 @@ const emptyHealth: HealthValue = {
   bloodGroup: "",
   dentalHygiene: "",
   passedPromotedToClass: "",
+  totalWorkingDays: "",
+  totalPresents: "",
   classTeacherRemark: "",
 };
 
@@ -71,6 +75,10 @@ const HEALTH_TEXT_FIELDS: [keyof HealthValue, string][] = [
   ["weight", "Weight"],
   ["bloodGroup", "Blood Group"],
   ["dentalHygiene", "Dental Hygiene"],
+  // Printed on the report card's Attendance block. Entered here once per
+  // student per academic year, same as the other free-text health fields.
+  ["totalWorkingDays", "Total Working Days"],
+  ["totalPresents", "Total Presents"],
 ];
 
 const inputClass =
@@ -158,6 +166,8 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
                 bloodGroup: h.bloodGroup || "",
                 dentalHygiene: h.dentalHygiene || "",
                 passedPromotedToClass: h.passedPromotedToClass || "",
+                totalWorkingDays: h.totalWorkingDays || "",
+                totalPresents: h.totalPresents || "",
                 classTeacherRemark: h.classTeacherRemark || "",
               }
             : emptyHealth

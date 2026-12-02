@@ -652,8 +652,8 @@ const ConsolidatedReportCard: React.FC = () => {
               ["Dental Hygiene", health.dentalHygiene],
             ];
             const attendanceRows: [string, any][] = [
-              ["Total Working Days", ""],
-              ["Total Presents", ""],
+              ["Total Working Days", health.totalWorkingDays],
+              ["Total Presents", health.totalPresents],
             ];
             const statusRows: [string, any][] = [
               ["Passed and Promoted to Class", health.passedPromotedToClass],

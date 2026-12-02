@@ -72,6 +72,8 @@ export const getReportCardPrintExtrasService = async (
       dentalHygiene: health?.dentalHygiene || "",
       passedPromotedToClass: health?.passedPromotedToClass || "",
       schoolReopen: schoolReopenMaster?.name || health?.schoolReopen || "",
+      totalWorkingDays: health?.totalWorkingDays || "",
+      totalPresents: health?.totalPresents || "",
       classTeacherRemark: health?.classTeacherRemark || "",
     },
   };

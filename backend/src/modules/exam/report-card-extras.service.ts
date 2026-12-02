@@ -17,6 +17,8 @@ export interface HealthInput {
   dentalHygiene?: string | null;
   passedPromotedToClass?: string | null;
   schoolReopen?: string | null;
+  totalWorkingDays?: string | null;
+  totalPresents?: string | null;
   classTeacherRemark?: string | null;
 }
 
@@ -84,6 +86,8 @@ export const saveHealthService = async (
     dentalHygiene: data.dentalHygiene ?? null,
     passedPromotedToClass: data.passedPromotedToClass ?? null,
     schoolReopen: data.schoolReopen ?? null,
+    totalWorkingDays: data.totalWorkingDays ?? null,
+    totalPresents: data.totalPresents ?? null,
     classTeacherRemark: data.classTeacherRemark ?? null,
   };
   return prisma.reportCardHealth.upsert({

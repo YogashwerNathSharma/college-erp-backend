@@ -785,6 +785,7 @@ export const getAggregatedReportService = async (
   // other report in this file.
   let allSubjects = await prisma.subject.findMany({
     where: { id: { in: [...new Set(allExamSubjects.map((es: any) => es.subjectId))] }, isDeleted: false },
+    select: { id: true, name: true, sortOrder: true, createdAt: true },
   });
   allSubjects = [...allSubjects].sort((a: any, b: any) => {
     if ((a.sortOrder || 0) !== (b.sortOrder || 0)) return (a.sortOrder || 0) - (b.sortOrder || 0);
@@ -2200,6 +2201,8 @@ export const getBulkConsolidatedReportsService = async (
   const allSubjectIds = [...new Set(allExamSubjects.map((es: any) => es.subjectId))];
   let allSubjects = await prisma.subject.findMany({
     where: { id: { in: allSubjectIds }, isDeleted: false },
+    select: { id: true, name: true, sortOrder: true, createdAt: true },
+    select: { id: true, name: true, sortOrder: true, createdAt: true },
   });
   allSubjects = [...allSubjects].sort((a: any, b: any) => {
     if ((a.sortOrder || 0) !== (b.sortOrder || 0)) return (a.sortOrder || 0) - (b.sortOrder || 0);
@@ -2218,6 +2221,7 @@ export const getBulkConsolidatedReportsService = async (
   // ── 2. Rank-related, class-wide data — fetched ONCE ──────────────────
   const enrollments = await prisma.enrollment.findMany({
     where: { classId, academicYearId, tenantId, status: "active", isDeleted: false },
+    select: { studentId: true, sectionId: true },
   });
   const classStudentIds = enrollments.map((e: any) => e.studentId);
   const enrollmentByStudent = new Map(enrollments.map((e: any) => [e.studentId, e]));

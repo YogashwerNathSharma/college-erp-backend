@@ -258,7 +258,19 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                   {/* HEADER */}
                   <div style={{ display: "flex", alignItems: "flex-start" }}>
                     <div style={{ width: "95px", flexShrink: 0, paddingTop: "4px" }}>
-                      {logoUrl && <img src={logoUrl} alt="School Logo" loading="lazy" style={{ width: "80px", height: "80px", objectFit: "contain" }} />}
+                      {/* No "loading=lazy" here (unlike the single-student
+                          page, where it's harmless with only one image on
+                          screen): with 81 copies, most logo/photo images
+                          start off-screen, so the browser defers fetching
+                          them until the user clicks Print — at which point
+                          Chrome has to fetch ALL of them at once before it
+                          can build the print preview. That burst of
+                          deferred network requests was a big part of the
+                          "stuck on Loading preview..." delay. Loading them
+                          eagerly, as soon as the page mounts, spreads that
+                          same network cost across the page's normal load
+                          time instead of dumping it all at print time. */}
+                      {logoUrl && <img src={logoUrl} alt="School Logo" loading="eager" decoding="async" style={{ width: "80px", height: "80px", objectFit: "contain" }} />}
                     </div>
                     <div style={{ flex: 1, textAlign: "center" }}>
                       <h1 className="school-name-title" style={{ fontSize: "40px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "1px", margin: 0, ["--school-color" as any]: schoolNameColor, color: schoolNameColor, lineHeight: 1.05 }}>
@@ -274,7 +286,7 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                     </div>
                     <div style={{ width: "95px", flexShrink: 0, textAlign: "right" }}>
                       {studentPhotoUrl ? (
-                        <img src={studentPhotoUrl} alt="Student" loading="lazy" style={{ width: "82px", height: "98px", objectFit: "cover", border: "1px solid #444" }} />
+                        <img src={studentPhotoUrl} alt="Student" loading="eager" decoding="async" style={{ width: "82px", height: "98px", objectFit: "cover", border: "1px solid #444" }} />
                       ) : (
                         <div style={{ width: "82px", height: "98px", border: "1px solid #444", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "9px", color: "#999", backgroundColor: "#f9f9f9" }}>Photo</div>
                       )}

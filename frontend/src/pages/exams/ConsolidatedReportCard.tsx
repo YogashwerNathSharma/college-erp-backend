@@ -123,6 +123,9 @@ const ConsolidatedReportCard: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const academicYearId = searchParams.get("academicYearId") || "";
   const classId = searchParams.get("classId") || "";
+  // "half-yearly" = FA terms + first SA/half-yearly term only (e.g. FA1,
+  // FA2, SA1). "full" (default) = every term for the year (Annual).
+  const scope = searchParams.get("scope") === "half-yearly" ? "half-yearly" : "full";
 
   // Template toggle — "consolidated-grade" (default) shows grades,
   // "consolidated-no-grade" hides all grade columns/rows.
@@ -150,7 +153,7 @@ const ConsolidatedReportCard: React.FC = () => {
         setError(null);
         const response = await apiClient.get(
           `/exam/consolidated-report/${studentId}`,
-          { params: { academicYearId, classId } }
+          { params: { academicYearId, classId, scope } }
         );
 
         if (response.data.success) {
@@ -169,7 +172,7 @@ const ConsolidatedReportCard: React.FC = () => {
     if (studentId && academicYearId && classId) {
       fetchReport();
     }
-  }, [studentId, academicYearId, classId]);
+  }, [studentId, academicYearId, classId, scope]);
 
   const handlePrint = () => {
     if (isMobile) {
@@ -275,45 +278,54 @@ const ConsolidatedReportCard: React.FC = () => {
         </button>
       </div>
 
-      {/* Template Selector (With / Without Grade) — hidden on print */}
+      {/* Print options toolbar — hidden on print.
+          Grouped in a consistent, logical order (left → right):
+            1. Template     — WHAT to print (content)
+            2. Fit to Page  — HOW it prints (layout/scale)
+            3. Watermark    — visual toggle
+            4. School Color — visual customization
+          A thin divider separates each group so related controls are easy
+          to scan instead of running together in one row. */}
       <div className="print:hidden max-w-[850px] mx-auto px-6 pt-4">
-        <div className="mb-2 flex items-center gap-3">
-          <label className="text-sm font-medium text-gray-700">Template:</label>
-          <select
-            value={template}
-            onChange={(e) => {
-              const next = new URLSearchParams(searchParams);
-              next.set("template", e.target.value);
-              setSearchParams(next);
-            }}
-            className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-          >
-            <option value="consolidated-grade">Consolidated (With Grade)</option>
-            <option value="consolidated-no-grade">Consolidated (Without Grade)</option>
-          </select>
+        <div className="mb-2 flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2">
+            <label className="text-sm font-medium text-gray-700">Template:</label>
+            <select
+              value={template}
+              onChange={(e) => {
+                const next = new URLSearchParams(searchParams);
+                next.set("template", e.target.value);
+                setSearchParams(next);
+              }}
+              className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+            >
+              <option value="consolidated-grade">Consolidated (With Grade)</option>
+              <option value="consolidated-no-grade">Consolidated (Without Grade)</option>
+            </select>
+          </div>
 
-          <label className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer ml-2">
-            <input
-              type="checkbox"
-              checked={showWatermark}
-              onChange={(e) => setShowWatermark(e.target.checked)}
-              className="w-4 h-4 accent-primary-600"
-            />
-            Watermark
-          </label>
+          <div className="h-6 w-px bg-gray-200" />
 
-          <label className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer ml-2">
-            School Name Color:
-            <input
-              type="color"
-              value={schoolNameColor}
-              onChange={(e) => setSchoolNameColor(e.target.value)}
-              className="w-8 h-8 p-0 border border-gray-300 rounded cursor-pointer"
-              title="Pick school name color"
-            />
-          </label>
+          <div className="flex items-center gap-2">
+            <label className="text-sm font-medium text-gray-700">Terms:</label>
+            <select
+              value={scope}
+              onChange={(e) => {
+                const next = new URLSearchParams(searchParams);
+                next.set("scope", e.target.value);
+                setSearchParams(next);
+              }}
+              className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              title="Half Yearly shows FA1, FA2 and SA1 only. Full Year shows every term."
+            >
+              <option value="half-yearly">Half Yearly (FA1, FA2, SA1)</option>
+              <option value="full">Full Year (All Terms)</option>
+            </select>
+          </div>
 
-          <label className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer ml-2">
+          <div className="h-6 w-px bg-gray-200" />
+
+          <label className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
             Fit to Page:
             <select
               value={printScale}
@@ -327,6 +339,29 @@ const ConsolidatedReportCard: React.FC = () => {
               <option value="0.85">85% (fits one A4 page)</option>
               <option value="0.8">80%</option>
             </select>
+          </label>
+
+          <div className="h-6 w-px bg-gray-200" />
+
+          <label className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showWatermark}
+              onChange={(e) => setShowWatermark(e.target.checked)}
+              className="w-4 h-4 accent-primary-600"
+            />
+            Watermark
+          </label>
+
+          <label className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
+            School Name Color:
+            <input
+              type="color"
+              value={schoolNameColor}
+              onChange={(e) => setSchoolNameColor(e.target.value)}
+              className="w-8 h-8 p-0 border border-gray-300 rounded cursor-pointer"
+              title="Pick school name color"
+            />
           </label>
         </div>
       </div>
@@ -402,7 +437,7 @@ const ConsolidatedReportCard: React.FC = () => {
                 </p>
               )}
               <p style={{ fontSize: "17px", margin: "1px 0 0 0", lineHeight: "1.2", color: "#167d3f", fontWeight: "bold" }}>
-                Progress Report (Annual)
+                {(reportData as any).reportTitle || (scope === "half-yearly" ? "Progress Report (Half Yearly)" : "Progress Report (Annual)")}
               </p>
               <p style={{ fontSize: "16px", margin: "0", lineHeight: "1.2", color: "#444", fontWeight: 600 }}>
                 Session : {academicYear}
@@ -680,15 +715,19 @@ const ConsolidatedReportCard: React.FC = () => {
                 <table style={{ ...tableStyle, flex: "3 1 0%", alignSelf: "stretch" }}>
                   <tbody>
                     <tr>
-                      <td style={{ ...headerCellStyle, textAlign: "center", width: "60%" }}>Class Teacher Evaluation</td>
-                      <td style={{ ...headerCellStyle, textAlign: "center", width: "20%" }}>Term – 1st</td>
-                      <td style={{ ...headerCellStyle, textAlign: "center", width: "20%" }}>Term-2nd</td>
+                      <td style={{ ...headerCellStyle, textAlign: "center", width: scope === "half-yearly" ? "70%" : "60%" }}>Class Teacher Evaluation</td>
+                      <td style={{ ...headerCellStyle, textAlign: "center", width: scope === "half-yearly" ? "30%" : "20%" }}>Term – 1st</td>
+                      {scope !== "half-yearly" && (
+                        <td style={{ ...headerCellStyle, textAlign: "center", width: "20%" }}>Term-2nd</td>
+                      )}
                     </tr>
                     {skillRows.map((skill: any, i: number) => (
                       <tr key={i}>
                         <td style={cellStyle}>{skill?.skillName || ""}</td>
                         <td style={{ ...cellStyle, textAlign: "center" }}>{skill?.term1Value || ""}</td>
-                        <td style={{ ...cellStyle, textAlign: "center" }}>{skill?.term2Value || ""}</td>
+                        {scope !== "half-yearly" && (
+                          <td style={{ ...cellStyle, textAlign: "center" }}>{skill?.term2Value || ""}</td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -711,7 +750,7 @@ const ConsolidatedReportCard: React.FC = () => {
                           {rows.map(([label, value], i) => (
                             <tr key={i} style={{ height: `${100 / rowCount}%` }}>
                               <td style={{ ...cellStyle, width: "55%", fontWeight: 600, verticalAlign: "middle" }}>{label}</td>
-                              <td style={{ ...cellStyle, width: "45%", verticalAlign: "middle" }}>{value || ""}</td>
+                              <td style={{ ...cellStyle, width: "45%", verticalAlign: "middle", textAlign: "center" }}>{value || ""}</td>
                             </tr>
                           ))}
                         </tbody>

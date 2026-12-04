@@ -1410,6 +1410,10 @@ model Subject {
   isDeleted      Boolean  @default(false)
   deletedAt      DateTime?
   createdAt      DateTime @default(now())
+  // Order in which this subject appears on report cards/mark lists for its
+  // class+year. Lower shows first. 0 = not yet customized (falls back to
+  // creation order). Set via the "Reorder" action in Subject Master.
+  sortOrder      Int      @default(0)
 
   @@index([tenantId, isDeleted])
   @@index([classId])
@@ -2385,6 +2389,10 @@ model Exam {
   deletedAt      DateTime?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
+  // Order in which this exam/term's columns appear on report cards for its
+  // class+year. Lower shows first. 0 = not yet customized (falls back to the
+  // automatic FA1/FA2/.../SA1/SA2 name-based order). Set via "Reorder Terms".
+  sortOrder      Int          @default(0)
   @@index([tenantId, academicYearId])
   @@index([tenantId, isDeleted])
   @@map("exams")

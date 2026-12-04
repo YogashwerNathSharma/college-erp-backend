@@ -100,14 +100,22 @@ const ReportCard: React.FC = () => {
     }
     
     Promise.all(promises);
-  }, [examId, studentId, customTemplateId]);
+  }, [examId, studentId, customTemplateId, template]);
 
   const fetchReportCard = async () => {
     setLoading(true);
     try {
-      const res = await axios.get(getFullUrl(`/api/exam/${examId}/report-card/${studentId}`),
-        { headers }
-      );
+      // Which data this page shows depends on the selected template:
+      //  - "half-yearly-*" → FA terms + the first SA/half-yearly term only
+      //    (e.g. FA1, FA2, SA1) — never SA2 onward.
+      //  - "annual-*" / "consolidated-*" → every term for the year.
+      // Previously this always fetched just the ONE exam named in the URL,
+      // which is why Half Yearly never showed FA2/SA1 data.
+      const isAggregate = template.startsWith("half-yearly") || template.startsWith("annual") || template.startsWith("consolidated");
+      const url = isAggregate
+        ? getFullUrl(`/api/exam/${examId}/aggregated-report/${studentId}?scope=${template.startsWith("half-yearly") ? "half-yearly" : "full"}`)
+        : getFullUrl(`/api/exam/${examId}/report-card/${studentId}`);
+      const res = await axios.get(url, { headers });
       const raw = res.data?.data || res.data;
 
       const mapped: ReportCardData = {

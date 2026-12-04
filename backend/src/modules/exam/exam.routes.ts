@@ -10,6 +10,7 @@ import {
   getExams,
   getExamById,
   deleteExam,
+  moveExam,
   addExamSubjects,
   getExamSubjects,
   enterMarks,
@@ -17,7 +18,10 @@ import {
   generateResults,
   getResults,
   getReportCard,
+  getBulkReportCards,
+  getAggregatedReport,
   getConsolidatedReport,
+  getBulkConsolidatedReport,
   createExamSchedule,
   getExamSchedule,
   updateExamSchedule,
@@ -94,6 +98,7 @@ router.post("/subjects", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), add
 router.post("/marks", authMiddleware, requirePermission("marks.entry"), enterMarks);
 
 router.get("/consolidated-report/:studentId", authMiddleware, requirePermission("marks.view"), getConsolidatedReport);
+router.get("/consolidated-report-bulk", authMiddleware, requirePermission("marks.view"), getBulkConsolidatedReport);
 
 // Report card extras: Life Skills + Health (DB-backed, per student per session)
 router.get("/report-card-extras/:studentId", authMiddleware, requirePermission("marks.view"), getReportCardExtras);
@@ -236,12 +241,15 @@ router.delete("/invigilators/:assignmentId", authMiddleware, allowRoles("ADMIN",
 router.get("/:id", authMiddleware, getExamById);
 router.put("/:id", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), updateExam);
 router.delete("/:id", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), deleteExam);
+router.patch("/:id/move", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), moveExam);
 
 router.get("/:id/subjects", authMiddleware, getExamSubjects);
 router.get("/:id/marks", authMiddleware, getMarks);
 router.post("/:id/generate-results", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), generateResults);
 router.get("/:id/results", authMiddleware, getResults);
 router.get("/:examId/report-card/:studentId", authMiddleware, getReportCard);
+router.get("/:examId/report-cards-bulk", authMiddleware, getBulkReportCards);
+router.get("/:examId/aggregated-report/:studentId", authMiddleware, getAggregatedReport);
 router.get("/:id/schedule", authMiddleware, getExamSchedule);
 
 router.get("/:id/admit-cards", authMiddleware, getAdmitCards);

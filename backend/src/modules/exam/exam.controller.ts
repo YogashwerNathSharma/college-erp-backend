@@ -14,6 +14,7 @@ import {
   getExamsService,
   getExamByIdService,
   deleteExamService,
+  moveExamService,
   addExamSubjectsService,
   getExamSubjectsService,
   enterMarksService,
@@ -21,7 +22,10 @@ import {
   generateResultService,
   getResultsService,
   getReportCardService,
+  getBulkReportCardsService,
+  getAggregatedReportService,
   getConsolidatedReportService,
+  getBulkConsolidatedReportsService,
 } from "./exam.service";
 
 /////////////////////////
@@ -129,6 +133,26 @@ export const deleteExam = async (req: any, res: Response) => {
   } catch (error: any) {
     console.error("DELETE EXAM ERROR:", error);
     return res.status(500).json({ success: false, message: error.message || "Error deleting exam" });
+  }
+};
+
+/////////////////////////
+// MOVE EXAM/TERM UP OR DOWN (sets the column order used on every report
+// card / consolidated report for that class + academic year)
+/////////////////////////
+export const moveExam = async (req: any, res: Response) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    const examId = req.params.id;
+    const { direction } = req.body;
+    if (direction !== "up" && direction !== "down") {
+      return res.status(400).json({ success: false, message: "direction must be 'up' or 'down'" });
+    }
+    const result = await moveExamService(examId, direction, tenantId);
+    return res.json({ success: true, message: result.message });
+  } catch (error: any) {
+    console.error("MOVE EXAM ERROR:", error);
+    return res.status(500).json({ success: false, message: error.message || "Error reordering exam" });
   }
 };
 
@@ -242,6 +266,55 @@ export const getReportCard = async (req: any, res: Response) => {
 };
 
 /////////////////////////
+// GET AGGREGATED REPORT CARD (Half Yearly = FA* + first SA, or Full/Annual
+// = every term) — this is what the "Half Yearly" action and the
+// Half-Yearly/Annual template options actually render on screen.
+/////////////////////////
+export const getAggregatedReport = async (req: any, res: Response) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    const { examId, studentId } = req.params;
+    const scope = req.query.scope === "full" ? "full" : "half-yearly";
+
+    if (!examId || !studentId || examId.length !== 24 || studentId.length !== 24) {
+      return res.status(400).json({ success: false, message: "Invalid exam or student ID" });
+    }
+
+    const result = await getAggregatedReportService(examId, studentId, tenantId, scope);
+    return res.json({ success: true, data: result });
+  } catch (error: any) {
+    console.error("GET AGGREGATED REPORT ERROR:", error);
+    return res.status(500).json({ success: false, message: error.message || "Error fetching aggregated report card" });
+  }
+};
+
+/////////////////////////
+// GET BULK REPORT CARDS (Many Students — One Exam, batched DB access)
+// Used by the Bulk Print screen so N students' report cards load with a
+// handful of DB round trips total instead of ~10 per student.
+/////////////////////////
+export const getBulkReportCards = async (req: any, res: Response) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    const { examId } = req.params;
+    const studentIdsRaw = req.query.studentIds;
+    const studentIds = typeof studentIdsRaw === "string"
+      ? studentIdsRaw.split(",").map((s) => s.trim()).filter(Boolean)
+      : Array.isArray(studentIdsRaw) ? studentIdsRaw : [];
+
+    if (!examId || studentIds.length === 0) {
+      return res.status(400).json({ success: false, message: "examId and studentIds are required" });
+    }
+
+    const result = await getBulkReportCardsService(examId, studentIds, tenantId);
+    return res.json({ success: true, data: result });
+  } catch (error: any) {
+    console.error("GET BULK REPORT CARDS ERROR:", error);
+    return res.status(500).json({ success: false, message: error.message || "Error fetching bulk report cards" });
+  }
+};
+
+/////////////////////////
 // GET CONSOLIDATED REPORT CARD (All Terms)
 /////////////////////////
 export const getConsolidatedReport = async (req: any, res: Response) => {
@@ -263,7 +336,8 @@ export const getConsolidatedReport = async (req: any, res: Response) => {
       studentId,
       academicYearId as string,
       classId as string,
-      tenantId
+      tenantId,
+      req.query.scope === "half-yearly" ? "half-yearly" : "full"
     );
 
     return res.json({ success: true, data: result });
@@ -273,6 +347,43 @@ export const getConsolidatedReport = async (req: any, res: Response) => {
   }
 };
 
+
+
+/////////////////////////
+// GET BULK CONSOLIDATED REPORT CARDS (Many Students — same report as the
+// single-student Consolidated/Half-Yearly/Annual report, used by Bulk Print)
+/////////////////////////
+export const getBulkConsolidatedReport = async (req: any, res: Response) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    const academicYearId = req.academicYearId || req.query.academicYearId;
+    const classId = req.query.classId;
+    const studentIdsRaw = req.query.students;
+    const studentIds = typeof studentIdsRaw === "string"
+      ? studentIdsRaw.split(",").map((s) => s.trim()).filter(Boolean)
+      : Array.isArray(studentIdsRaw) ? studentIdsRaw : [];
+
+    if (!academicYearId || !classId || studentIds.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "academicYearId, classId, and students are required",
+      });
+    }
+
+    const result = await getBulkConsolidatedReportsService(
+      studentIds,
+      academicYearId as string,
+      classId as string,
+      tenantId,
+      req.query.scope === "half-yearly" ? "half-yearly" : "full"
+    );
+
+    return res.json({ success: true, data: result });
+  } catch (error: any) {
+    console.error("BULK CONSOLIDATED REPORT ERROR:", error);
+    return res.status(500).json({ success: false, message: error.message || "Error fetching bulk consolidated reports" });
+  }
+};
 
 
 // ═══════════════════════════════════════════════════════════════

@@ -62,24 +62,66 @@ const BulkReportCard: React.FC = () => {
         setCustomTemplate(tmplRes.data?.data || tmplRes.data);
       }
 
-      // Fetch report card for each student
-      const allData: StudentReportData[] = [];
-      for (let i = 0; i < studentIds.length; i++) {
-        try {
-          const res = await axios.get(getFullUrl(`/api/exam/${examId}/report-card/${studentIds[i]}`), { headers });
-          const raw = res.data?.data || res.data;
-          allData.push({
-            school: { name: raw.tenant?.name || "", address: raw.tenant?.address || "", phone: raw.tenant?.phone || "", logo: raw.tenant?.logoUrl || raw.tenant?.logo || "" },
-            student: { name: raw.student?.name || "", admissionNo: raw.student?.admissionNo || "", class: raw.student?.className || "", section: raw.student?.section || "", fatherName: raw.student?.fatherName || "", motherName: raw.student?.motherName || "", rollNo: raw.student?.rollNo || "", dob: raw.student?.dob || "", photo: raw.student?.photoUrl || raw.student?.photo || "" },
-            exam: { name: raw.exam?.name || "", type: raw.exam?.type || "", academicYear: raw.exam?.academicYear || "" },
-            subjects: (raw.subjectMarks || []).map((s: any) => ({ subjectName: s.subjectName || "", maxMarks: s.maxMarks || 0, obtainedMarks: s.marksObtained, grade: s.grade || "-", status: s.status || "-", isAbsent: s.isAbsent || false })),
-            summary: raw.summary ? { totalMarks: raw.summary.totalMarks, totalMaxMarks: raw.summary.totalMaxMarks, percentage: raw.summary.percentage, grade: raw.summary.grade || "-", rank: raw.summary.rank, division: raw.summary.division || "-", result: raw.summary.status || "-" } : { totalMarks: 0, totalMaxMarks: 0, percentage: 0, grade: "-", rank: 0, division: "-", result: "-" },
-          });
-        } catch (e) {
-          console.error(`Failed to fetch report for student ${studentIds[i]}`);
+      // Fetch all students' report cards in ONE request.
+      // Performance history: first this was a sequential per-student loop
+      // (N HTTP round trips back to back). Then it became N PARALLEL
+      // requests — faster, but the backend still ran ~10 sequential DB
+      // queries per student underneath, so network parallelism alone
+      // couldn't fix the real bottleneck. The actual fix is a dedicated
+      // bulk endpoint that loads exam/tenant/class/subjects/grade-scales
+      // ONCE and all students' marks in a single batched query, computing
+      // every student's report in memory — so this is now ONE network
+      // call total instead of N, with the per-student output unchanged.
+      let allData: StudentReportData[] = [];
+      try {
+        setProgress(30);
+        const res = await axios.get(
+          getFullUrl(`/api/exam/${examId}/report-cards-bulk`),
+          { headers, params: { studentIds: studentIds.join(",") } }
+        );
+        const rawList: any[] = res.data?.data || res.data || [];
+        setProgress(80);
+        allData = rawList.map((raw) => ({
+          school: { name: raw.tenant?.name || "", address: raw.tenant?.address || "", phone: raw.tenant?.phone || "", logo: raw.tenant?.logoUrl || raw.tenant?.logo || "" },
+          student: { name: raw.student?.name || "", admissionNo: raw.student?.admissionNo || "", class: raw.student?.className || "", section: raw.student?.section || "", fatherName: raw.student?.fatherName || "", motherName: raw.student?.motherName || "", rollNo: raw.student?.rollNo || "", dob: raw.student?.dob || "", photo: raw.student?.photoUrl || raw.student?.photo || "" },
+          exam: { name: raw.exam?.name || "", type: raw.exam?.type || "", academicYear: raw.exam?.academicYear || "" },
+          subjects: (raw.subjectMarks || []).map((s: any) => ({ subjectName: s.subjectName || "", maxMarks: s.maxMarks || 0, obtainedMarks: s.marksObtained, grade: s.grade || "-", status: s.status || "-", isAbsent: s.isAbsent || false })),
+          summary: raw.summary ? { totalMarks: raw.summary.totalMarks, totalMaxMarks: raw.summary.totalMaxMarks, percentage: raw.summary.percentage, grade: raw.summary.grade || "-", rank: raw.summary.rank, division: raw.summary.division || "-", result: raw.summary.status || "-" } : { totalMarks: 0, totalMaxMarks: 0, percentage: 0, grade: "-", rank: 0, division: "-", result: "-" },
+        }));
+        setProgress(100);
+      } catch (bulkErr) {
+        // Fallback: if the bulk endpoint is unreachable for any reason
+        // (e.g. older backend not yet redeployed), fall back to the
+        // previous per-student CONCURRENT fetch so bulk print still works.
+        console.error("Bulk report-card endpoint failed, falling back to per-student fetch:", bulkErr);
+        const CONCURRENCY = 6;
+        const results: (StudentReportData | null)[] = new Array(studentIds.length).fill(null);
+        let completed = 0;
+        const fetchOne = async (i: number) => {
+          try {
+            const res = await axios.get(getFullUrl(`/api/exam/${examId}/report-card/${studentIds[i]}`), { headers });
+            const raw = res.data?.data || res.data;
+            results[i] = {
+              school: { name: raw.tenant?.name || "", address: raw.tenant?.address || "", phone: raw.tenant?.phone || "", logo: raw.tenant?.logoUrl || raw.tenant?.logo || "" },
+              student: { name: raw.student?.name || "", admissionNo: raw.student?.admissionNo || "", class: raw.student?.className || "", section: raw.student?.section || "", fatherName: raw.student?.fatherName || "", motherName: raw.student?.motherName || "", rollNo: raw.student?.rollNo || "", dob: raw.student?.dob || "", photo: raw.student?.photoUrl || raw.student?.photo || "" },
+              exam: { name: raw.exam?.name || "", type: raw.exam?.type || "", academicYear: raw.exam?.academicYear || "" },
+              subjects: (raw.subjectMarks || []).map((s: any) => ({ subjectName: s.subjectName || "", maxMarks: s.maxMarks || 0, obtainedMarks: s.marksObtained, grade: s.grade || "-", status: s.status || "-", isAbsent: s.isAbsent || false })),
+              summary: raw.summary ? { totalMarks: raw.summary.totalMarks, totalMaxMarks: raw.summary.totalMaxMarks, percentage: raw.summary.percentage, grade: raw.summary.grade || "-", rank: raw.summary.rank, division: raw.summary.division || "-", result: raw.summary.status || "-" } : { totalMarks: 0, totalMaxMarks: 0, percentage: 0, grade: "-", rank: 0, division: "-", result: "-" },
+            };
+          } catch (e) {
+            console.error(`Failed to fetch report for student ${studentIds[i]}`);
+          } finally {
+            completed++;
+            setProgress(Math.round((completed / studentIds.length) * 100));
+          }
+        };
+        for (let start = 0; start < studentIds.length; start += CONCURRENCY) {
+          const batch = studentIds.slice(start, start + CONCURRENCY).map((_, offset) => fetchOne(start + offset));
+          await Promise.all(batch);
         }
-        setProgress(Math.round(((i + 1) / studentIds.length) * 100));
+        allData = results.filter((d): d is StudentReportData => d !== null);
       }
+
       setStudentsData(allData);
     } catch (error) {
       toast.error("Failed to load report cards");

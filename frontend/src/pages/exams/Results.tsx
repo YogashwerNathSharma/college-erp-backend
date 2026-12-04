@@ -316,9 +316,15 @@ const fetchResults = async () => {
                         onClick={() => {
                           setShowPrintMenu(false);
                           const studentIds = results.map(r => r.studentId).join(",");
+                          // Non-custom-template bulk print now opens the SAME
+                          // consolidated (Half Yearly / Full Year, With / Without
+                          // Grade) report that the single-student "Annual Report
+                          // Card" / "Half Yearly" buttons use — not the old
+                          // one-exam-only flat template. Custom templates (canvas
+                          // designer) are untouched and keep their own bulk flow.
                           const url = selectedCustomTemplate
                             ? `/print/report-card/${id}/bulk?students=${studentIds}&customTemplate=${selectedCustomTemplate.id}`
-                            : `/print/report-card/${id}/bulk?students=${studentIds}`;
+                            : `/print/consolidated-bulk/${id}?students=${studentIds}&academicYearId=${(exam as any)?.academicYearId || ""}&classId=${(exam as any)?.classId || ""}&scope=full`;
                           const mob = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768;
                           if (mob) { window.location.href = url; } else { window.open(url, '_blank'); }
                         }}
@@ -523,7 +529,7 @@ const fetchResults = async () => {
                     <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                       Status
                     </th>
-                    <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider min-w-[170px]">
                       Action
                     </th>
                   </tr>
@@ -578,12 +584,16 @@ const fetchResults = async () => {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-center">
-                       <div className="flex flex-wrap items-center justify-center gap-2">
+                       <div className="flex flex-col items-stretch gap-1.5 min-w-[160px]">
                         {/* Report Card — print route (no sidebar) */}
                         <button
                           type="button"
                           onClick={() => {
-                            const url = `/print/report-card/${id}/${result.studentId}`;
+                            // Half Yearly now reuses the consolidated (multi-term
+                            // column) report page, scoped to FA1+FA2+SA1 only —
+                            // same table format as the Annual report, just fewer
+                            // terms, instead of the old single-exam flat layout.
+                            const url = `/print/consolidated/${result.studentId}?academicYearId=${(exam as any)?.academicYearId || ""}&classId=${(exam as any)?.classId || ""}&scope=half-yearly`;
                             const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768;
                             if (isMobile) {
                               navigate(url);
@@ -591,7 +601,7 @@ const fetchResults = async () => {
                               window.open(url, '_blank');
                             }
                           }}
-                          className="inline-flex items-center whitespace-nowrap px-3 py-1.5 bg-primary-50 text-primary-700 text-xs font-medium rounded-lg hover:bg-primary-100 transition-colors"
+                          className="inline-flex items-center justify-center whitespace-nowrap px-3 py-1.5 bg-primary-50 text-primary-700 text-xs font-medium rounded-lg hover:bg-primary-100 transition-colors w-full"
                           title="View Half Yearly Report Card"
                         >
                           <FileText className="w-3.5 h-3.5 mr-1" />
@@ -602,7 +612,7 @@ const fetchResults = async () => {
                         <button
                           type="button"
                           onClick={() => {
-                            const url = `/print/consolidated/${result.studentId}?academicYearId=${(exam as any)?.academicYearId || ""}&classId=${(exam as any)?.classId || ""}`;
+                            const url = `/print/consolidated/${result.studentId}?academicYearId=${(exam as any)?.academicYearId || ""}&classId=${(exam as any)?.classId || ""}&scope=full`;
                             const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768;
                             if (isMobile) {
                               navigate(url);
@@ -610,7 +620,7 @@ const fetchResults = async () => {
                               window.open(url, '_blank');
                             }
                           }}
-                          className="inline-flex items-center whitespace-nowrap px-3 py-1.5 bg-purple-50 text-purple-700 text-xs font-medium rounded-lg hover:bg-purple-100 transition-colors"
+                          className="inline-flex items-center justify-center whitespace-nowrap px-3 py-1.5 bg-purple-50 text-purple-700 text-xs font-medium rounded-lg hover:bg-purple-100 transition-colors w-full"
                           title="Annual Report Card"
                         >
                           📊 Annual Report Card
@@ -620,7 +630,7 @@ const fetchResults = async () => {
                         <button
                           type="button"
                           onClick={() => navigate(`/exams/${id}/skills?studentId=${result.studentId}`)}
-                          className="inline-flex items-center whitespace-nowrap px-3 py-1.5 bg-amber-50 text-amber-700 text-xs font-medium rounded-lg hover:bg-amber-100 transition-colors"
+                          className="inline-flex items-center justify-center whitespace-nowrap px-3 py-1.5 bg-amber-50 text-amber-700 text-xs font-medium rounded-lg hover:bg-amber-100 transition-colors w-full"
                           title="Life Skills & Health"
                         >
                           🏅 Skills

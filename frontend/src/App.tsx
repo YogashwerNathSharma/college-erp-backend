@@ -243,6 +243,7 @@ const Results = lazyWithRetry(() => import("./pages/exams/Results"));
 import ReportCard from "./pages/exams/ReportCard";
 import BulkReportCard from "./pages/exams/BulkReportCard";
 import ConsolidatedReportCard from "./pages/exams/ConsolidatedReportCard";
+import ConsolidatedBulkReportCard from "./pages/exams/ConsolidatedBulkReportCard";
 
 import { getFullUrl } from "./utils/url";
 import MaintenancePage from "./pages/MaintenancePage";
@@ -764,6 +765,7 @@ export default function App() {
             <Route path="/print/report-card/:examId/bulk" element={<BulkReportCard />} />
             <Route path="/print/report-card/:examId/:studentId" element={<ReportCard />} />
             <Route path="/print/consolidated/:studentId" element={<ConsolidatedReportCard />} />
+            <Route path="/print/consolidated-bulk/:examId" element={<ConsolidatedBulkReportCard />} />
 
             {/* ━━━ PDF PAGES (with PrintExportBar) ━━━ */}
             <Route path="/print/report-card-pdf/:studentId/:examId" element={<ReportCardPDFPage />} />

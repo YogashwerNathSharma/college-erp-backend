@@ -41,6 +41,10 @@ import {
 
   Layers,
 
+  ArrowUp,
+
+  ArrowDown,
+
 } from "lucide-react";
 
 
@@ -88,6 +92,8 @@ interface Subject {
   isActive: boolean;
 
   createdAt: string;
+
+  sortOrder?: number;
 
   class: { id: string; name: string };
 
@@ -842,6 +848,52 @@ const SubjectsPage: React.FC = () => {
 
   };
 
+  // ─── Reorder (Move Up/Down) ────────────────────────────────────────────
+  // Sets the order this subject appears in on every report card / mark
+  // list for its class + academic year — one change here, applies
+  // everywhere it is printed. Only enabled while [moving] is false so a
+  // user can't double-click and corrupt the order.
+
+  const [movingSubjectId, setMovingSubjectId] = useState<string | null>(null);
+
+  const handleMove = async (subject: Subject, direction: "up" | "down") => {
+
+    setMovingSubjectId(subject.id);
+
+    try {
+
+      const res = await axios.patch(
+
+        `${API_BASE}/api/subjects/${subject.id}/move`,
+
+        { direction },
+
+        getAuthHeaders()
+
+      );
+
+      if (res.data.success) {
+
+        await fetchSubjects();
+
+      } else {
+
+        showToast("error", res.data.message || "Failed to reorder subject");
+
+      }
+
+    } catch (err: any) {
+
+      showToast("error", err?.response?.data?.message || "Failed to reorder subject");
+
+    } finally {
+
+      setMovingSubjectId(null);
+
+    }
+
+  };
+
   // ─── Soft Delete (move to Recycle Bin) ─────────────────────────────────
 
   const handleDelete = async (subject: Subject) => {
@@ -1276,19 +1328,51 @@ const SubjectsPage: React.FC = () => {
 
                 <td className="px-6 py-4">
 
-                  <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex items-center justify-end gap-1.5">
+
+                    <button
+
+                      onClick={() => handleMove(subject, "up")}
+
+                      disabled={filterClassId === "all" || movingSubjectId === subject.id}
+
+                      className="p-2 rounded-lg border border-green-300 bg-white hover:bg-green-50 hover:border-green-500 text-green-600 hover:text-green-700 transition-colors disabled:opacity-30 disabled:cursor-not-allowed shadow-sm"
+
+                      title={filterClassId === "all" ? "Select a specific class first to reorder" : "Move up (changes order on every report card)"}
+
+                    >
+
+                      <ArrowUp className="w-5 h-5" strokeWidth={2.5} />
+
+                    </button>
+
+                    <button
+
+                      onClick={() => handleMove(subject, "down")}
+
+                      disabled={filterClassId === "all" || movingSubjectId === subject.id}
+
+                      className="p-2 rounded-lg border border-red-300 bg-white hover:bg-red-50 hover:border-red-500 text-red-600 hover:text-red-700 transition-colors disabled:opacity-30 disabled:cursor-not-allowed shadow-sm"
+
+                      title={filterClassId === "all" ? "Select a specific class first to reorder" : "Move down (changes order on every report card)"}
+
+                    >
+
+                      <ArrowDown className="w-5 h-5" strokeWidth={2.5} />
+
+                    </button>
 
                     <button
 
                       onClick={() => openEditModal(subject)}
 
-                      className="p-2 rounded-lg hover:bg-primary-50 text-gray-400 hover:text-primary-600 transition-colors"
+                      className="p-2 rounded-lg hover:bg-primary-50 text-gray-500 hover:text-primary-600 transition-colors"
 
                       title="Edit subject"
 
                     >
 
-                      <Edit3 className="w-4 h-4" />
+                      <Edit3 className="w-5 h-5" />
 
                     </button>
 
@@ -1300,9 +1384,9 @@ const SubjectsPage: React.FC = () => {
 
                         subject.isActive !== false
 
-                          ? "hover:bg-red-50 text-gray-400 hover:text-red-600"
+                          ? "hover:bg-red-50 text-gray-500 hover:text-red-600"
 
-                          : "hover:bg-green-50 text-gray-400 hover:text-green-600"
+                          : "hover:bg-green-50 text-gray-500 hover:text-green-600"
 
                       }`}
 
@@ -1312,11 +1396,11 @@ const SubjectsPage: React.FC = () => {
 
                       {subject.isActive !== false ? (
 
-                        <ToggleRight className="w-5 h-5" />
+                        <ToggleRight className="w-6 h-6" />
 
                       ) : (
 
-                        <ToggleLeft className="w-5 h-5" />
+                        <ToggleLeft className="w-6 h-6" />
 
                       )}
 
@@ -1327,13 +1411,13 @@ const SubjectsPage: React.FC = () => {
 
                       onClick={() => handleDelete(subject)}
 
-                      className="p-2 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-600 transition-colors"
+                      className="p-2 rounded-lg hover:bg-red-50 text-gray-500 hover:text-red-600 transition-colors"
 
                       title="Move to recycle bin"
 
                     >
 
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-5 h-5" />
 
                     </button>
 
@@ -1906,6 +1990,16 @@ const SubjectsPage: React.FC = () => {
         </div>
 
       </div>
+
+      {filterClassId === "all" && (
+
+        <p className="text-xs text-gray-400 mt-1.5 px-1">
+
+          Tip: select a specific Class above to enable the ↑ / ↓ reorder buttons — the order you set there is used on every report card for that class.
+
+        </p>
+
+      )}
 
 
 

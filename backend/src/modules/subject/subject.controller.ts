@@ -8,6 +8,7 @@ import {
   softDeleteSubjectService,
   restoreSubjectService,
   getDeletedSubjectsService,
+  moveSubjectService,
 } from "./subject.service";
 
 /////////////////////////
@@ -201,5 +202,26 @@ export const getDeletedSubjects = async (req: Request, res: Response) => {
     return res.json({ success: true, data: subjects });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: error.message || "Failed to fetch recycle bin" });
+  }
+};
+
+/////////////////////////
+// MOVE SUBJECT UP/DOWN (sets the order used on every report card / mark
+// list for that class + academic year)
+/////////////////////////
+export const moveSubject = async (req: Request, res: Response) => {
+  try {
+    const tenantId = (req as any).tenantId;
+    const id = req.params.id as string;
+    const { direction } = req.body;
+
+    if (direction !== "up" && direction !== "down") {
+      return res.status(400).json({ success: false, message: "direction must be 'up' or 'down'" });
+    }
+
+    const result = await moveSubjectService(id, direction, tenantId);
+    return res.status(200).json({ success: true, message: result.message });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error.message || "Failed to reorder subject" });
   }
 };

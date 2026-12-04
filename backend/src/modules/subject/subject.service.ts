@@ -74,7 +74,10 @@ export const getSubjectsService = async (tenantId: string, academicYearId?: stri
 
   const subjects = await prisma.subject.findMany({
     where,
-    orderBy: { createdAt: "desc" },
+    // Admin-set order (sortOrder) always wins; subjects nobody has reordered
+    // yet (sortOrder 0, the default) keep their original creation order
+    // relative to each other.
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
   });
 
   // Resolve class names separately to avoid relation errors
@@ -184,7 +187,7 @@ export const bulkCreateSubjectsService = async (
         continue;
       }
 
-      await prisma.subject.create({
+  await prisma.subject.create({
         data: { name: trimmed, classId, academicYearId, tenantId },
       });
       created++;
@@ -192,4 +195,56 @@ export const bulkCreateSubjectsService = async (
   }
 
   return { created, skipped, total: names.length * classIds.length };
+};
+
+/////////////////////////
+// REORDER SUBJECT (move up/down within its class + academic year)
+// This is the single place that decides subject order for every report
+// card / mark list of that class+year — moving a subject here changes it
+// everywhere it is printed, no per-report-card setting needed.
+/////////////////////////
+export const moveSubjectService = async (
+  id: string,
+  direction: "up" | "down",
+  tenantId: string
+) => {
+  const subject = await prisma.subject.findFirst({ where: { id, tenantId, isDeleted: false } });
+  if (!subject) throw new Error("Subject not found");
+
+  // All siblings that would appear together on the same report card: same
+  // class + same academic year, active subjects only.
+  const siblings = await prisma.subject.findMany({
+    where: {
+      tenantId,
+      classId: subject.classId,
+      academicYearId: subject.academicYearId,
+      isDeleted: false,
+    },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
+  });
+
+  const index = siblings.findIndex((s) => s.id === id);
+  if (index === -1) throw new Error("Subject not found in its class/year group");
+
+  const swapWith = direction === "up" ? index - 1 : index + 1;
+  if (swapWith < 0 || swapWith >= siblings.length) {
+    // Already at the top/bottom — nothing to do, but still normalize so
+    // sortOrder is sequential (handles the very first reorder action).
+    await Promise.all(
+      siblings.map((s, i) => prisma.subject.update({ where: { id: s.id }, data: { sortOrder: i + 1 } }))
+    );
+    return { message: "No change — already at that end" };
+  }
+
+  // Swap the two subjects' positions, then persist sequential sortOrder
+  // (1..N) for the WHOLE group so a mix of "never reordered" (0) and
+  // "explicitly ordered" subjects never collide.
+  const reordered = [...siblings];
+  [reordered[index], reordered[swapWith]] = [reordered[swapWith], reordered[index]];
+
+  await Promise.all(
+    reordered.map((s, i) => prisma.subject.update({ where: { id: s.id }, data: { sortOrder: i + 1 } }))
+  );
+
+  return { message: "Order updated" };
 };

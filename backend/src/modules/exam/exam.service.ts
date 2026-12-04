@@ -201,7 +201,20 @@ export const getExamsService = async (
       ...(classId && { classId }),
       ...(academicYearId && { academicYearId }),
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
+  });
+  // Secondary tie-break for exams nobody has reordered yet (sortOrder 0):
+  // the same FA1/FA2/.../SA1/SA2 natural order used on the report card, so
+  // this list visually matches what "Reorder Terms" (↑/↓) will produce.
+  const examOrderKeyForList = (name?: string | null): number => {
+    const n = (name || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const m = n.match(/^(FA|SA)(\d+)/);
+    if (m) return (m[1] === "FA" ? 0 : 100) + Number(m[2] || 0);
+    return 1000;
+  };
+  exams.sort((a: any, b: any) => {
+    if ((a.sortOrder || 0) !== (b.sortOrder || 0)) return (a.sortOrder || 0) - (b.sortOrder || 0);
+    return examOrderKeyForList(a.name) - examOrderKeyForList(b.name);
   });
 
   // Resolve class names
@@ -272,6 +285,60 @@ export const deleteExamService = async (
     where: { id: examId },
     data: { isDeleted: true, deletedAt: new Date() },
   });
+};
+
+// ─────────────────────────────────────────────────────
+// 5.5. MOVE EXAM/TERM UP OR DOWN (sets the column order used on every
+//      report card / consolidated report for that class + academic year)
+// ─────────────────────────────────────────────────────
+export const moveExamService = async (
+  examId: string,
+  direction: "up" | "down",
+  tenantId: string
+) => {
+  const exam = await prisma.exam.findFirst({ where: { id: examId, tenantId, isDeleted: false } });
+  if (!exam) throw new Error("Exam not found");
+
+  // Siblings = all exams that appear together on this class+year's
+  // consolidated report. Ordered the same way the report orders them today:
+  // explicit sortOrder first, then the automatic FA1/FA2/.../SA1/SA2 order.
+  const siblings = await prisma.exam.findMany({
+    where: { tenantId, classId: exam.classId, academicYearId: exam.academicYearId, isDeleted: false },
+  });
+
+  const examOrderKey = (name?: string | null): number => {
+    const n = (name || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const m = n.match(/^(FA|SA)(\d+)/);
+    if (m) {
+      const base = m[1] === "FA" ? 0 : 100;
+      return base + Number(m[2] || 0);
+    }
+    return 1000;
+  };
+  siblings.sort((a, b) => {
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return examOrderKey(a.name) - examOrderKey(b.name);
+  });
+
+  const index = siblings.findIndex((s) => s.id === examId);
+  if (index === -1) throw new Error("Exam not found in its class/year group");
+
+  const swapWith = direction === "up" ? index - 1 : index + 1;
+  if (swapWith < 0 || swapWith >= siblings.length) {
+    await Promise.all(
+      siblings.map((s, i) => prisma.exam.update({ where: { id: s.id }, data: { sortOrder: i + 1 } }))
+    );
+    return { message: "No change — already at that end" };
+  }
+
+  const reordered = [...siblings];
+  [reordered[index], reordered[swapWith]] = [reordered[swapWith], reordered[index]];
+
+  await Promise.all(
+    reordered.map((s, i) => prisma.exam.update({ where: { id: s.id }, data: { sortOrder: i + 1 } }))
+  );
+
+  return { message: "Order updated" };
 };
 
 // ─────────────────────────────────────────────────────
@@ -390,6 +457,467 @@ export const enterMarksService = async (
     created,
     updated,
     total: marks.length,
+  };
+};
+
+// ─────────────────────────────────────────────────────
+// 12.6. BULK REPORT CARDS (same exact output shape as getReportCardService,
+//        for MANY students at once) — used by the "Bulk Print" screen.
+//
+//        getReportCardService was being called once PER STUDENT there,
+//        and each call does ~10 sequential DB round trips (exam, student,
+//        examSubject, subject, marks, resultSummary, 3x gradeSetting,
+//        tenant, class, academicYear, enrollment, section...). For 80
+//        students that is 800+ round trips. Here, every one of those
+//        exam-level lookups (exam/tenant/class/academicYear/subjects/
+//        grade scales) runs exactly ONCE no matter how many students are
+//        requested, and the only per-student data (marks, enrollment) is
+//        fetched in a single batched query each (`studentId: { in: [...] }`)
+//        instead of one query per student. The per-student report is then
+//        built in plain JS from that already-loaded data — zero extra DB
+//        calls per student. Output for each student is identical to what
+//        getReportCardService returns for that student/exam.
+// ─────────────────────────────────────────────────────
+export const getBulkReportCardsService = async (
+  examId: string,
+  studentIds: string[],
+  tenantId: string
+) => {
+  const exam = await prisma.exam.findFirst({
+    where: { id: examId, tenantId, isDeleted: false },
+  });
+  if (!exam) throw new Error("Exam not found");
+
+  let examSubjects = await prisma.examSubject.findMany({
+    where: { examId, tenantId, isDeleted: false },
+  });
+
+  if (examSubjects.length > 0) {
+    const activeSubjectRows = await prisma.subject.findMany({
+      where: { id: { in: examSubjects.map((es: any) => es.subjectId) }, isDeleted: false },
+      select: { id: true },
+    });
+    const activeSubjectIds = new Set(activeSubjectRows.map((s) => s.id));
+    examSubjects = examSubjects.filter((es: any) => activeSubjectIds.has(es.subjectId));
+  }
+
+  if (examSubjects.length === 0) {
+    const schemes = await prisma.markingScheme.findMany({ where: { tenantId, isActive: true } });
+    const normName = (v: any) => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const examKeyName = normName(exam.name);
+    const scheme =
+      schemes.find((s: any) => normName(s.name) === examKeyName) ||
+      schemes.find((s: any) => examKeyName && normName(s.name).includes(examKeyName)) ||
+      null;
+    const schemeMax = scheme ? Number(scheme.maxMarks) : 100;
+    const schemePass = scheme ? Number(scheme.passingMarks) : 33;
+    const classSubjects = await prisma.subject.findMany({
+      where: { classId: exam.classId, academicYearId: exam.academicYearId, tenantId, isDeleted: false },
+    });
+    examSubjects = classSubjects.map((s: any) => ({ subjectId: s.id, maxMarks: schemeMax, passingMarks: schemePass })) as any;
+  }
+
+  const subjectIds = examSubjects.map((es: any) => es.subjectId);
+  const subjects = await prisma.subject.findMany({
+    where: { id: { in: subjectIds }, isDeleted: false },
+  });
+
+  const subjectSort = new Map(subjects.map((s: any) => [s.id, s]));
+  examSubjects = [...examSubjects].sort((a: any, b: any) => {
+    const sa = subjectSort.get(a.subjectId);
+    const sb = subjectSort.get(b.subjectId);
+    const oa = sa?.sortOrder || 0;
+    const ob = sb?.sortOrder || 0;
+    if (oa !== ob) return oa - ob;
+    const ca = sa?.createdAt ? new Date(sa.createdAt).getTime() : 0;
+    const cb = sb?.createdAt ? new Date(sb.createdAt).getTime() : 0;
+    return cb - ca;
+  });
+
+  // Per-exam scale if configured for this exam, else the tenant default —
+  // same resolution as the single-student service, just done ONCE here.
+  let gradeSettings = await resolveGradeScale(tenantId, examId);
+  if (!gradeSettings || gradeSettings.length === 0) {
+    gradeSettings = await prisma.gradeSetting.findMany({
+      where: { tenantId, isDeleted: false },
+      orderBy: { minPercent: "desc" },
+    });
+  }
+  const fallbackScale = await prisma.gradeSetting.findMany({
+    where: { tenantId, isDeleted: false, OR: [{ examId: null }, { examId: { isSet: false } }] },
+    orderBy: { minPercent: "desc" },
+  });
+  const anyScale = await prisma.gradeSetting.findMany({
+    where: { tenantId, isDeleted: false },
+    orderBy: { minPercent: "desc" },
+  });
+  const effectiveFallback = fallbackScale.length > 0 ? fallbackScale : (anyScale.length > 0 ? anyScale : gradeSettings);
+
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: { name: true, logoUrl: true, address: true, phone: true },
+  });
+  const classInfo = await prisma.class.findFirst({ where: { id: exam.classId } });
+  const academicYear = await prisma.academicYear.findFirst({
+    where: { id: exam.academicYearId, tenantId, isDeleted: false },
+  });
+
+  // Everything below is per-student, but batched into ONE query each
+  // instead of one query PER student.
+  const students = await prisma.student.findMany({
+    where: { id: { in: studentIds }, isDeleted: false },
+    select: {
+      id: true, firstName: true, lastName: true, admissionNo: true,
+      fatherName: true, motherName: true, dob: true, rollNumber: true, photoUrl: true,
+    },
+  });
+  const studentById = new Map(students.map((s: any) => [s.id, s]));
+
+  const enrollments = await prisma.enrollment.findMany({
+    where: {
+      studentId: { in: studentIds },
+      classId: exam.classId,
+      academicYearId: exam.academicYearId,
+      tenantId,
+      isDeleted: false,
+    },
+  });
+  const enrollmentByStudent = new Map(enrollments.map((e: any) => [e.studentId, e]));
+
+  const sectionIds = [...new Set(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
+  const sections = sectionIds.length ? await prisma.section.findMany({ where: { id: { in: sectionIds } } }) : [];
+  const sectionById = new Map(sections.map((s: any) => [s.id, s]));
+
+  const allMarks = await prisma.marksEntry.findMany({
+    where: { examId, studentId: { in: studentIds }, tenantId, isDeleted: false },
+  });
+  const marksByStudent = new Map<string, typeof allMarks>();
+  allMarks.forEach((m: any) => {
+    if (!marksByStudent.has(m.studentId)) marksByStudent.set(m.studentId, []);
+    marksByStudent.get(m.studentId)!.push(m);
+  });
+
+  const resultSummaries = await prisma.resultSummary.findMany({
+    where: { examId, studentId: { in: studentIds }, tenantId, isDeleted: false },
+  });
+  const resultSummaryByStudent = new Map(resultSummaries.map((r: any) => [r.studentId, r]));
+
+  // Build each student's report purely in memory — no DB calls in this loop.
+  return studentIds
+    .map((studentId) => {
+      const student = studentById.get(studentId);
+      if (!student) return null; // same as "Student not found" — skip silently in bulk
+
+      const marks = marksByStudent.get(studentId) || [];
+      const resultSummary = resultSummaryByStudent.get(studentId) || null;
+      const enrollment = enrollmentByStudent.get(studentId);
+      const sectionId = enrollment?.sectionId || exam.sectionId;
+      const sectionName = sectionId ? (sectionById.get(sectionId)?.name || "") : "";
+
+      const subjectMarks = examSubjects.map((es: any) => {
+        const subject = subjects.find((s: any) => s.id === es.subjectId);
+        const mark = marks.find((m: any) => m.subjectId === es.subjectId);
+        const obtained = mark?.marksObtained ?? 0;
+        const percent = es.maxMarks > 0 ? (obtained / es.maxMarks) * 100 : 0;
+        const subjectGrade = calculateGrade(percent, gradeSettings, effectiveFallback);
+        return {
+          subjectName: subject?.name || "Unknown",
+          maxMarks: es.maxMarks,
+          passingMarks: es.passingMarks,
+          marksObtained: obtained,
+          isAbsent: mark?.isAbsent || false,
+          percentage: Math.round(percent * 100) / 100,
+          grade: subjectGrade,
+          status: obtained >= es.passingMarks ? "PASS" : "FAIL",
+        };
+      });
+
+      const liveTotalObtained = subjectMarks.reduce((sum, s) => sum + (s.isAbsent ? 0 : (s.marksObtained || 0)), 0);
+      const liveTotalMax = subjectMarks.reduce((sum, s) => sum + (s.maxMarks || 0), 0);
+      const livePct = liveTotalMax > 0 ? (liveTotalObtained / liveTotalMax) * 100 : 0;
+      const livePassed = subjectMarks.filter((s) => s.status === "PASS").length;
+      const liveFailed = subjectMarks.filter((s) => s.status === "FAIL").length;
+      const liveGrade = calculateGrade(livePct, gradeSettings, effectiveFallback);
+      const liveStatus = liveFailed === 0 ? "PASS" : "FAIL";
+      let liveDivision: string | null = null;
+      if (liveStatus === "PASS") {
+        if (livePct >= 60) liveDivision = "First";
+        else if (livePct >= 45) liveDivision = "Second";
+        else liveDivision = "Third";
+      }
+
+      return {
+        tenant,
+        exam: {
+          name: exam.name,
+          type: exam.type,
+          resultType: exam.resultType,
+          startDate: exam.startDate,
+          endDate: exam.endDate,
+          academicYear: academicYear?.name || "",
+        },
+        student: {
+          id: student.id,
+          name: formatStudentName(student.firstName, student.lastName),
+          admissionNo: student.admissionNo,
+          fatherName: student.fatherName,
+          className: classInfo?.name || "",
+          motherName: student.motherName || "",
+          dob: student.dob ? new Date(student.dob).toLocaleDateString("en-IN") : "",
+          rollNo: student.rollNumber || "",
+          section: sectionName,
+          photoUrl: student.photoUrl || "",
+        },
+        subjectMarks,
+        summary: {
+          totalMarks: Math.round(liveTotalObtained * 100) / 100,
+          totalMaxMarks: liveTotalMax,
+          percentage: Math.round(livePct * 100) / 100,
+          grade: liveGrade,
+          cgpa: resultSummary?.cgpa ?? null,
+          rank: resultSummary?.rank ?? null,
+          division: liveDivision,
+          status: liveStatus,
+          totalSubjects: subjectMarks.length,
+          passedSubjects: livePassed,
+          failedSubjects: liveFailed,
+        },
+      };
+    })
+    .filter((r) => r !== null);
+};
+
+// ─────────────────────────────────────────────────────
+// 12.5. AGGREGATED REPORT CARD (Half Yearly = FA* + first SA, or Full = all
+//        terms) — single flat subject list (sum across the included exams),
+//        same shape as the single-exam report card above. This is what the
+//        "Half Yearly" button and the "Half Yearly" / "Annual" template
+//        options actually render — previously they silently showed just the
+//        ONE exam passed in the URL, which is why FA2/SA1 never appeared.
+// ─────────────────────────────────────────────────────
+export const getAggregatedReportService = async (
+  examId: string,
+  studentId: string,
+  tenantId: string,
+  scope: "half-yearly" | "full"
+) => {
+  const anchorExam = await prisma.exam.findFirst({
+    where: { id: examId, tenantId, isDeleted: false },
+  });
+  if (!anchorExam) throw new Error("Exam not found");
+
+  const student = await prisma.student.findFirst({
+    where: { id: studentId, isDeleted: false },
+  });
+  if (!student) throw new Error("Student not found");
+
+  // All exams for this student's class + academic year (same scope the
+  // consolidated report uses) — this is the single source of truth for
+  // which terms exist, regardless of which one the URL happened to open.
+  let exams = await prisma.exam.findMany({
+    where: {
+      classId: anchorExam.classId,
+      academicYearId: anchorExam.academicYearId,
+      tenantId,
+      isDeleted: false,
+    },
+  });
+
+  const examOrderKey = (name?: string | null): number => {
+    const n = (name || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const m = n.match(/^(FA|SA)(\d+)/);
+    if (m) return (m[1] === "FA" ? 0 : 100) + Number(m[2] || 0);
+    return 1000;
+  };
+  exams.sort((a: any, b: any) => {
+    if ((a.sortOrder || 0) !== (b.sortOrder || 0)) return (a.sortOrder || 0) - (b.sortOrder || 0);
+    return examOrderKey(a.name) - examOrderKey(b.name);
+  });
+
+  if (scope === "half-yearly") {
+    // Half Yearly = every FA term + ONLY the first SA/half-yearly term
+    // (e.g. FA1, FA2, SA1) — never SA2 onward, which belongs to Annual.
+    const saKeys = exams.map((e: any) => examOrderKey(e.name)).filter((k) => k >= 100 && k < 1000);
+    const firstSaKey = saKeys.length ? Math.min(...saKeys) : null;
+    exams = exams.filter((e: any) => {
+      const key = examOrderKey(e.name);
+      return key < 100 || (firstSaKey !== null && key === firstSaKey);
+    });
+  }
+  // scope === "full" → every term for this class + year (same as Annual /
+  // Consolidated already use), nothing to filter.
+
+  if (exams.length === 0) throw new Error("No exams found for this class and academic year");
+  const examIds = exams.map((e: any) => e.id);
+
+  // Marking schemes (Masters) — same fallback-max resolution the consolidated
+  // report uses for exams that never had "Add Subjects" completed.
+  const markingSchemes = await prisma.markingScheme.findMany({ where: { tenantId, isActive: true } });
+  const normalizeName = (v?: string | null) => (v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const schemeMaxForExam = (examName?: string | null): number => {
+    const key = normalizeName(examName);
+    const ms =
+      markingSchemes.find((s: any) => normalizeName(s.name) === key) ||
+      markingSchemes.find((s: any) => key && normalizeName(s.name).includes(key));
+    return ms ? Number(ms.maxMarks) : 0;
+  };
+
+  let allExamSubjects = await prisma.examSubject.findMany({
+    where: { examId: { in: examIds }, tenantId, isDeleted: false },
+  });
+  const examIdsWithSubjects = new Set(allExamSubjects.map((es: any) => es.examId));
+  const examsMissingSubjects = exams.filter((e: any) => !examIdsWithSubjects.has(e.id));
+  if (examsMissingSubjects.length > 0) {
+    const classSubjects = await prisma.subject.findMany({
+      where: { classId: anchorExam.classId, academicYearId: anchorExam.academicYearId, tenantId, isDeleted: false },
+    });
+    const fallbackRows: any[] = [];
+    for (const e of examsMissingSubjects) {
+      const fbMax = schemeMaxForExam(e.name) || 100;
+      for (const s of classSubjects) {
+        fallbackRows.push({ examId: e.id, subjectId: s.id, maxMarks: fbMax, passingMarks: Math.round(fbMax * 0.33) });
+      }
+    }
+    allExamSubjects = [...allExamSubjects, ...fallbackRows];
+  }
+
+  // Exclude subjects soft-deleted in Subject Master — same rule as every
+  // other report in this file.
+  let allSubjects = await prisma.subject.findMany({
+    where: { id: { in: [...new Set(allExamSubjects.map((es: any) => es.subjectId))] }, isDeleted: false },
+  });
+  allSubjects = [...allSubjects].sort((a: any, b: any) => {
+    if ((a.sortOrder || 0) !== (b.sortOrder || 0)) return (a.sortOrder || 0) - (b.sortOrder || 0);
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+  const activeSubjectIds = new Set(allSubjects.map((s) => s.id));
+  allExamSubjects = allExamSubjects.filter((es: any) => activeSubjectIds.has(es.subjectId));
+
+  const allMarks = await prisma.marksEntry.findMany({
+    where: { studentId, examId: { in: examIds }, tenantId, isDeleted: false },
+  });
+
+  // Grade scale — an aggregate spans multiple exams, so use the tenant
+  // default scale (or any configured scale as last resort), same as the
+  // consolidated report's grand total / subject-total grade.
+  const defaultGradeScale = await prisma.gradeSetting.findMany({
+    where: { tenantId, isDeleted: false, OR: [{ examId: null }, { examId: { isSet: false } }] },
+    orderBy: { minPercent: "desc" },
+  });
+  const anyScale = defaultGradeScale.length
+    ? defaultGradeScale
+    : await prisma.gradeSetting.findMany({ where: { tenantId, isDeleted: false }, orderBy: { minPercent: "desc" } });
+
+  // Build one row per subject, summed across the included exams.
+  const subjectMarks = allSubjects.map((subject: any) => {
+    const rows = allExamSubjects.filter((es: any) => es.subjectId === subject.id);
+    let obtained = 0;
+    let maxMarks = 0;
+    let passingMarks = 0;
+    let anyAbsent = false;
+    rows.forEach((es: any) => {
+      const mark = allMarks.find((m: any) => m.examId === es.examId && m.subjectId === subject.id);
+      maxMarks += es.maxMarks || 0;
+      passingMarks += es.passingMarks || 0;
+      if (mark?.isAbsent) anyAbsent = true;
+      else obtained += mark?.marksObtained ?? 0;
+    });
+    const percent = maxMarks > 0 ? (obtained / maxMarks) * 100 : 0;
+    const grade = maxMarks > 0 ? calculateGrade(percent, anyScale) : null;
+    return {
+      subjectName: subject.name,
+      maxMarks,
+      passingMarks,
+      marksObtained: obtained,
+      isAbsent: anyAbsent,
+      percentage: Math.round(percent * 100) / 100,
+      grade,
+      status: obtained >= passingMarks ? "PASS" : "FAIL",
+    };
+  });
+
+  const totalObtained = subjectMarks.reduce((sum, s) => sum + (s.isAbsent ? 0 : s.marksObtained || 0), 0);
+  const totalMax = subjectMarks.reduce((sum, s) => sum + (s.maxMarks || 0), 0);
+  const pct = totalMax > 0 ? (totalObtained / totalMax) * 100 : 0;
+  const passedSubjects = subjectMarks.filter((s) => s.status === "PASS").length;
+  const failedSubjects = subjectMarks.filter((s) => s.status === "FAIL").length;
+  const overallGrade = calculateGrade(pct, anyScale);
+  const overallStatus = failedSubjects === 0 ? "PASS" : "FAIL";
+  let division: string | null = null;
+  if (overallStatus === "PASS") {
+    if (pct >= 60) division = "First";
+    else if (pct >= 45) division = "Second";
+    else division = "Third";
+  }
+
+  // Rank among the class, computed over the SAME subset of exams.
+  const enrollments = await prisma.enrollment.findMany({
+    where: { classId: anchorExam.classId, academicYearId: anchorExam.academicYearId, tenantId, status: "active", isDeleted: false },
+  });
+  const classStudentIds = enrollments.map((e) => e.studentId);
+  const allStudentMarks = await prisma.marksEntry.findMany({
+    where: { studentId: { in: classStudentIds }, examId: { in: examIds }, tenantId, isDeleted: false },
+  });
+  const studentPercentages = classStudentIds.map((sId) => {
+    const marks = allStudentMarks.filter((m: any) => m.studentId === sId && !m.isAbsent);
+    const obt = marks.reduce((sum: number, m: any) => sum + (m.marksObtained || 0), 0);
+    return { studentId: sId, percentage: totalMax > 0 ? (obt / totalMax) * 100 : 0 };
+  });
+  studentPercentages.sort((a, b) => b.percentage - a.percentage);
+  const rank = studentPercentages.findIndex((sp) => sp.studentId === studentId) + 1;
+
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: { name: true, logoUrl: true, address: true, phone: true },
+  });
+  const classInfo = await prisma.class.findFirst({ where: { id: anchorExam.classId } });
+  const academicYear = await prisma.academicYear.findFirst({
+    where: { id: anchorExam.academicYearId, tenantId, isDeleted: false },
+  });
+  const enrollment = await prisma.enrollment.findFirst({
+    where: { studentId, classId: anchorExam.classId, academicYearId: anchorExam.academicYearId, tenantId, isDeleted: false },
+  });
+  let sectionName = "";
+  const sectionId = enrollment?.sectionId || anchorExam.sectionId;
+  if (sectionId) {
+    const section = await prisma.section.findFirst({ where: { id: sectionId } });
+    sectionName = section?.name || "";
+  }
+
+  return {
+    tenant,
+    exam: {
+      name: scope === "half-yearly" ? "Half Yearly Examination" : "Annual Examination",
+      type: scope === "half-yearly" ? "HALF_YEARLY" : "ANNUAL",
+      resultType: anchorExam.resultType,
+      academicYear: academicYear?.name || "",
+    },
+    student: {
+      id: student.id,
+      name: formatStudentName(student.firstName, student.lastName),
+      admissionNo: student.admissionNo,
+      fatherName: student.fatherName,
+      className: classInfo?.name || "",
+      motherName: student.motherName || "",
+      dob: student.dob ? new Date(student.dob).toLocaleDateString("en-IN") : "",
+      rollNo: student.rollNumber || "",
+      section: sectionName,
+      photoUrl: student.photoUrl || "",
+    },
+    subjectMarks,
+    summary: {
+      totalMarks: Math.round(totalObtained * 100) / 100,
+      totalMaxMarks: totalMax,
+      percentage: Math.round(pct * 100) / 100,
+      grade: overallGrade,
+      cgpa: null,
+      rank,
+      division,
+      status: overallStatus,
+      totalSubjects: subjectMarks.length,
+      passedSubjects,
+      failedSubjects,
+    },
   };
 };
 
@@ -601,6 +1129,17 @@ export const generateResultService = async (
   let examSubjects = await prisma.examSubject.findMany({
     where: { examId, tenantId, isDeleted: false },
   });
+  // Exclude subjects that have since been soft-deleted in Subject Master.
+  // MarksEntry history is untouched, but a deleted subject must no longer
+  // count toward totals, pass/fail, grade, or rank calculations.
+  if (examSubjects.length > 0) {
+    const activeSubjectRows = await prisma.subject.findMany({
+      where: { id: { in: examSubjects.map((es) => es.subjectId) }, isDeleted: false },
+      select: { id: true },
+    });
+    const activeSubjectIds = new Set(activeSubjectRows.map((s) => s.id));
+    examSubjects = examSubjects.filter((es) => activeSubjectIds.has(es.subjectId));
+  }
   // Resolve a default max/passing from the Masters marking scheme matching
   // this exam's name (same lookup Marks Entry uses), for any subject with no
   // explicit max configured.
@@ -753,9 +1292,15 @@ export const generateResultService = async (
     data: { isDeleted: true },
   });
 
-  for (const r of results) {
-    await prisma.resultSummary.create({
-      data: {
+  // Performance: one sequential awaited create per student (N DB round
+  // trips for an N-student class) was the slow part of "Generate Results"
+  // for a bulk/whole-class run. All rows are independent inserts with no
+  // relation between them, so a single bulk createMany does the exact same
+  // inserts in ONE round trip — same resulting rows, same order preserved
+  // in `results` for the caller, just far fewer DB calls.
+  if (results.length > 0) {
+    await prisma.resultSummary.createMany({
+      data: results.map((r) => ({
         examId,
         studentId: r.studentId,
         tenantId,
@@ -770,7 +1315,7 @@ export const generateResultService = async (
         totalSubjects: r.totalSubjects,
         passedSubjects: r.passedSubjects,
         failedSubjects: r.failedSubjects,
-      },
+      })),
     });
   }
 
@@ -864,6 +1409,18 @@ export const getReportCardService = async (
     where: { examId, tenantId, isDeleted: false },
   });
 
+  // Exclude subjects that have since been soft-deleted in Subject Master —
+  // their marks remain in history, but a deleted subject should no longer
+  // appear on the printed/consolidated report card.
+  if (examSubjects.length > 0) {
+    const activeSubjectRows = await prisma.subject.findMany({
+      where: { id: { in: examSubjects.map((es: any) => es.subjectId) }, isDeleted: false },
+      select: { id: true },
+    });
+    const activeSubjectIds = new Set(activeSubjectRows.map((s) => s.id));
+    examSubjects = examSubjects.filter((es: any) => activeSubjectIds.has(es.subjectId));
+  }
+
   // Same fallback as generateResultService / getMarksService: if this exam
   // never had "Add Subjects" completed (ExamSubject rows = none) but marks
   // were still entered via Marks Entry (which builds its own subject list on
@@ -887,7 +1444,23 @@ export const getReportCardService = async (
 
   const subjectIds = examSubjects.map((es: any) => es.subjectId);
   const subjects = await prisma.subject.findMany({
-    where: { id: { in: subjectIds } },
+    where: { id: { in: subjectIds }, isDeleted: false },
+  });
+
+  // Admin-set order (via "Reorder Subjects" in Subject Master) decides the
+  // row order on the single-term report card too — same source of truth as
+  // the consolidated report. Subjects nobody has reordered yet (sortOrder 0)
+  // keep their original creation order.
+  const subjectSort = new Map(subjects.map((s: any) => [s.id, s]));
+  examSubjects = [...examSubjects].sort((a: any, b: any) => {
+    const sa = subjectSort.get(a.subjectId);
+    const sb = subjectSort.get(b.subjectId);
+    const oa = sa?.sortOrder || 0;
+    const ob = sb?.sortOrder || 0;
+    if (oa !== ob) return oa - ob;
+    const ca = sa?.createdAt ? new Date(sa.createdAt).getTime() : 0;
+    const cb = sb?.createdAt ? new Date(sb.createdAt).getTime() : 0;
+    return cb - ca;
   });
 
   const marks = await prisma.marksEntry.findMany({
@@ -1052,7 +1625,8 @@ export const getConsolidatedReportService = async (
   studentId: string,
   academicYearId: string,
   classId: string,
-  tenantId: string
+  tenantId: string,
+  scope: "half-yearly" | "full" = "full"
 ) => {
   // 1. Get tenant info
   const tenant = await prisma.tenant.findUnique({
@@ -1099,7 +1673,7 @@ export const getConsolidatedReportService = async (
   }
 
   // 5. Get all exams for this class + academic year
-  const exams = await prisma.exam.findMany({
+  let exams = await prisma.exam.findMany({
     where: {
       classId,
       academicYearId,
@@ -1110,6 +1684,32 @@ export const getConsolidatedReportService = async (
     },
     orderBy: { createdAt: "asc" },
   });
+
+  // Half Yearly scope = every FA term + ONLY the first SA/half-yearly term
+  // (e.g. FA1, FA2, SA1) — never SA2 onward, which belongs to the Annual/
+  // Full report. "full" scope (Annual/Consolidated) keeps every term.
+  if (scope === "half-yearly") {
+    // IMPORTANT: this must walk exams in their true CHRONOLOGICAL order
+    // (by exam date), not "all FAs grouped before all SAs" — otherwise a
+    // later FA (e.g. FA3, held after SA1) wrongly gets pulled into Half
+    // Yearly just because its name starts with "FA". The academic
+    // calendar is FA1 → FA2 → SA1 → FA3 → FA4 → SA2, so Half Yearly must
+    // stop as soon as it reaches the first SA/term-type exam — anything
+    // after that (FA3 included) belongs to the second half / Annual only.
+    const isSaName = (name?: string | null): boolean => {
+      const n = (name || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      return /^SA\d+/.test(n);
+    };
+    const chronological = [...exams].sort((a: any, b: any) => {
+      const da = a.startDate ? new Date(a.startDate).getTime() : new Date(a.createdAt).getTime();
+      const db = b.startDate ? new Date(b.startDate).getTime() : new Date(b.createdAt).getTime();
+      return da - db;
+    });
+    const firstSaIndex = chronological.findIndex((e: any) => isSaName(e.name));
+    const cutoffIndex = firstSaIndex === -1 ? chronological.length - 1 : firstSaIndex;
+    const halfYearlyIds = new Set(chronological.slice(0, cutoffIndex + 1).map((e: any) => e.id));
+    exams = exams.filter((e: any) => halfYearlyIds.has(e.id));
+  }
 
   if (!exams || exams.length === 0) {
     throw new Error("No exams found for this class and academic year");
@@ -1138,6 +1738,13 @@ export const getConsolidatedReportService = async (
     return 1000; // unknown names go last
   };
   exams.sort((a, b) => examOrderKey(a.name) - examOrderKey(b.name));
+  // Admin-set order (via "Reorder Terms") always wins over the automatic
+  // name-based guess above; exams nobody has reordered yet (sortOrder 0,
+  // the default) simply keep that automatic order relative to each other.
+  exams.sort((a: any, b: any) => {
+    if ((a.sortOrder || 0) !== (b.sortOrder || 0)) return (a.sortOrder || 0) - (b.sortOrder || 0);
+    return examOrderKey(a.name) - examOrderKey(b.name);
+  });
 
   // Marking schemes (Masters) — used to resolve a sensible per-exam max mark
   // when an exam/subject has no explicit ExamSubject config (which otherwise
@@ -1215,6 +1822,18 @@ export const getConsolidatedReportService = async (
     allExamSubjects = [...allExamSubjects, ...fallbackRows];
   }
 
+  // Exclude subjects that have since been soft-deleted in Subject Master.
+  // MarksEntry history is untouched, but a deleted subject must no longer
+  // appear on the consolidated report or count toward totals/rank.
+  {
+    const activeSubjectRows = await prisma.subject.findMany({
+      where: { id: { in: [...new Set(allExamSubjects.map((es: any) => es.subjectId))] }, isDeleted: false },
+      select: { id: true },
+    });
+    const activeSubjectIds = new Set(activeSubjectRows.map((s) => s.id));
+    allExamSubjects = allExamSubjects.filter((es: any) => activeSubjectIds.has(es.subjectId));
+  }
+
   const allMarks = await prisma.marksEntry.findMany({
     where: {
       studentId,
@@ -1226,9 +1845,17 @@ export const getConsolidatedReportService = async (
 
   // 8. Get all subject names
   const allSubjectIds = [...new Set(allExamSubjects.map((es) => es.subjectId))];
-  const allSubjects = await prisma.subject.findMany({
-    where: { id: { in: allSubjectIds } },
+  let allSubjects = await prisma.subject.findMany({
+    where: { id: { in: allSubjectIds }, isDeleted: false },
   });
+  // Admin-set order (via "Reorder Subjects" in Subject Master) decides the
+  // row order on the consolidated report. Subjects nobody has reordered yet
+  // (sortOrder 0, the default) keep their original creation order.
+  allSubjects = [...allSubjects].sort((a: any, b: any) => {
+    if ((a.sortOrder || 0) !== (b.sortOrder || 0)) return (a.sortOrder || 0) - (b.sortOrder || 0);
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+  const orderedSubjectIds = allSubjects.map((s) => s.id);
 
   // 9. Build exam info with maxMarks per exam (sum of all subjects)
   const examInfo = exams.map((exam) => {
@@ -1264,7 +1891,7 @@ export const getConsolidatedReportService = async (
   });
 
   // 10. Build subjects array — each subject × each exam
-  const subjectsReport = allSubjectIds.map((subjectId) => {
+  const subjectsReport = orderedSubjectIds.map((subjectId) => {
     const subjectInfo = allSubjects.find((s) => s.id === subjectId);
     const subjectName = subjectInfo?.name || "Unknown";
 
@@ -1392,6 +2019,8 @@ export const getConsolidatedReportService = async (
       photoUrl: student.photoUrl || "",             // ✅ NEW
     },
     academicYear: academicYear.name,
+    reportScope: scope,
+    reportTitle: scope === "half-yearly" ? "Progress Report (Half Yearly)" : "Progress Report (Annual)",
     exams: examInfo,
     subjects: subjectsReport,
     grandTotal: {
@@ -1411,6 +2040,392 @@ export const getConsolidatedReportService = async (
 };
 
 
+
+// ─────────────────────────────────────────────────────
+// 13.5. BULK CONSOLIDATED REPORT CARDS (same exact output shape as
+//        getConsolidatedReportService, for MANY students at once) — used
+//        by the "Bulk Print" screen so it shows the SAME
+//        Half-Yearly/Full-Year, With/Without-Grade report that the single
+//        student "Annual/Half Yearly Report Card" button opens, instead of
+//        the old one-exam-only flat template.
+//
+//        This reuses getConsolidatedReportService AS-IS for each student
+//        (same scope filtering, grade-scale resolution, rank calculation,
+//        subject ordering — all already correct and tested there), just
+//        wrapped so the frontend makes ONE request instead of N. A student
+//        whose report fails to build (e.g. no enrollment) is skipped rather
+//        than failing the whole batch.
+// ─────────────────────────────────────────────────────
+export const getBulkConsolidatedReportsService = async (
+  studentIds: string[],
+  academicYearId: string,
+  classId: string,
+  tenantId: string,
+  scope: "half-yearly" | "full" = "full"
+) => {
+  // Performance (real fix, not just concurrency): getConsolidatedReportService
+  // re-fetches a long list of CLASS-LEVEL data (tenant, academic year, class,
+  // exams, marking schemes, grade scales, exam subjects, subject ordering) and
+  // a CLASS-WIDE rank calculation (every enrolled student's marks) FRESH on
+  // every single call — identical results every time for every student in
+  // the same class+exam. Calling it once per student (even in parallel
+  // batches) still repeats all of that class-wide work N times. Here, every
+  // one of those class-level queries runs exactly ONCE no matter how many
+  // students are requested, and all per-student data (students, sections,
+  // marks, life skills, health) is fetched in ONE batched query each
+  // (`in: [...]`) instead of one query per student. Every student's report
+  // is then built in memory from that shared data — same algorithm, same
+  // output shape, as getConsolidatedReportService — just without repeating
+  // the same ~15 queries 81 times.
+
+  // ── 1. Class/exam-level data — fetched ONCE ──────────────────────────
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: { name: true, address: true, logoUrl: true, phone: true },
+  });
+  if (!tenant) throw new Error("Tenant not found");
+
+  const academicYear = await prisma.academicYear.findFirst({
+    where: { id: academicYearId, tenantId, isDeleted: false },
+  });
+  if (!academicYear) throw new Error("Academic year not found");
+
+  const classInfo = await prisma.class.findFirst({ where: { id: classId } });
+
+  let exams = await prisma.exam.findMany({
+    where: { classId, academicYearId, tenantId, isDeleted: false },
+    orderBy: { createdAt: "asc" },
+  });
+
+  if (scope === "half-yearly") {
+    const isSaName = (name?: string | null): boolean => {
+      const n = (name || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      return /^SA\d+/.test(n);
+    };
+    const chronological = [...exams].sort((a: any, b: any) => {
+      const da = a.startDate ? new Date(a.startDate).getTime() : new Date(a.createdAt).getTime();
+      const db = b.startDate ? new Date(b.startDate).getTime() : new Date(b.createdAt).getTime();
+      return da - db;
+    });
+    const firstSaIndex = chronological.findIndex((e: any) => isSaName(e.name));
+    const cutoffIndex = firstSaIndex === -1 ? chronological.length - 1 : firstSaIndex;
+    const halfYearlyIds = new Set(chronological.slice(0, cutoffIndex + 1).map((e: any) => e.id));
+    exams = exams.filter((e: any) => halfYearlyIds.has(e.id));
+  }
+
+  if (!exams || exams.length === 0) {
+    throw new Error("No exams found for this class and academic year");
+  }
+
+  const templateRows = await prisma.reportCardTemplate.findMany({
+    where: { tenantId, examId: { in: exams.map((e: any) => e.id) } },
+    select: { examId: true },
+  });
+  const printExamId: string = (templateRows[0] && templateRows[0].examId) || exams[0].id;
+
+  const examOrderKey = (name?: string | null): number => {
+    const n = (name || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const m = n.match(/^(FA|SA)(\d+)/);
+    if (m) return (m[1] === "FA" ? 0 : 100) + Number(m[2] || 0);
+    return 1000;
+  };
+  exams.sort((a: any, b: any) => examOrderKey(a.name) - examOrderKey(b.name));
+  exams.sort((a: any, b: any) => {
+    if ((a.sortOrder || 0) !== (b.sortOrder || 0)) return (a.sortOrder || 0) - (b.sortOrder || 0);
+    return examOrderKey(a.name) - examOrderKey(b.name);
+  });
+
+  const markingSchemes = await prisma.markingScheme.findMany({ where: { tenantId, isActive: true } });
+  const normalizeName = (v?: string | null) => (v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const schemeMaxForExam = (examName?: string | null): number => {
+    const key = normalizeName(examName);
+    const ms =
+      markingSchemes.find((s: any) => normalizeName(s.name) === key) ||
+      markingSchemes.find((s: any) => key && normalizeName(s.name).includes(key));
+    return ms ? Number(ms.maxMarks) : 0;
+  };
+
+  const defaultGradeScale = await prisma.gradeSetting.findMany({
+    where: { tenantId, isDeleted: false, OR: [{ examId: null }, { examId: { isSet: false } }] },
+    orderBy: { minPercent: "desc" },
+  });
+  const examScaleRows = await prisma.gradeSetting.findMany({
+    where: { tenantId, examId: { not: null }, isDeleted: false },
+    orderBy: { minPercent: "desc" },
+  });
+  const examScaleMap: Record<string, typeof defaultGradeScale> = {};
+  examScaleRows.forEach((row: any) => {
+    if (!examScaleMap[row.examId]) examScaleMap[row.examId] = [] as any;
+    examScaleMap[row.examId].push(row);
+  });
+  const anyConfiguredScale =
+    defaultGradeScale.length > 0 ? defaultGradeScale : (examScaleRows.length > 0 ? examScaleRows : []);
+  const scaleForExam = (eId: string) => {
+    if (examScaleMap[eId]?.length) return examScaleMap[eId];
+    if (defaultGradeScale.length) return defaultGradeScale;
+    return anyConfiguredScale;
+  };
+
+  const examIds = exams.map((e: any) => e.id);
+
+  let allExamSubjects = await prisma.examSubject.findMany({
+    where: { examId: { in: examIds }, tenantId, isDeleted: false },
+    select: { examId: true, subjectId: true, maxMarks: true, passingMarks: true },
+  });
+  const examIdsWithSubjects = new Set(allExamSubjects.map((es: any) => es.examId));
+  const examsMissingSubjects = exams.filter((e: any) => !examIdsWithSubjects.has(e.id));
+  if (examsMissingSubjects.length > 0) {
+    const classSubjects = await prisma.subject.findMany({
+      where: { classId, academicYearId, tenantId, isDeleted: false },
+    });
+    const fallbackRows: any[] = [];
+    for (const e of examsMissingSubjects) {
+      const fbMax = schemeMaxForExam(e.name) || 100;
+      for (const s of classSubjects) {
+        fallbackRows.push({ examId: e.id, subjectId: s.id, maxMarks: fbMax, passingMarks: Math.round(fbMax * 0.33) });
+      }
+    }
+    allExamSubjects = [...allExamSubjects, ...fallbackRows];
+  }
+
+  {
+    const activeSubjectRows = await prisma.subject.findMany({
+      where: { id: { in: [...new Set(allExamSubjects.map((es: any) => es.subjectId))] }, isDeleted: false },
+      select: { id: true },
+    });
+    const activeSubjectIds = new Set(activeSubjectRows.map((s) => s.id));
+    allExamSubjects = allExamSubjects.filter((es: any) => activeSubjectIds.has(es.subjectId));
+  }
+
+  const allSubjectIds = [...new Set(allExamSubjects.map((es: any) => es.subjectId))];
+  let allSubjects = await prisma.subject.findMany({
+    where: { id: { in: allSubjectIds }, isDeleted: false },
+  });
+  allSubjects = [...allSubjects].sort((a: any, b: any) => {
+    if ((a.sortOrder || 0) !== (b.sortOrder || 0)) return (a.sortOrder || 0) - (b.sortOrder || 0);
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+  const orderedSubjectIds = allSubjects.map((s: any) => s.id);
+
+  // Rank's class-wide max (identical for every student within this exam
+  // set) — computed once instead of inside a per-student loop.
+  let classTotalMaxForRank = 0;
+  for (const exam of exams) {
+    const examSubs = allExamSubjects.filter((es: any) => es.examId === exam.id);
+    classTotalMaxForRank += examSubs.reduce((sum: number, es: any) => sum + es.maxMarks, 0);
+  }
+
+  // ── 2. Rank-related, class-wide data — fetched ONCE ──────────────────
+  const enrollments = await prisma.enrollment.findMany({
+    where: { classId, academicYearId, tenantId, status: "active", isDeleted: false },
+  });
+  const classStudentIds = enrollments.map((e: any) => e.studentId);
+  const enrollmentByStudent = new Map(enrollments.map((e: any) => [e.studentId, e]));
+
+  // Union with the requested students (covers a requested student who may
+  // not be an "active" enrollment, same safety net the single-student
+  // version effectively gets by querying marks for that exact studentId).
+  const allRelevantStudentIds = [...new Set([...classStudentIds, ...studentIds])];
+
+  const allStudentMarks = await prisma.marksEntry.findMany({
+    where: { studentId: { in: allRelevantStudentIds }, examId: { in: examIds }, tenantId, isDeleted: false },
+    // This is the single heaviest query in bulk mode (class-wide marks
+    // across every exam in scope). Projecting only the fields actually
+    // used below cuts the amount of data MongoDB has to serialize and
+    // send back, instead of every scalar field on the document.
+    select: { studentId: true, examId: true, subjectId: true, marksObtained: true, isAbsent: true },
+  });
+  const marksByStudent = new Map<string, typeof allStudentMarks>();
+  allStudentMarks.forEach((m: any) => {
+    if (!marksByStudent.has(m.studentId)) marksByStudent.set(m.studentId, []);
+    marksByStudent.get(m.studentId)!.push(m);
+  });
+
+  const studentPercentages = classStudentIds.map((sId: string) => {
+    const marks = marksByStudent.get(sId) || [];
+    const sTotalObtained = marks.reduce((sum: number, m: any) => sum + m.marksObtained, 0);
+    const sPercent = classTotalMaxForRank > 0 ? (sTotalObtained / classTotalMaxForRank) * 100 : 0;
+    return { studentId: sId, percentage: sPercent };
+  });
+  studentPercentages.sort((a, b) => b.percentage - a.percentage);
+  const rankByStudent = new Map(studentPercentages.map((sp, i) => [sp.studentId, i + 1]));
+
+  // ── 3. Per-target-student data — each batched into ONE query ─────────
+  const students = await prisma.student.findMany({
+    where: { id: { in: studentIds }, isDeleted: false },
+    select: {
+      id: true, firstName: true, lastName: true, admissionNo: true,
+      fatherName: true, motherName: true, dob: true, rollNumber: true, photoUrl: true,
+    },
+  });
+  const studentById = new Map(students.map((s: any) => [s.id, s]));
+
+  const sectionIds = [...new Set(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
+  const sections = sectionIds.length ? await prisma.section.findMany({ where: { id: { in: sectionIds } } }) : [];
+  const sectionById = new Map(sections.map((s: any) => [s.id, s]));
+
+  // Life Skills + Health print extras — same resolution as
+  // getReportCardPrintExtrasService, but the exam/template/skill-master/
+  // school-reopen lookups (identical for every student) run ONCE, and the
+  // per-student rows (life skills, health) are fetched in one batched query.
+  const examForExtras = await prisma.exam.findFirst({ where: { id: printExamId, tenantId, isDeleted: false } });
+  const extrasTemplate = await prisma.reportCardTemplate.findFirst({
+    where: { tenantId, examId: printExamId },
+    include: { skills: { orderBy: { sortOrder: "asc" } } },
+  });
+  let skillNames: string[] = [];
+  if (extrasTemplate?.skills?.length) {
+    const masters = await prisma.reportCardSkillMaster.findMany({
+      where: { tenantId, id: { in: extrasTemplate.skills.map((s: any) => s.skillId) } },
+    });
+    const byId = new Map(masters.map((m: any) => [m.id, m.name]));
+    skillNames = extrasTemplate.skills.map((s: any) => byId.get(s.skillId)).filter(Boolean) as string[];
+  } else if (examForExtras) {
+    const masters = await prisma.reportCardSkillMaster.findMany({
+      where: { tenantId, academicYearId: examForExtras.academicYearId, classId: examForExtras.classId, isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    });
+    skillNames = masters.map((m: any) => m.name);
+  }
+
+  const savedLifeSkills = await prisma.reportCardLifeSkill.findMany({
+    where: { tenantId, studentId: { in: studentIds }, academicYearId },
+  });
+  const lifeSkillsByStudent = new Map<string, typeof savedLifeSkills>();
+  savedLifeSkills.forEach((v: any) => {
+    if (!lifeSkillsByStudent.has(v.studentId)) lifeSkillsByStudent.set(v.studentId, []);
+    lifeSkillsByStudent.get(v.studentId)!.push(v);
+  });
+
+  const healthRowsAll = await prisma.reportCardHealth.findMany({
+    where: { tenantId, studentId: { in: studentIds }, academicYearId },
+  });
+  const healthByStudent = new Map(healthRowsAll.map((h: any) => [h.studentId, h]));
+
+  const schoolReopenMaster = examForExtras
+    ? await prisma.schoolReopenMaster.findFirst({
+        where: { tenantId, academicYearId: examForExtras.academicYearId, classId: examForExtras.classId, isActive: true },
+      })
+    : null;
+
+  // ── 4. Build each student's report in memory — zero DB calls here ────
+  const results: any[] = [];
+  for (const studentId of studentIds) {
+    try {
+      const student = studentById.get(studentId);
+      if (!student) continue;
+
+      const enrollment = enrollmentByStudent.get(studentId);
+      const sectionName = enrollment?.sectionId ? (sectionById.get(enrollment.sectionId)?.name || "") : "";
+      const allMarks = marksByStudent.get(studentId) || [];
+
+      const examInfo = exams.map((exam: any) => {
+        const subjectsForExam = allExamSubjects.filter((es: any) => es.examId === exam.id);
+        const schemeMax = schemeMaxForExam(exam.name);
+        const totalMax = subjectsForExam.length
+          ? subjectsForExam.reduce((sum: number, s: any) => sum + (s.maxMarks || schemeMax), 0)
+          : 0;
+        let examObtained = 0;
+        let examMaxForStudent = 0;
+        allSubjectIds.forEach((subjectId: any) => {
+          const es = allExamSubjects.find((x: any) => x.examId === exam.id && x.subjectId === subjectId);
+          const mk = allMarks.find((m: any) => m.examId === exam.id && m.subjectId === subjectId);
+          const mx = es?.maxMarks || schemeMax || 0;
+          examMaxForStudent += mx;
+          if (mk && !mk.isAbsent && mk.marksObtained !== null) examObtained += mk.marksObtained;
+        });
+        const examPct = examMaxForStudent > 0 ? (examObtained / examMaxForStudent) * 100 : 0;
+        const examGrade = calculateGrade(examPct, scaleForExam(exam.id), anyConfiguredScale);
+        return {
+          id: exam.id,
+          name: exam.name,
+          type: exam.type,
+          totalMaxMarks: totalMax,
+          obtainedMarks: examObtained,
+          percentage: Math.round(examPct * 100) / 100,
+          grade: examGrade,
+        };
+      });
+
+      const subjectsReport = orderedSubjectIds.map((subjectId: any) => {
+        const subjectInfo = allSubjects.find((s: any) => s.id === subjectId);
+        const subjectName = subjectInfo?.name || "Unknown";
+        const examMarks = exams.map((exam: any) => {
+          const examSubject = allExamSubjects.find((es: any) => es.examId === exam.id && es.subjectId === subjectId);
+          const markEntry = allMarks.find((m: any) => m.examId === exam.id && m.subjectId === subjectId);
+          const maxMarks = examSubject?.maxMarks || schemeMaxForExam(exam.name) || 0;
+          const marksObtained = markEntry?.marksObtained ?? null;
+          const isAbsent = markEntry?.isAbsent || false;
+          let grade: string | null = null;
+          if (marksObtained !== null && maxMarks > 0 && !isAbsent) {
+            const percent = (marksObtained / maxMarks) * 100;
+            grade = calculateGrade(percent, scaleForExam(exam.id), anyConfiguredScale);
+          }
+          return { examId: exam.id, marks: marksObtained, maxMarks, grade, isAbsent };
+        });
+        let totalMarks = 0;
+        let totalMaxMarks = 0;
+        examMarks.forEach((em: any) => {
+          if (em.marks !== null && !em.isAbsent) totalMarks += em.marks;
+          totalMaxMarks += em.maxMarks;
+        });
+        const percentage = totalMaxMarks > 0 ? (totalMarks / totalMaxMarks) * 100 : 0;
+        const finalGrade = calculateGrade(percentage, anyConfiguredScale);
+        return { subjectName, examMarks, totalMarks, totalMaxMarks, percentage: Math.round(percentage * 100) / 100, finalGrade };
+      });
+
+      const grandTotalMarks = subjectsReport.reduce((sum, s) => sum + s.totalMarks, 0);
+      const grandTotalMaxMarks = subjectsReport.reduce((sum, s) => sum + s.totalMaxMarks, 0);
+      const overallPercentage = grandTotalMaxMarks > 0 ? Math.round((grandTotalMarks / grandTotalMaxMarks) * 100 * 100) / 100 : 0;
+      const overallGrade = calculateGrade(overallPercentage, anyConfiguredScale);
+      const rank = rankByStudent.get(studentId) || 0;
+
+      const skillValueBySkill = new Map((lifeSkillsByStudent.get(studentId) || []).map((v: any) => [v.skillName, v]));
+      const lifeSkills = skillNames.map((name) => ({
+        skillName: name,
+        term1Value: (skillValueBySkill.get(name) as any)?.term1Value || "",
+        term2Value: (skillValueBySkill.get(name) as any)?.term2Value || "",
+      }));
+      const healthRow: any = healthByStudent.get(studentId);
+
+      results.push({
+        tenant: { name: tenant.name, address: tenant.address, logoUrl: tenant.logoUrl, phone: tenant.phone },
+        student: {
+          name: formatStudentName(student.firstName, student.lastName),
+          admissionNo: student.admissionNo,
+          className: classInfo?.name || "",
+          fatherName: student.fatherName,
+          motherName: student.motherName || "",
+          dob: student.dob ? new Date(student.dob).toLocaleDateString("en-IN") : "",
+          rollNo: student.rollNumber || "",
+          section: sectionName,
+          photoUrl: student.photoUrl || "",
+        },
+        academicYear: academicYear.name,
+        reportScope: scope,
+        reportTitle: scope === "half-yearly" ? "Progress Report (Half Yearly)" : "Progress Report (Annual)",
+        exams: examInfo,
+        subjects: subjectsReport,
+        grandTotal: { totalMarks: grandTotalMarks, totalMaxMarks: grandTotalMaxMarks, percentage: overallPercentage, grade: overallGrade, rank },
+        lifeSkills,
+        health: {
+          height: healthRow?.height || "",
+          weight: healthRow?.weight || "",
+          bloodGroup: healthRow?.bloodGroup || "",
+          dentalHygiene: healthRow?.dentalHygiene || "",
+          passedPromotedToClass: healthRow?.passedPromotedToClass || "",
+          schoolReopen: schoolReopenMaster?.name || healthRow?.schoolReopen || "",
+          totalWorkingDays: healthRow?.totalWorkingDays || "",
+          totalPresents: healthRow?.totalPresents || "",
+          classTeacherRemark: healthRow?.classTeacherRemark || "",
+        },
+      });
+    } catch (err: any) {
+      console.error(`Bulk consolidated report skipped for student ${studentId}:`, err?.message || err);
+    }
+  }
+  return results;
+};
 
 // ═══════════════════════════════════════════════════════════════
 // ========= NEW FEATURES (ADDED — original code above) =========

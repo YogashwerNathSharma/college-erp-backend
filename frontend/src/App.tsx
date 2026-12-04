@@ -173,6 +173,7 @@ const Sections = lazyWithRetry(() => import("./pages/Sections/SectionsPage"));
 
 // Subjects
 const SubjectsPage = lazyWithRetry(() => import("./pages/Subjects/SubjectsPage"));
+const SubjectRecycleBinPage = lazyWithRetry(() => import("./pages/Subjects/SubjectRecycleBinPage"));
 
 // Teachers
 const Teachers = lazyWithRetry(() => import("./pages/teachers/Teachers"));
@@ -910,6 +911,7 @@ export default function App() {
               <Route path="/classes" element={<ClassesPage />} />
               <Route path="/Sections" element={<Sections />} />
               <Route path="/subjects" element={<SubjectsPage />} />
+              <Route path="/subjects/recycle-bin" element={<SubjectRecycleBinPage />} />
 
               {/* TEACHER MODULE */}
               <Route path="/teacher-dashboard" element={<TeacherDashboard />} />

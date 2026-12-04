@@ -444,13 +444,16 @@ export const getMarksService = async (
   // Always show ALL subjects of the exam's class (+ academic year) in the
   // marks register. Any subject explicitly configured on the exam keeps its
   // custom max/passing marks; the rest default to 100/33. This way every
-  // class subject appears automatically, class & section wise.
+  // class subject appears automatically, class & section wise. Inactive
+  // subjects (deactivated in Subjects master) are excluded — they should not
+  // show up for new marks entry, even if left configured on an older exam.
   const subjects = await prisma.subject.findMany({
     where: {
       classId: exam.classId,
       academicYearId: exam.academicYearId,
       tenantId,
       isDeleted: false,
+      isActive: true,
     },
     orderBy: { name: "asc" },
   });

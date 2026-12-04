@@ -5,6 +5,9 @@ import {
   updateSubjectService,
   toggleSubjectService,
   bulkCreateSubjectsService,
+  softDeleteSubjectService,
+  restoreSubjectService,
+  getDeletedSubjectsService,
 } from "./subject.service";
 
 /////////////////////////
@@ -155,5 +158,48 @@ export const bulkCreateSubjects = async (req: Request, res: Response) => {
   } catch (error: any) {
     console.error("BULK CREATE SUBJECTS ERROR:", error);
     return res.status(500).json({ success: false, message: error.message || "Failed to bulk create subjects" });
+  }
+};
+
+/////////////////////////
+// SOFT DELETE SUBJECT (move to recycle bin)
+/////////////////////////
+export const deleteSubject = async (req: Request, res: Response) => {
+  try {
+    const tenantId = (req as any).tenantId;
+    const id = req.params.id as string;
+
+    await softDeleteSubjectService(id, tenantId);
+    return res.status(200).json({ success: true, message: "Subject moved to recycle bin" });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error.message || "Failed to delete subject" });
+  }
+};
+
+/////////////////////////
+// RESTORE SUBJECT (from recycle bin)
+/////////////////////////
+export const restoreSubject = async (req: Request, res: Response) => {
+  try {
+    const tenantId = (req as any).tenantId;
+    const id = req.params.id as string;
+
+    const restored = await restoreSubjectService(id, tenantId);
+    return res.status(200).json({ success: true, data: restored, message: "Subject restored" });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error.message || "Failed to restore subject" });
+  }
+};
+
+/////////////////////////
+// GET DELETED SUBJECTS (Recycle Bin)
+/////////////////////////
+export const getDeletedSubjects = async (req: Request, res: Response) => {
+  try {
+    const tenantId = (req as any).tenantId;
+    const subjects = await getDeletedSubjectsService(tenantId);
+    return res.json({ success: true, data: subjects });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error.message || "Failed to fetch recycle bin" });
   }
 };

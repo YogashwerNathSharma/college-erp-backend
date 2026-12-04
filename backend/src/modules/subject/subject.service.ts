@@ -67,7 +67,7 @@ export const createSubjectService = async (data: any, tenantId: string) => {
 // ✅ FIXED: Added academicYearId filtering — was missing entirely
 /////////////////////////
 export const getSubjectsService = async (tenantId: string, academicYearId?: string) => {
-  const where: any = { tenantId };
+  const where: any = { tenantId, isDeleted: false };
   if (academicYearId) {
     where.academicYearId = academicYearId;
   }
@@ -105,6 +105,52 @@ export const toggleSubjectService = async (id: string, tenantId: string) => {
     where: { id },
     data: { isActive: !subject.isActive },
   });
+};
+
+/////////////////////////
+// SOFT DELETE SUBJECT (move to recycle bin)
+/////////////////////////
+export const softDeleteSubjectService = async (id: string, tenantId: string) => {
+  const subject = await prisma.subject.findFirst({ where: { id, tenantId } });
+  if (!subject) throw new Error("Subject not found");
+
+  return prisma.subject.update({
+    where: { id },
+    data: { isDeleted: true, deletedAt: new Date() },
+  });
+};
+
+/////////////////////////
+// RESTORE SUBJECT (from recycle bin)
+/////////////////////////
+export const restoreSubjectService = async (id: string, tenantId: string) => {
+  const subject = await prisma.subject.findFirst({ where: { id, tenantId, isDeleted: true } });
+  if (!subject) throw new Error("Subject not found in recycle bin");
+
+  return prisma.subject.update({
+    where: { id },
+    data: { isDeleted: false, deletedAt: null },
+  });
+};
+
+/////////////////////////
+// GET DELETED SUBJECTS (Recycle Bin)
+/////////////////////////
+export const getDeletedSubjectsService = async (tenantId: string) => {
+  const subjects = await prisma.subject.findMany({
+    where: { tenantId, isDeleted: true },
+    orderBy: { deletedAt: "desc" },
+  });
+
+  const classIds = [...new Set(subjects.map((s) => s.classId))];
+  const classes = classIds.length > 0
+    ? await prisma.class.findMany({ where: { id: { in: classIds } } })
+    : [];
+
+  return subjects.map((s) => ({
+    ...s,
+    class: classes.find((c) => c.id === s.classId) || { id: s.classId, name: "Unknown" },
+  }));
 };
 
 /////////////////////////

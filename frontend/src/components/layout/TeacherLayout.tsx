@@ -5,6 +5,7 @@ import axios from "axios";
 import { getFullUrl } from "../../utils/url";
 import { useAcademicYear } from "../../context/AcademicYearContext";
 import { useThemeContext } from "../../context/ThemeContext";
+import { TeacherSectionProvider } from "../../context/TeacherSectionContext";
 import {
   FiHome,
   FiBook,
@@ -53,6 +54,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: "Dashboard", icon: FiHome, path: "/teacher/dashboard" },
   { label: "My Students", icon: FiUsers, path: "/teacher/my-students" },
+  { label: "Student Fees", icon: FiDollarSign, path: "/teacher/fees" },
   { label: "Mark Attendance", icon: FiCheckSquare, path: "/teacher/attendance" },
   { label: "Enter Marks", icon: FiEdit3, path: "/teacher/marks" },
   { label: "Enter Skill", icon: FiStar, path: "/teacher/skills" },
@@ -363,7 +365,9 @@ export default function TeacherLayout() {
 
         {/* Content area — renders child routes */}
         <div className="flex-1 p-4 sm:p-6 lg:p-8">
-          <Outlet />
+          <TeacherSectionProvider>
+            <Outlet />
+          </TeacherSectionProvider>
         </div>
       </main>
     </div>

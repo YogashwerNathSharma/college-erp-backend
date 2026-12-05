@@ -3,6 +3,7 @@
 
 import prisma from "../../config/prisma";
 import { cacheAside, invalidateCache, CacheKeys } from "../../utils/cache";
+import { notifyAbsentParents } from "./absentNotification.service";
 import { MarkAttendanceBody, UpdateAttendanceBody } from "./attendance.types";
 
 // ========================================
@@ -52,6 +53,13 @@ export const markAttendanceService = async (
   await invalidateCache(CacheKeys.attendanceReport(tenantId, attendanceDate.toISOString().split("T")[0])).catch(() => {});
   // Also invalidate the dashboard stats cache for this academic year
   await invalidateCache(`attendance:dash:${tenantId}:${data.academicYearId}`).catch(() => {});
+
+  // Fire-and-forget: notify parents of newly-marked ABSENT students (WhatsApp, falls back to SMS).
+  // Not awaited so attendance submission stays fast regardless of SMS/WhatsApp provider latency.
+  const newlyAbsentIds = attendanceData.filter((a) => a.status === "ABSENT").map((a) => a.studentId);
+  if (newlyAbsentIds.length) {
+    notifyAbsentParents({ tenantId, academicYearId, classId, sectionId, date: attendanceDate, studentIds: newlyAbsentIds }).catch(() => {});
+  }
 
   return {
     message: "Attendance marked successfully",
@@ -117,6 +125,12 @@ export const updateAttendanceService = async (
   await invalidateCache(CacheKeys.attendanceReport(tenantId, attendanceDate.toISOString().split("T")[0])).catch(() => {});
   // Also invalidate the dashboard stats cache
   await invalidateCache(`attendance:dash:${tenantId}:${data.academicYearId}`).catch(() => {});
+
+  // Fire-and-forget: notify parents of students whose status is ABSENT after this update.
+  const absentIds = students.filter((s) => s.status === "ABSENT").map((s) => s.studentId);
+  if (absentIds.length) {
+    notifyAbsentParents({ tenantId, academicYearId, classId, sectionId, date: attendanceDate, studentIds: absentIds }).catch(() => {});
+  }
 
   return {
     message: "Attendance updated successfully",

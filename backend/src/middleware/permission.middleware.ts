@@ -51,6 +51,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, Record<string, boolean>> = {
     "students.view": true, // Only assigned classes (enforced at service level)
     "attendance.view": true, "attendance.mark": true,
     "marks.view": true, "marks.entry": true,
+    "fees.view": true, // Due/paid summary for their own class only (enforced at service level)
     "timetable.view": true,
     "leave.view": true, "leave.apply": true,
     "homework.create": true, "homework.view": true,

@@ -2,28 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
 import {
-  FiUsers,
-  FiCheckSquare,
-  FiEdit3,
-  FiStar,
-  FiBookOpen,
-  FiCalendar,
-  FiFileText,
-  FiDollarSign,
-  FiBell,
-  FiUser,
-  FiCheckCircle,
-  FiXCircle,
-  FiAlertCircle,
   FiX,
 } from "react-icons/fi";
 import { getFullUrl } from "../../utils/url";
+import { useTeacherSection } from "../../context/TeacherSectionContext";
 
 //////////////////////////////////////////////////////
 // Teacher dashboard
 // - Class teacher banner (only if this teacher is a class teacher)
 // - Today's Present / Absent / Yesterday's absent in one row (clickable tiles, open a list)
-// - Menu cards in ERP style: tinted card, solid icon box, label below.
+// - Menu cards in ERP style: tinted card, big 3D-style emoji icon, label below.
 // Backend: GET /api/section/my-class, GET /api/attendance/class
 //////////////////////////////////////////////////////
 
@@ -31,57 +19,67 @@ import { getFullUrl } from "../../utils/url";
 const TONES = {
   blue: {
     card: "bg-blue-50 border-blue-100 dark:bg-blue-950/40 dark:border-blue-900/60",
-    icon: "bg-blue-500",
+    text: "text-blue-600 dark:text-blue-400",
   },
   emerald: {
     card: "bg-emerald-50 border-emerald-100 dark:bg-emerald-950/40 dark:border-emerald-900/60",
-    icon: "bg-emerald-500",
+    text: "text-emerald-600 dark:text-emerald-400",
   },
   violet: {
     card: "bg-violet-50 border-violet-100 dark:bg-violet-950/40 dark:border-violet-900/60",
-    icon: "bg-violet-500",
+    text: "text-violet-600 dark:text-violet-400",
   },
   pink: {
     card: "bg-pink-50 border-pink-100 dark:bg-pink-950/40 dark:border-pink-900/60",
-    icon: "bg-pink-500",
+    text: "text-pink-600 dark:text-pink-400",
   },
   amber: {
     card: "bg-amber-50 border-amber-100 dark:bg-amber-950/40 dark:border-amber-900/60",
-    icon: "bg-amber-500",
+    text: "text-amber-600 dark:text-amber-400",
   },
   cyan: {
     card: "bg-cyan-50 border-cyan-100 dark:bg-cyan-950/40 dark:border-cyan-900/60",
-    icon: "bg-cyan-500",
+    text: "text-cyan-600 dark:text-cyan-400",
   },
   rose: {
     card: "bg-rose-50 border-rose-100 dark:bg-rose-950/40 dark:border-rose-900/60",
-    icon: "bg-rose-500",
+    text: "text-rose-600 dark:text-rose-400",
   },
   teal: {
     card: "bg-teal-50 border-teal-100 dark:bg-teal-950/40 dark:border-teal-900/60",
-    icon: "bg-teal-500",
+    text: "text-teal-600 dark:text-teal-400",
   },
   orange: {
     card: "bg-orange-50 border-orange-100 dark:bg-orange-950/40 dark:border-orange-900/60",
-    icon: "bg-orange-500",
+    text: "text-orange-600 dark:text-orange-400",
   },
   indigo: {
     card: "bg-indigo-50 border-indigo-100 dark:bg-indigo-950/40 dark:border-indigo-900/60",
-    icon: "bg-indigo-500",
+    text: "text-indigo-600 dark:text-indigo-400",
+  },
+  lime: {
+    card: "bg-lime-50 border-lime-100 dark:bg-lime-950/40 dark:border-lime-900/60",
+    text: "text-lime-600 dark:text-lime-400",
   },
 };
 
+// Emoji render as the OS's own 3D illustrated glyphs (Windows/macOS/mobile all
+// show these as colourful 3D icons automatically \u2014 no image assets needed).
+// Student Fees uses a plain \u20b9 glyph (not an emoji) so it always shows the
+// Rupee sign \u2014 there is no dedicated "money bag with Rupee" emoji, and emoji
+// money symbols default to Dollar/Yen art.
 const CARDS = [
-  { label: "My Students", path: "/teacher/my-students", icon: FiUsers, tone: TONES.blue },
-  { label: "Mark Attendance", path: "/teacher/attendance", icon: FiCheckSquare, tone: TONES.emerald },
-  { label: "Enter Marks", path: "/teacher/marks", icon: FiEdit3, tone: TONES.violet },
-  { label: "Enter Skill", path: "/teacher/skills", icon: FiStar, tone: TONES.pink },
-  { label: "Homework", path: "/teacher/homework", icon: FiBookOpen, tone: TONES.amber },
-  { label: "My Timetable", path: "/teacher/timetable", icon: FiCalendar, tone: TONES.cyan },
-  { label: "My Leave", path: "/teacher/leave", icon: FiFileText, tone: TONES.rose },
-  { label: "My Salary", path: "/teacher/salary", icon: FiDollarSign, tone: TONES.teal },
-  { label: "Notices", path: "/teacher/notices", icon: FiBell, tone: TONES.orange },
-  { label: "My Profile", path: "/teacher/profile", icon: FiUser, tone: TONES.indigo },
+  { label: "My Students", path: "/teacher/my-students", emoji: "\ud83d\udc65", tone: TONES.blue },
+  { label: "Student Fees", path: "/teacher/fees", glyph: "\u20b9", tone: TONES.lime },
+  { label: "Mark Attendance", path: "/teacher/attendance", emoji: "\u2705", tone: TONES.emerald },
+  { label: "Enter Marks", path: "/teacher/marks", emoji: "\ud83d\udcdd", tone: TONES.violet },
+  { label: "Enter Skill", path: "/teacher/skills", emoji: "\ud83c\udfc5", tone: TONES.pink },
+  { label: "Homework", path: "/teacher/homework", emoji: "\ud83d\udcda", tone: TONES.amber },
+  { label: "My Timetable", path: "/teacher/timetable", emoji: "\ud83d\uddd3\ufe0f", tone: TONES.cyan },
+  { label: "My Leave", path: "/teacher/leave", emoji: "\ud83d\udcc4", tone: TONES.rose },
+  { label: "My Salary", path: "/teacher/salary", emoji: "\ud83d\udcb5", tone: TONES.teal },
+  { label: "Notices", path: "/teacher/notices", emoji: "\ud83d\udd14", tone: TONES.orange },
+  { label: "My Profile", path: "/teacher/profile", emoji: "\ud83d\udc64", tone: TONES.indigo },
 ];
 
 interface SectionInfo {
@@ -123,15 +121,15 @@ function displayName(rawName: string, rollNumber?: string | number | null): stri
 }
 
 // Compact tile used for the Present / Absent / Yesterday row. Clickable, opens the list.
+// Matches the reference design: label on top, a ring-bordered circle with the
+// number centered, and a subtitle below \u2014 all stacked and centered.
 function StatTile({
-  icon: Icon,
   label,
   value,
   sub,
   tone,
   onClick,
 }: {
-  icon: React.ElementType;
   label: string;
   value: React.ReactNode;
   sub?: string;
@@ -140,24 +138,21 @@ function StatTile({
 }) {
   // Light + dark variants so the tiles look right in both themes
   const TILE = {
-    green: { card: "bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-900/60", icon: "bg-emerald-500 text-white", label: "text-emerald-700 dark:text-emerald-300", value: "text-emerald-800 dark:text-white", sub: "text-emerald-700/80 dark:text-emerald-200/70" },
-    red: { card: "bg-rose-50 border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/60", icon: "bg-rose-500 text-white", label: "text-rose-700 dark:text-rose-300", value: "text-rose-800 dark:text-white", sub: "text-rose-700/80 dark:text-rose-200/70" },
-    amber: { card: "bg-amber-50 border-amber-200 dark:bg-amber-950/40 dark:border-amber-900/60", icon: "bg-amber-500 text-white", label: "text-amber-700 dark:text-amber-300", value: "text-amber-800 dark:text-white", sub: "text-amber-700/80 dark:text-amber-200/70" },
+    green: { card: "bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-900/60", ring: "border-emerald-400 dark:border-emerald-500", label: "text-emerald-700 dark:text-emerald-300", value: "text-emerald-800 dark:text-emerald-200", sub: "text-emerald-700/80 dark:text-emerald-200/70" },
+    red: { card: "bg-rose-50 border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/60", ring: "border-rose-400 dark:border-rose-500", label: "text-rose-700 dark:text-rose-300", value: "text-rose-800 dark:text-rose-200", sub: "text-rose-700/80 dark:text-rose-200/70" },
+    amber: { card: "bg-amber-50 border-amber-200 dark:bg-amber-950/40 dark:border-amber-900/60", ring: "border-amber-400 dark:border-amber-500", label: "text-amber-700 dark:text-amber-300", value: "text-amber-800 dark:text-amber-200", sub: "text-amber-700/80 dark:text-amber-200/70" },
   }[tone];
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`w-full text-left flex items-center gap-3 rounded-xl border p-3 min-w-0 shadow-sm transition hover:shadow-md hover:-translate-y-0.5 ${TILE.card}`}
+      className={`w-full flex flex-col items-center justify-center gap-1.5 rounded-xl border p-3 min-w-0 shadow-sm transition hover:shadow-md hover:-translate-y-0.5 ${TILE.card}`}
     >
-      <span className={`shrink-0 w-10 h-10 rounded-lg flex items-center justify-center shadow-sm ${TILE.icon}`}>
-        <Icon className="w-5 h-5" />
+      <p className={`text-[10px] font-bold uppercase tracking-wide leading-tight text-center break-words ${TILE.label}`}>{label}</p>
+      <span className={`w-14 h-14 rounded-full border-[3px] flex items-center justify-center shrink-0 bg-white/60 dark:bg-slate-900/40 ${TILE.ring}`}>
+        <span className={`text-xl font-extrabold leading-none ${TILE.value}`}>{value}</span>
       </span>
-      <div className="min-w-0 flex-1">
-        <p className={`text-[11px] font-semibold uppercase tracking-wide leading-tight break-words ${TILE.label}`}>{label}</p>
-        <p className={`text-xl font-bold leading-tight ${TILE.value}`}>{value}</p>
-        {sub && <p className={`text-[11px] leading-snug break-words ${TILE.sub}`}>{sub}</p>}
-      </div>
+      {sub && <p className={`text-[10px] leading-snug text-center break-words ${TILE.sub}`}>{sub}</p>}
     </button>
   );
 }
@@ -212,17 +207,12 @@ export default function TeacherDashboardPage() {
     }
   }, []);
 
-  const [section, setSection] = useState<SectionInfo | null>(null);
+  // Shared across the whole Teacher Portal \u2014 fetched once by TeacherLayout, not per page.
+  const { section } = useTeacherSection();
   const [todayCounts, setTodayCounts] = useState<TodayCounts | null>(null);
   const [yesterdayAbsent, setYesterdayAbsent] = useState<YesterdayAbsent | null>(null);
   const [listModal, setListModal] = useState<ListModalState | null>(null);
 
-  useEffect(() => {
-    axios
-      .get(getFullUrl("/api/section/my-class"), { headers })
-      .then((res) => setSection(res.data?.data?.section || null))
-      .catch(() => setSection(null));
-  }, [headers]);
 
   // Today's present / absent count + names for the class-teacher section
   useEffect(() => {
@@ -312,7 +302,6 @@ export default function TeacherDashboardPage() {
   // Yesterday tile: same row as Present / Absent
   const yesterdayTile = yesterdayAbsent ? (
     <StatTile
-      icon={FiAlertCircle}
       tone="amber"
       label="Yesterday absent"
       onClick={openYesterday}
@@ -349,7 +338,6 @@ export default function TeacherDashboardPage() {
           <p className="text-xs font-semibold text-gray-600">Today's attendance is submitted</p>
           <div className="grid grid-cols-3 gap-3">
             <StatTile
-              icon={FiCheckCircle}
               tone="green"
               label="Present"
               onClick={openPresent}
@@ -357,7 +345,6 @@ export default function TeacherDashboardPage() {
               sub={todayCounts.total ? `${Math.round((todayCounts.present / todayCounts.total) * 100)}% of ${todayCounts.total}` : undefined}
             />
             <StatTile
-              icon={FiXCircle}
               tone="red"
               label="Absent"
               onClick={openAbsent}
@@ -386,16 +373,21 @@ export default function TeacherDashboardPage() {
 
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {CARDS.map((c) => {
-          const Icon = c.icon;
           return (
             <Link
               key={c.path}
               to={c.path}
               className={`flex flex-col items-center justify-center gap-2 rounded-xl border py-4 px-2 transition ${c.tone.card}`}
             >
-              <span className={`w-11 h-11 rounded-xl flex items-center justify-center text-white shadow-sm ${c.tone.icon}`}>
-                <Icon className="w-5 h-5" />
-              </span>
+              {c.glyph ? (
+                <span className={`text-3xl font-black leading-none ${c.tone.text}`} aria-label={c.label}>
+                  {c.glyph}
+                </span>
+              ) : (
+                <span className="text-3xl leading-none" role="img" aria-label={c.label}>
+                  {c.emoji}
+                </span>
+              )}
               <span className="text-xs font-semibold text-gray-800 dark:text-white text-center leading-tight">{c.label}</span>
             </Link>
           );

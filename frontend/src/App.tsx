@@ -197,6 +197,7 @@ const TeacherPortal = lazyWithRetry(() => import("./pages/teachers/TeacherPortal
 const TeacherLayoutComponent = lazyWithRetry(() => import("./components/layout/TeacherLayout"));
 const TeacherDashboardPage = lazyWithRetry(() => import("./pages/teacher-portal/TeacherDashboardPage"));
 const MyStudentsPage = lazyWithRetry(() => import("./pages/teacher-portal/MyStudentsPage"));
+const StudentFeesPage = lazyWithRetry(() => import("./pages/teacher-portal/StudentFeesPage"));
 const MarkAttendancePage = lazyWithRetry(() => import("./pages/teacher-portal/MarkAttendancePage"));
 const TeacherSkillsPage = lazyWithRetry(() => import("./pages/teacher-portal/TeacherSkillsPage"));
 const MarksEntryPage = lazyWithRetry(() => import("./pages/teacher-portal/MarksEntryPage"));
@@ -799,6 +800,7 @@ export default function App() {
             <Route path="/teacher" element={<TeacherLayoutComponent />}>
               <Route path="dashboard" element={<TeacherDashboardPage />} />
               <Route path="my-students" element={<MyStudentsPage />} />
+              <Route path="fees" element={<StudentFeesPage />} />
               <Route path="attendance" element={<MarkAttendancePage />} />
               <Route path="marks" element={<MarksEntryPage />} />
               <Route path="skills" element={<TeacherSkillsPage />} />

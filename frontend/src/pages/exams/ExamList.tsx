@@ -282,69 +282,69 @@ const ExamList: React.FC = () => {
                         )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">{getStatusBadge(exam.isPublished)}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-right">
-                        <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                      <td className="px-3 py-3 sm:px-6 sm:py-4 text-right align-top w-[204px] sm:w-auto sm:whitespace-nowrap">
+                        <div className="grid grid-cols-6 gap-1 justify-items-center ml-auto w-max sm:flex sm:items-center sm:justify-end sm:gap-1.5 sm:flex-wrap sm:w-auto sm:ml-0">
                           <button onClick={() => handleMoveExam(exam.id, "up")}
                             disabled={!selectedClass || movingExamId === exam.id}
-                            className="p-2 border border-green-300 dark:border-green-600 rounded-lg text-green-600 dark:text-green-400 hover:text-green-700 hover:border-green-500 hover:bg-green-500/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                            className="p-1.5 sm:p-2 border border-green-300 dark:border-green-600 rounded-lg text-green-600 dark:text-green-400 hover:text-green-700 hover:border-green-500 hover:bg-green-500/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                             title={!selectedClass ? "Select a specific class first to reorder" : "Move up (changes column order on every report card)"}>
-                            <ArrowUp className="w-5 h-5" strokeWidth={2.5} />
+                            <ArrowUp className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.5} />
                           </button>
                           <button onClick={() => handleMoveExam(exam.id, "down")}
                             disabled={!selectedClass || movingExamId === exam.id}
-                            className="p-2 border border-red-300 dark:border-red-600 rounded-lg text-red-600 dark:text-red-400 hover:text-red-700 hover:border-red-500 hover:bg-red-500/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                            className="p-1.5 sm:p-2 border border-red-300 dark:border-red-600 rounded-lg text-red-600 dark:text-red-400 hover:text-red-700 hover:border-red-500 hover:bg-red-500/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                             title={!selectedClass ? "Select a specific class first to reorder" : "Move down (changes column order on every report card)"}>
-                            <ArrowDown className="w-5 h-5" strokeWidth={2.5} />
+                            <ArrowDown className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.5} />
                           </button>
                           <button onClick={() => navigate(`/exams/edit/${exam.id}`)}
-                            className="p-2 text-gray-500 dark:text-gray-300 hover:text-primary-400 hover:bg-primary-500/10 rounded-lg transition-colors" title="Edit Exam">
-                            <Edit className="w-5 h-5" strokeWidth={2.2} />
+                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-primary-400 hover:bg-primary-500/10 rounded-lg transition-colors" title="Edit Exam">
+                            <Edit className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
                           </button>
                           <button onClick={() => navigate(`/exams/${exam.id}/subjects`)}
-                            className="p-2 text-gray-500 dark:text-gray-300 hover:text-primary-400 hover:bg-primary-500/10 rounded-lg transition-colors" title="Subjects">
-                            <BookOpen className="w-5 h-5" strokeWidth={2.2} />
+                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-primary-400 hover:bg-primary-500/10 rounded-lg transition-colors" title="Subjects">
+                            <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
                           </button>
                           <button onClick={() => navigate(`/exam-schedule/${exam.id}`)}
-                            className="p-2 text-gray-500 dark:text-gray-300 hover:text-cyan-400 hover:bg-cyan-500/10 rounded-lg transition-colors" title="Schedule">
-                            <Calendar className="w-5 h-5" strokeWidth={2.2} />
+                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-cyan-400 hover:bg-cyan-500/10 rounded-lg transition-colors" title="Schedule">
+                            <Calendar className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
                           </button>
                           <button onClick={() => navigate(`/exams/${exam.id}/marks`)}
-                            className="p-2 text-gray-500 dark:text-gray-300 hover:text-green-400 hover:bg-green-500/10 rounded-lg transition-colors" title="Marks Entry">
-                            <ClipboardList className="w-5 h-5" strokeWidth={2.2} />
+                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-green-400 hover:bg-green-500/10 rounded-lg transition-colors" title="Marks Entry">
+                            <ClipboardList className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
                           </button>
                           <button onClick={() => navigate(`/exams/${exam.id}/results`)}
-                            className="p-2 text-gray-500 dark:text-gray-300 hover:text-purple-400 hover:bg-purple-500/10 rounded-lg transition-colors" title="Results">
-                            <BarChart3 className="w-5 h-5" strokeWidth={2.2} />
+                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-purple-400 hover:bg-purple-500/10 rounded-lg transition-colors" title="Results">
+                            <BarChart3 className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
                           </button>
                           <button onClick={() => navigate(`/exams/${exam.id}/life-skills-bulk`)}
-                            className="p-2 text-gray-500 dark:text-gray-300 hover:text-amber-400 hover:bg-amber-500/10 rounded-lg transition-colors" title="Life Skills">
-                            <Award className="w-5 h-5" strokeWidth={2.2} />
+                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-amber-400 hover:bg-amber-500/10 rounded-lg transition-colors" title="Life Skills">
+                            <Award className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
                           </button>
                           <button onClick={() => navigate(`/exams/${exam.id}/report-card-setup`)}
-                            className="p-2 text-gray-500 dark:text-gray-300 hover:text-indigo-400 hover:bg-indigo-500/10 rounded-lg transition-colors" title="Report Card Setup">
-                            <Settings className="w-5 h-5" strokeWidth={2.2} />
+                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-indigo-400 hover:bg-indigo-500/10 rounded-lg transition-colors" title="Report Card Setup">
+                            <Settings className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
                           </button>
                           <button onClick={() => navigate(`/exam-admit-card`)}
-                            className="p-2 text-gray-500 dark:text-gray-300 hover:text-orange-400 hover:bg-orange-500/10 rounded-lg transition-colors" title="Admit Cards">
-                            <IdCard className="w-5 h-5" strokeWidth={2.2} />
+                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-orange-400 hover:bg-orange-500/10 rounded-lg transition-colors" title="Admit Cards">
+                            <IdCard className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
                           </button>
                           <button onClick={() => navigate(`/exam-question-papers/${exam.id}`)}
-                            className="p-2 text-gray-500 dark:text-gray-300 hover:text-teal-400 hover:bg-teal-500/10 rounded-lg transition-colors" title="Question Papers">
-                            <FileText className="w-5 h-5" strokeWidth={2.2} />
+                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-teal-400 hover:bg-teal-500/10 rounded-lg transition-colors" title="Question Papers">
+                            <FileText className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
                           </button>
                           <button onClick={() => navigate(`/exam-seating/${exam.id}`)}
-                            className="p-2 text-gray-500 dark:text-gray-300 hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors" title="Seating Arrangement">
-                            <Users className="w-5 h-5" strokeWidth={2.2} />
+                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors" title="Seating Arrangement">
+                            <Users className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
                           </button>
                           <button onClick={() => navigate(`/exam-invigilators/${exam.id}`)}
-                            className="p-2 text-gray-500 dark:text-gray-300 hover:text-pink-400 hover:bg-pink-500/10 rounded-lg transition-colors" title="Invigilators">
-                            <UserCog className="w-5 h-5" strokeWidth={2.2} />
+                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-pink-400 hover:bg-pink-500/10 rounded-lg transition-colors" title="Invigilators">
+                            <UserCog className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
                           </button>
                           <button onClick={() => handleDelete(exam.id)} disabled={deleting === exam.id}
-                            className="p-2 text-gray-500 dark:text-gray-300 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors disabled:opacity-50" title="Delete Exam">
+                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors disabled:opacity-50" title="Delete Exam">
                             {deleting === exam.id
-                              ? <Loader2 className="w-5 h-5 animate-spin" />
-                              : <Trash2 className="w-5 h-5" strokeWidth={2.2} />}
+                              ? <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
+                              : <Trash2 className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />}
                           </button>
                         </div>
                       </td>

@@ -55,7 +55,12 @@ export const getSectionFeesSummary = async (
 
   const enrollmentIds = enrollments.map((e) => e.id);
 
-  const feeAgg = enrollmentIds.length
+  type FeeAggRow = {
+    enrollmentId: string;
+    _sum: { netAmount: number | null; paidAmount: number | null; balanceAmount: number | null };
+  };
+
+  const feeAgg: FeeAggRow[] = enrollmentIds.length
     ? await prisma.studentFee.groupBy({
         by: ["enrollmentId"],
         where: { enrollmentId: { in: enrollmentIds }, tenantId, isDeleted: false },
@@ -63,13 +68,13 @@ export const getSectionFeesSummary = async (
       })
     : [];
 
-  const feeMap = new Map(feeAgg.map((f) => [f.enrollmentId, f]));
+  const feeMap = new Map<string, FeeAggRow>(feeAgg.map((f) => [f.enrollmentId, f]));
 
   const students: StudentFeeSummaryRow[] = enrollments.map((e) => {
     const agg = feeMap.get(e.id);
-    const totalFee = agg?._sum.netAmount || 0;
-    const paidAmount = agg?._sum.paidAmount || 0;
-    const dueAmount = agg ? Math.max(0, agg._sum.balanceAmount || 0) : 0;
+    const totalFee = agg?._sum?.netAmount || 0;
+    const paidAmount = agg?._sum?.paidAmount || 0;
+    const dueAmount = agg ? Math.max(0, agg._sum?.balanceAmount || 0) : 0;
 
     const fn = e.student.firstName ?? "";
     const ln = e.student.lastName ?? "";

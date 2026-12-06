@@ -66,7 +66,12 @@ export const loginService = async (email: string, password: string) => {
   // the normal email login would otherwise fail — it never changes behavior
   // for any already-working email-based login (Admin/Teacher/Student-by-email).
   if (!user) {
-    const credential = await prisma.studentCredential.findUnique({ where: { username: normalizedEmail } });
+    // NOTE: `username` is only unique together with tenantId
+    // (`@@unique([username, tenantId])`), never on its own — so
+    // `findUnique({ where: { username } })` is rejected by Prisma at
+    // runtime (no single/compound unique match), which was silently
+    // swallowed into "Invalid credentials" below. Use findFirst instead.
+    const credential = await prisma.studentCredential.findFirst({ where: { username: normalizedEmail } });
     if (credential && credential.isActive) {
       const credentialMatch = await bcrypt.compare(cleanPassword, credential.passwordHash);
       if (credentialMatch) {

@@ -263,7 +263,12 @@ export const generateLogin = async (
   const namePart = student.firstName.toLowerCase().replace(/[^a-z0-9]/g, "") || "student";
   const srPart = (student.admissionNo || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const username = `${namePart}${srPart}@${tenantSlug}.com`;
-  const rawPassword = `${student.firstName.slice(0, 4)}@${student.admissionNo.slice(-4)}`;
+  // IMPORTANT: this must NOT be purely derived from fixed student fields
+  // (old formula was `${firstName}@${admissionNo}` — same every single time,
+  // so "Regenerate" always produced the identical password even though the
+  // bcrypt hash differed). Mix in a random/time component so every
+  // generate/regenerate call actually produces a new password.
+  const rawPassword = `${student.firstName.slice(0, 4)}@${Date.now().toString().slice(-6)}`;
   const passwordHash = await bcrypt.hash(rawPassword, 10);
 
   // Create credential record
@@ -285,7 +290,8 @@ export const generateLogin = async (
   // are deterministic from student data), we must UPDATE its password to
   // match the credential just created — silently swallowing a create
   // conflict here previously left a stale User row with an outdated
-  // password, so the student's login never matched what the UI showed.
+  // password, so the student's login never matched what the UI showed —
+  // exactly why "Regenerate" kept failing to produce a working login.
   await prisma.user.upsert({
     where: { email: username },
     update: {

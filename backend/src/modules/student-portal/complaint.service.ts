@@ -112,7 +112,7 @@ export const getTeacherComplaintsService = async (
         select: { id: true, firstName: true, lastName: true, rollNumber: true },
       })
     : [];
-  const studentMap = new Map(students.map((s) => [s.id, s]));
+  const studentMap = new Map(students.map((s) => [s.id, s] as const));
 
   return complaints.map((c) => ({
     ...c,

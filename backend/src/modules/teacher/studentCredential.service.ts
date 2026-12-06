@@ -67,7 +67,7 @@ export const getMyClassStudentsCredentialsService = async (
     }),
   ]);
 
-  const credMap = new Map(credentials.map((c) => [c.studentId, c]));
+  const credMap = new Map(credentials.map((c) => [c.studentId, c] as const));
 
   return students.map((s) => {
     const cred = credMap.get(s.id);

@@ -113,6 +113,7 @@ const StudentMyProfilePage = lazyWithRetry(() => import("./pages/students/Studen
 const StudentReportCardPage = lazyWithRetry(() => import("./pages/students/StudentReportCardPage"));
 const StudentComplaintsPage = lazyWithRetry(() => import("./pages/students/StudentComplaintsPage"));
 const StudentApplicationsPage = lazyWithRetry(() => import("./pages/students/StudentApplicationsPage"));
+const StudentChapterTestPage = lazyWithRetry(() => import("./pages/students/StudentChapterTestPage"));
 const StudentFeesMobilePage = lazyWithRetry(() => import("./pages/students/StudentFeesMobilePage"));
 const StudentAttendanceMobilePage = lazyWithRetry(() => import("./pages/students/StudentAttendanceMobilePage"));
 
@@ -206,6 +207,9 @@ const TeacherDashboardPage = lazyWithRetry(() => import("./pages/teacher-portal/
 const MyStudentsPage = lazyWithRetry(() => import("./pages/teacher-portal/MyStudentsPage"));
 const StudentFeesPage = lazyWithRetry(() => import("./pages/teacher-portal/StudentFeesPage"));
 const StudentLoginsPage = lazyWithRetry(() => import("./pages/teacher-portal/StudentLoginsPage"));
+const TeacherComplaintsPage = lazyWithRetry(() => import("./pages/teacher-portal/TeacherComplaintsPage"));
+const TeacherApplicationsPage = lazyWithRetry(() => import("./pages/teacher-portal/TeacherApplicationsPage"));
+const TeacherChapterTestPage = lazyWithRetry(() => import("./pages/teacher-portal/TeacherChapterTestPage"));
 const MarkAttendancePage = lazyWithRetry(() => import("./pages/teacher-portal/MarkAttendancePage"));
 const TeacherSkillsPage = lazyWithRetry(() => import("./pages/teacher-portal/TeacherSkillsPage"));
 const MarksEntryPage = lazyWithRetry(() => import("./pages/teacher-portal/MarksEntryPage"));
@@ -789,6 +793,7 @@ export default function App() {
             <Route path="/student-portal/attendance" element={<StudentAttendanceMobilePage />} />
             <Route path="/student-portal/complaints" element={<StudentComplaintsPage />} />
             <Route path="/student-portal/applications" element={<StudentApplicationsPage />} />
+            <Route path="/student-portal/chapter-test" element={<StudentChapterTestPage />} />
             <Route path="/teacher-portal" element={<TeacherPortal />} />
             <Route path="/principal-portal" element={<PrincipalPortal />} />
 
@@ -816,6 +821,9 @@ export default function App() {
               <Route path="dashboard" element={<TeacherDashboardPage />} />
               <Route path="my-students" element={<MyStudentsPage />} />
               <Route path="student-logins" element={<StudentLoginsPage />} />
+              <Route path="complaints" element={<TeacherComplaintsPage />} />
+              <Route path="applications" element={<TeacherApplicationsPage />} />
+              <Route path="chapter-tests" element={<TeacherChapterTestPage />} />
               <Route path="fees" element={<StudentFeesPage />} />
               <Route path="attendance" element={<MarkAttendancePage />} />
               <Route path="marks" element={<MarksEntryPage />} />

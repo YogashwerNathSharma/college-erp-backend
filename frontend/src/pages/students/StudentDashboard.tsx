@@ -251,6 +251,43 @@ interface SidebarProps {
   onClose: () => void;
 }
 
+// ─────────────────────────────────────────────────────────────────
+// StatTile — matches Teacher Portal's dashboard tiles: soft tinted
+// card, label on top, a ring-bordered circle ("donut") with the
+// number centered, and an optional subtitle below.
+// ─────────────────────────────────────────────────────────────────
+function StatTile({
+  label,
+  value,
+  sub,
+  tone,
+  icon,
+}: {
+  label: string;
+  value: React.ReactNode;
+  sub?: string;
+  tone: 'green' | 'blue' | 'amber' | 'purple';
+  icon?: React.ReactNode;
+}) {
+  const TILE = {
+    green: { card: 'bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-900/60', ring: 'border-emerald-400 dark:border-emerald-500', label: 'text-emerald-700 dark:text-emerald-300', value: 'text-emerald-800 dark:text-emerald-200', sub: 'text-emerald-700/80 dark:text-emerald-200/70' },
+    blue: { card: 'bg-blue-50 border-blue-200 dark:bg-blue-950/40 dark:border-blue-900/60', ring: 'border-blue-400 dark:border-blue-500', label: 'text-blue-700 dark:text-blue-300', value: 'text-blue-800 dark:text-blue-200', sub: 'text-blue-700/80 dark:text-blue-200/70' },
+    amber: { card: 'bg-amber-50 border-amber-200 dark:bg-amber-950/40 dark:border-amber-900/60', ring: 'border-amber-400 dark:border-amber-500', label: 'text-amber-700 dark:text-amber-300', value: 'text-amber-800 dark:text-amber-200', sub: 'text-amber-700/80 dark:text-amber-200/70' },
+    purple: { card: 'bg-purple-50 border-purple-200 dark:bg-purple-950/40 dark:border-purple-900/60', ring: 'border-purple-400 dark:border-purple-500', label: 'text-purple-700 dark:text-purple-300', value: 'text-purple-800 dark:text-purple-200', sub: 'text-purple-700/80 dark:text-purple-200/70' },
+  }[tone];
+  return (
+    <div className={`w-full flex flex-col items-center justify-center gap-1.5 rounded-xl border p-3 min-w-0 shadow-sm transition hover:shadow-md hover:-translate-y-0.5 ${TILE.card}`}>
+      <p className={`text-[10px] font-bold uppercase tracking-wide leading-tight text-center break-words ${TILE.label}`}>{label}</p>
+      <span className={`w-16 h-16 rounded-full border-[3px] flex items-center justify-center shrink-0 bg-white/60 dark:bg-slate-900/40 p-1 ${TILE.ring}`}>
+        {icon || (
+          <span className={`font-extrabold leading-none text-center ${String(value).length > 5 ? 'text-xs' : 'text-lg'} ${TILE.value}`}>{value}</span>
+        )}
+      </span>
+      {sub && <p className={`text-[10px] leading-snug text-center break-words ${TILE.sub}`}>{sub}</p>}
+    </div>
+  );
+}
+
 const Sidebar: React.FC<SidebarProps> = ({ activeItem, onItemClick, student, isOpen, onClose }) => {
   const navigate = useNavigate();
 
@@ -316,7 +353,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeItem, onItemClick, student, isO
             <img
               src={tenantLogo}
               alt={tenant?.name ? `${tenant.name} logo` : 'School logo'}
-              className="w-10 h-10 rounded-xl object-contain bg-white/90 border border-white/20 shrink-0"
+              className="w-10 h-10 object-contain shrink-0"
             />
           ) : (
             <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center shrink-0">
@@ -592,66 +629,32 @@ const StudentDashboard: React.FC = () => {
         </div>
 
         {/* Overview Cards */}
+        {/* Soft-tinted ring ("donut") tiles — matches Teacher Portal's dashboard style */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {/* Attendance */}
-          <div className="bg-gradient-to-br from-emerald-400 to-green-600 rounded-xl p-3 text-white shadow hover:shadow-md transition-all duration-300">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-green-100 text-[10px] font-medium mb-0.5">Attendance</p>
-                <p className="text-xl font-bold">{overview.attendancePercentage}%</p>
-                <p className="text-green-100 text-[9px] mt-0.5">
-                  {overview.attendancePercentage >= 75 ? '✓ Good Standing' : '⚠ Below 75%'}
-                </p>
-              </div>
-              <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center shrink-0">
-                <FiCheckCircle className="w-4 h-4 text-white" />
-              </div>
-            </div>
-          </div>
-
-          {/* Subjects */}
-          <div className="bg-gradient-to-br from-blue-500 to-indigo-600 rounded-xl p-3 text-white shadow hover:shadow-md transition-all duration-300">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-blue-100 text-[10px] font-medium mb-0.5">Subjects</p>
-                <p className="text-xl font-bold">{overview.totalSubjects}</p>
-                <p className="text-blue-100 text-[9px] mt-0.5">Enrolled Courses</p>
-              </div>
-              <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center shrink-0">
-                <FiBook className="w-4 h-4 text-white" />
-              </div>
-            </div>
-          </div>
-
-          {/* Today's Classes */}
-          <div className="bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl p-3 text-white shadow hover:shadow-md transition-all duration-300">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-orange-100 text-[10px] font-medium mb-0.5">Today</p>
-                <p className="text-xl font-bold">{overview.todayClasses}</p>
-                <p className="text-orange-100 text-[9px] mt-0.5">Classes Today</p>
-              </div>
-              <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center shrink-0">
-                <FiClock className="w-4 h-4 text-white" />
-              </div>
-            </div>
-          </div>
-
-          {/* Pending Fees */}
-          <div className="bg-gradient-to-br from-purple-500 to-pink-600 rounded-xl p-3 text-white shadow hover:shadow-md transition-all duration-300">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-purple-100 text-[10px] font-medium mb-0.5">Fees Due</p>
-                <p className="text-xl font-bold">₹{overview.pendingFees.toLocaleString()}</p>
-                <p className="text-purple-100 text-[9px] mt-0.5">
-                  {overview.pendingInstallments} installment(s) pending
-                </p>
-              </div>
-              <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center shrink-0">
-                <FiDollarSign className="w-4 h-4 text-white" />
-              </div>
-            </div>
-          </div>
+          <StatTile
+            tone="green"
+            label="Attendance"
+            value={`${overview.attendancePercentage}%`}
+            sub={overview.attendancePercentage >= 75 ? '✓ Good Standing' : '⚠ Below 75%'}
+          />
+          <StatTile
+            tone="blue"
+            label="Subjects"
+            value={overview.totalSubjects}
+            sub="Enrolled Courses"
+          />
+          <StatTile
+            tone="amber"
+            label="Today"
+            value={overview.todayClasses}
+            sub="Classes Today"
+          />
+          <StatTile
+            tone="purple"
+            label="Fees Due"
+            value={`₹${overview.pendingFees.toLocaleString()}`}
+            sub={`${overview.pendingInstallments} installment(s) pending`}
+          />
         </div>
 
         {/* Quick Access — icon cards, same style as Teacher Portal's dashboard grid */}
@@ -659,16 +662,17 @@ const StudentDashboard: React.FC = () => {
           <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300 mb-3">Quick Access</h3>
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
             {[
-              { label: 'Profile', emoji: '👤', tone: 'bg-indigo-50 border-indigo-100 text-indigo-600', onClick: () => setActiveNavItem('profile') },
-              { label: 'Subjects', emoji: '📘', tone: 'bg-blue-50 border-blue-100 text-blue-600', onClick: () => setActiveNavItem('subjects') },
-              { label: 'Timetable', emoji: '🗓️', tone: 'bg-cyan-50 border-cyan-100 text-cyan-600', onClick: () => setActiveNavItem('timetable') },
-              { label: 'Attendance', emoji: '✅', tone: 'bg-emerald-50 border-emerald-100 text-emerald-600', onClick: () => setActiveNavItem('attendance') },
-              { label: 'Exams', emoji: '📝', tone: 'bg-violet-50 border-violet-100 text-violet-600', onClick: () => setActiveNavItem('exams') },
-              { label: 'Marks & Results', emoji: '🏅', tone: 'bg-pink-50 border-pink-100 text-pink-600', onClick: () => setActiveNavItem('marks') },
-              { label: 'Fees', emoji: '💰', tone: 'bg-lime-50 border-lime-100 text-lime-700', onClick: () => setActiveNavItem('fees') },
-              { label: 'Library', emoji: '📚', tone: 'bg-amber-50 border-amber-100 text-amber-600', onClick: () => setActiveNavItem('library') },
-              { label: 'Complaints', emoji: '📣', tone: 'bg-rose-50 border-rose-100 text-rose-600', href: '/student-portal/complaints' },
-              { label: 'Applications', emoji: '📨', tone: 'bg-orange-50 border-orange-100 text-orange-600', href: '/student-portal/applications' },
+              { label: 'Profile', emoji: '👤', tone: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-100 dark:border-indigo-800 text-indigo-600 dark:text-indigo-300', onClick: () => setActiveNavItem('profile') },
+              { label: 'Subjects', emoji: '📘', tone: 'bg-blue-50 dark:bg-blue-950/40 border-blue-100 dark:border-blue-800 text-blue-600 dark:text-blue-300', onClick: () => setActiveNavItem('subjects') },
+              { label: 'Timetable', emoji: '🗓️', tone: 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-100 dark:border-cyan-800 text-cyan-600 dark:text-cyan-300', onClick: () => setActiveNavItem('timetable') },
+              { label: 'Attendance', emoji: '✅', tone: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-100 dark:border-emerald-800 text-emerald-600 dark:text-emerald-300', onClick: () => setActiveNavItem('attendance') },
+              { label: 'Exams', emoji: '📝', tone: 'bg-violet-50 dark:bg-violet-950/40 border-violet-100 dark:border-violet-800 text-violet-600 dark:text-violet-300', onClick: () => setActiveNavItem('exams') },
+              { label: 'Marks & Results', emoji: '🏅', tone: 'bg-pink-50 dark:bg-pink-950/40 border-pink-100 dark:border-pink-800 text-pink-600 dark:text-pink-300', onClick: () => setActiveNavItem('marks') },
+              { label: 'Fees', emoji: '💰', tone: 'bg-lime-50 dark:bg-lime-950/40 border-lime-100 dark:border-lime-800 text-lime-700 dark:text-lime-300', onClick: () => setActiveNavItem('fees') },
+              { label: 'Library', emoji: '📚', tone: 'bg-amber-50 dark:bg-amber-950/40 border-amber-100 dark:border-amber-800 text-amber-600 dark:text-amber-300', onClick: () => setActiveNavItem('library') },
+              { label: 'Complaints', emoji: '📣', tone: 'bg-rose-50 dark:bg-rose-950/40 border-rose-100 dark:border-rose-800 text-rose-600 dark:text-rose-300', href: '/student-portal/complaints' },
+              { label: 'Applications', emoji: '📨', tone: 'bg-orange-50 dark:bg-orange-950/40 border-orange-100 dark:border-orange-800 text-orange-600 dark:text-orange-300', href: '/student-portal/applications' },
+              { label: 'Chapter Test', emoji: '📚', tone: 'bg-teal-50 dark:bg-teal-950/40 border-teal-100 dark:border-teal-800 text-teal-600 dark:text-teal-300', href: '/student-portal/chapter-test' },
             ].map((c) =>
               c.href ? (
                 <a
@@ -879,21 +883,21 @@ const StudentDashboard: React.FC = () => {
         <h2 className="text-xl font-bold text-gray-800 dark:text-white">My Attendance</h2>
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-slate-700 text-center">
-            <p className="text-3xl font-bold text-indigo-600">{percentage}%</p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl p-3 sm:p-5 shadow-sm border border-gray-100 dark:border-slate-700 text-center">
+            <p className="text-2xl sm:text-3xl font-bold text-indigo-600">{percentage}%</p>
             <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">Overall</p>
           </div>
-          <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-slate-700 text-center">
-            <p className="text-3xl font-bold text-emerald-600">{presentDays}</p>
+          <div className="bg-white dark:bg-slate-800 rounded-2xl p-3 sm:p-5 shadow-sm border border-gray-100 dark:border-slate-700 text-center">
+            <p className="text-2xl sm:text-3xl font-bold text-emerald-600">{presentDays}</p>
             <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">Present</p>
           </div>
-          <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-slate-700 text-center">
-            <p className="text-3xl font-bold text-red-500">{absentDays}</p>
+          <div className="bg-white dark:bg-slate-800 rounded-2xl p-3 sm:p-5 shadow-sm border border-gray-100 dark:border-slate-700 text-center">
+            <p className="text-2xl sm:text-3xl font-bold text-red-500">{absentDays}</p>
             <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">Absent</p>
           </div>
-          <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-slate-700 text-center">
-            <p className="text-3xl font-bold text-gray-700 dark:text-slate-200">{totalDays}</p>
+          <div className="bg-white dark:bg-slate-800 rounded-2xl p-3 sm:p-5 shadow-sm border border-gray-100 dark:border-slate-700 text-center">
+            <p className="text-2xl sm:text-3xl font-bold text-gray-700 dark:text-slate-200">{totalDays}</p>
             <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">Total Days</p>
           </div>
         </div>

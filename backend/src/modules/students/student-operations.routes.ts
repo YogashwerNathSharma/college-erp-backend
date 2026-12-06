@@ -16,6 +16,7 @@ import {
   transferStudent,
   generateStudentLogin,
   resetStudentPassword,
+  regenerateStudentLogin,
   bulkStatusChange,
   getStatusHistory,
   getAuditLog,
@@ -82,6 +83,17 @@ router.post("/:id/transfer", allowRoles("ADMIN"), async (req: any, res: Response
       return res.status(400).json({ success: false, message: "Reason, destination school, and effective date are required" });
     }
     const result = await transferStudent(req.tenantId, req.params.id, { reason, destinationSchool, effectiveDate, generateTC: generateTC !== false, remarks }, req.user.userId);
+    res.json({ success: true, data: result });
+  } catch (err: any) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// Regenerate login credentials with current username format
+// (fixes old "1284"-style usernames generated before the email-style format)
+router.post("/:id/regenerate-login", allowRoles("ADMIN"), async (req: any, res: Response) => {
+  try {
+    const result = await regenerateStudentLogin(req.tenantId, req.params.id, req.user.userId);
     res.json({ success: true, data: result });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });

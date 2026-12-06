@@ -6361,3 +6361,81 @@ model SuperAdminAuditLog {
   @@index([module])
   @@map("super_admin_audit_logs")
 }
+
+// ═══════════════════════════════════════════════════════════════════
+// STUDENT PORTAL — Complaints, Applications, Chapter Tests
+// Added for: Student Portal mobile plan (docs/STUDENT_PORTAL_PLAN.md)
+// NOTE: These use plain ObjectId scalar fields (no Prisma @relation to
+// Student/Teacher) — same lightweight pattern as classTeacherId on
+// Section — so NO existing model needed to change.
+// ═══════════════════════════════════════════════════════════════════
+
+model Complaint {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String   @db.ObjectId
+  studentId      String   @db.ObjectId
+  raisedBy       String                        // "PARENT" | "TEACHER"
+  raisedById     String   @db.ObjectId         // parent userId or teacher Id
+  classTeacherId String?  @db.ObjectId         // resolved from student's section
+  academicYearId String   @db.ObjectId
+  title          String
+  description    String
+  status         String   @default("OPEN")     // OPEN | IN_PROGRESS | RESOLVED | CLOSED
+  response       String?
+  isDeleted      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([tenantId, studentId])
+  @@index([tenantId, classTeacherId])
+  @@index([tenantId, isDeleted])
+  @@map("student_portal_complaints")
+}
+
+model StudentApplication {
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String    @db.ObjectId
+  studentId      String    @db.ObjectId
+  classTeacherId String    @db.ObjectId
+  academicYearId String    @db.ObjectId
+  type           String                         // "LEAVE" | "OTHER"
+  reason         String
+  fromDate       DateTime?
+  toDate         DateTime?
+  attachmentUrl  String?
+  status         String    @default("PENDING")  // PENDING | APPROVED | REJECTED
+  reviewedBy     String?   @db.ObjectId
+  reviewNote     String?
+  isDeleted      Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([tenantId, studentId])
+  @@index([tenantId, classTeacherId, status])
+  @@index([tenantId, isDeleted])
+  @@map("student_portal_applications")
+}
+
+model ChapterTest {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String   @db.ObjectId
+  studentId      String   @db.ObjectId
+  subjectId      String   @db.ObjectId
+  classId        String   @db.ObjectId
+  sectionId      String?  @db.ObjectId
+  academicYearId String   @db.ObjectId
+  chapterName    String
+  testDate       DateTime
+  marksObtained  Float
+  maxMarks       Float
+  remarks        String?
+  uploadedBy     String   @db.ObjectId          // teacherId
+  isDeleted      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([tenantId, studentId])
+  @@index([tenantId, classId, sectionId])
+  @@index([tenantId, isDeleted])
+  @@map("student_portal_chapter_tests")
+}

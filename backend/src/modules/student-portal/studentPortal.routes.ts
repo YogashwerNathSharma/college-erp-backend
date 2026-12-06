@@ -23,6 +23,16 @@ import {
   getMyLibraryControllerAY,
 } from "./studentPortal.academicYear.controller";
 
+import {
+  getMyComplaintsController,
+  raiseComplaintController,
+} from "./complaint.controller";
+
+import {
+  getMyApplicationsController,
+  applyApplicationController,
+} from "./application.controller";
+
 const router = Router();
 
 // All routes need auth + tenant + selected academic year + STUDENT role.
@@ -40,5 +50,13 @@ router.get("/exams", getMyExamsControllerAY);
 router.get("/marks", getMyMarksControllerAY);
 router.get("/subjects", getMySubjectsControllerAY);
 router.get("/library", getMyLibraryControllerAY);
+
+// Complaints (student/parent side)
+router.get("/complaints", getMyComplaintsController);
+router.post("/complaints", raiseComplaintController);
+
+// Applications (student/parent side)
+router.get("/applications", getMyApplicationsController);
+router.post("/applications", applyApplicationController);
 
 export default router;

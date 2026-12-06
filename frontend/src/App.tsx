@@ -108,9 +108,16 @@ const StudentReportsPage = lazyWithRetry(() => import("./pages/students/StudentR
 const AdminStudentDashboard = lazyWithRetry(() => import("./pages/students/AdminStudentDashboard"));
 const StudentDashboard = lazyWithRetry(() => import("./pages/students/StudentDashboard"));
 const StudentProfilePage = lazyWithRetry(() => import("./pages/students/StudentProfilePage"));
+const StudentMobileHome = lazyWithRetry(() => import("./pages/students/StudentMobileHome"));
+const StudentMyProfilePage = lazyWithRetry(() => import("./pages/students/StudentMyProfilePage"));
+const StudentReportCardPage = lazyWithRetry(() => import("./pages/students/StudentReportCardPage"));
+const StudentComplaintsPage = lazyWithRetry(() => import("./pages/students/StudentComplaintsPage"));
+const StudentApplicationsPage = lazyWithRetry(() => import("./pages/students/StudentApplicationsPage"));
+const StudentFeesMobilePage = lazyWithRetry(() => import("./pages/students/StudentFeesMobilePage"));
+const StudentAttendanceMobilePage = lazyWithRetry(() => import("./pages/students/StudentAttendanceMobilePage"));
 
 // Student Module - Extended Pages
-const BulkAdmission = lazyWithRetry(() => import("./pages/students/BulkAdmission"));
+const BulkAdmission = lazy
 const StudentTimeline = lazyWithRetry(() => import("./pages/students/StudentTimeline"));
 const MedicalHistory = lazyWithRetry(() => import("./pages/students/MedicalHistory"));
 const AchievementsPage = lazyWithRetry(() => import("./pages/students/AchievementsPage"));
@@ -198,6 +205,7 @@ const TeacherLayoutComponent = lazyWithRetry(() => import("./components/layout/T
 const TeacherDashboardPage = lazyWithRetry(() => import("./pages/teacher-portal/TeacherDashboardPage"));
 const MyStudentsPage = lazyWithRetry(() => import("./pages/teacher-portal/MyStudentsPage"));
 const StudentFeesPage = lazyWithRetry(() => import("./pages/teacher-portal/StudentFeesPage"));
+const StudentLoginsPage = lazyWithRetry(() => import("./pages/teacher-portal/StudentLoginsPage"));
 const MarkAttendancePage = lazyWithRetry(() => import("./pages/teacher-portal/MarkAttendancePage"));
 const TeacherSkillsPage = lazyWithRetry(() => import("./pages/teacher-portal/TeacherSkillsPage"));
 const MarksEntryPage = lazyWithRetry(() => import("./pages/teacher-portal/MarksEntryPage"));
@@ -774,6 +782,13 @@ export default function App() {
 
             {/* ━━━ PORTALS ━━━ */}
             <Route path="/student-portal" element={<StudentDashboard />} />
+            <Route path="/student-portal/home" element={<StudentMobileHome />} />
+            <Route path="/student-portal/my-profile" element={<StudentMyProfilePage />} />
+            <Route path="/student-portal/my-report-card" element={<StudentReportCardPage />} />
+            <Route path="/student-portal/my-fees" element={<StudentFeesMobilePage />} />
+            <Route path="/student-portal/attendance" element={<StudentAttendanceMobilePage />} />
+            <Route path="/student-portal/complaints" element={<StudentComplaintsPage />} />
+            <Route path="/student-portal/applications" element={<StudentApplicationsPage />} />
             <Route path="/teacher-portal" element={<TeacherPortal />} />
             <Route path="/principal-portal" element={<PrincipalPortal />} />
 
@@ -800,6 +815,7 @@ export default function App() {
             <Route path="/teacher" element={<TeacherLayoutComponent />}>
               <Route path="dashboard" element={<TeacherDashboardPage />} />
               <Route path="my-students" element={<MyStudentsPage />} />
+              <Route path="student-logins" element={<StudentLoginsPage />} />
               <Route path="fees" element={<StudentFeesPage />} />
               <Route path="attendance" element={<MarkAttendancePage />} />
               <Route path="marks" element={<MarksEntryPage />} />

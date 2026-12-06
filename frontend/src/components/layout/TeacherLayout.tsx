@@ -54,6 +54,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: "Dashboard", icon: FiHome, path: "/teacher/dashboard" },
   { label: "My Students", icon: FiUsers, path: "/teacher/my-students" },
+  { label: "Student Logins", icon: FiShield, path: "/teacher/student-logins" },
   { label: "Student Fees", icon: FiDollarSign, path: "/teacher/fees" },
   { label: "Mark Attendance", icon: FiCheckSquare, path: "/teacher/attendance" },
   { label: "Enter Marks", icon: FiEdit3, path: "/teacher/marks" },

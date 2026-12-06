@@ -254,8 +254,15 @@ export const generateLogin = async (
     throw new Error("Login credentials already exist for this student. Use reset password instead.");
   }
 
-  // Generate username and password
-  const username = student.admissionNo.toLowerCase().replace(/[^a-z0-9]/g, "");
+  // Generate username as an email-style address: studentname+srno@tenantname.com
+  // This makes the student's portal username match the login form's email
+  // field directly (no separate "username vs email" confusion), and it is
+  // what gets stored as the User.email for this student too.
+  const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
+  const tenantSlug = (tenant?.name || "school").toLowerCase().replace(/[^a-z0-9]/g, "") || "school";
+  const namePart = student.firstName.toLowerCase().replace(/[^a-z0-9]/g, "") || "student";
+  const srPart = (student.admissionNo || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const username = `${namePart}${srPart}@${tenantSlug}.com`;
   const rawPassword = `${student.firstName.slice(0, 4)}@${student.admissionNo.slice(-4)}`;
   const passwordHash = await bcrypt.hash(rawPassword, 10);
 
@@ -270,12 +277,14 @@ export const generateLogin = async (
     },
   });
 
-  // Also create a User record for the student portal
+  // Also create a User record for the student portal.
+  // Use the SAME generated username as the login email so the normal
+  // email-based login (loginService) matches it directly.
   try {
     await prisma.user.create({
       data: {
         name: `${student.firstName} ${student.lastName}`,
-        email: student.email || `${username}@student.local`,
+        email: username,
         password: passwordHash,
         passwordHash,
         role: "STUDENT",
@@ -357,6 +366,63 @@ export const resetPassword = async (
     studentId,
     isNew: false,
   };
+};
+
+// ============================================
+// REGENERATE STUDENT LOGIN (new username format)
+// Deletes the old StudentCredential + User record (old "1284"-style
+// username) and creates a fresh one using the current email-style
+// username format from generateLogin (studentname+admissionNo@tenant.com).
+// Use this for students whose login was created BEFORE the username
+// format changed — resetPassword alone cannot change the username.
+// ============================================
+export const regenerateLogin = async (
+  tenantId: string,
+  studentId: string,
+  userId: string
+): Promise<StudentLoginCredentials> => {
+  const student = await prisma.student.findFirst({
+    where: { id: studentId, tenantId, isDeleted: false },
+    select: { id: true, admissionNo: true, firstName: true, lastName: true, email: true },
+  });
+  if (!student) throw new Error("Student not found");
+
+  const existing = await prisma.studentCredential.findUnique({ where: { studentId } });
+
+  // Remove the old User record tied to the old username/email, if any,
+  // so the new User.create() below doesn't hit a unique-email conflict.
+  if (existing) {
+    const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
+    const oldEmailCandidates = [
+      existing.username,
+      student.email,
+      `${existing.username}@student.local`,
+    ].filter(Boolean) as string[];
+
+    for (const candidate of oldEmailCandidates) {
+      await prisma.user.deleteMany({
+        where: { tenantId, email: candidate.toLowerCase(), role: "STUDENT" },
+      }).catch(() => {});
+    }
+
+    await prisma.studentCredential.delete({ where: { studentId } });
+  }
+
+  // Re-create with the current format (same logic as generateLogin)
+  const result = await generateLogin(tenantId, studentId, userId);
+
+  await prisma.studentTimelineEntry.create({
+    data: {
+      studentId,
+      tenantId,
+      type: "login_regenerated",
+      title: "Login Credentials Regenerated",
+      description: `New username: ${result.username}`,
+      createdBy: userId,
+    },
+  });
+
+  return result;
 };
 
 // ============================================
@@ -457,3 +523,4 @@ export const getAuditLog = async (
 export { changeStatus as changeStudentStatus };
 export { generateLogin as generateStudentLogin };
 export { resetPassword as resetStudentPassword };
+export { regenerateLogin as regenerateStudentLogin };

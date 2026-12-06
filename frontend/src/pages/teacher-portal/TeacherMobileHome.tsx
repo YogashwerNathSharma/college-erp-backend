@@ -21,6 +21,7 @@ type Card = {
 
 const CARDS: Card[] = [
   { label: "My Students", path: "/teacher/my-students", emoji: "👥", anyOf: ["canViewStudents"] },
+  { label: "Student Logins", path: "/teacher/student-logins", emoji: "🔑", anyOf: ["canViewStudents"] },
   { label: "Attendance", path: "/teacher/attendance", emoji: "✅", anyOf: ["canViewAttendance", "canMarkAttendance"] },
   { label: "Enter Marks", path: "/teacher/marks", emoji: "📝", anyOf: ["canViewResults", "canEnterMarks"] },
   { label: "Fees", path: "/teacher/fees", emoji: "💰", anyOf: ["canViewFees", "canCollectFees"] },

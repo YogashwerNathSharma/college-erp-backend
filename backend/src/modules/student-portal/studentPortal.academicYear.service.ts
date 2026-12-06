@@ -1,4 +1,5 @@
 import prisma from "../../utils/prisma";
+import { resolveStudentIdFromUser } from "../../utils/resolveStudentFromUser";
 
 type EnrollmentContext = {
   student: any;
@@ -15,14 +16,11 @@ async function getEnrollmentContext(
     throw new Error("Academic year context is required");
   }
 
-  const user = await prisma.user.findFirst({
-    where: { id: userId, tenantId },
-    select: { email: true },
-  });
-  if (!user) throw new Error("User not found");
+  const studentId = await resolveStudentIdFromUser(userId, tenantId);
+  if (!studentId) throw new Error("Student record not found for this user");
 
   const student = await prisma.student.findFirst({
-    where: { tenantId, email: user.email, isDeleted: false },
+    where: { id: studentId, tenantId, isDeleted: false },
     select: {
       id: true,
       firstName: true,

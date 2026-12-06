@@ -125,6 +125,9 @@ import roomRoutes from "./modules/room/room.routes";
 import libraryRoutes from "./modules/libraryManagement/library.routes";
 import transportRoutes from "./modules/transport/transport.routes";
 import studentPortalRoutes from "./modules/student-portal/studentPortal.routes";
+import teacherComplaintRoutes from "./modules/teacher/complaint.routes";
+import teacherApplicationRoutes from "./modules/teacher/application.routes";
+import teacherStudentCredentialRoutes from "./modules/teacher/studentCredential.routes";
 import signatureRoutes from "./modules/signature/signature.routes";
 import backupRoutes from "./modules/backup/backup.routes";
 import permissionsRoutes from "./modules/permissions/permissions.routes";
@@ -291,6 +294,9 @@ app.use("/api/teacher", moduleGate("teachers"), teacherPerformanceRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherDocumentRoutes);
 app.use("/api/teacher", moduleGate("teachers"), communicationRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherReportRoutes);
+app.use("/api/teacher", moduleGate("teachers"), teacherComplaintRoutes);
+app.use("/api/teacher", moduleGate("teachers"), teacherApplicationRoutes);
+app.use("/api/teacher", moduleGate("teachers"), teacherStudentCredentialRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherSettingsRoutes);
 
 //////////////////////////////////////////////////////

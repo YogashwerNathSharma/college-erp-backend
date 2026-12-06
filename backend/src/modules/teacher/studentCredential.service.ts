@@ -67,7 +67,13 @@ export const getMyClassStudentsCredentialsService = async (
     }),
   ]);
 
-  const credMap = new Map(credentials.map((c) => [c.studentId, c] as const));
+  // Explicit generic + loop (not `.map()` into `new Map()`) — avoids any
+  // TypeScript tuple-inference ambiguity that previously made `.get()`
+  // return `unknown` on this project's compiler settings.
+  const credMap = new Map<string, (typeof credentials)[number]>();
+  for (const c of credentials) {
+    credMap.set(c.studentId, c);
+  }
 
   return students.map((s) => {
     const cred = credMap.get(s.id);

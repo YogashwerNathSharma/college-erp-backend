@@ -33,6 +33,10 @@ import {
   applyApplicationController,
 } from "./application.controller";
 
+import {
+  getMyChapterTestsController,
+} from "./chapterTest.controller";
+
 const router = Router();
 
 // All routes need auth + tenant + selected academic year + STUDENT role.
@@ -58,5 +62,8 @@ router.post("/complaints", raiseComplaintController);
 // Applications (student/parent side)
 router.get("/applications", getMyApplicationsController);
 router.post("/applications", applyApplicationController);
+
+// Chapter Test (student/parent side) — subject-wise, read-only
+router.get("/chapter-tests", getMyChapterTestsController);
 
 export default router;

@@ -29,7 +29,7 @@ const CARDS: Card[] = [
   { label: "Fees", path: "/student-portal/my-fees", emoji: "💰", enabled: true },
   { label: "Complaints", path: "/student-portal/complaints", emoji: "📣", enabled: true },
   { label: "Applications", path: "/student-portal/applications", emoji: "📨", enabled: true },
-  { label: "Chapter Test", path: "/student-portal/chapter-test", emoji: "📚", enabled: false },
+  { label: "Chapter Test", path: "/student-portal/chapter-test", emoji: "📚", enabled: true },
 ];
 
 export default function StudentMobileHome() {
@@ -112,7 +112,7 @@ export default function StudentMobileHome() {
             <img
               src={tenantLogo}
               alt={tenant?.name ? `${tenant.name} logo` : "School logo"}
-              className="w-8 h-8 rounded-lg object-contain bg-white/90 border border-white/20 shrink-0"
+              className="w-8 h-8 object-contain shrink-0"
             />
           ) : (
             <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center shrink-0">

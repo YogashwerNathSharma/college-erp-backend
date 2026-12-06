@@ -128,6 +128,7 @@ import studentPortalRoutes from "./modules/student-portal/studentPortal.routes";
 import teacherComplaintRoutes from "./modules/teacher/complaint.routes";
 import teacherApplicationRoutes from "./modules/teacher/application.routes";
 import teacherStudentCredentialRoutes from "./modules/teacher/studentCredential.routes";
+import teacherChapterTestRoutes from "./modules/teacher/chapterTest.routes";
 import signatureRoutes from "./modules/signature/signature.routes";
 import backupRoutes from "./modules/backup/backup.routes";
 import permissionsRoutes from "./modules/permissions/permissions.routes";
@@ -286,6 +287,14 @@ app.use("/api/students", moduleGate("students"), studentRoutes);
 //////////////////////////////////////////////////////
 // TEACHERS
 //////////////////////////////////////////////////////
+// IMPORTANT: teacherRoutes defines a catch-all `GET /:id` route. Any new
+// specific-path teacher route (e.g. /complaints, /applications,
+// /my-class-students/*) MUST be registered BEFORE teacherRoutes, or Express
+// will match it as `/:id` first (treating "complaints" as a teacher id).
+app.use("/api/teacher", moduleGate("teachers"), teacherComplaintRoutes);
+app.use("/api/teacher", moduleGate("teachers"), teacherApplicationRoutes);
+app.use("/api/teacher", moduleGate("teachers"), teacherStudentCredentialRoutes);
+app.use("/api/teacher", moduleGate("teachers"), teacherChapterTestRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherDashboardRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherLeaveRoutes);
@@ -294,9 +303,6 @@ app.use("/api/teacher", moduleGate("teachers"), teacherPerformanceRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherDocumentRoutes);
 app.use("/api/teacher", moduleGate("teachers"), communicationRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherReportRoutes);
-app.use("/api/teacher", moduleGate("teachers"), teacherComplaintRoutes);
-app.use("/api/teacher", moduleGate("teachers"), teacherApplicationRoutes);
-app.use("/api/teacher", moduleGate("teachers"), teacherStudentCredentialRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherSettingsRoutes);
 
 //////////////////////////////////////////////////////

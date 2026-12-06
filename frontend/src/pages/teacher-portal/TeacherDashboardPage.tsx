@@ -71,6 +71,9 @@ const TONES = {
 const CARDS = [
   { label: "My Students", path: "/teacher/my-students", emoji: "\ud83d\udc65", tone: TONES.blue },
   { label: "Student Logins", path: "/teacher/student-logins", emoji: "\ud83d\udd11", tone: TONES.indigo },
+  { label: "Complaints", path: "/teacher/complaints", emoji: "\ud83d\udce3", tone: TONES.rose },
+  { label: "Student Applications", path: "/teacher/applications", emoji: "\ud83d\udcdd", tone: TONES.cyan },
+  { label: "Chapter Test", path: "/teacher/chapter-tests", emoji: "\ud83d\udcda", tone: TONES.teal },
   { label: "Student Fees", path: "/teacher/fees", glyph: "\u20b9", tone: TONES.lime },
   { label: "Mark Attendance", path: "/teacher/attendance", emoji: "\u2705", tone: TONES.emerald },
   { label: "Enter Marks", path: "/teacher/marks", emoji: "\ud83d\udcdd", tone: TONES.violet },

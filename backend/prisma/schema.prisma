@@ -6426,10 +6426,12 @@ model ChapterTest {
   academicYearId String   @db.ObjectId
   chapterName    String
   testDate       DateTime
-  marksObtained  Float
+  marksObtained  Float?
   maxMarks       Float
+  isAbsent       Boolean  @default(false)
   remarks        String?
   uploadedBy     String   @db.ObjectId          // teacherId
+  teacherName    String?
   isDeleted      Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

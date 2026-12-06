@@ -3,6 +3,7 @@ import React, { useState, useEffect, useCallback } from "react";
 
 import axios from "axios";
 import { API_BASE_URL } from "../../config/api";
+import { useAcademicYear } from "../../context/AcademicYearContext";
 import {
   Calendar,
   Check,
@@ -74,6 +75,11 @@ function formatDate(dateStr: string): string {
 // ─── Component ───────────────────────────────────────────────────────────────
 
 const AcademicYearPage: React.FC = () => {
+  // Global academic-year selection (drives the x-academic-year-id header
+  // sent on EVERY request app-wide). This page's own fetchAcademicYears
+  // below only updates ITS OWN local list — without this, activating a
+  // year here never reaches the rest of the ERP.
+  const { setSelectedAcademicYear: setGlobalSelectedYear } = useAcademicYear();
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
   const [deletedYears, setDeletedYears] = useState<AcademicYear[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -256,6 +262,14 @@ const AcademicYearPage: React.FC = () => {
             ? `"${name}" has been deactivated.`
             : `"${name}" is now active.`
         );
+        // We just activated this year (it was NOT active before the
+        // toggle) — make it the globally selected year immediately, so
+        // every module across the ERP (dashboard, attendance, exams,
+        // fees, etc.) switches to it right away instead of continuing to
+        // send the OLD year's id from localStorage on every request.
+        if (!currentlyActive && response.data.data) {
+          setGlobalSelectedYear(response.data.data);
+        }
         fetchAcademicYears();
       }
     } catch (err: any) {

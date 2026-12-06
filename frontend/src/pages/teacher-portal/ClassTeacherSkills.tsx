@@ -107,6 +107,10 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
   const showDropdown = controlledStudentId === undefined;
   const [values, setValues] = useState<Record<string, SkillValue>>({});
   const [health, setHealth] = useState<HealthValue>(emptyHealth);
+  // Admin-set names from the Exam Term Master (e.g. "SA-1"/"SA-2"), NOT
+  // hard-coded — matches the printed report card and the bulk entry
+  // screen. Comes from the same report-card-extras response fetched below.
+  const [termNames, setTermNames] = useState<{ term1: string; term2: string }>({ term1: "TERM - 1st", term2: "TERM - 2nd" });
   const [loadingValues, setLoadingValues] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -157,6 +161,9 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
           map[s.skillName] = { term1: s.term1Value || "", term2: s.term2Value || "" };
         });
         setValues(map);
+        if (d.termNames?.term1 && d.termNames?.term2) {
+          setTermNames({ term1: d.termNames.term1, term2: d.termNames.term2 });
+        }
         const h = d.health;
         setHealth(
           h
@@ -260,8 +267,8 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
                   <thead>
                     <tr className="bg-gray-100">
                       <th className="text-left px-2 py-2">Skill</th>
-                      <th className="px-2 py-2 w-32">TERM - 1st</th>
-                      <th className="px-2 py-2 w-32">TERM - 2nd</th>
+                      <th className="px-2 py-2 w-32">{termNames.term1}</th>
+                      <th className="px-2 py-2 w-32">{termNames.term2}</th>
                     </tr>
                   </thead>
                   <tbody>

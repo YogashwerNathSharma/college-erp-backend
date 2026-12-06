@@ -1433,8 +1433,6 @@ export default function AdmissionForm() {
         if (!formData.firstName.trim()) newErrors.firstName = "First name is required";
 
 
-        if (!formData.lastName.trim()) newErrors.lastName = "Last name is required";
-
 
         if (!formData.gender) newErrors.gender = "Gender is required";
 
@@ -2241,7 +2239,7 @@ export default function AdmissionForm() {
         {renderInput("Middle Name", "middleName", { placeholder: "Enter middle name" })}
 
 
-        {renderInput("Last Name", "lastName", { required: true, placeholder: "Enter last name" })}
+        {renderInput("Last Name", "lastName", { required: false, placeholder: "Enter last name" })}
 
 
       </div>

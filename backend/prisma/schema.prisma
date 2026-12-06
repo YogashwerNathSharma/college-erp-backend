@@ -1429,7 +1429,7 @@ model Student {
   id String @id @default(auto()) @map("_id") @db.ObjectId
 
   firstName String
-  lastName  String
+  lastName  String?
   fullName  String?
   gender    Gender
   dob       DateTime

@@ -4,7 +4,7 @@ import { z } from "zod";
 // CREATE STUDENT
 export const createStudentSchema = z.object({
   firstName: z.string().min(1, "First name is required").trim(),
-  lastName: z.string().min(1, "Last name is required").trim(),
+  lastName: z.string().trim().optional().or(z.literal("")),
   gender: z.enum(["Male", "Female", "Other", "male", "female", "other", "MALE", "FEMALE", "OTHER"]),
   dob: z.string().min(1, "Date of birth is required"),
   bloodGroup: z.string().optional().or(z.literal("")),

@@ -63,6 +63,23 @@ const ConsolidatedBulkReportCard: React.FC = () => {
   const [printScale, setPrintScale] = useState("0.85");
   const [isMobile] = useState(() => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768);
 
+  // Grade granularity — which exam's Grade column (and the Grand Total's
+  // Final grade) is shown, same control as the single-student page. The
+  // exam list is identical for every student in the batch, so it's read
+  // from the first loaded report once data arrives.
+  const examsForToolbar = reportList[0]?.exams || [];
+  const allGradeKeys = [...examsForToolbar.map((e) => e.id), "final"];
+  const gradeForRaw = searchParams.get("gradeFor");
+  const selectedGradeKeys = gradeForRaw !== null ? gradeForRaw.split(",").filter(Boolean) : allGradeKeys;
+  const isGradeOn = (key: string) => showGrade && selectedGradeKeys.includes(key);
+  const toggleGradeKey = (key: string) => {
+    const current = gradeForRaw !== null ? gradeForRaw.split(",").filter(Boolean) : allGradeKeys;
+    const updated = current.includes(key) ? current.filter((k) => k !== key) : [...current, key];
+    const next = new URLSearchParams(searchParams);
+    next.set("gradeFor", updated.join(","));
+    setSearchParams(next);
+  };
+
   // Only "scope" (which exams are included) requires re-fetching from the
   // server; "template" (with/without grade) is a pure client-side render
   // toggle, same as the single-student page.
@@ -148,6 +165,28 @@ const ConsolidatedBulkReportCard: React.FC = () => {
             </select>
           </div>
 
+          {/* Shown only when "With Grade" is selected — lets the user pick
+              exactly which exam's Grade column (and the Grand Total's
+              Final grade) prints, same control as the single-student page. */}
+          {showGrade && (
+            <>
+              <div className="h-6 w-px bg-gray-200" />
+              <div className="flex items-center gap-2 flex-wrap">
+                <label className="text-sm font-medium text-gray-700">Show grade for:</label>
+                {examsForToolbar.map((exam) => (
+                  <label key={exam.id} className="flex items-center gap-1 text-sm text-gray-700 cursor-pointer">
+                    <input type="checkbox" checked={isGradeOn(exam.id)} onChange={() => toggleGradeKey(exam.id)} className="w-4 h-4 accent-primary-600" />
+                    {exam.name}
+                  </label>
+                ))}
+                <label className="flex items-center gap-1 text-sm text-gray-700 cursor-pointer font-semibold">
+                  <input type="checkbox" checked={isGradeOn("final")} onChange={() => toggleGradeKey("final")} className="w-4 h-4 accent-primary-600" />
+                  Final
+                </label>
+              </div>
+            </>
+          )}
+
           <div className="h-6 w-px bg-gray-200" />
 
           <div className="flex items-center gap-2">
@@ -206,6 +245,10 @@ const ConsolidatedBulkReportCard: React.FC = () => {
           const reportTitle = reportData.reportTitle || (scope === "half-yearly" ? "Progress Report (Half Yearly)" : "Progress Report (Annual)");
           const skillRows: any[] = (reportData as any)?.lifeSkills || [];
           const health = (reportData as any)?.health || {};
+          // Admin-set term names (Masters > Exam Term Master), not
+          // hard-coded — same as the single-student page. Falls back to
+          // the old labels if an older report payload has no termNames.
+          const termNames = (reportData as any)?.termNames || { term1: "Term – 1st", term2: "Term-2nd" };
           const healthRows: [string, any][] = [
             ["Height", health.height], ["Weight", health.weight],
             ["Blood Group", health.bloodGroup], ["Dental Hygiene", health.dentalHygiene],
@@ -219,6 +262,10 @@ const ConsolidatedBulkReportCard: React.FC = () => {
           const cellStyle: React.CSSProperties = { border: "1px solid #333", padding: "4px 10px", lineHeight: "1.3", fontSize: "13px" };
           const headerCellStyle: React.CSSProperties = { ...cellStyle, fontSize: "15px", fontWeight: "bold" };
           const tableStyle: React.CSSProperties = { borderCollapse: "collapse", fontSize: "12px", fontFamily: "Calibri, 'Segoe UI', Arial, sans-serif", border: "1px solid #333", width: "100%" };
+          // Class Teacher Evaluation rows only — bigger + bold text/grade,
+          // same padding as cellStyle so the table's own box size doesn't
+          // grow. Matches the single-student page exactly.
+          const skillCellStyle: React.CSSProperties = { ...cellStyle, fontSize: "15px", fontWeight: 700 };
           const rightTables: { title: string; rows: [string, any][] }[] = [
             { title: "Health", rows: healthRows },
             { title: "Attendance", rows: attendanceRows },
@@ -273,7 +320,7 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                       {logoUrl && <img src={logoUrl} alt="School Logo" loading="eager" decoding="async" style={{ width: "80px", height: "80px", objectFit: "contain" }} />}
                     </div>
                     <div style={{ flex: 1, textAlign: "center" }}>
-                      <h1 className="school-name-title" style={{ fontSize: "40px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "1px", margin: 0, ["--school-color" as any]: schoolNameColor, color: schoolNameColor, lineHeight: 1.05 }}>
+                      <h1 className="school-name-title" style={{ fontSize: "46px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "6px", margin: 0, ["--school-color" as any]: schoolNameColor, color: schoolNameColor, lineHeight: 1.05 }}>
                         {tenant.name}
                       </h1>
                       {tenant.address && (
@@ -302,12 +349,16 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                       ["Father's Name", student.fatherName, "Mother's Name", student.motherName || ""],
                     ].map(([lLabel, lVal, rLabel, rVal], i) => (
                       <React.Fragment key={i}>
-                        <div style={{ width: "50%", display: "flex", paddingRight: "12px" }}>
+                        {/* Left column widened (50% -> 62%) so a long student
+                            name (up to ~24 characters) always fits on one line
+                            without wrapping. Right column shifts right to
+                            make room — matches the single-student page. */}
+                        <div style={{ width: "62%", display: "flex", paddingRight: "12px" }}>
                           <span style={{ width: "150px", fontWeight: "bold" }}>{lLabel}</span>
                           <span style={{ width: "10px" }}>:</span>
-                          <span style={{ flex: 1, fontWeight: "bold", color: "#1d3b8b", paddingLeft: "6px" }}>{lVal}</span>
+                          <span style={{ flex: 1, fontWeight: "bold", color: "#1d3b8b", paddingLeft: "6px", whiteSpace: "nowrap" }}>{lVal}</span>
                         </div>
-                        <div style={{ width: "50%", display: "flex", paddingLeft: "12px" }}>
+                        <div style={{ width: "38%", display: "flex", paddingLeft: "12px" }}>
                           <span style={{ width: "120px", fontWeight: "bold" }}>{rLabel}</span>
                           <span style={{ width: "10px" }}>:</span>
                           <span style={{ flex: 1, fontWeight: "bold", color: "#1d3b8b", paddingLeft: "6px" }}>{rVal}</span>
@@ -322,62 +373,51 @@ const ConsolidatedBulkReportCard: React.FC = () => {
 
                   {/* MARKS TABLE */}
                   <div style={{ overflowX: "auto" }}>
-                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px", fontWeight: 600, border: "1px solid #333", fontFamily: "'Times New Roman', Times, serif" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "14px", fontWeight: 600, border: "1px solid #333", fontFamily: "'Times New Roman', Times, serif" }}>
                       <thead>
                         <tr>
-                          <th rowSpan={3} style={{ border: "1px solid #333", padding: "7px 8px", textAlign: "left", fontWeight: "bold", fontSize: "12px", verticalAlign: "middle", width: "110px" }}>SUBJECT</th>
+                          <th rowSpan={2} style={{ border: "1px solid #333", padding: "7px 8px", textAlign: "left", fontWeight: "bold", fontSize: "12px", verticalAlign: "middle", width: "110px" }}>SUBJECT</th>
                           {exams.map((exam) => (
-                            <th key={exam.id} colSpan={showGrade ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold", fontSize: "12px" }}>{exam.name}</th>
+                            <th key={exam.id} colSpan={isGradeOn(exam.id) ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold", fontSize: "12px" }}>{exam.name}</th>
                           ))}
-                          <th colSpan={showGrade ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold", fontSize: "12px" }}>Grand Total</th>
-                        </tr>
-                        <tr>
-                          {exams.map((exam) => (
-                            <React.Fragment key={`mo-${exam.id}`}>
-                              <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>Marks Obtained</th>
-                              {showGrade && <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>Grade</th>}
-                            </React.Fragment>
-                          ))}
-                          <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "80px" }}>Maximum Marks</th>
-                          <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "80px" }}>Marks Obtained</th>
-                          {showGrade && <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "60px" }}>Grade</th>}
+                          <th colSpan={isGradeOn("final") ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold", fontSize: "12px" }}>Grand Total</th>
                         </tr>
                         <tr>
                           {exams.map((exam) => {
                             const first = subjects[0]?.examMarks.find((em) => em.examId === exam.id);
                             const examMax = first?.maxMarks ?? exam.totalMaxMarks ?? 0;
                             return (
-                              <React.Fragment key={`mx-${exam.id}`}>
-                                <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>({examMax})</th>
-                                {showGrade && <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}></th>}
-                              </React.Fragment>
+                            <React.Fragment key={`mo-${exam.id}`}>
+                              <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>Marks Obtained<br />({examMax})</th>
+                              {isGradeOn(exam.id) && <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>Grade</th>}
+                            </React.Fragment>
                             );
                           })}
-                          <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>Total</th>
-                          <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>Total</th>
-                          {showGrade && <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>Total</th>}
+                          <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "80px" }}>Maximum Marks</th>
+                          <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "80px" }}>Marks Obtained</th>
+                          {isGradeOn("final") && <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "60px" }}>Grade</th>}
                         </tr>
                       </thead>
                       <tbody>
                         {subjects.map((subject, sIdx) => (
                           <tr key={sIdx}>
-                            <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "700", fontSize: "13px", textTransform: "uppercase" }}>{subject.subjectName}</td>
+                            <td style={{ border: "1px solid #333", padding: "7px 8px", fontWeight: "700", fontSize: "15px", textTransform: "uppercase" }}>{subject.subjectName}</td>
                             {exams.map((exam) => {
                               const em = subject.examMarks.find((x) => x.examId === exam.id);
                               return (
                                 <React.Fragment key={exam.id}>
-                                  <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>
-                                    {em?.isAbsent ? <span style={{ color: "#b91c1c", fontWeight: "600" }}>AB</span> : <span style={{ fontWeight: "700", fontSize: "12px" }}>{em?.marks ?? "-"}</span>}
+                                  <td style={{ border: "1px solid #333", padding: "7px 4px", textAlign: "center" }}>
+                                    {em?.isAbsent ? <span style={{ color: "#b91c1c", fontWeight: "600" }}>AB</span> : <span style={{ fontWeight: "700", fontSize: "16px" }}>{em?.marks ?? "-"}</span>}
                                   </td>
-                                  {showGrade && (
+                                  {isGradeOn(exam.id) && (
                                     <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "600" }}>{em?.isAbsent ? "AB" : (em?.grade || "—")}</td>
                                   )}
                                 </React.Fragment>
                               );
                             })}
-                            <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{subject.totalMaxMarks}</td>
-                            <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold", fontSize: "13px" }}>{subject.totalMarks}</td>
-                            {showGrade && <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "600", fontSize: "13px" }}>{subject.finalGrade || "—"}</td>}
+                            <td style={{ border: "1px solid #333", padding: "7px 4px", textAlign: "center", fontSize: "15px" }}>{subject.totalMaxMarks}</td>
+                            <td style={{ border: "1px solid #333", padding: "7px 4px", textAlign: "center", fontWeight: "bold", fontSize: "16px" }}>{subject.totalMarks}</td>
+                            {isGradeOn("final") && <td style={{ border: "1px solid #333", padding: "7px 4px", textAlign: "center", fontWeight: "600", fontSize: "15px" }}>{subject.finalGrade || "—"}</td>}
                           </tr>
                         ))}
 
@@ -392,13 +432,13 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                             return (
                               <React.Fragment key={`total-${exam.id}`}>
                                 <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{examTotal}</td>
-                                {showGrade && <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>{exam.grade || "—"}</td>}
+                                {isGradeOn(exam.id) && <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>{exam.grade || "—"}</td>}
                               </React.Fragment>
                             );
                           })}
                           <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{grandTotal.totalMaxMarks}</td>
                           <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{grandTotal.totalMarks}</td>
-                          {showGrade && <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>{grandTotal.grade || "—"}</td>}
+                          {isGradeOn("final") && <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>{grandTotal.grade || "—"}</td>}
                         </tr>
 
                         <tr style={{ fontWeight: "bold" }}>
@@ -411,17 +451,17 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                               if (mark) { examMax += mark.maxMarks; if (!mark.isAbsent && mark.marks !== null) examTotal += mark.marks; }
                             });
                             const p = examMax > 0 ? ((examTotal / examMax) * 100).toFixed(2) : "0";
-                            return <td key={`pct-${exam.id}`} colSpan={showGrade ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{p}%</td>;
+                            return <td key={`pct-${exam.id}`} colSpan={isGradeOn(exam.id) ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{p}%</td>;
                           })}
-                          <td colSpan={showGrade ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>{grandTotal.percentage}%</td>
+                          <td colSpan={isGradeOn("final") ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>{grandTotal.percentage}%</td>
                         </tr>
 
                         <tr style={{ fontWeight: "bold" }}>
                           <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "bold", textAlign: "center", textTransform: "uppercase" }}>Division</td>
                           {exams.map((exam) => (
-                            <td key={`div-${exam.id}`} colSpan={showGrade ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{divisionLabel}</td>
+                            <td key={`div-${exam.id}`} colSpan={isGradeOn(exam.id) ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{divisionLabel}</td>
                           ))}
-                          <td colSpan={showGrade ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{divisionLabel}</td>
+                          <td colSpan={isGradeOn("final") ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{divisionLabel}</td>
                         </tr>
                       </tbody>
                     </table>
@@ -441,7 +481,7 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                         <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.totalMarks} / {grandTotal.totalMaxMarks}</td>
                         <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.percentage}%</td>
                         <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{pct >= 33 ? "Pass" : "Fail"}</td>
-                        <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{showGrade ? (grandTotal.grade || "—") : "—"}</td>
+                        <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{isGradeOn("final") ? (grandTotal.grade || "—") : "—"}</td>
                         <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.rank || ""}</td>
                       </tr>
                     </tbody>
@@ -452,15 +492,15 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                     <table style={{ ...tableStyle, flex: "3 1 0%", alignSelf: "stretch" }}>
                       <tbody>
                         <tr>
-                          <td style={{ ...headerCellStyle, textAlign: "center", width: scope === "half-yearly" ? "70%" : "60%" }}>Class Teacher Evaluation</td>
-                          <td style={{ ...headerCellStyle, textAlign: "center", width: scope === "half-yearly" ? "30%" : "20%" }}>Term – 1st</td>
-                          {scope !== "half-yearly" && <td style={{ ...headerCellStyle, textAlign: "center", width: "20%" }}>Term-2nd</td>}
+                          <td style={{ ...headerCellStyle, textAlign: "center", width: scope === "half-yearly" ? "72%" : "60%" }}>Class Teacher Evaluation</td>
+                          <td style={{ ...headerCellStyle, textAlign: "center", width: scope === "half-yearly" ? "28%" : "20%", padding: "4px 2px", whiteSpace: "nowrap" }}>{termNames.term1}</td>
+                          {scope !== "half-yearly" && <td style={{ ...headerCellStyle, textAlign: "center", width: "20%", padding: "4px 2px", whiteSpace: "nowrap" }}>{termNames.term2}</td>}
                         </tr>
                         {skillRows.map((skill: any, i: number) => (
                           <tr key={i}>
-                            <td style={cellStyle}>{skill?.skillName || ""}</td>
-                            <td style={{ ...cellStyle, textAlign: "center" }}>{skill?.term1Value || ""}</td>
-                            {scope !== "half-yearly" && <td style={{ ...cellStyle, textAlign: "center" }}>{skill?.term2Value || ""}</td>}
+                            <td style={skillCellStyle}>{skill?.skillName || ""}</td>
+                            <td style={{ ...skillCellStyle, textAlign: "center" }}>{skill?.term1Value || ""}</td>
+                            {scope !== "half-yearly" && <td style={{ ...skillCellStyle, textAlign: "center" }}>{skill?.term2Value || ""}</td>}
                           </tr>
                         ))}
                       </tbody>
@@ -468,19 +508,47 @@ const ConsolidatedBulkReportCard: React.FC = () => {
 
                     <div style={{ flex: "2 1 0%", display: "flex", flexDirection: "column", gap: "6px" }}>
                       {rightTables.map(({ title, rows }) => {
-                        const rowCount = rows.length + 1;
+                        // In the Health table only: pair every two rows onto
+                        // ONE row (Height+Weight, then Blood Group+Dental
+                        // Hygiene) so it renders as a 2x2 grid. Header spans
+                        // all 4 columns here so paired cells never spill
+                        // outside the table's own box. Matches the
+                        // single-student page exactly.
+                        const isHealth = title === "Health";
+                        const displayRows: any[] = isHealth
+                          ? rows.reduce((acc: any[], row, idx) => {
+                              if (idx % 2 === 0) acc.push([...row]);
+                              else acc[acc.length - 1].push(...row);
+                              return acc;
+                            }, [])
+                          : rows;
+                        const rowCount = displayRows.length + 1;
                         return (
                           <table key={title} style={{ ...tableStyle, flex: `${rowCount} 1 0%`, height: "100%" }}>
                             <tbody style={{ height: "100%" }}>
                               <tr style={{ height: `${100 / rowCount}%` }}>
-                                <td colSpan={2} style={{ ...headerCellStyle, textAlign: "center" }}>{title}</td>
+                                <td colSpan={isHealth ? 4 : 2} style={{ ...headerCellStyle, textAlign: "center" }}>{title}</td>
                               </tr>
-                              {rows.map(([label, value], i) => (
-                                <tr key={i} style={{ height: `${100 / rowCount}%` }}>
-                                  <td style={{ ...cellStyle, width: "55%", fontWeight: 600, verticalAlign: "middle" }}>{label}</td>
-                                  <td style={{ ...cellStyle, width: "45%", verticalAlign: "middle", textAlign: "center" }}>{value || ""}</td>
-                                </tr>
-                              ))}
+                              {displayRows.map((row, i) => {
+                                if (row.length === 4) {
+                                  const [label1, value1, label2, value2] = row;
+                                  return (
+                                    <tr key={i} style={{ height: `${100 / rowCount}%` }}>
+                                      <td style={{ ...cellStyle, width: "32%", padding: "4px 4px", whiteSpace: "nowrap", fontWeight: 700, verticalAlign: "middle" }}>{label1}</td>
+                                      <td style={{ ...cellStyle, width: "18%", verticalAlign: "middle", textAlign: "center" }}>{value1 || ""}</td>
+                                      <td style={{ ...cellStyle, width: "32%", padding: "4px 4px", whiteSpace: "nowrap", fontWeight: 700, verticalAlign: "middle" }}>{label2}</td>
+                                      <td style={{ ...cellStyle, width: "18%", verticalAlign: "middle", textAlign: "center" }}>{value2 || ""}</td>
+                                    </tr>
+                                  );
+                                }
+                                const [label, value] = row;
+                                return (
+                                  <tr key={i} style={{ height: `${100 / rowCount}%` }}>
+                                    <td style={{ ...cellStyle, width: "55%", fontWeight: 600, verticalAlign: "middle" }}>{label}</td>
+                                    <td style={{ ...cellStyle, width: "45%", verticalAlign: "middle", textAlign: "center" }}>{value || ""}</td>
+                                  </tr>
+                                );
+                              })}
                             </tbody>
                           </table>
                         );

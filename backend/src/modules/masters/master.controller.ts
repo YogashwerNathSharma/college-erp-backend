@@ -511,8 +511,12 @@ export async function bulkCreate(req: Request, res: Response) {
       return res.status(400).json({ success: false, message: 'entries array is required' });
     }
 
-    if (entries.length > 500) {
-      return res.status(400).json({ success: false, message: 'Maximum 500 entries per batch' });
+    // Raised from 500: a common real case is N remarks/skills × every class
+    // in the school (e.g. 50 remarks × 12 classes = 600), which used to be
+    // rejected outright. 2000 comfortably covers that while still bounding
+    // a single request's payload/DB-write size.
+    if (entries.length > 2000) {
+      return res.status(400).json({ success: false, message: 'Maximum 2000 entries per batch' });
     }
 
     const delegate = getPrismaDelegate(config.model);

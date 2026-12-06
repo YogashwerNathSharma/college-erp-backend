@@ -19,7 +19,7 @@ const aadhaarSchema = z.string().regex(/^\d{12}$/, "Aadhaar must be exactly 12 d
  */
 export const quickAdmissionSchema = z.object({
   firstName: z.string().min(2, "First name must be at least 2 characters").max(50),
-  lastName: z.string().min(1, "Last name is required").max(50),
+  lastName: z.string().max(50).optional().or(z.literal("")),
   gender: z.enum(["Male", "Female", "Other"], { message: "Gender must be Male, Female, or Other" }),
   dob: z.string().refine((val) => !isNaN(Date.parse(val)), "Invalid date format"),
   fatherName: z.string().min(2, "Father name must be at least 2 characters"),

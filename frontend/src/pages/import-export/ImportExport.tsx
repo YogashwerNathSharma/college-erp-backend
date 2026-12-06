@@ -554,9 +554,14 @@ export default function ImportExport() {
               {importResult.errors?.length > 0 && (
                 <div className="mt-4 p-4 bg-red-50 dark:bg-red-900/10 rounded-lg text-left max-w-md mx-auto">
                   <p className="text-sm font-medium text-red-700 mb-2">Errors:</p>
-                  {importResult.errors.slice(0, 5).map((err: any, i: number) => (
+                  {importResult.errors.slice(0, 10).map((err: any, i: number) => (
                     <p key={i} className="text-xs text-red-600">
-                      Row {err.row}: {err.field} — {err.message}
+                      {/* Backend sends { row, errors: [...] } (a list, since
+                          one row can fail multiple field checks at once) —
+                          not a single field/message pair. Render whichever
+                          shape the job actually returns, instead of silently
+                          printing a blank "—" for every row. */}
+                      Row {err.row}: {Array.isArray(err.errors) ? err.errors.join(", ") : (err.message || err.field ? `${err.field ?? ""} — ${err.message ?? ""}` : "Unknown error")}
                     </p>
                   ))}
                 </div>

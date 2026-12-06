@@ -3,6 +3,7 @@
 // database (no hard-coded skill names). Tenant-scoped.
 
 import prisma from "../../utils/prisma";
+import { resolveReportCardTermNames } from "./report-card-print-data.service";
 
 export interface LifeSkillInput {
   skillName: string;
@@ -27,7 +28,7 @@ export const getReportCardExtrasService = async (
   academicYearId: string,
   tenantId: string
 ) => {
-  const [lifeSkills, health] = await Promise.all([
+  const [lifeSkills, health, termNames] = await Promise.all([
     prisma.reportCardLifeSkill.findMany({
       where: { tenantId, studentId, academicYearId },
       orderBy: { createdAt: "asc" },
@@ -35,8 +36,9 @@ export const getReportCardExtrasService = async (
     prisma.reportCardHealth.findFirst({
       where: { tenantId, studentId, academicYearId },
     }),
+    resolveReportCardTermNames(tenantId, academicYearId),
   ]);
-  return { lifeSkills, health };
+  return { lifeSkills, health, termNames };
 };
 
 export const saveLifeSkillsService = async (

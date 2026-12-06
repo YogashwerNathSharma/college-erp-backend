@@ -6,7 +6,7 @@
 // ═══════════════════════════════════════════════════════
 
 import prisma from "../../utils/prisma";
-import { getReportCardPrintExtrasService } from "./report-card-print-data.service";
+import { getReportCardPrintExtrasService, resolveReportCardTermNames } from "./report-card-print-data.service";
 import {
   CreateExamInput,
   UpdateExamInput,
@@ -1050,10 +1050,13 @@ export const getMarksService = async (
   const sectionByStudent = new Map(
     enrollments.map((e: any) => [e.studentId, e.sectionId || null])
   );
-  const sectionIds = [...new Set(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
-  const sectionRows = sectionIds.length > 0
-    ? await prisma.section.findMany({ where: { id: { in: sectionIds } }, select: { id: true, name: true } })
-    : [];
+  // ALL sections of this exam's class (Section master), not just the ones
+  // that happen to have an enrolled student right now — so the register's
+  // Section filter always offers every section of the class.
+  const sectionRows = await prisma.section.findMany({
+    where: { classId: exam.classId, tenantId, isActive: true },
+    select: { id: true, name: true },
+  });
   const sectionNameById = new Map(sectionRows.map((s: any) => [s.id, s.name]));
   const sectionsList = sectionRows
     .map((s: any) => ({ id: s.id, name: s.name }))
@@ -2273,6 +2276,11 @@ export const getBulkConsolidatedReportsService = async (
   // school-reopen lookups (identical for every student) run ONCE, and the
   // per-student rows (life skills, health) are fetched in one batched query.
   const examForExtras = await prisma.exam.findFirst({ where: { id: printExamId, tenantId, isDeleted: false } });
+
+  // Class Teacher Evaluation's two term columns use the SAME shared
+  // resolution as the single-student page and the printed report card —
+  // fetched ONCE here and reused for every student in the batch.
+  const bulkTermNames = await resolveReportCardTermNames(tenantId, academicYearId);
   const extrasTemplate = await prisma.reportCardTemplate.findFirst({
     where: { tenantId, examId: printExamId },
     include: { skills: { orderBy: { sortOrder: "asc" } } },
@@ -2412,6 +2420,7 @@ export const getBulkConsolidatedReportsService = async (
         subjects: subjectsReport,
         grandTotal: { totalMarks: grandTotalMarks, totalMaxMarks: grandTotalMaxMarks, percentage: overallPercentage, grade: overallGrade, rank },
         lifeSkills,
+        termNames: bulkTermNames,
         health: {
           height: healthRow?.height || "",
           weight: healthRow?.weight || "",

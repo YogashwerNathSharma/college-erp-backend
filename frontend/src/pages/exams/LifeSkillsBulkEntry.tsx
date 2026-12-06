@@ -13,6 +13,12 @@ interface Student {
   studentId: string;
   studentName: string;
   admissionNo: string;
+  sectionId: string | null;
+  sectionName: string;
+}
+interface SectionOption {
+  id: string;
+  name: string;
 }
 interface Value {
   studentId: string;
@@ -20,6 +26,19 @@ interface Value {
   term1Value: string | null;
   term2Value: string | null;
 }
+interface HealthRow {
+  studentId: string;
+  height: string;
+  weight: string;
+  bloodGroup: string;
+  dentalHygiene: string;
+}
+const HEALTH_FIELDS: [keyof Omit<HealthRow, "studentId">, string][] = [
+  ["height", "Height"],
+  ["weight", "Weight"],
+  ["bloodGroup", "Blood Group"],
+  ["dentalHygiene", "Dental Hygiene"],
+];
 
 // Desktop table cell input
 // Explicit bg-white + text-gray-900: the admin shell runs a dark theme, and
@@ -43,7 +62,18 @@ export default function LifeSkillsBulkEntry() {
   const [students, setStudents] = useState<Student[]>([]);
   // key: `${studentId}|${skillName}` -> { term1, term2 }
   const [cells, setCells] = useState<Record<string, { term1: string; term2: string }>>({});
+  // key: studentId -> health fields — same 4 fields as the single-student
+  // Class Teacher Evaluation screen, filled here for the whole class at once.
+  const [health, setHealth] = useState<Record<string, Omit<HealthRow, "studentId">>>({});
+  // Admin-set names from the Exam Term Master (e.g. "SA-1"/"SA-2"), NOT
+  // hard-coded — matches the printed report card and the single-student
+  // Class Teacher Evaluation screen.
+  const [termNames, setTermNames] = useState<{ term1: string; term2: string }>({ term1: "TERM - 1st", term2: "TERM - 2nd" });
   const [query, setQuery] = useState("");
+  const [sections, setSections] = useState<SectionOption[]>([]);
+  // Only shown when the exam has more than one section — lets the admin
+  // view/fill just one section at a time instead of the whole class mixed together.
+  const [sectionFilter, setSectionFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -63,6 +93,19 @@ export default function LifeSkillsBulkEntry() {
         const d = bulkRes.data?.data || {};
         setSkills(Array.isArray(d.skills) ? d.skills : []);
         setStudents(Array.isArray(d.students) ? d.students : []);
+        setSections(Array.isArray(d.sections) ? d.sections : []);
+        if (d.termNames?.term1 && d.termNames?.term2) {
+          setTermNames({ term1: d.termNames.term1, term2: d.termNames.term2 });
+        }
+
+        const healthMap: Record<string, Omit<HealthRow, "studentId">> = {};
+        (Array.isArray(d.health) ? d.health : []).forEach((h: HealthRow) => {
+          healthMap[h.studentId] = {
+            height: h.height || "", weight: h.weight || "",
+            bloodGroup: h.bloodGroup || "", dentalHygiene: h.dentalHygiene || "",
+          };
+        });
+        setHealth(healthMap);
 
         const map: Record<string, { term1: string; term2: string }> = {};
         (d.values || []).forEach((v: Value) => {
@@ -91,16 +134,26 @@ export default function LifeSkillsBulkEntry() {
 
   const getCell = (sid: string, skill: string) => cells[key(sid, skill)] || { term1: "", term2: "" };
 
-  // Search by name or admission number (works for both table and card view)
+  const setHealthField = (sid: string, field: keyof Omit<HealthRow, "studentId">, value: string) => {
+    setHealth((prev) => ({
+      ...prev,
+      [sid]: { height: "", weight: "", bloodGroup: "", dentalHygiene: "", ...prev[sid], [field]: value },
+    }));
+  };
+  const getHealthField = (sid: string, field: keyof Omit<HealthRow, "studentId">) => health[sid]?.[field] || "";
+
+  // Search by name/admission number, AND restrict to one section if chosen
+  // (works for both table and card view).
   const visibleStudents = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return students;
     return students.filter(
       (s) =>
-        (s.studentName || "").toLowerCase().includes(q) ||
-        (s.admissionNo || "").toLowerCase().includes(q)
+        (!sectionFilter || s.sectionId === sectionFilter) &&
+        (!q ||
+          (s.studentName || "").toLowerCase().includes(q) ||
+          (s.admissionNo || "").toLowerCase().includes(q))
     );
-  }, [students, query]);
+  }, [students, query, sectionFilter]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -114,7 +167,14 @@ export default function LifeSkillsBulkEntry() {
           term2Value: getCell(s.studentId, sk.name).term2,
         }))
       );
-      await axios.post(getFullUrl(`/api/exam/report-card-bulk/${id}`), { rows: payload }, { headers });
+      const healthPayload = students.map((s) => ({
+        studentId: s.studentId,
+        height: getHealthField(s.studentId, "height"),
+        weight: getHealthField(s.studentId, "weight"),
+        bloodGroup: getHealthField(s.studentId, "bloodGroup"),
+        dentalHygiene: getHealthField(s.studentId, "dentalHygiene"),
+      }));
+      await axios.post(getFullUrl(`/api/exam/report-card-bulk/${id}`), { rows: payload, healthRows: healthPayload }, { headers });
       toast.success("Life skills saved for the class");
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Save failed");
@@ -174,16 +234,31 @@ export default function LifeSkillsBulkEntry() {
         </div>
       ) : (
         <>
-          {/* Search: name or admission number */}
-          <div className="relative mb-3">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Student ya admission no. search karein"
-              className="w-full min-h-[44px] pl-9 pr-3 border border-gray-300 rounded-lg text-sm bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
-            />
+          {/* Search: name or admission number, + Section filter (only when
+              this exam/class has more than one section) */}
+          <div className="flex flex-col sm:flex-row gap-2 mb-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Student ya admission no. search karein"
+                className="w-full min-h-[44px] pl-9 pr-3 border border-gray-300 rounded-lg text-sm bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              />
+            </div>
+            {sections.length > 1 && (
+              <select
+                value={sectionFilter}
+                onChange={(e) => setSectionFilter(e.target.value)}
+                className="min-h-[44px] px-3 border border-gray-300 rounded-lg text-sm bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary-500 sm:w-48"
+              >
+                <option value="">Sab Sections</option>
+                {sections.map((sec) => (
+                  <option key={sec.id} value={sec.id}>Section {sec.name}</option>
+                ))}
+              </select>
+            )}
           </div>
 
           {/* Mobile: one card per student, skills stacked */}
@@ -203,7 +278,7 @@ export default function LifeSkillsBulkEntry() {
                       <div className="text-sm font-medium text-gray-700 mb-1">{sk.name}</div>
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-[11px] text-gray-500 mb-0.5">TERM - 1st</label>
+                          <label className="block text-[11px] text-gray-500 mb-0.5">{termNames.term1}</label>
                           <input
                             className={mobileInput}
                             value={getCell(s.studentId, sk.name).term1}
@@ -211,7 +286,7 @@ export default function LifeSkillsBulkEntry() {
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] text-gray-500 mb-0.5">TERM - 2nd</label>
+                          <label className="block text-[11px] text-gray-500 mb-0.5">{termNames.term2}</label>
                           <input
                             className={mobileInput}
                             value={getCell(s.studentId, sk.name).term2}
@@ -221,6 +296,23 @@ export default function LifeSkillsBulkEntry() {
                       </div>
                     </div>
                   ))}
+                </div>
+                {/* Health — same 4 fields as the single-student screen,
+                    filled here for the whole class at once. */}
+                <div className="border-t pt-2 mt-2">
+                  <div className="text-sm font-medium text-gray-700 mb-1">Health</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {HEALTH_FIELDS.map(([field, label]) => (
+                      <div key={field}>
+                        <label className="block text-[11px] text-gray-500 mb-0.5">{label}</label>
+                        <input
+                          className={mobileInput}
+                          value={getHealthField(s.studentId, field)}
+                          onChange={(e) => setHealthField(s.studentId, field, e.target.value)}
+                        />
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
             ))}
@@ -240,10 +332,15 @@ export default function LifeSkillsBulkEntry() {
                     <th key={sk.id} className="px-3 py-2 text-center min-w-[230px]">
                       <div className="font-semibold text-gray-700">{sk.name}</div>
                       <div className="flex justify-center gap-2 text-[11px] text-gray-500 mt-1">
-                        <span className="w-24 text-center">TERM - 1st</span>
-                        <span className="w-24 text-center">TERM - 2nd</span>
+                        <span className="w-24 text-center">{termNames.term1}</span>
+                        <span className="w-24 text-center">{termNames.term2}</span>
                       </div>
                     </th>
+                  ))}
+                  {/* Health — same 4 fields as the single-student screen,
+                      filled here for the whole class at once. */}
+                  {HEALTH_FIELDS.map(([field, label]) => (
+                    <th key={field} className="px-3 py-2 text-center min-w-[120px]">{label}</th>
                   ))}
                 </tr>
               </thead>
@@ -269,6 +366,16 @@ export default function LifeSkillsBulkEntry() {
                             onChange={(e) => setCell(s.studentId, sk.name, "term2", e.target.value)}
                           />
                         </div>
+                      </td>
+                    ))}
+                    {HEALTH_FIELDS.map(([field, label]) => (
+                      <td key={field} className="px-3 py-2">
+                        <input
+                          className={cellInput}
+                          value={getHealthField(s.studentId, field)}
+                          onChange={(e) => setHealthField(s.studentId, field, e.target.value)}
+                          title={label}
+                        />
                       </td>
                     ))}
                   </tr>

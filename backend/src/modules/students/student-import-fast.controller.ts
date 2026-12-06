@@ -2,6 +2,7 @@
 // @ts-nocheck
 import { Request, Response } from "express";
 import prisma from "../../utils/prisma";
+import { processImport } from "../import-export/import-export.controller";
 import * as XLSX from "xlsx";
 import fs from "fs";
 
@@ -112,7 +113,12 @@ export const processStudentImportFast = async (req: Request, res: Response) => {
   try {
     const job = await prisma.importJob.findFirst({ where: { id: jobId, tenantId, status: "PENDING" } });
     if (!job) return res.status(404).json({ success: false, message: "Job not found or already processed" });
-    if (job.module !== "STUDENT") return res.status(400).json({ success: false, message: "This fast path is only for student imports" });
+    // This optimized fast path handles STUDENT only. Every other module
+    // (e.g. MARKS) was previously hard-rejected here with a 400 — the
+    // generic processImport (which DOES implement MARKS) was unreachable
+    // from the UI's "process" step. Delegate instead, same pattern as the
+    // validate step already uses (validateStudentImport -> validateImport).
+    if (job.module !== "STUDENT") return processImport(req, res);
     if (!job.fileUrl || !fs.existsSync(job.fileUrl)) return res.status(404).json({ success: false, message: "Uploaded file not found on server" });
 
     await prisma.importJob.update({ where: { id: jobId }, data: { status: "PROCESSING", startedAt: new Date() } });

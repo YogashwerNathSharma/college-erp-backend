@@ -10,6 +10,36 @@ let redisClient: RedisClientType | null = null;
 let isConnected = false;
 let connectionFailed = false; // ⚡ Prevent repeated connection attempts
 
+// ⚡ PERF FIX: the in-memory fallback promised above was never actually
+// implemented — every cache call silently returned null/void whenever
+// Redis was unavailable (e.g. no REDIS_URL set, the common local-dev
+// case). That made caching a complete no-op: every dashboard load was
+// re-running its full set of heavy DB queries from scratch every single
+// time, which is the main cause of slow dashboard loads locally. This
+// Map-based store gives cacheAside() a real cache to hit even without
+// Redis running, with the same TTL-expiry behavior.
+const memoryStore = new Map<string, { value: string; expiresAt: number }>();
+
+const memGet = (key: string): string | null => {
+  const entry = memoryStore.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt < Date.now()) { memoryStore.delete(key); return null; }
+  return entry.value;
+};
+const memSet = (key: string, value: string, ttlSeconds: number): void => {
+  memoryStore.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 });
+};
+const memDel = (key: string): void => { memoryStore.delete(key); };
+// Patterns here only ever use a single trailing "*" (see CacheKeys/
+// INVALIDATION_MAP in cache.ts), so a simple prefix match is sufficient —
+// no need for a full glob/regex engine.
+const memDelPattern = (pattern: string): void => {
+  const prefix = pattern.endsWith("*") ? pattern.slice(0, -1) : pattern;
+  for (const key of memoryStore.keys()) {
+    if (key.startsWith(prefix)) memoryStore.delete(key);
+  }
+};
+
 export const getRedisClient = async (): Promise<RedisClientType | null> => {
   // ⚡ If already connected, return immediately
   if (redisClient && isConnected) return redisClient;
@@ -113,7 +143,7 @@ export const getRedisClient = async (): Promise<RedisClientType | null> => {
  */
 export const cacheGet = async (key: string): Promise<string | null> => {
   const client = await getRedisClient();
-  if (!client) return null;
+  if (!client) return memGet(key);
 
   try {
     return await client.get(key) as string | null;
@@ -124,7 +154,7 @@ export const cacheGet = async (key: string): Promise<string | null> => {
 
 export const cacheSet = async (key: string, value: string, ttlSeconds: number = 300): Promise<void> => {
   const client = await getRedisClient();
-  if (!client) return;
+  if (!client) { memSet(key, value, ttlSeconds); return; }
 
   try {
     await client.setEx(key, ttlSeconds, value);
@@ -135,7 +165,7 @@ export const cacheSet = async (key: string, value: string, ttlSeconds: number = 
 
 export const cacheDel = async (key: string): Promise<void> => {
   const client = await getRedisClient();
-  if (!client) return;
+  if (!client) { memDel(key); return; }
 
   try {
     await client.del(key);
@@ -146,7 +176,7 @@ export const cacheDel = async (key: string): Promise<void> => {
 
 export const cacheDelPattern = async (pattern: string): Promise<void> => {
   const client = await getRedisClient();
-  if (!client) return;
+  if (!client) { memDelPattern(pattern); return; }
 
   try {
     const keys = await client.keys(pattern);

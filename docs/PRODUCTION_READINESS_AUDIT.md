@@ -4,6 +4,66 @@
 
 ---
 
+---
+
+## RE-AUDIT — 2026-12-06 (updates target ke against, koi code change nahi kiya gaya is pass me)
+
+Yeh section 2026-11-02 wale audit ke har open item ko dobara code me verify karke likha gaya hai — sirf **status update**, naya scan hai, koi fix nahi kiya. Neeche "✅ Done", "🟡 Partial", "❌ Still Open" / "🆕 New finding" marked hai.
+
+### 0.1 Executive Summary table — current status
+
+| # | Original Issue | 2026-11-02 Status | 2026-12-06 Verified Status |
+| --- | --- | --- | --- |
+| 1 | Ephemeral disk uploads (QR, signatures, file-manager, backup) | 🔴 Critical | 🟡 **Partial** — `qr.controller.ts` aur `signature.controller.ts` ab `saveAsset` (Cloudinary) use karte hain ✅. `file-manager.controller.ts` Cloudinary try karta hai, available na ho to `/uploads/...` local path pe silently fallback karta hai (❌ still disk-dependent on failure). `backup.service.ts` abhi bhi **pura local disk** (`uploads/backups`) use karta hai — ❌ not migrated. |
+| 2 | कोई automated test नहीं (0 test files) | 🔴 Critical | ❌ **Still Open** — `*.test.*` / `*.spec.*` pattern se poore repo (backend + frontend) me **0 files** mile. |
+| 3 | 24 files me `@ts-nocheck` + 695 `as any` | 🟠 High | ❌ **Worse, not better** — ab **26 files** me `@ts-nocheck` hai (+2), aur `as any` count **778** ho gaya hai (695 se, +83). Direction galat hai — naya code bhi `as any` use kar raha hai. |
+| 4 | AI tool keyword/regex-based, sirf Gemini fallback | 🟠 High | 🟡 **Partial** — `ai.controller.ts` me ab **conversation persistence** (`prisma.aIConversation` create/update) add hui hai ✅, lekin woh history Gemini ke prompt me **context ke taur par wapas nahi bheji ja rahi** — har query abhi bhi standalone evaluate hoti hai (storage hai, memory use nahi). Core keyword-matching (`ai-command.controller.ts`, `ai.controller.ts` me `.includes("stats"/...)`) **bilkul waisa hi hai** — function-calling/tool-use par shift nahi hua. |
+| 5 | 616 `console.log/error` — no structured logging | 🟡 Medium | 🟡 **Partial** — `config/logger.ts` ab sensitive-key redaction (password/token/otp/aadhaar/etc.) ke saath maujood hai ✅, lekin sirf **11 files** (zyadatar `modules/teacher/*`) usko import karte hain. Baaki codebase me ab bhi **706 console.* calls** (133 files) hain — adoption bahut kam hai (11/133 files migrated). |
+| 6 | Subscription check fail-open | 🟡 Medium | ✅ **FIXED** — `auth.middleware.ts` ke `subscriptionCheckMiddleware` catch block me explicit comment "Fail-closed (smart)" ke saath: GET requests allow hoti hain (reliability), **har write/POST/PUT/DELETE request 503 block** hoti hai jab subscription verify na ho paaye. Yeh exactly audit ki recommendation thi. |
+| 7 | 12+ `ensure-*.js` scripts in build/postinstall | 🟡 Medium | ❌ **Still Open (bada hua)** — ab **13 `ensure-*.js` scripts** hain `backend/scripts/` me, Prisma migrations me consolidate nahi hue. |
+
+### 0.2 Naye findings (2026-11-02 audit me nahi the)
+
+- 🆕 **CI pipeline ab exist karti hai** (`.github/workflows/ci.yml`) — `npx tsc --noEmit` build-gate ke taur par chalta hai aur `main` branch pe deploy sirf lint-and-build pass hone par trigger hota hai. Yeh audit ke Phase-2 item #6 ("CI gate") ka **pehla hissa (tsc gate) ✅ done** hai — lekin ESLint CI me nahi chalta (sirf `npm audit --audit-level=high || true`, jo non-blocking hai), aur koi test step nahi hai (kyunki tests hi nahi hain).
+- 🆕 **JWT access-token expiry 7d se 1h kar diya gaya hai** (`utils/jwt.ts`: `ACCESS_TOKEN_EXPIRY = process.env.JWT_EXPIRES_IN || "1h"`), aur **refresh-token flow fully wired** hai (`POST /api/auth/refresh-token`, `auth.refresh.ts`, `generateRefreshToken`/`verifyRefreshToken`). Audit ka "3.1 Access-token expiry ghataaye" item ✅ **effectively done** (note: `config/env.ts` me `JWT_EXPIRES_IN` default abhi bhi `"7d"` likha hai — isse confusion ho sakta hai, isko bhi `1h`/short default kar dena chahiye for consistency).
+- 🆕 **Session tracking / active-session count / logout util** add hua hai (`super-admin/security.service.ts`, `user-management.service.ts` me `activeSession`/`ActiveSession` references) — yeh user ke git commit message me mentioned feature ("login/logout tracking, active session count, performLogout util") se match karta hai. Audit me iska mention nahi tha, naya security hardening hai.
+- 🆕 **Per-account login lockout abhi bhi missing hai** — `security.service.ts` me `lockoutDuration: 15` jaisi **setting** maujood hai, lekin `auth.service.ts` ke login flow me `failedAttempt`/`loginAttempt`/`lockUntil`/`isLocked` jaisa koi actual enforcement code nahi mila. Matlab setting hai par **wire nahi hui** — sirf IP-based global `authLimiter` (rate-limit) hi chal raha hai, per-account lockout nahi. Audit ke "3.1 Login brute-force lockout" item abhi ❌ **incomplete**.
+- 🆕 **Marks-import ke liye naya batched/fuzzy-matching logic** (`import-export.controller.ts` — `processMarksBatch`) is session me add hua, jisme academic-year mismatch ko class-name-fallback se handle kiya gaya — yeh koi audit item nahi tha, par maintainability/complexity badhayi hai is file me (already `@ts-nocheck` wali file).
+
+### 0.3 Phase-wise Roadmap — kya baaki hai (mere target ke against)
+
+**Phase 1 — Stop the bleeding** (original target: 1–2 hafte)
+1. ❌ Disk-uploads → Cloudinary: **partial** (QR ✅, Signature ✅, File-Manager 🟡 fallback-to-disk, Backup ❌ still disk)
+2. ❌ `.env.example` poora + Render env audit: **not done** — `.env.example` me abhi bhi sirf DATABASE_URL/PORT/JWT/CORS/Razorpay hain; Cloudinary/SMTP/Gemini/Firebase/Redis keys **nadarad** hain.
+3. ❌ Sentry + structured logger wire: **not done** — koi Sentry reference nahi mila poore backend me; logger sirf 11/133 files me adopted.
+4. ✅ Subscription fail-open → fail-closed: **DONE** (confirmed above).
+
+**Phase 1 ka 1 out of 4 item complete hai.**
+
+**Phase 2 — Make it safe to change** (target: 2–4 hafte)
+5. ❌ Critical-path integration tests (auth, tenant, fees, exam, payment): **0 tests exist** — not started.
+6. 🟡 CI gate (tsc + eslint + tests): **tsc part done** ✅ (naya finding, section 0.2); eslint non-blocking hai CI me, tests missing hai.
+7. ❌ `@ts-nocheck`/`as any` top offenders hataana: **regressed** — dono counts badh gaye hain (24→26 files, 695→778 `as any`), ghata nahi.
+
+**Phase 3 — Harden & polish**
+8. ❌ `ensure-*.js` → Prisma migrations: 13 scripts abhi bhi hain, consolidate nahi hue (bada hi hua hai, 12+→13).
+9. 🟡 AI tool → Gemini function-calling + conversation memory + guardrails: conversation **persistence** add hui (naya), function-calling abhi bhi nahi hai, context-use (memory) abhi bhi nahi hai, guardrails (prompt-injection, PII redaction) verify nahi ho paaye is pass me — koi dedicated guard code nahi mila.
+10. ⏳ Baaki modules par module-checklist: is pass me deep-dive nahi kiya gaya (neeche Section 3 ka original checklist waisa hi hai, re-verify nahi hua — bahut bada scope hai, agle focused pass me karna hoga).
+
+### 0.4 Priority recommendation (agla kya karna chahiye)
+
+Mere analysis ke hisaab se, **abhi sabse zyada zaroori** (impact vs effort):
+1. `.env.example` complete karo (10 min, bada payoff — Quick Win #3 abhi tak nahi hua)
+2. Backup module ko Cloudinary/S3 pe shift karo (abhi bhi poora local disk — data-loss risk highest yahi hai)
+3. File-Manager ka Cloudinary-fail fallback hatao ya kam se kam alert/log karo jab woh disk pe fall karta hai
+4. `@ts-nocheck`/`as any` ki growth ko rokna — koi naya `as any`/`@ts-nocheck` na add ho, ESLint rule se enforce karo (abhi ESLint CI me non-blocking hai)
+5. Sentry DSN add karna (10 min, high payoff, abhi tak zero observability hai production errors ke liye)
+6. Per-account login lockout ko actually wire karo (setting hai, enforcement nahi)
+
+**Sabse bada risk abhi bhi wahi hai jo pehle audit me tha: tests ka poora na hona.** Jab tak koi integration test nahi hai (fees/exam/payment/tenant-isolation), har naya change (jaise is session me kiye gaye marks-import/report-card/import-export edits) regression ka risk carry karta hai bina kisi automated safety-net ke.
+
+---
+
 ## 0. Executive Summary
 
 यह ERP feature-wise बहुत बड़ा और मज़बूत है — multi-tenant isolation, subscription gating, module gating, audit logging, RBAC, strong auth (bcrypt cost 12 + password policy), helmet CSP, rate limiting — ये सब पहले से मौजूद हैं। यह एक genuinely enterprise-grade base है.
@@ -202,4 +262,24 @@ Production-ready होने के लिए मुख्य gaps **architectu
 - [ ] `.env.example` complete करें
 - [ ] Sentry DSN जोड़ें (10 min, बड़ा payoff)
 - [ ] पुरानी dead `/uploads/...` photoUrl records को null करें (broken-image की जगह placeholder)
+
+---
+
+## 6. Developer Git Workflow (reference — jaisa currently follow kiya ja raha hai)
+
+Development is `eslint-flow-guard` working branch par hoti hai; `main` sirf deploy ke liye hai. Verify karne ke baad working branch se main me merge karke dono jagah push kiya jaata hai, phir working branch pe wapas switch kiya jaata hai taaki development continue ho sake:
+
+```bash
+git status
+git add -A
+git commit -m "feat(audit+session): login/logout tracking, active session count, performLogout util; AI handoff doc"
+git push origin eslint-flow-guard
+git checkout main
+git pull origin main
+git merge eslint-flow-guard
+git push origin main
+git checkout eslint-flow-guard
+```
+
+> Note: `git pull origin main` merge se pehle zaroori hai taaki local `main` doosre kisi push (e.g. CI/deploy commit) ke peeche na reh jaaye. Deploy sirf `main` push par trigger hota hai (`.github/workflows/ci.yml` → `deploy.yml`), isliye `eslint-flow-guard` par kaam karte rehna safe hai — production usi waqt update hoga jab explicitly `main` me merge+push kiya jaayega.
 

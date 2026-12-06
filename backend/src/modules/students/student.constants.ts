@@ -166,7 +166,7 @@ export const SORT_FIELDS = [
 export const EXCEL_IMPORT_COLUMNS = [
   { key: "firstName", header: "First Name", required: true, type: "string" },
   { key: "middleName", header: "Middle Name", required: false, type: "string" },
-  { key: "lastName", header: "Last Name", required: true, type: "string" },
+  { key: "lastName", header: "Last Name", required: false, type: "string" },
   { key: "gender", header: "Gender", required: true, type: "string" },
   { key: "dob", header: "Date of Birth (DD/MM/YYYY)", required: true, type: "date" },
   { key: "fatherName", header: "Father Name", required: true, type: "string" },

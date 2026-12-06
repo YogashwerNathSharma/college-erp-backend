@@ -66,12 +66,25 @@ export const loginService = async (email: string, password: string) => {
   // the normal email login would otherwise fail — it never changes behavior
   // for any already-working email-based login (Admin/Teacher/Student-by-email).
   if (!user) {
-    const credential = await prisma.studentCredential.findUnique({ where: { username: normalizedEmail } });
+    // NOTE: `username` is only unique together with tenantId
+    // (`@@unique([username, tenantId])`), never on its own — so
+    // `findUnique({ where: { username } })` is rejected by Prisma at
+    // runtime (no single/compound unique match), which was silently
+    // swallowed into "Invalid credentials" below. Use findFirst instead.
+    const credential = await prisma.studentCredential.findFirst({ where: { username: normalizedEmail } });
     if (credential && credential.isActive) {
       const credentialMatch = await bcrypt.compare(cleanPassword, credential.passwordHash);
       if (credentialMatch) {
+        // The current username FORMAT is itself an email address (e.g.
+        // "aayush1284@tenant.com") — in that case it already IS the
+        // User.email to look up. Only older, short-form usernames (e.g.
+        // "1284", generated before this format changed) need the legacy
+        // "@student.local" derivation.
         const student = await prisma.student.findFirst({ where: { id: credential.studentId }, select: { email: true } });
-        const derivedEmail = (student?.email || `${credential.username}@student.local`).toLowerCase();
+        const usernameIsEmail = credential.username.includes("@");
+        const derivedEmail = (
+          usernameIsEmail ? credential.username : (student?.email || `${credential.username}@student.local`)
+        ).toLowerCase();
         user = await prisma.user.findUnique({ where: { email: derivedEmail } });
       }
     }

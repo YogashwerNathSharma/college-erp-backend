@@ -263,7 +263,12 @@ export const generateLogin = async (
   const namePart = student.firstName.toLowerCase().replace(/[^a-z0-9]/g, "") || "student";
   const srPart = (student.admissionNo || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const username = `${namePart}${srPart}@${tenantSlug}.com`;
-  const rawPassword = `${student.firstName.slice(0, 4)}@${student.admissionNo.slice(-4)}`;
+  // IMPORTANT: this must NOT be purely derived from fixed student fields
+  // (old formula was `${firstName}@${admissionNo}` — same every single time,
+  // so "Regenerate" always produced the identical password even though the
+  // bcrypt hash differed). Mix in a random/time component so every
+  // generate/regenerate call actually produces a new password.
+  const rawPassword = `${student.firstName.slice(0, 4)}@${Date.now().toString().slice(-6)}`;
   const passwordHash = await bcrypt.hash(rawPassword, 10);
 
   // Create credential record
@@ -280,21 +285,31 @@ export const generateLogin = async (
   // Also create a User record for the student portal.
   // Use the SAME generated username as the login email so the normal
   // email-based login (loginService) matches it directly.
-  try {
-    await prisma.user.create({
-      data: {
-        name: `${student.firstName} ${student.lastName}`,
-        email: username,
-        password: passwordHash,
-        passwordHash,
-        role: "STUDENT",
-        tenantId,
-        isActive: true,
-      },
-    });
-  } catch {
-    // User might already exist (e.g., email conflict) — that's okay
-  }
+  // UPSERT (not create+catch-and-ignore): if a User with this exact email
+  // already exists (prior attempt — username/email are deterministic from
+  // student data), we MUST update its password to match the credential
+  // just created — a silently-swallowed create conflict here previously
+  // left a stale User row whose password never matched what the UI showed,
+  // which is exactly why "Regenerate" kept failing to produce a working login.
+  await prisma.user.upsert({
+    where: { email: username },
+    update: {
+      password: passwordHash,
+      passwordHash,
+      role: "STUDENT",
+      tenantId,
+      isActive: true,
+    },
+    create: {
+      name: `${student.firstName} ${student.lastName}`,
+      email: username,
+      password: passwordHash,
+      passwordHash,
+      role: "STUDENT",
+      tenantId,
+      isActive: true,
+    },
+  });
 
   // Timeline entry
   await prisma.studentTimelineEntry.create({

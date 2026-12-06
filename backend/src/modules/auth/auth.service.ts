@@ -70,8 +70,16 @@ export const loginService = async (email: string, password: string) => {
     if (credential && credential.isActive) {
       const credentialMatch = await bcrypt.compare(cleanPassword, credential.passwordHash);
       if (credentialMatch) {
+        // The current username FORMAT is itself an email address (e.g.
+        // "aayush1284@tenant.com") — in that case it already IS the
+        // User.email to look up. Only older, short-form usernames (e.g.
+        // "1284", generated before this format changed) need the legacy
+        // "@student.local" derivation.
         const student = await prisma.student.findFirst({ where: { id: credential.studentId }, select: { email: true } });
-        const derivedEmail = (student?.email || `${credential.username}@student.local`).toLowerCase();
+        const usernameIsEmail = credential.username.includes("@");
+        const derivedEmail = (
+          usernameIsEmail ? credential.username : (student?.email || `${credential.username}@student.local`)
+        ).toLowerCase();
         user = await prisma.user.findUnique({ where: { email: derivedEmail } });
       }
     }

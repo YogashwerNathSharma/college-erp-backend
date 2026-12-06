@@ -280,21 +280,31 @@ export const generateLogin = async (
   // Also create a User record for the student portal.
   // Use the SAME generated username as the login email so the normal
   // email-based login (loginService) matches it directly.
-  try {
-    await prisma.user.create({
-      data: {
-        name: `${student.firstName} ${student.lastName}`,
-        email: username,
-        password: passwordHash,
-        passwordHash,
-        role: "STUDENT",
-        tenantId,
-        isActive: true,
-      },
-    });
-  } catch {
-    // User might already exist (e.g., email conflict) — that's okay
-  }
+  // UPSERT (not create+catch-and-ignore): if a User with this exact email
+  // already exists (e.g. from a prior attempt, since username/email/password
+  // are deterministic from student data), we must UPDATE its password to
+  // match the credential just created — silently swallowing a create
+  // conflict here previously left a stale User row with an outdated
+  // password, so the student's login never matched what the UI showed.
+  await prisma.user.upsert({
+    where: { email: username },
+    update: {
+      password: passwordHash,
+      passwordHash,
+      role: "STUDENT",
+      tenantId,
+      isActive: true,
+    },
+    create: {
+      name: `${student.firstName} ${student.lastName}`,
+      email: username,
+      password: passwordHash,
+      passwordHash,
+      role: "STUDENT",
+      tenantId,
+      isActive: true,
+    },
+  });
 
   // Timeline entry
   await prisma.studentTimelineEntry.create({

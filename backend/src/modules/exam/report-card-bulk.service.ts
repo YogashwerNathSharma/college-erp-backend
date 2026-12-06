@@ -88,7 +88,10 @@ export const getBulkLifeSkillsService = async (examId: string, tenantId: string)
   const healthRows = await prisma.reportCardHealth.findMany({
     where: { tenantId, academicYearId: exam.academicYearId, studentId: { in: studentIds } },
   });
-  const healthByStudent = new Map(healthRows.map((h) => [h.studentId, h]));
+  // Explicit `any` value type: without it, TS widens the map to the
+  // Prisma result's inferred shape and later `.height`/`.weight`/etc
+  // property access fails with TS2339 (confirmed — broke the Render build).
+  const healthByStudent = new Map<string, any>(healthRows.map((h: any) => [h.studentId, h]));
   const health = studentIds.map((sid) => ({
     studentId: sid,
     height: healthByStudent.get(sid)?.height || "",

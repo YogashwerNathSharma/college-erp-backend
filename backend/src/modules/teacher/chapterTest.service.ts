@@ -61,7 +61,13 @@ export const getMyChapterTestHistoryService = async (user: TeacherUser, academic
   const subjects = subjectIds.length
     ? await prisma.subject.findMany({ where: { id: { in: subjectIds } }, select: { id: true, name: true } })
     : [];
-  const subjectNameById = new Map(subjects.map((s) => [s.id, s.name] as const));
+  // Explicit generic + loop (not `.map()` into `new Map()`) — avoids the
+  // tuple-inference issue where `.get()` returns `unknown` on this
+  // project's TypeScript/tsconfig combination.
+  const subjectNameById = new Map<string, string>();
+  for (const s of subjects) {
+    subjectNameById.set(s.id, s.name);
+  }
 
   // De-dupe to one entry per (subject, chapter, date) — the raw rows are
   // one per STUDENT, not per test, so without this every test would be
@@ -208,7 +214,10 @@ export const bulkSaveChapterTestService = async (
         select: { id: true, studentId: true },
       })
     : [];
-  const existingIdByStudent = new Map(existingRows.map((r) => [r.studentId, r.id] as const));
+  const existingIdByStudent = new Map<string, string>();
+  for (const r of existingRows) {
+    existingIdByStudent.set(r.studentId, r.id);
+  }
 
   // Run every student's save in PARALLEL (not one-at-a-time) — this is
   // what actually cuts save time for a full class down from seconds to

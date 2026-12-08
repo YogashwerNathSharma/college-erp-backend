@@ -32,49 +32,40 @@ export default function ReportCardPDFPage() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      // Fetch exam results for this student
+      // Same endpoint as the on-screen report card (was /results, which
+      // returns only summaries — no subject marks, so the preview was empty).
       const res = await axios.get(
-        getFullUrl(`/api/exam/${examId}/results`),
-        { headers, params: { studentId } }
+        getFullUrl(`/api/exam/${examId}/report-card/${studentId}`),
+        { headers }
       );
-
-      const exam = res.data?.data || res.data;
-      if (!exam) throw new Error("No data");
-
-      // The existing report card component expects ReportCardData format
-      // Map from the API response
-      const studentResult = Array.isArray(exam.results)
-        ? exam.results.find((r: any) => r.studentId === studentId) || exam.results[0]
-        : exam;
-
-      if (studentResult) {
-        setData({
-          studentName: studentResult.studentName || "Student",
-          admissionNo: studentResult.admissionNo || "",
-          rollNo: studentResult.rollNo || studentResult.admissionNo || "",
-          class: studentResult.className || "",
-          section: studentResult.sectionName || "",
-          examName: exam.examName || exam.name || "",
-          academicYear: exam.academicYear || "",
-          dob: studentResult.dob || "",
-          fatherName: studentResult.fatherName || "",
-          motherName: studentResult.motherName || "",
-          subjects: (studentResult.subjects || studentResult.marks || []).map((s: any) => ({
-            name: s.subjectName || s.name || "",
-            maxMarks: s.maxMarks || 100,
-            marksObtained: s.marksObtained || s.marks || 0,
-            grade: s.grade || "",
-          })),
-          totalMarks: studentResult.totalMarks || 0,
-          maxTotalMarks: studentResult.maxTotalMarks || 0,
-          percentage: studentResult.percentage || 0,
-          grade: studentResult.grade || studentResult.overallGrade || "",
-          rank: studentResult.rank,
-          attendance: studentResult.attendance || { present: 0, total: 0 },
-          remarks: studentResult.remarks || "",
-          result: studentResult.result || "PASS",
-        });
-      }
+      const rc = res.data?.data || res.data;
+      if (!rc?.student) throw new Error("No data");
+      setData({
+        studentName: rc.student.name || "Student",
+        admissionNo: rc.student.admissionNo || "",
+        rollNo: rc.student.rollNo || rc.student.admissionNo || "",
+        class: rc.student.className || "",
+        section: rc.student.section || "",
+        examName: rc.exam?.name || "",
+        academicYear: rc.exam?.academicYear || "",
+        dob: rc.student.dob || "",
+        fatherName: rc.student.fatherName || "",
+        motherName: rc.student.motherName || "",
+        subjects: (rc.subjectMarks || []).map((s: any) => ({
+          name: s.subjectName || "",
+          maxMarks: s.maxMarks || 0,
+          marksObtained: s.marksObtained ?? 0,
+          grade: s.attendanceStatus === "MEDICAL" ? "ML" : s.attendanceStatus === "LEAVE" ? "L" : s.isAbsent ? "AB" : s.grade || "",
+        })),
+        totalMarks: rc.summary?.totalMarks || 0,
+        maxTotalMarks: rc.summary?.totalMaxMarks || 0,
+        percentage: rc.summary?.percentage || 0,
+        grade: rc.summary?.grade || "",
+        rank: rc.summary?.rank,
+        attendance: { present: 0, total: 0 },
+        remarks: "",
+        result: rc.summary?.status || "-",
+      } as any);
     } catch (err: any) {
       console.error("Failed to load report card data:", err);
       toast.error("Failed to load report card");

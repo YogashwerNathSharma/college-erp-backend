@@ -486,6 +486,8 @@ model Tenant {
   address       String?
   phone         String?
   email         String?
+  // Board affiliation number (Settings > School Info). Shown on every report card.
+  affiliationNo String?
   primaryColor  String?   @default("#4f46e5")
 
   // Subscription Info
@@ -1417,6 +1419,7 @@ model Subject {
 
   @@index([tenantId, isDeleted])
   @@index([classId])
+  @@index([classId, academicYearId, tenantId])
   @@map("subjects")
 }
 
@@ -1463,6 +1466,9 @@ model Student {
   guardianRelation String?
 
   photoUrl String?
+
+  // House (Masters > House Master). Optional; shown on the report card.
+  houseId  String?     @db.ObjectId
 
   // Medical History
   medicalConditions  String[]
@@ -2395,6 +2401,7 @@ model Exam {
   sortOrder      Int          @default(0)
   @@index([tenantId, academicYearId])
   @@index([tenantId, isDeleted])
+  @@index([tenantId, classId, academicYearId, isDeleted])
   @@map("exams")
 }
 
@@ -2411,6 +2418,7 @@ model ExamSubject {
   marksEntries MarksEntry[]
 
   @@index([tenantId, isDeleted])
+  @@index([examId, tenantId, isDeleted])
   @@map("exam_subjects")
 }
 
@@ -2435,6 +2443,8 @@ model MarksEntry {
 
   @@index([tenantId, isDeleted])
   @@index([examId, studentId])
+  @@index([tenantId, examId, isDeleted])
+  @@index([examId, subjectId])
   @@map("marks_entries")
 }
 
@@ -2484,6 +2494,7 @@ model ResultSummary {
   @@index([tenantId, isDeleted])
   @@index([examId])
   @@index([studentId])
+  @@index([tenantId, examId, isDeleted])
   @@map("result_summaries")
 }
 
@@ -2507,6 +2518,7 @@ model ExamSchedule {
   createdAt DateTime  @default(now())
 
   @@index([tenantId, isDeleted])
+  @@index([examId, tenantId])
   @@map("exam_schedules")
 }
 
@@ -2545,6 +2557,7 @@ model AdmitCard {
   createdAt   DateTime  @default(now())
 
   @@index([tenantId, isDeleted])
+  @@index([examId, tenantId])
   @@map("admit_cards")
 }
 

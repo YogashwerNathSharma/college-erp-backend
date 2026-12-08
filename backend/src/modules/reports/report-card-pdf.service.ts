@@ -7,6 +7,7 @@
 
 import prisma from "../../utils/prisma";
 import PDFDocument from "pdfkit";
+import { getReportCardService } from "../exam/exam.service";
 
 // ─────────────────────────────────────────────────────
 // Types
@@ -62,92 +63,46 @@ export async function fetchReportCardData(
   examId: string,
   tenantId: string
 ): Promise<ReportCardInfo> {
-  // 1. Fetch student
-  const student = await prisma.student.findFirst({
-    where: { id: studentId, tenantId, isDeleted: false },
-    include: {
-      enrollments: {
-        where: { isDeleted: false, status: "active" },
-        include: { class: true, section: true, academicYear: true },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-      },
-    },
-  });
-  if (!student) throw new Error("Student not found");
+  // Uses the SAME data as the on-screen report card (getReportCardService):
+  // same subjects, max/passing marks, grade scale, absent rule, rank.
+  // Before, this read prisma.marks (no such model — real one is MarksEntry,
+  // so the PDF crashed) and used hard-coded grades + 33% pass mark.
+  const rc: any = await getReportCardService(examId, studentId, tenantId);
 
-  // 2. Fetch exam
-  const exam = await prisma.exam.findFirst({
-    where: { id: examId, tenantId, isDeleted: false },
-    include: {
-      academicYear: true,
-      subjects: { include: { subject: true } },
-    },
-  });
-  if (!exam) throw new Error("Exam not found");
-
-  // 3. Fetch marks
-  const marks = await prisma.marks.findMany({
-    where: { examId, studentId, tenantId },
-    include: { subject: true },
-  });
-
-  // 4. Fetch tenant (school info)
-  const tenant = await prisma.tenant.findUnique({ where: { id: tenantId } });
-
-  // 5. Build subject results
-  const subjects: SubjectResult[] = marks.map((m: any) => {
-    const examSubject = exam.subjects?.find(
-      (es: any) => es.subjectId === m.subjectId
-    );
-    const maxMarks = examSubject?.maxMarks || m.maxMarks || 100;
-    const obtained = m.marksObtained ?? m.marks ?? 0;
-    return {
-      subjectName: m.subject?.name || "Unknown",
-      maxMarks,
-      marksObtained: obtained,
-      grade: calculateGrade(obtained, maxMarks),
-      theoryMax: examSubject?.theoryMax,
-      theoryObtained: m.theoryMarks,
-      practicalMax: examSubject?.practicalMax,
-      practicalObtained: m.practicalMarks,
-    };
-  });
-
-  const totalMarks = subjects.reduce((s, sub) => s + sub.marksObtained, 0);
-  const maxTotalMarks = subjects.reduce((s, sub) => s + sub.maxMarks, 0);
-  const percentage = maxTotalMarks > 0 ? (totalMarks / maxTotalMarks) * 100 : 0;
-  const overallGrade = calculateGrade(totalMarks, maxTotalMarks);
-  const hasFailed = subjects.some(
-    (s) => s.maxMarks > 0 && (s.marksObtained / s.maxMarks) * 100 < 33
-  );
-
-  const enrollment = student.enrollments?.[0];
+  const subjects: SubjectResult[] = (rc.subjectMarks || []).map((s: any) => ({
+    subjectName: s.subjectName || "Unknown",
+    maxMarks: s.maxMarks || 0,
+    marksObtained: s.marksObtained ?? 0,
+    grade:
+      s.attendanceStatus === "MEDICAL" ? "ML"
+      : s.attendanceStatus === "LEAVE" ? "L"
+      : s.isAbsent ? "AB"
+      : s.grade || "-",
+  }));
 
   return {
-    studentName: `${student.firstName} ${student.lastName}`,
-    admissionNo: student.admissionNo || "",
-    rollNo: student.rollNumber || student.admissionNo || "",
-    className: enrollment?.class?.name || "N/A",
-    sectionName: enrollment?.section?.name || "",
-    dob: student.dob
-      ? new Date(student.dob).toLocaleDateString("en-IN")
-      : "N/A",
-    fatherName: student.fatherName || "",
-    motherName: student.motherName || "",
-    photo: student.photo || undefined,
-    examName: exam.name || "",
-    academicYear: exam.academicYear?.name || enrollment?.academicYear?.name || "",
+    studentName: rc.student?.name || "",
+    admissionNo: rc.student?.admissionNo || "",
+    rollNo: rc.student?.rollNo || rc.student?.admissionNo || "",
+    className: rc.student?.className || "",
+    sectionName: rc.student?.section || "",
+    dob: rc.student?.dob || "",
+    fatherName: rc.student?.fatherName || "",
+    motherName: rc.student?.motherName || "",
+    photo: rc.student?.photoUrl || undefined,
+    examName: rc.exam?.name || "",
+    academicYear: rc.exam?.academicYear || "",
     subjects,
-    totalMarks,
-    maxTotalMarks,
-    percentage: Math.round(percentage * 100) / 100,
-    overallGrade,
-    result: hasFailed ? "FAIL" : "PASS",
+    totalMarks: rc.summary?.totalMarks ?? 0,
+    maxTotalMarks: rc.summary?.totalMaxMarks ?? 0,
+    percentage: rc.summary?.percentage ?? 0,
+    overallGrade: rc.summary?.grade || "-",
+    rank: rc.summary?.rank ?? undefined,
+    result: rc.summary?.status || "-",
     remarks: "",
-    schoolName: (tenant as any)?.name || "",
-    schoolAddress: (tenant as any)?.address || "",
-    schoolLogo: (tenant as any)?.logoUrl || undefined,
+    schoolName: rc.tenant?.name || "",
+    schoolAddress: rc.tenant?.address || "",
+    schoolLogo: rc.tenant?.logoUrl || undefined,
   };
 }
 
@@ -166,8 +121,12 @@ export async function generateBulkReportCardPDFs(
   tenantId: string
 ): Promise<Array<{ studentId: string; studentName: string; buffer: Buffer }>> {
   // Get all students in the class
+  // Only students of THIS exam's academic year (before: every year's
+  // enrollments of the class, so old students got PDFs too).
+  const examRow = await prisma.exam.findFirst({ where: { id: examId, tenantId, isDeleted: false }, select: { academicYearId: true } });
+  if (!examRow) throw new Error("Exam not found");
   const enrollments = await prisma.enrollment.findMany({
-    where: { classId, tenantId, isDeleted: false, status: "active" },
+    where: { classId, tenantId, academicYearId: examRow.academicYearId, isDeleted: false, status: "active" },
     include: { student: true },
   });
 
@@ -429,17 +388,4 @@ function drawTableRow(
     doc.rect(x, y, w, rowHeight).stroke();
     x += w;
   });
-}
-
-function calculateGrade(obtained: number, max: number): string {
-  if (max <= 0) return "N/A";
-  const pct = (obtained / max) * 100;
-  if (pct >= 91) return "A1";
-  if (pct >= 81) return "A2";
-  if (pct >= 71) return "B1";
-  if (pct >= 61) return "B2";
-  if (pct >= 51) return "C1";
-  if (pct >= 41) return "C2";
-  if (pct >= 33) return "D";
-  return "E";
 }

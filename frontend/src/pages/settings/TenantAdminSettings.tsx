@@ -51,6 +51,7 @@ export default function TenantAdminSettings() {
     address: "",
     phone: "",
     email: "",
+    affiliationNo: "",
   });
 
   // Profile state
@@ -141,6 +142,7 @@ export default function TenantAdminSettings() {
           address: data.tenant.address || "",
           phone: data.tenant.phone || "",
           email: data.tenant.email || "",
+          affiliationNo: data.tenant.affiliationNo || "",
         });
       }
 
@@ -614,6 +616,21 @@ export default function TenantAdminSettings() {
                   onChange={(e) =>
                     setSchoolInfo({ ...schoolInfo, phone: e.target.value })
                   }
+                  className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Affiliation No.
+                </label>
+                <input
+                  type="text"
+                  value={schoolInfo.affiliationNo}
+                  onChange={(e) =>
+                    setSchoolInfo({ ...schoolInfo, affiliationNo: e.target.value })
+                  }
+                  placeholder="e.g. 2132XXX (shown on every report card)"
                   className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none"
                 />
               </div>

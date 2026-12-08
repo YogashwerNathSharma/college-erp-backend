@@ -68,7 +68,7 @@ export default function LifeSkillsBulkEntry() {
   // Admin-set names from the Exam Term Master (e.g. "SA-1"/"SA-2"), NOT
   // hard-coded — matches the printed report card and the single-student
   // Class Teacher Evaluation screen.
-  const [termNames, setTermNames] = useState<{ term1: string; term2: string }>({ term1: "TERM - 1st", term2: "TERM - 2nd" });
+  const [termNames, setTermNames] = useState<{ term1: string; term2: string }>({ term1: "Term-1", term2: "Term-2" });
   const [query, setQuery] = useState("");
   const [sections, setSections] = useState<SectionOption[]>([]);
   // Only shown when the exam has more than one section — lets the admin

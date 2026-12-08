@@ -110,7 +110,7 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
   // Admin-set names from the Exam Term Master (e.g. "SA-1"/"SA-2"), NOT
   // hard-coded — matches the printed report card and the bulk entry
   // screen. Comes from the same report-card-extras response fetched below.
-  const [termNames, setTermNames] = useState<{ term1: string; term2: string }>({ term1: "TERM - 1st", term2: "TERM - 2nd" });
+  const [termNames, setTermNames] = useState<{ term1: string; term2: string }>({ term1: "Term-1", term2: "Term-2" });
   const [loadingValues, setLoadingValues] = useState(false);
   const [saving, setSaving] = useState(false);
 

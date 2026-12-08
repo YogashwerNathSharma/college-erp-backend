@@ -341,7 +341,7 @@ export const updateStudent = async (id: string, data: any, tenantId: string) => 
     bloodGroup, aadharNo, fatherName, motherName,
     fatherPhone, motherPhone, fatherOccupation, motherOccupation,
     guardianName, guardianPhone, guardianRelation,
-    status, rollNumber, photoUrl,
+    status, rollNumber, photoUrl, houseId,
     religionId, casteId, categoryId, nationalityId,
     religion, caste, category, nationality,
   } = data;
@@ -385,6 +385,7 @@ export const updateStudent = async (id: string, data: any, tenantId: string) => 
   if (status) updateData.status = status;
   if (rollNumber !== undefined) updateData.rollNumber = rollNumber || null;
   if (photoUrl !== undefined) updateData.photoUrl = photoUrl;
+  if (houseId !== undefined) updateData.houseId = houseId || null;
 
   const finalReligionId = religionId || religion || null;
   const finalCasteId = casteId || caste || null;

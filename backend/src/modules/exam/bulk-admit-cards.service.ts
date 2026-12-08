@@ -11,18 +11,38 @@ import prisma from '../../utils/prisma';
 // Returns array of fully populated admit card objects
 // ─────────────────────────────────────────────────
 export const getBulkAdmitCardsService = async (data: {
-  examName: string;
+  examName?: string;
+  examId?: string;
+  academicYearId?: string;
   classId?: string;
   tenantId: string;
 }) => {
-  const { examName, classId, tenantId } = data;
+  const { classId, tenantId } = data;
+  let examName = data.examName;
+  let academicYearId = data.academicYearId;
 
-  // 1. Find all exams with this name for this tenant
+  // examId given → use it as the anchor: same exam NAME (so "whole school"
+  // printing still gets SA-1 of every class) but only in the SAME academic
+  // year. Before, matching by name alone mixed in same-named exams of other
+  // academic years, printing the wrong students' cards.
+  if (data.examId) {
+    const anchor = await prisma.exam.findFirst({
+      where: { id: data.examId, tenantId, isDeleted: false },
+      select: { name: true, academicYearId: true },
+    });
+    if (!anchor) return [];
+    examName = anchor.name;
+    academicYearId = anchor.academicYearId;
+  }
+  if (!examName) return [];
+
+  // 1. Exams with this name — limited to one academic year when known
   const exams = await prisma.exam.findMany({
     where: {
       name: examName,
       tenantId,
       isDeleted: false,
+      ...(academicYearId ? { academicYearId } : {}),
       ...(classId ? { classId } : {}),
     },
   });
@@ -44,7 +64,7 @@ export const getBulkAdmitCardsService = async (data: {
   // student's active enrollment (with class + section) so the admit card shows
   // the correct class & section.
   const students = await prisma.student.findMany({
-    where: { id: { in: studentIds }, isDeleted: false },
+    where: { tenantId, id: { in: studentIds }, isDeleted: false },
     select: {
       id: true,
       firstName: true,

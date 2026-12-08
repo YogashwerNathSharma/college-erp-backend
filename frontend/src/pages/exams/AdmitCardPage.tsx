@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 
 // ═══════════════════════════════════════════════════════════════════
-interface Exam { id: string; name: string; className?: string; }
+interface Exam { id: string; name: string; className?: string; academicYearId?: string; }
 interface ClassItem { id: string; name: string; }
 interface AdmitCardItem {
   id: string;
@@ -94,11 +94,22 @@ const AdmitCardPage: React.FC = () => {
     } catch {}
   };
 
+  // Same-named exam (e.g. "SA-1") of every class — but ONLY in the selected
+  // exam's academic year. Before, every year's same-named exam was included,
+  // so Load / Generate / Delete ALL also touched old years' admit cards.
+  const relatedExams = (): Exam[] => {
+    const sel = exams.find(e => e.id === selectedExam);
+    if (!sel) return [];
+    return exams.filter(e =>
+      e.name === sel.name &&
+      (!sel.academicYearId || !e.academicYearId || e.academicYearId === sel.academicYearId)
+    );
+  };
+
   const fetchAdmitCards = async () => {
     setLoading(true);
     try {
-      const examName = exams.find(e => e.id === selectedExam)?.name;
-      const relatedIds = exams.filter(e => e.name === examName).map(e => e.id);
+      const relatedIds = relatedExams().map(e => e.id);
       const allCards: AdmitCardItem[] = [];
       await Promise.all(relatedIds.map(async examId => {
         const res = await axios.get(getFullUrl(`/api/exam/${examId}/admit-cards`), { headers });
@@ -113,8 +124,7 @@ const AdmitCardPage: React.FC = () => {
     if (!selectedExam) return toast.error('Please select an exam');
     setGenerating(true);
     try {
-      const examName = exams.find(e => e.id === selectedExam)?.name;
-      const relatedIds = exams.filter(e => e.name === examName).map(e => e.id);
+      const relatedIds = relatedExams().map(e => e.id);
       await Promise.all(relatedIds.map(examId =>
         axios.post(getFullUrl('/api/exam/admit-cards/generate'), { examId }, { headers })
       ));
@@ -126,10 +136,13 @@ const AdmitCardPage: React.FC = () => {
   };
 
   const handleDeleteAll = async () => {
-    if (!selectedExam || !confirm('Delete ALL admit cards? This cannot be undone.')) return;
+    if (!selectedExam) return;
+    const related = relatedExams();
+    const classList = related.map(e => e.className || '?').join(', ');
+    const examName = exams.find(e => e.id === selectedExam)?.name || '';
+    if (!confirm(`Delete ALL "${examName}" admit cards for ${related.length} class(es): ${classList}?\n\nThis cannot be undone.`)) return;
     try {
-      const examName = exams.find(e => e.id === selectedExam)?.name;
-      const relatedIds = exams.filter(e => e.name === examName).map(e => e.id);
+      const relatedIds = related.map(e => e.id);
       await Promise.all(relatedIds.map(examId =>
         axios.delete(getFullUrl(`/api/exam/${examId}/admit-cards`), { headers })
       ));
@@ -202,6 +215,7 @@ const AdmitCardPage: React.FC = () => {
         const res = await axios.get(getFullUrl('/api/exam/admit-cards/bulk'), {
           headers,
           params: {
+            examId: selectedExam,
             examName,
             ...(classObj?.id ? { classId: classObj.id } : {}),
           },

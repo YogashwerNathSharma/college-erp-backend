@@ -15,11 +15,12 @@ interface SubjectResult {
   grade: string;
   status: string;
   isAbsent: boolean;
+  attendanceStatus?: string;
 }
 
 interface StudentReportData {
-  school: { name: string; address: string; phone?: string; logo?: string; };
-  student: { name: string; admissionNo: string; class: string; section?: string; fatherName: string; motherName?: string; rollNo?: string; dob?: string; photo?: string; };
+  school: { name: string; address: string; phone?: string; logo?: string; affiliationNo?: string; };
+  student: { name: string; admissionNo: string; class: string; section?: string; fatherName: string; motherName?: string; rollNo?: string; dob?: string; photo?: string; house?: string; };
   exam: { name: string; type: string; academicYear: string; };
   subjects: SubjectResult[];
   summary: { totalMarks: number; totalMaxMarks: number; percentage: number; grade: string; rank: number; division: string; result: string; };
@@ -72,59 +73,28 @@ const BulkReportCard: React.FC = () => {
       // ONCE and all students' marks in a single batched query, computing
       // every student's report in memory — so this is now ONE network
       // call total instead of N, with the per-student output unchanged.
+      // One bulk request (the old per-student fallback for an older backend
+      // was removed — it made up to N extra requests and hid real errors).
       let allData: StudentReportData[] = [];
-      try {
-        setProgress(30);
-        const res = await axios.get(
-          getFullUrl(`/api/exam/${examId}/report-cards-bulk`),
-          { headers, params: { studentIds: studentIds.join(",") } }
-        );
-        const rawList: any[] = res.data?.data || res.data || [];
-        setProgress(80);
-        allData = rawList.map((raw) => ({
-          school: { name: raw.tenant?.name || "", address: raw.tenant?.address || "", phone: raw.tenant?.phone || "", logo: raw.tenant?.logoUrl || raw.tenant?.logo || "" },
-          student: { name: raw.student?.name || "", admissionNo: raw.student?.admissionNo || "", class: raw.student?.className || "", section: raw.student?.section || "", fatherName: raw.student?.fatherName || "", motherName: raw.student?.motherName || "", rollNo: raw.student?.rollNo || "", dob: raw.student?.dob || "", photo: raw.student?.photoUrl || raw.student?.photo || "" },
-          exam: { name: raw.exam?.name || "", type: raw.exam?.type || "", academicYear: raw.exam?.academicYear || "" },
-          subjects: (raw.subjectMarks || []).map((s: any) => ({ subjectName: s.subjectName || "", maxMarks: s.maxMarks || 0, obtainedMarks: s.marksObtained, grade: s.grade || "-", status: s.status || "-", isAbsent: s.isAbsent || false })),
-          summary: raw.summary ? { totalMarks: raw.summary.totalMarks, totalMaxMarks: raw.summary.totalMaxMarks, percentage: raw.summary.percentage, grade: raw.summary.grade || "-", rank: raw.summary.rank, division: raw.summary.division || "-", result: raw.summary.status || "-" } : { totalMarks: 0, totalMaxMarks: 0, percentage: 0, grade: "-", rank: 0, division: "-", result: "-" },
-        }));
-        setProgress(100);
-      } catch (bulkErr) {
-        // Fallback: if the bulk endpoint is unreachable for any reason
-        // (e.g. older backend not yet redeployed), fall back to the
-        // previous per-student CONCURRENT fetch so bulk print still works.
-        console.error("Bulk report-card endpoint failed, falling back to per-student fetch:", bulkErr);
-        const CONCURRENCY = 6;
-        const results: (StudentReportData | null)[] = new Array(studentIds.length).fill(null);
-        let completed = 0;
-        const fetchOne = async (i: number) => {
-          try {
-            const res = await axios.get(getFullUrl(`/api/exam/${examId}/report-card/${studentIds[i]}`), { headers });
-            const raw = res.data?.data || res.data;
-            results[i] = {
-              school: { name: raw.tenant?.name || "", address: raw.tenant?.address || "", phone: raw.tenant?.phone || "", logo: raw.tenant?.logoUrl || raw.tenant?.logo || "" },
-              student: { name: raw.student?.name || "", admissionNo: raw.student?.admissionNo || "", class: raw.student?.className || "", section: raw.student?.section || "", fatherName: raw.student?.fatherName || "", motherName: raw.student?.motherName || "", rollNo: raw.student?.rollNo || "", dob: raw.student?.dob || "", photo: raw.student?.photoUrl || raw.student?.photo || "" },
-              exam: { name: raw.exam?.name || "", type: raw.exam?.type || "", academicYear: raw.exam?.academicYear || "" },
-              subjects: (raw.subjectMarks || []).map((s: any) => ({ subjectName: s.subjectName || "", maxMarks: s.maxMarks || 0, obtainedMarks: s.marksObtained, grade: s.grade || "-", status: s.status || "-", isAbsent: s.isAbsent || false })),
-              summary: raw.summary ? { totalMarks: raw.summary.totalMarks, totalMaxMarks: raw.summary.totalMaxMarks, percentage: raw.summary.percentage, grade: raw.summary.grade || "-", rank: raw.summary.rank, division: raw.summary.division || "-", result: raw.summary.status || "-" } : { totalMarks: 0, totalMaxMarks: 0, percentage: 0, grade: "-", rank: 0, division: "-", result: "-" },
-            };
-          } catch (e) {
-            console.error(`Failed to fetch report for student ${studentIds[i]}`);
-          } finally {
-            completed++;
-            setProgress(Math.round((completed / studentIds.length) * 100));
-          }
-        };
-        for (let start = 0; start < studentIds.length; start += CONCURRENCY) {
-          const batch = studentIds.slice(start, start + CONCURRENCY).map((_, offset) => fetchOne(start + offset));
-          await Promise.all(batch);
-        }
-        allData = results.filter((d): d is StudentReportData => d !== null);
-      }
+      setProgress(30);
+      const res = await axios.get(
+        getFullUrl(`/api/exam/${examId}/report-cards-bulk`),
+        { headers, params: { studentIds: studentIds.join(",") } }
+      );
+      const rawList: any[] = res.data?.data || res.data || [];
+      setProgress(80);
+      allData = rawList.map((raw) => ({
+        school: { name: raw.tenant?.name || "", address: raw.tenant?.address || "", phone: raw.tenant?.phone || "", logo: raw.tenant?.logoUrl || raw.tenant?.logo || "", affiliationNo: raw.tenant?.affiliationNo || "" },
+        student: { name: raw.student?.name || "", admissionNo: raw.student?.admissionNo || "", class: raw.student?.className || "", section: raw.student?.section || "", fatherName: raw.student?.fatherName || "", motherName: raw.student?.motherName || "", rollNo: raw.student?.rollNo || "", dob: raw.student?.dob || "", photo: raw.student?.photoUrl || raw.student?.photo || "", house: raw.student?.house || "" },
+        exam: { name: raw.exam?.name || "", type: raw.exam?.type || "", academicYear: raw.exam?.academicYear || "" },
+        subjects: (raw.subjectMarks || []).map((s: any) => ({ subjectName: s.subjectName || "", maxMarks: s.maxMarks || 0, obtainedMarks: s.marksObtained, grade: s.grade || "-", status: s.status || "-", isAbsent: s.isAbsent || false, attendanceStatus: s.attendanceStatus || (s.isAbsent ? "ABSENT" : "PRESENT") })),
+        summary: raw.summary ? { totalMarks: raw.summary.totalMarks, totalMaxMarks: raw.summary.totalMaxMarks, percentage: raw.summary.percentage, grade: raw.summary.grade || "-", rank: raw.summary.rank, division: raw.summary.division || "-", result: raw.summary.status || "-" } : { totalMarks: 0, totalMaxMarks: 0, percentage: 0, grade: "-", rank: 0, division: "-", result: "-" },
+      }));
+      setProgress(100);
 
       setStudentsData(allData);
-    } catch (error) {
-      toast.error("Failed to load report cards");
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || "Failed to load report cards");
     } finally {
       setLoading(false);
     }
@@ -201,7 +171,8 @@ const BulkReportCard: React.FC = () => {
       class_name: data.student.class, class: data.student.class,
       section_name: data.student.section || "", section: data.student.section || "",
       father_name: data.student.fatherName, mother_name: data.student.motherName || "",
-      roll_no: data.student.rollNo || "", roll_number: data.student.rollNo || "",
+      roll_no: data.student.rollNo || "",
+      house: data.student.house || "NA", roll_number: data.student.rollNo || "",
       dob: data.student.dob || "", date_of_birth: data.student.dob || "",
       exam_name: data.exam.name, exam_type: data.exam.type,
       academic_year: data.exam.academicYear, session: data.exam.academicYear,
@@ -361,8 +332,8 @@ const BulkReportCard: React.FC = () => {
       <hr style={{ border: "none", borderTop: "3px solid #000", margin: "8px 0 16px" }} />
 
       {/* Title */}
-      <h2 style={{ textAlign: "center", fontSize: 18, fontWeight: "bold", margin: "0 0 6px", textDecoration: "underline" }}>Progress Report Card (Annual)</h2>
-      <p style={{ textAlign: "center", fontSize: 13, margin: "0 0 16px", color: "#555" }}>Session: {data.exam.academicYear}</p>
+      <h2 style={{ textAlign: "center", fontSize: 18, fontWeight: "bold", margin: "0 0 6px", textDecoration: "underline" }}>Progress Report (Annual){data.exam.academicYear ? ` : ${data.exam.academicYear}` : ""}</h2>
+      {data.school.affiliationNo && <p style={{ textAlign: "center", fontSize: 13, margin: "0 0 16px", color: "#555" }}>Affiliation No. : {data.school.affiliationNo}</p>}
 
       {/* Student Info */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 40px", fontSize: 13, marginBottom: 16, borderBottom: "1px solid #ccc", paddingBottom: 12 }}>
@@ -372,6 +343,7 @@ const BulkReportCard: React.FC = () => {
         <p style={{ margin: 0 }}><strong>Class / Section</strong> : {data.student.class} - {data.student.section}</p>
         {data.student.motherName && <p style={{ margin: 0 }}><strong>Mother's Name</strong> : {data.student.motherName}</p>}
         <p style={{ margin: 0 }}><strong>Roll No</strong> : {data.student.rollNo}</p>
+        <p style={{ margin: 0 }}><strong>House</strong> : {data.student.house || "NA"}</p>
         {data.student.dob && <p style={{ margin: 0 }}><strong>Date of Birth</strong> : {data.student.dob}</p>}
       </div>
 
@@ -394,9 +366,9 @@ const BulkReportCard: React.FC = () => {
             <tr key={sIdx}>
               <td style={{ border: "1px solid #666", padding: "5px 8px", textTransform: "uppercase" }}>{s.subjectName}</td>
               <td style={{ border: "1px solid #666", padding: "5px 8px", textAlign: "center" }}>{s.maxMarks}</td>
-              <td style={{ border: "1px solid #666", padding: "5px 8px", textAlign: "center", fontWeight: "bold" }}>{s.obtainedMarks !== null ? s.obtainedMarks : "AB"}</td>
+              <td style={{ border: "1px solid #666", padding: "5px 8px", textAlign: "center", fontWeight: "bold" }}>{s.attendanceStatus === "MEDICAL" ? "ML" : s.attendanceStatus === "LEAVE" ? "L" : (s.isAbsent || s.obtainedMarks === null) ? "AB" : s.obtainedMarks}</td>
               {showGrade && <td style={{ border: "1px solid #666", padding: "5px 8px", textAlign: "center" }}>{s.grade}</td>}
-              <td style={{ border: "1px solid #666", padding: "5px 8px", textAlign: "center", color: s.status?.toLowerCase() === "pass" ? "#16a34a" : "#dc2626" }}>{s.status}</td>
+              <td style={{ border: "1px solid #666", padding: "5px 8px", textAlign: "center", color: s.status?.toLowerCase() === "pass" ? "#16a34a" : (s.attendanceStatus === "LEAVE" || s.attendanceStatus === "MEDICAL") ? "#6b7280" : "#dc2626" }}>{s.isAbsent && s.attendanceStatus === "ABSENT" ? "ABSENT" : s.status}</td>
             </tr>
           ))}
           {/* Total Row */}

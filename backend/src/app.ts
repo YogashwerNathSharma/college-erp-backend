@@ -64,6 +64,7 @@ import dashboardRoutes from "./modules/dashboard/dashboard.routes";
 import classRoutes from "./modules/class/class.routes";
 import sectionRoutes from "./modules/Section/section.routes";
 import studentRoutes from "./modules/students/student.routes";
+import studentHouseRoutes from "./modules/students/student-house.routes";
 import teacherRoutes from "./modules/teacher/teacher.routes";
 import subjectRoutes from "./modules/subject/subject.routes";
 
@@ -199,7 +200,10 @@ app.use(requestLogger);
 // and showed a broken-image icon. Files are served by opaque filename only.
 app.use(
   "/uploads",
-  express.static(path.join(__dirname, "../uploads"))
+  // Speed: photos/logos are cached by the browser for 1 day (ETag still
+  // re-validates), so bulk print of 80+ cards doesn't re-download the logo,
+  // watermark and photos every time the page is opened.
+  express.static(path.join(__dirname, "../uploads"), { maxAge: "1d", etag: true })
 );
 
 //////////////////////////////////////////////////////
@@ -277,6 +281,8 @@ app.use("/api/subjects", subjectRoutes);
 // router because student.routes.ts ends with /:id, which otherwise captures
 // /full and returns the student-by-id response instead of dashboard data.
 //////////////////////////////////////////////////////
+// House assignment (must be before student routes so "/house-assign" is not taken as :id)
+app.use("/api/students", moduleGate("students"), studentHouseRoutes);
 app.use("/api/students", moduleGate("students"), studentDashboardRoutes);
 app.use("/api/students", moduleGate("students"), studentSearchRoutes);
 app.use("/api/students", moduleGate("students"), studentCommunicationRoutes);

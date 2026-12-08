@@ -17,6 +17,7 @@ interface SubjectResult {
   grade: string;
   status: string;
   isAbsent: boolean;
+  attendanceStatus?: string;
 }
 
 interface ReportCardData {
@@ -25,6 +26,7 @@ interface ReportCardData {
     address: string;
     logo?: string;
     phone?: string;
+    affiliationNo?: string;
     email?: string;
   };
   student: {
@@ -36,6 +38,7 @@ interface ReportCardData {
     motherName?: string;
     rollNo?: string;
     dob?: string;
+    house?: string;
     photo?: string;
   };
   exam: {
@@ -50,9 +53,11 @@ interface ReportCardData {
     totalMaxMarks: number;
     percentage: number;
     grade: string;
+    cgpa?: number | null;
     rank: number;
     division: string;
     result: string;
+    resultsOutdated?: boolean;
   };
 }
 
@@ -125,6 +130,7 @@ const ReportCard: React.FC = () => {
           logo: raw.tenant?.logoUrl || "",
           phone: raw.tenant?.phone || "",
           email: raw.tenant?.email || "",
+          affiliationNo: raw.tenant?.affiliationNo || "",
         },
         student: {
           name: raw.student?.name || "",
@@ -136,6 +142,7 @@ const ReportCard: React.FC = () => {
           rollNo: raw.student?.rollNo || "",
           dob: raw.student?.dob || "",
           photo: raw.student?.photoUrl || "",
+          house: raw.student?.house || "",
         },
         exam: {
           name: raw.exam?.name || "",
@@ -150,6 +157,7 @@ const ReportCard: React.FC = () => {
           grade: s.grade || "-",
           status: s.status || "-",
           isAbsent: s.isAbsent || false,
+          attendanceStatus: s.attendanceStatus || (s.isAbsent ? "ABSENT" : "PRESENT"),
         })),
         summary: raw.summary
           ? {
@@ -157,15 +165,18 @@ const ReportCard: React.FC = () => {
               totalMaxMarks: raw.summary.totalMaxMarks,
               percentage: raw.summary.percentage,
               grade: raw.summary.grade || "-",
+              cgpa: raw.summary.cgpa ?? null,
               rank: raw.summary.rank,
               division: raw.summary.division || "-",
               result: raw.summary.status || "-",
+              resultsOutdated: Boolean(raw.summary.resultsOutdated),
             }
           : {
               totalMarks: 0,
               totalMaxMarks: 0,
               percentage: 0,
               grade: "-",
+              cgpa: null,
               rank: 0,
               division: "-",
               result: "-",
@@ -276,6 +287,7 @@ const ReportCard: React.FC = () => {
       father_name: data.student.fatherName || "",
       mother_name: data.student.motherName || "",
       roll_no: data.student.rollNo || "",
+      house: data.student.house || "NA",
       roll_number: data.student.rollNo || "",
       dob: data.student.dob || "",
       date_of_birth: data.student.dob || "",
@@ -290,6 +302,7 @@ const ReportCard: React.FC = () => {
       total_max: String(data.summary.totalMaxMarks || 0),
       percentage: data.summary.percentage?.toFixed(1) || "0",
       grade: data.summary.grade || "",
+      cgpa: data.summary.cgpa != null ? String(data.summary.cgpa) : "",
       division: data.summary.division || "",
       rank: String(data.summary.rank || ""),
       status: data.summary.result || "",
@@ -541,6 +554,11 @@ const ReportCard: React.FC = () => {
 
       {/* Template Selector - Hidden on print */}
       <div className="print:hidden max-w-[850px] mx-auto px-6 pt-4">
+        {data?.summary?.resultsOutdated && (
+          <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-800">
+            ⚠️ Marks changed after results were generated — Rank/CGPA may be out of date. Please Regenerate Results.
+          </div>
+        )}
         <div className="mb-4 flex items-center gap-3">
           <label className="text-sm font-medium text-gray-700">Template:</label>
           <select
@@ -640,11 +658,9 @@ const ReportCard: React.FC = () => {
             {/* Session & Title */}
             <div style={{ textAlign: "center", marginBottom: "16px" }}>
               <p style={{ fontSize: "15px", fontWeight: "bold", margin: 0 }}>
-                Session : {data.exam?.academicYear || "—"}
+                Progress Report ({templateTitle.replace(/ Examination$/, "")}){data.exam?.academicYear ? ` : ${data.exam.academicYear}` : ""}
               </p>
-              <p style={{ fontSize: "13px", fontWeight: "600", margin: "3px 0 0 0" }}>
-                Progress Report Card — {templateTitle}
-              </p>
+              {data.school.affiliationNo && <p style={{ fontSize: "14px", fontWeight: 600, margin: 0 }}>Affiliation No. : {data.school.affiliationNo}</p>}
             </div>
 
             {/* ====== STUDENT INFO with Photo ====== */}
@@ -715,7 +731,13 @@ const ReportCard: React.FC = () => {
                     </span>
                   </div>
                   <div style={{ width: "24px" }}></div>
-                  <div style={{ flex: 1 }}></div>
+                  <div style={{ flex: 1, display: "flex" }}>
+                    <span style={{ width: "105px", fontWeight: "500" }}>House</span>
+                    <span style={{ width: "10px" }}>:</span>
+                    <span style={{ flex: 1, borderBottom: "1px solid #555", fontWeight: "700", paddingLeft: "6px" }}>
+                      {data.student?.house || "NA"}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -775,11 +797,11 @@ const ReportCard: React.FC = () => {
                     <td style={{ border: "1.5px solid #333", padding: "5px 8px", fontWeight: "600", textTransform: "uppercase" }}>{sub.subjectName}</td>
                     <td style={{ border: "1.5px solid #333", padding: "5px 8px", textAlign: "center" }}>{sub.maxMarks}</td>
                     <td style={{ border: "1.5px solid #333", padding: "5px 8px", textAlign: "center", fontWeight: "bold" }}>
-                      {sub.isAbsent ? "AB" : sub.obtainedMarks ?? "-"}
+                      {sub.attendanceStatus === "MEDICAL" ? "ML" : sub.attendanceStatus === "LEAVE" ? "L" : sub.isAbsent ? "AB" : sub.obtainedMarks ?? "-"}
                     </td>
                     {showGrade && <td style={{ border: "1.5px solid #333", padding: "5px 8px", textAlign: "center", fontWeight: "600" }}>{sub.grade || "-"}</td>}
-                    <td style={{ border: "1.5px solid #333", padding: "5px 8px", textAlign: "center", fontWeight: "600", color: sub.status?.toLowerCase() === "pass" ? "#15803d" : "#b91c1c" }}>
-                      {sub.isAbsent ? "ABSENT" : (sub.status?.toUpperCase() || "-")}
+                    <td style={{ border: "1.5px solid #333", padding: "5px 8px", textAlign: "center", fontWeight: "600", color: sub.status?.toLowerCase() === "pass" ? "#15803d" : (sub.attendanceStatus === "LEAVE" || sub.attendanceStatus === "MEDICAL") ? "#6b7280" : "#b91c1c" }}>
+                      {sub.attendanceStatus === "MEDICAL" ? "MEDICAL" : sub.attendanceStatus === "LEAVE" ? "LEAVE" : sub.isAbsent ? "ABSENT" : (sub.status?.toUpperCase() || "-")}
                     </td>
                   </tr>
                 ))}

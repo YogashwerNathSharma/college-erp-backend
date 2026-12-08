@@ -83,23 +83,29 @@ export const generateInterleavedSeatingService = async (data: any) => {
   // ─ Fetch students per class
   const classQueues = new Map();
 
-  for (const classId of classIds) {
-    let studentIds: string[] = [];
+  // Speed: enrollments of ALL classes in ONE query (was one per class).
+  const enrolledByClass = new Map<string, string[]>();
+  try {
+    const allEnr = await prisma.enrollment.findMany({
+      where: {
+        classId: { in: classIds },
+        ...(academicYearId ? { academicYearId } : {}),
+        tenantId,
+        isDeleted: false,
+      },
+      select: { studentId: true, classId: true },
+    });
+    allEnr.forEach((e: any) => {
+      if (!e.studentId) return;
+      if (!enrolledByClass.has(e.classId)) enrolledByClass.set(e.classId, []);
+      enrolledByClass.get(e.classId)!.push(e.studentId);
+    });
+  } catch (e: any) {
+    console.warn('[SEATING] Enrollment query failed:', e.message);
+  }
 
-    try {
-      const enrollments = await prisma.enrollment.findMany({
-        where: {
-          classId,
-          ...(academicYearId ? { academicYearId } : {}),
-          tenantId,
-          isDeleted: false,
-        },
-        select: { studentId: true },
-      });
-      studentIds = enrollments.map((e: any) => e.studentId).filter(Boolean);
-    } catch (e: any) {
-      console.warn('[SEATING] Enrollment query failed:', e.message);
-    }
+  for (const classId of classIds) {
+    let studentIds: string[] = enrolledByClass.get(classId) || [];
 
     if (studentIds.length === 0) {
       try {
@@ -115,7 +121,7 @@ export const generateInterleavedSeatingService = async (data: any) => {
 
     if (studentIds.length > 0) {
       const studentData = await prisma.student.findMany({
-        where: { id: { in: studentIds }, isDeleted: false },
+        where: { tenantId, id: { in: studentIds }, isDeleted: false },
         select: { id: true, admissionNo: true },
       });
       const sorted = sortStudentsByRollNo(
@@ -265,21 +271,22 @@ export const generateWholeExamSeatingService = async (data: any) => {
 
   let totalCreated = firstResult.totalAssigned;
 
-  for (let i = 1; i < schedules.length; i++) {
-    const scheduleId = schedules[i].id;
-
-    await prisma.seatingArrangement.deleteMany({ where: { examScheduleId: scheduleId, tenantId } });
-
-    const cloned = templateSeats.map((s: any) => ({
-      examScheduleId: scheduleId,
-      studentId: s.studentId,
-      seatNo: s.seatNo,
-      roomId: s.roomId,
-      tenantId,
-      isDeleted: false,
-    }));
-
-    await prisma.seatingArrangement.createMany({ data: cloned });
+  // Speed: ONE delete for all other schedules + ONE bulk insert
+  // (was 2 queries per subject schedule).
+  const otherIds = schedules.slice(1).map((s: any) => s.id);
+  if (otherIds.length) {
+    await prisma.seatingArrangement.deleteMany({ where: { examScheduleId: { in: otherIds }, tenantId } });
+    const cloned = otherIds.flatMap((scheduleId: string) =>
+      templateSeats.map((s: any) => ({
+        examScheduleId: scheduleId,
+        studentId: s.studentId,
+        seatNo: s.seatNo,
+        roomId: s.roomId,
+        tenantId,
+        isDeleted: false,
+      }))
+    );
+    if (cloned.length) await prisma.seatingArrangement.createMany({ data: cloned });
     totalCreated += cloned.length;
   }
 
@@ -302,7 +309,7 @@ export const getSeatingWithDetailsService = async (examScheduleId: string, tenan
 
   const studentIds = [...new Set(seats.map((s: any) => s.studentId).filter(Boolean))];
   const students = await prisma.student.findMany({
-    where: { id: { in: studentIds }, isDeleted: false },
+    where: { tenantId, id: { in: studentIds }, isDeleted: false },
     select: { id: true, firstName: true, lastName: true, admissionNo: true, fatherName: true },
   });
 
@@ -316,12 +323,12 @@ export const getSeatingWithDetailsService = async (examScheduleId: string, tenan
 
   const classIds = [...new Set(enrollments.map((e: any) => e.classId).filter(Boolean))];
   const clsList = classIds.length > 0
-    ? await prisma.class.findMany({ where: { id: { in: classIds } }, select: { id: true, name: true } })
+    ? await prisma.class.findMany({ where: { tenantId, id: { in: classIds } }, select: { id: true, name: true } })
     : [];
 
   const sectionIds = [...new Set(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
   const sectionList = sectionIds.length > 0
-    ? await prisma.section.findMany({ where: { id: { in: sectionIds } }, select: { id: true, name: true } })
+    ? await prisma.section.findMany({ where: { tenantId, id: { in: sectionIds } }, select: { id: true, name: true } })
     : [];
 
   // Fetch room names
@@ -378,7 +385,7 @@ export const getAttendanceRegisterService = async (examId: string, tenantId: str
 
   const studentIds = [...new Set(seats.map((s: any) => s.studentId).filter(Boolean))];
   const students = await prisma.student.findMany({
-    where: { id: { in: studentIds }, isDeleted: false },
+    where: { tenantId, id: { in: studentIds }, isDeleted: false },
     select: { id: true, firstName: true, lastName: true, admissionNo: true, fatherName: true },
   });
 
@@ -389,12 +396,12 @@ export const getAttendanceRegisterService = async (examId: string, tenantId: str
 
   const classIds = [...new Set(enrollments.map((e: any) => e.classId).filter(Boolean))];
   const clsList = classIds.length > 0
-    ? await prisma.class.findMany({ where: { id: { in: classIds } }, select: { id: true, name: true } })
+    ? await prisma.class.findMany({ where: { tenantId, id: { in: classIds } }, select: { id: true, name: true } })
     : [];
 
   const sectionIds = [...new Set(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
   const sectionList = sectionIds.length > 0
-    ? await prisma.section.findMany({ where: { id: { in: sectionIds } }, select: { id: true, name: true } })
+    ? await prisma.section.findMany({ where: { tenantId, id: { in: sectionIds } }, select: { id: true, name: true } })
     : [];
 
   const roomIds = [...new Set(seats.map((s: any) => s.roomId).filter(Boolean))];

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import MasterTable from "./MasterTable";
 import MasterForm from "./MasterForm";
+import AssignHousePage from "../students/AssignHousePage";
 import BulkAddForm from "./BulkAddForm";
 
 const RECENT_COLORS = [
@@ -218,6 +219,11 @@ export default function MasterModule() {
           </div>
         </div>
         <MasterTable entries={entries} fields={fields} loading={loading} search={search} onSearch={setSearch} showInactive={showInactive} onShowInactive={setShowInactive} pagination={pagination} onPageChange={(page) => fetchEntries(selectedModel, page)} onEdit={handleEdit} onDelete={handleDelete} onToggle={handleToggle} onClone={handleClone} />
+        {selectedModel === "house-master" && (
+          <div className="mt-6 p-4 border border-slate-200 dark:border-slate-800 rounded-xl">
+            <AssignHousePage embedded />
+          </div>
+        )}
       </div>}
       {showForm && selectedModel && <MasterForm modelKey={selectedModel} fields={fields} initialData={editingEntry} onSubmit={handleFormSubmit} onClose={() => { setShowForm(false); setEditingEntry(null); }} loading={formLoading} title={`${editingEntry ? "Edit" : "Add"} ${selectedModelLabel}`} />}
       {showBulkForm && selectedModel && <BulkAddForm fields={fields} onSubmit={handleBulkSubmit} onClose={() => setShowBulkForm(false)} loading={bulkLoading} title={`Bulk Add ${selectedModelLabel}`} />}

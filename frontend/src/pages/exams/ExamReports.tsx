@@ -370,7 +370,7 @@ const ExamReports = () => {
         }
         const examName = exams.find((e) => e.id === selectedExam)?.name || "";
         const bulkRes = await axios.get(getFullUrl("/api/exam/admit-cards/bulk"), {
-          params: { examName, ...(selectedClass ? { classId: selectedClass } : {}) },
+          params: { examId: selectedExam, examName, ...(selectedClass ? { classId: selectedClass } : {}) },
         });
         const cards = bulkRes.data?.data || bulkRes.data || [];
         data = (Array.isArray(cards) ? cards : []).map((c: any) => ({
@@ -558,6 +558,7 @@ const ExamReports = () => {
         const res = await axios.get(getFullUrl("/api/exam/admit-cards/bulk"), {
           headers,
           params: {
+            examId: selectedExam,
             examName,
             ...(selectedClass ? { classId: selectedClass } : {}),
           },

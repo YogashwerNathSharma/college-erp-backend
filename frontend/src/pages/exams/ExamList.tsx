@@ -251,8 +251,8 @@ const ExamList: React.FC = () => {
               <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                 <thead className="bg-gray-50 dark:bg-gray-700/50">
                   <tr>
-                    {["Exam Name", "Type", "Class", "Date", "Status", "Actions"].map(h => (
-                      <th key={h} className={`px-6 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider ${h === "Actions" ? "text-right" : "text-left"}`}>
+                    {["Exam Name", "Type", "Class", "Date", "Status"].map(h => (
+                      <th key={h} className={`px-6 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider text-left`}>
                         {h}
                       </th>
                     ))}
@@ -260,7 +260,8 @@ const ExamList: React.FC = () => {
                 </thead>
                 <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                   {exams.map((exam) => (
-                    <tr key={exam.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors">
+                    <React.Fragment key={exam.id}>
+                    <tr className="hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors">
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="text-sm font-medium text-gray-900 dark:text-gray-100">{exam.name}</div>
                         {exam.sectionName && (
@@ -282,8 +283,12 @@ const ExamList: React.FC = () => {
                         )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">{getStatusBadge(exam.isPublished)}</td>
-                      <td className="px-3 py-3 sm:px-6 sm:py-4 text-right align-top w-[204px] sm:w-auto sm:whitespace-nowrap">
-                        <div className="grid grid-cols-6 gap-1 justify-items-center ml-auto w-max sm:flex sm:items-center sm:justify-end sm:gap-1.5 sm:flex-wrap sm:w-auto sm:ml-0">
+                    </tr>
+                    {/* All screens (mobile + desktop): actions in ONE horizontal line
+                        under the exam, full width, wrapping only at the right edge */}
+                    <tr style={{ borderTop: "none" }}>
+                      <td colSpan={5} className="px-4 pt-0 pb-4">
+                        <div className="flex flex-row flex-wrap items-center gap-1.5">
                           <button onClick={() => handleMoveExam(exam.id, "up")}
                             disabled={!selectedClass || movingExamId === exam.id}
                             className="p-1.5 sm:p-2 border border-green-300 dark:border-green-600 rounded-lg text-green-600 dark:text-green-400 hover:text-green-700 hover:border-green-500 hover:bg-green-500/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
@@ -349,6 +354,7 @@ const ExamList: React.FC = () => {
                         </div>
                       </td>
                     </tr>
+                    </React.Fragment>
                   ))}
                 </tbody>
               </table>

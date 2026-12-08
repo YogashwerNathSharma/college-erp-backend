@@ -24,7 +24,7 @@ interface StudentInfo {
   fatherName: string; motherName?: string; rollNo?: string; dob?: string; photoUrl?: string;
 }
 interface ExamInfo { id: string; name: string; type: string; totalMaxMarks: number; obtainedMarks?: number; percentage?: number; grade?: string | null; }
-interface ExamMarkEntry { examId: string; marks: number; maxMarks: number; grade: string | null; isAbsent: boolean; }
+interface ExamMarkEntry { examId: string; marks: number; maxMarks: number; grade: string | null; isAbsent: boolean; attendanceStatus?: string; }
 interface SubjectReport { subjectName: string; examMarks: ExamMarkEntry[]; totalMarks: number; totalMaxMarks: number; percentage: number; finalGrade: string | null; }
 interface GrandTotal { totalMarks: number; totalMaxMarks: number; percentage: number; grade: string | null; rank: number; }
 interface ReportData {
@@ -62,6 +62,16 @@ const ConsolidatedBulkReportCard: React.FC = () => {
   // matching that proven-good result for every student, not 100%.
   const [printScale, setPrintScale] = useState("0.85");
   const [isMobile] = useState(() => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768);
+  // Screen-only fit: the report is a fixed 850px A4 box, so on a phone it
+  // overflowed and got cut off on the right. Shrink it to the screen width
+  // (never enlarge). Print is NOT affected — print uses --print-zoom.
+  const calcScreenScale = () => Math.min(1, Math.max(0.3, (window.innerWidth - 16) / 850));
+  const [screenScale, setScreenScale] = useState(calcScreenScale);
+  useEffect(() => {
+    const onResize = () => setScreenScale(calcScreenScale());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   // Grade granularity — which exam's Grade column (and the Grand Total's
   // Final grade) is shown, same control as the single-student page. The
@@ -88,8 +98,9 @@ const ConsolidatedBulkReportCard: React.FC = () => {
       try {
         setLoading(true);
         setError(null);
-        const response = await apiClient.get(`/exam/consolidated-report-bulk`, {
-          params: { academicYearId, classId, scope, students: studentIds.join(",") },
+        // POST: student list in the body (a long list in the URL can fail)
+        const response = await apiClient.post(`/exam/consolidated-report-bulk`, {
+          academicYearId, classId, scope, students: studentIds,
         });
         if (response.data.success) {
           setReportList(response.data.data || []);
@@ -107,7 +118,23 @@ const ConsolidatedBulkReportCard: React.FC = () => {
     }
   }, [studentIds.join(","), academicYearId, classId, scope]);
 
-  const handlePrint = () => window.print();
+  // Print only after every photo / logo has loaded (max 15 s), so the
+  // print preview never shows empty photo boxes on a big batch.
+  const [preparingPrint, setPreparingPrint] = useState(false);
+  const handlePrint = async () => {
+    setPreparingPrint(true);
+    try {
+      const imgs = Array.from(document.querySelectorAll<HTMLImageElement>(".report-print-wrap img"));
+      const pending = imgs.filter((im) => !im.complete);
+      await Promise.race([
+        Promise.all(pending.map((im) => new Promise((r) => { im.addEventListener("load", r, { once: true }); im.addEventListener("error", r, { once: true }); }))),
+        new Promise((r) => setTimeout(r, 15000)),
+      ]);
+    } finally {
+      setPreparingPrint(false);
+      window.print();
+    }
+  };
 
   if (loading) {
     return (
@@ -144,7 +171,7 @@ const ConsolidatedBulkReportCard: React.FC = () => {
       {/* Action bar */}
       <div className="print:hidden bg-white shadow-sm border-b sticky top-0 z-50 px-6 py-3 flex items-center justify-between">
         <h1 className="text-lg font-semibold text-gray-900">Bulk Print — {reportList.length} Report Cards</h1>
-        <button onClick={handlePrint} className="inline-flex items-center px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 shadow-sm">
+        <button onClick={handlePrint} disabled={preparingPrint} className="inline-flex items-center px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 shadow-sm">
           {isMobile ? "Print" : "Print All"}
         </button>
       </div>
@@ -241,14 +268,20 @@ const ConsolidatedBulkReportCard: React.FC = () => {
           const logoUrl = getFullUrl(tenant.logoUrl);
           const studentPhotoUrl = getFullUrl(student.photoUrl);
           const pct = Number(grandTotal.percentage) || 0;
-          const divisionLabel = pct >= 60 ? "I" : pct >= 45 ? "II" : pct >= 33 ? "III" : "—";
+          // Result + division come from the backend (same subject rule as Results):
+          // FAIL if any subject failed; division only when PASS.
+          const toRoman = (d?: string | null) => (d === "First" ? "I" : d === "Second" ? "II" : d === "Third" ? "III" : "—");
+          const resultStatus: string = (grandTotal as any).status ?? (pct >= 33 ? "PASS" : "FAIL");
+          const resultLabel = resultStatus === "PASS" ? "Pass" : resultStatus === "FAIL" ? "Fail" : "—";
+          const divisionLabel = (grandTotal as any).status !== undefined ? toRoman((grandTotal as any).division) : (pct >= 60 ? "I" : pct >= 45 ? "II" : pct >= 33 ? "III" : "—");
+          const examDivisionLabel = (exam: any) => (exam?.status !== undefined ? toRoman(exam.division) : divisionLabel);
           const reportTitle = reportData.reportTitle || (scope === "half-yearly" ? "Progress Report (Half Yearly)" : "Progress Report (Annual)");
           const skillRows: any[] = (reportData as any)?.lifeSkills || [];
           const health = (reportData as any)?.health || {};
           // Admin-set term names (Masters > Exam Term Master), not
           // hard-coded — same as the single-student page. Falls back to
           // the old labels if an older report payload has no termNames.
-          const termNames = (reportData as any)?.termNames || { term1: "Term – 1st", term2: "Term-2nd" };
+          const termNames = (reportData as any)?.termNames || { term1: "Term-1", term2: "Term-2" };
           const healthRows: [string, any][] = [
             ["Height", health.height], ["Weight", health.weight],
             ["Blood Group", health.bloodGroup], ["Dental Hygiene", health.dentalHygiene],
@@ -276,7 +309,7 @@ const ConsolidatedBulkReportCard: React.FC = () => {
             <div
               key={student.admissionNo + idx}
               className="bulk-consolidated-page"
-              style={{ width: "850px", margin: "0 auto", marginBottom: "30px", pageBreakAfter: "always", breakAfter: "page" }}
+              style={{ ["--screen-zoom" as any]: screenScale, width: "850px", margin: "0 auto", marginBottom: "30px", pageBreakAfter: "always", breakAfter: "page" }}
             >
               <div
                 id={`print-area-${idx}`}
@@ -328,8 +361,8 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                           {tenant.address}
                         </p>
                       )}
-                      <p style={{ fontSize: "17px", margin: "1px 0 0 0", lineHeight: "1.2", color: "#167d3f", fontWeight: "bold" }}>{reportTitle}</p>
-                      <p style={{ fontSize: "16px", margin: "0", lineHeight: "1.2", color: "#444", fontWeight: 600 }}>Session : {academicYear}</p>
+                      <p style={{ fontSize: "17px", margin: "1px 0 0 0", lineHeight: "1.2", color: "#167d3f", fontWeight: "bold" }}>{reportTitle}{academicYear ? ` : ${academicYear}` : ""}</p>
+                      {(tenant as any).affiliationNo && <p style={{ fontSize: "15px", margin: "0", lineHeight: "1.2", color: "#444", fontWeight: 600 }}>Affiliation No. : {(tenant as any).affiliationNo}</p>}
                     </div>
                     <div style={{ width: "95px", flexShrink: 0, textAlign: "right" }}>
                       {studentPhotoUrl ? (
@@ -345,7 +378,7 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                     {[
                       ["Name of the Student", student.name, "Class", `${student.className}${student.section ? ` ${student.section}` : ""}`],
                       ["Admission Number", student.admissionNo, "Roll No.", student.rollNo || ""],
-                      ["Date of Birth", student.dob || "", "House", "NA"],
+                      ["Date of Birth", student.dob || "", "House", (student as any).house || "NA"],
                       ["Father's Name", student.fatherName, "Mother's Name", student.motherName || ""],
                     ].map(([lLabel, lVal, rLabel, rVal], i) => (
                       <React.Fragment key={i}>
@@ -407,10 +440,10 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                               return (
                                 <React.Fragment key={exam.id}>
                                   <td style={{ border: "1px solid #333", padding: "7px 4px", textAlign: "center" }}>
-                                    {em?.isAbsent ? <span style={{ color: "#b91c1c", fontWeight: "600" }}>AB</span> : <span style={{ fontWeight: "700", fontSize: "16px" }}>{em?.marks ?? "-"}</span>}
+                                    {em?.isAbsent ? <span style={{ color: "#b91c1c", fontWeight: "600" }}>{(em?.attendanceStatus === "MEDICAL" ? "ML" : em?.attendanceStatus === "LEAVE" ? "L" : "AB")}</span> : <span style={{ fontWeight: "700", fontSize: "16px" }}>{em?.marks ?? "-"}</span>}
                                   </td>
                                   {isGradeOn(exam.id) && (
-                                    <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "600" }}>{em?.isAbsent ? "AB" : (em?.grade || "—")}</td>
+                                    <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "600" }}>{em?.isAbsent ? (em?.attendanceStatus === "MEDICAL" ? "ML" : em?.attendanceStatus === "LEAVE" ? "L" : "AB") : (em?.grade || "—")}</td>
                                   )}
                                 </React.Fragment>
                               );
@@ -459,7 +492,7 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                         <tr style={{ fontWeight: "bold" }}>
                           <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "bold", textAlign: "center", textTransform: "uppercase" }}>Division</td>
                           {exams.map((exam) => (
-                            <td key={`div-${exam.id}`} colSpan={isGradeOn(exam.id) ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{divisionLabel}</td>
+                            <td key={`div-${exam.id}`} colSpan={isGradeOn(exam.id) ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{examDivisionLabel(exam)}</td>
                           ))}
                           <td colSpan={isGradeOn("final") ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{divisionLabel}</td>
                         </tr>
@@ -480,7 +513,7 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                       <tr style={{ fontWeight: "bold", color: "#000", fontSize: "14px" }}>
                         <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.totalMarks} / {grandTotal.totalMaxMarks}</td>
                         <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.percentage}%</td>
-                        <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{pct >= 33 ? "Pass" : "Fail"}</td>
+                        <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{resultLabel}</td>
                         <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{isGradeOn("final") ? (grandTotal.grade || "—") : "—"}</td>
                         <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.rank || ""}</td>
                       </tr>
@@ -609,6 +642,11 @@ const ConsolidatedBulkReportCard: React.FC = () => {
            hover rules, so a data row never shows the dark-theme tint here. */
         .bulk-consolidated-page.bulk-consolidated-page tbody tr:nth-child(even) { background-color: #ffffff !important; }
         .bulk-consolidated-page.bulk-consolidated-page tbody tr:hover { background-color: #ffffff !important; }
+        /* Phone / narrow window: shrink each 850px report to fit the screen. */
+        @media screen {
+          .bulk-consolidated-page { zoom: var(--screen-zoom, 1); }
+          .report-print-wrap { overflow-x: hidden; }
+        }
         @media print {
           body * { visibility: hidden !important; }
           .report-print-wrap, .report-print-wrap * { visibility: visible !important; }

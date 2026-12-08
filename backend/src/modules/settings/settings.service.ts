@@ -26,6 +26,7 @@ export const getTenantSettingsService = async (
       address: true,
       phone: true,
       email: true,
+      affiliationNo: true,
       isActive: true,
       maxStudents: true,
       maxTeachers: true,
@@ -119,6 +120,7 @@ export const updateTenantSettingsService = async (
       ...(data.address !== undefined && { address: data.address || null }),
       ...(data.phone !== undefined && { phone: data.phone || null }),
       ...(data.email !== undefined && { email: data.email || null }),
+      ...(data.affiliationNo !== undefined && { affiliationNo: String(data.affiliationNo || "").trim() || null }),
     },
   });
 };

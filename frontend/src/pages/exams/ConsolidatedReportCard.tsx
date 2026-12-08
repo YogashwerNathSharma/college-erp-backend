@@ -66,6 +66,7 @@ interface ExamMarkEntry {
   maxMarks: number;
   grade: string | null;
   isAbsent: boolean;
+  attendanceStatus?: string;
 }
 
 interface SubjectReport {
@@ -249,7 +250,13 @@ const ConsolidatedReportCard: React.FC = () => {
   // Main Render — R.M.S. Academy style
   // ============================================================
   const pct = Number(grandTotal.percentage) || 0;
-  const divisionLabel = pct >= 60 ? "I" : pct >= 45 ? "II" : pct >= 33 ? "III" : "—";
+  // Result + division come from the backend (same subject rule as Results):
+  // FAIL if any subject failed; division only when PASS.
+  const toRoman = (d?: string | null) => (d === "First" ? "I" : d === "Second" ? "II" : d === "Third" ? "III" : "—");
+  const resultStatus: string = (grandTotal as any).status ?? (pct >= 33 ? "PASS" : "FAIL");
+  const resultLabel = resultStatus === "PASS" ? "Pass" : resultStatus === "FAIL" ? "Fail" : "—";
+  const divisionLabel = (grandTotal as any).status !== undefined ? toRoman((grandTotal as any).division) : (pct >= 60 ? "I" : pct >= 45 ? "II" : pct >= 33 ? "III" : "—");
+  const examDivisionLabel = (exam: any) => (exam?.status !== undefined ? toRoman(exam.division) : divisionLabel);
 
   // Grade granularity — which exam's Grade column (and the Grand Total's
   // Final grade) is shown. Only meaningful when template = "With Grade";
@@ -487,11 +494,9 @@ const ConsolidatedReportCard: React.FC = () => {
                 </p>
               )}
               <p style={{ fontSize: "17px", margin: "1px 0 0 0", lineHeight: "1.2", color: "#167d3f", fontWeight: "bold" }}>
-                {(reportData as any).reportTitle || (scope === "half-yearly" ? "Progress Report (Half Yearly)" : "Progress Report (Annual)")}
+                {(reportData as any).reportTitle || (scope === "half-yearly" ? "Progress Report (Half Yearly)" : "Progress Report (Annual)")}{academicYear ? ` : ${academicYear}` : ""}
               </p>
-              <p style={{ fontSize: "16px", margin: "0", lineHeight: "1.2", color: "#444", fontWeight: 600 }}>
-                Session : {academicYear}
-              </p>
+              {(tenant as any).affiliationNo && <p style={{ fontSize: "15px", margin: "0", lineHeight: "1.2", color: "#444", fontWeight: 600 }}>Affiliation No. : {(tenant as any).affiliationNo}</p>}
             </div>
 
             {/* Student Photo Right */}
@@ -516,7 +521,7 @@ const ConsolidatedReportCard: React.FC = () => {
             {[
               ["Name of the Student", student.name, "Class", `${student.className}${student.section ? ` ${student.section}` : ""}`],
               ["Admission Number", student.admissionNo, "Roll No.", student.rollNo || ""],
-              ["Date of Birth", student.dob || "", "House", "NA"],
+              ["Date of Birth", student.dob || "", "House", (student as any).house || "NA"],
               ["Father's Name", student.fatherName, "Mother's Name", student.motherName || ""],
             ].map(([lLabel, lVal, rLabel, rVal], i) => (
               <React.Fragment key={i}>
@@ -603,14 +608,14 @@ const ConsolidatedReportCard: React.FC = () => {
                         <React.Fragment key={exam.id}>
                           <td style={{ border: "1px solid #333", padding: "7px 4px", textAlign: "center" }}>
                             {em?.isAbsent ? (
-                              <span style={{ color: "#b91c1c", fontWeight: "600" }}>AB</span>
+                              <span style={{ color: "#b91c1c", fontWeight: "600" }}>{(em?.attendanceStatus === "MEDICAL" ? "ML" : em?.attendanceStatus === "LEAVE" ? "L" : "AB")}</span>
                             ) : (
                               <span style={{ fontWeight: "700", fontSize: "16px" }}>{em?.marks ?? "-"}</span>
                             )}
                           </td>
                           {isGradeOn(exam.id) && (
                             <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "600" }}>
-                              {em?.isAbsent ? "AB" : (em?.grade || "—")}
+                              {em?.isAbsent ? (em?.attendanceStatus === "MEDICAL" ? "ML" : em?.attendanceStatus === "LEAVE" ? "L" : "AB") : (em?.grade || "—")}
                             </td>
                           )}
                         </React.Fragment>
@@ -688,7 +693,7 @@ const ConsolidatedReportCard: React.FC = () => {
                     Division
                   </td>
                   {exams.map((exam) => (
-                    <td key={`div-${exam.id}`} colSpan={isGradeOn(exam.id) ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{divisionLabel}</td>
+                    <td key={`div-${exam.id}`} colSpan={isGradeOn(exam.id) ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{examDivisionLabel(exam)}</td>
                   ))}
                   <td colSpan={isGradeOn("final") ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{divisionLabel}</td>
                 </tr>
@@ -709,7 +714,7 @@ const ConsolidatedReportCard: React.FC = () => {
               <tr style={{ fontWeight: "bold", color: "#000", fontSize: "14px" }}>
                 <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.totalMarks} / {grandTotal.totalMaxMarks}</td>
                 <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.percentage}%</td>
-                <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{pct >= 33 ? "Pass" : "Fail"}</td>
+                <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{resultLabel}</td>
                 <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{isGradeOn("final") ? (grandTotal.grade || "—") : "—"}</td>
                 <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.rank || ""}</td>
               </tr>
@@ -723,7 +728,7 @@ const ConsolidatedReportCard: React.FC = () => {
             // Admin-set term names (Masters > Exam Term Master), not
             // hard-coded — falls back to the old labels if the backend is
             // older or no terms are configured yet for this academic year.
-            const termNames = (reportData as any)?.termNames || { term1: "Term – 1st", term2: "Term-2nd" };
+            const termNames = (reportData as any)?.termNames || { term1: "Term-1", term2: "Term-2" };
             const healthRows: [string, any][] = [
               ["Height", health.height],
               ["Weight", health.weight],
@@ -911,7 +916,8 @@ const ConsolidatedReportCard: React.FC = () => {
           #print-area table td, #print-area table th { padding: 5px 7px !important; }
           .report-print-wrap { padding: 0 !important; }
           #print-area table { font-size: 13px !important; line-height: 1.3 !important; }
-          #print-area h1.school-name-title { font-size: 32px !important; }
+          /* School name: same size as on screen (was shrunk to 32px, looked too small in print) */
+          #print-area h1.school-name-title { font-size: 46px !important; letter-spacing: 6px !important; line-height: 1.05 !important; }
           #print-area img[alt="School Logo"] { width: 64px !important; height: 64px !important; }
           #print-area img[alt="Student"], #print-area div[style*="98px"] { width: 78px !important; height: 92px !important; }
           #print-area p { font-size: inherit; }

@@ -23,7 +23,19 @@ export const resolveReportCardTermNames = async (tenantId: string, academicYearI
   // hasn't set up any SA-named terms yet, so older tenants keep working
   // instead of showing a blank column.
   const examTerms = (saExamTerms.length ? saExamTerms : allExamTerms).slice(0, 2);
-  return { term1: examTerms[0]?.name || "Term – 1st", term2: examTerms[1]?.name || "Term-2nd" };
+  // Class Teacher Evaluation label: SA-1 => "Term-1", SA-2 => "Term-2".
+  // Applied here once so the single report card, bulk report card, teacher
+  // Class Teacher Evaluation screen and bulk Life Skills entry all match.
+  const toTermLabel = (name: string | undefined, fallbackNo: number): string => {
+    const raw = (name || "").trim();
+    const m = raw.match(/^SA\s*-?\s*(\d+)/i);
+    if (m) return `Term-${m[1]}`;
+    return raw || `Term-${fallbackNo}`;
+  };
+  return {
+    term1: toTermLabel(examTerms[0]?.name, 1),
+    term2: toTermLabel(examTerms[1]?.name, 2),
+  };
 };
 
 export const getReportCardPrintExtrasService = async (

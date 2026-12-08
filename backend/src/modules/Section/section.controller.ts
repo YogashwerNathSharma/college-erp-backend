@@ -33,10 +33,22 @@ export const getSectionDropdown = async (req: Request, res: Response) => {
     const where: any = { tenantId };
     if (!allYears && academicYearId) where.academicYearId = academicYearId;
     if (classId) where.classId = classId;
-    const sections = await prisma.section.findMany({
+    const rows = await prisma.section.findMany({
       where,
       select: { id: true, name: true, classId: true, isActive: true, classTeacherId: true },
       orderBy: { name: "asc" },
+    });
+    // className / label ("VIII - B") help multi-class pickers (e.g. House Master).
+    // Classes fetched separately (no relation include) so a section whose class
+    // was deleted can never break the whole dropdown.
+    const classIds = [...new Set(rows.map((r: any) => String(r.classId)).filter(Boolean))];
+    const classes = classIds.length
+      ? await prisma.class.findMany({ where: { id: { in: classIds } }, select: { id: true, name: true } })
+      : [];
+    const classNameById = new Map(classes.map((c: any) => [String(c.id), c.name]));
+    const sections = rows.map((s: any) => {
+      const className = classNameById.get(String(s.classId)) || "";
+      return { ...s, className, label: className ? `${className} - ${s.name}` : s.name };
     });
     return res.status(200).json({ success: true, data: sections });
   } catch (error: any) {

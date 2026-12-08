@@ -26,6 +26,7 @@ interface ReportCardData {
     logo?: string;
     phone?: string;
     email?: string;
+    affiliationNo?: string;
   };
   student: {
     name: string;
@@ -125,6 +126,7 @@ const ReportCard: React.FC = () => {
           logo: raw.tenant?.logoUrl || "",
           phone: raw.tenant?.phone || "",
           email: raw.tenant?.email || "",
+          affiliationNo: raw.tenant?.affiliationNo || JSON.parse(localStorage.getItem("tenant") || "{}").affiliationNo || "",
         },
         student: {
           name: raw.student?.name || "",
@@ -264,6 +266,7 @@ const ReportCard: React.FC = () => {
       school_address: data.school.address || "",
       school_phone: data.school.phone || "",
       school_email: data.school.email || "",
+      affiliation_no: data.school.affiliationNo || "",
       // Student
       student_name: data.student.name || "",
       name: data.student.name || "",
@@ -626,6 +629,11 @@ const ReportCard: React.FC = () => {
                 {data.school?.phone && (
                   <p style={{ fontSize: "13px", margin: "1px 0 0 0", color: "#333" }}>
                     Phone No: {data.school.phone}
+                  </p>
+                )}
+                {data.school?.affiliationNo && (
+                  <p style={{ fontSize: "13px", margin: "1px 0 0 0", color: "#333" }}>
+                    Affiliation No: {data.school.affiliationNo}
                   </p>
                 )}
               </div>

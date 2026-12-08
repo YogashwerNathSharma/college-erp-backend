@@ -18,10 +18,10 @@ import PrintSignature from "../../components/PrintSignature";
 // markup, so nothing about the existing single-student flow can regress.
 // ============================================================
 
-interface TenantInfo { name: string; address: string; logoUrl: string; phone: string; }
+interface TenantInfo { name: string; address: string; logoUrl: string; phone: string; affiliationNo?: string; }
 interface StudentInfo {
   name: string; admissionNo: string; className: string; section?: string;
-  fatherName: string; motherName?: string; rollNo?: string; dob?: string; photoUrl?: string;
+  fatherName: string; motherName?: string; rollNo?: string; dob?: string; photoUrl?: string; house?: string;
 }
 interface ExamInfo { id: string; name: string; type: string; totalMaxMarks: number; obtainedMarks?: number; percentage?: number; grade?: string | null; }
 interface ExamMarkEntry { examId: string; marks: number; maxMarks: number; grade: string | null; isAbsent: boolean; }
@@ -320,7 +320,7 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                       {logoUrl && <img src={logoUrl} alt="School Logo" loading="eager" decoding="async" style={{ width: "80px", height: "80px", objectFit: "contain" }} />}
                     </div>
                     <div style={{ flex: 1, textAlign: "center" }}>
-                      <h1 className="school-name-title" style={{ fontSize: "46px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "6px", margin: 0, ["--school-color" as any]: schoolNameColor, color: schoolNameColor, lineHeight: 1.05 }}>
+                      <h1 className="school-name-title" style={{ fontSize: "54px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "6px", margin: 0, ["--school-color" as any]: schoolNameColor, color: schoolNameColor, lineHeight: 1.05 }}>
                         {tenant.name}
                       </h1>
                       {tenant.address && (
@@ -328,12 +328,18 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                           {tenant.address}
                         </p>
                       )}
-                      <p style={{ fontSize: "17px", margin: "1px 0 0 0", lineHeight: "1.2", color: "#167d3f", fontWeight: "bold" }}>{reportTitle}</p>
-                      <p style={{ fontSize: "16px", margin: "0", lineHeight: "1.2", color: "#444", fontWeight: 600 }}>Session : {academicYear}</p>
+                      <p style={{ fontSize: "17px", margin: "2px 0 0 0", lineHeight: "1.2", color: "#167d3f", fontWeight: "bold" }}>
+                        {reportTitle}{academicYear ? ` : ${academicYear}` : ""}
+                      </p>
+                      {(tenant.affiliationNo || JSON.parse(localStorage.getItem("tenant") || "{}").affiliationNo) && (
+                        <p style={{ fontSize: "15px", margin: "1px 0 0 0", lineHeight: "1.2", color: "#222", fontWeight: 700 }}>
+                          Affiliation No.: {tenant.affiliationNo || JSON.parse(localStorage.getItem("tenant") || "{}").affiliationNo}
+                        </p>
+                      )}
                     </div>
                     <div style={{ width: "95px", flexShrink: 0, textAlign: "right" }}>
                       {studentPhotoUrl ? (
-                        <img src={studentPhotoUrl} alt="Student" loading="eager" decoding="async" style={{ width: "82px", height: "98px", objectFit: "cover", border: "1px solid #444" }} />
+                        <img src={studentPhotoUrl} alt="Student" loading="eager" decoding="async" style={{ width: "82px", height: "98px", minWidth: "82px", maxWidth: "82px", objectFit: "cover", objectPosition: "center 20%", backgroundColor: "#fff", border: "1px solid #444", boxSizing: "border-box", display: "inline-block", flexShrink: 0 }} />
                       ) : (
                         <div style={{ width: "82px", height: "98px", border: "1px solid #444", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "9px", color: "#999", backgroundColor: "#f9f9f9" }}>Photo</div>
                       )}
@@ -341,11 +347,11 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                   </div>
 
                   {/* STUDENT INFO */}
-                  <div className="student-info-block" style={{ display: "flex", flexWrap: "wrap", fontSize: "14px", fontWeight: 600, lineHeight: "1.7", marginTop: "8px", marginBottom: "6px", border: "1px solid #333", padding: "7px 14px" }}>
+                  <div className="student-info-block" style={{ display: "flex", flexWrap: "wrap", fontSize: "16px", fontWeight: 600, lineHeight: "1.7", marginTop: "8px", marginBottom: "6px", border: "1px solid #333", padding: "7px 14px" }}>
                     {[
                       ["Name of the Student", student.name, "Class", `${student.className}${student.section ? ` ${student.section}` : ""}`],
                       ["Admission Number", student.admissionNo, "Roll No.", student.rollNo || ""],
-                      ["Date of Birth", student.dob || "", "House", "NA"],
+                      ["Date of Birth", student.dob || "", "House", student.house || "NA"],
                       ["Father's Name", student.fatherName, "Mother's Name", student.motherName || ""],
                     ].map(([lLabel, lVal, rLabel, rVal], i) => (
                       <React.Fragment key={i}>
@@ -354,12 +360,12 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                             without wrapping. Right column shifts right to
                             make room — matches the single-student page. */}
                         <div style={{ width: "62%", display: "flex", paddingRight: "12px" }}>
-                          <span style={{ width: "150px", fontWeight: "bold" }}>{lLabel}</span>
+                          <span style={{ width: "170px", fontWeight: "bold" }}>{lLabel}</span>
                           <span style={{ width: "10px" }}>:</span>
                           <span style={{ flex: 1, fontWeight: "bold", color: "#1d3b8b", paddingLeft: "6px", whiteSpace: "nowrap" }}>{lVal}</span>
                         </div>
                         <div style={{ width: "38%", display: "flex", paddingLeft: "12px" }}>
-                          <span style={{ width: "120px", fontWeight: "bold" }}>{rLabel}</span>
+                          <span style={{ width: "135px", fontWeight: "bold" }}>{rLabel}</span>
                           <span style={{ width: "10px" }}>:</span>
                           <span style={{ flex: 1, fontWeight: "bold", color: "#1d3b8b", paddingLeft: "6px" }}>{rVal}</span>
                         </div>
@@ -656,13 +662,16 @@ const ConsolidatedBulkReportCard: React.FC = () => {
           .bulk-consolidated-page > div { padding: 10px 16px !important; border-width: 1px !important; }
           .bulk-consolidated-page table td, .bulk-consolidated-page table th { padding: 5px 7px !important; }
           .bulk-consolidated-page table { font-size: 13px !important; line-height: 1.3 !important; }
-          .bulk-consolidated-page h1.school-name-title { font-size: 32px !important; }
+          .bulk-consolidated-page h1.school-name-title { font-size: 54px !important; letter-spacing: 6px !important; line-height: 1.05 !important; }
+          .bulk-consolidated-page table, .bulk-consolidated-page table td, .bulk-consolidated-page table th { border: 1.5px solid #000 !important; }
+          .bulk-consolidated-page div[style*="1px solid #333"], .bulk-consolidated-page div[style*="1px solid #444"] { border-color: #000 !important; }
           .bulk-consolidated-page img[alt="School Logo"] { width: 64px !important; height: 64px !important; }
-          .bulk-consolidated-page img[alt="Student"], .bulk-consolidated-page div[style*="98px"] { width: 78px !important; height: 92px !important; }
+          .bulk-consolidated-page img[alt="Student"], .bulk-consolidated-page div[style*="98px"] { width: 82px !important; height: 98px !important; min-width: 82px !important; max-width: 82px !important; }
+          .bulk-consolidated-page img[alt="Student"] { object-fit: cover !important; object-position: center 20% !important; background: #fff !important; }
           .bulk-consolidated-page p { font-size: inherit; margin-top: 3px !important; margin-bottom: 3px !important; }
           .bulk-consolidated-page .academic-heading + div { margin-top: 4px !important; }
           .bulk-consolidated-page .print-signatures { margin-top: 24px !important; }
-          .bulk-consolidated-page .student-info-block { font-size: 13px !important; line-height: 1.5 !important; padding: 6px 12px !important; margin-top: 5px !important; margin-bottom: 5px !important; }
+          .bulk-consolidated-page .student-info-block { font-size: 15px !important; line-height: 1.5 !important; padding: 6px 12px !important; margin-top: 5px !important; margin-bottom: 5px !important; }
           .bulk-consolidated-page .skills-health-row { font-size: 12px !important; margin-top: 8px !important; }
           .bulk-consolidated-page .skills-health-row td { padding: 4px 8px !important; font-size: 12px !important; }
           .bulk-consolidated-page .skills-health-row tr:first-child td { font-size: 13.5px !important; }

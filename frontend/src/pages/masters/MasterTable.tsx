@@ -155,6 +155,10 @@ export default function MasterTable({ entries, fields, loading, pagination, onPa
     if (field.type === "lookup") {
       const relation = entry?.[field.name.replace(/Id$/, "")];
       if (relation && typeof relation === "object") return String(relation.name ?? relation.label ?? relation.title ?? relation.fullName ?? relation.code ?? relation.id ?? value);
+      if (Array.isArray(value)) {
+        if (value.length === 0) return "—";
+        return value.map(v => lookupMaps[field.name]?.[String(v)] ?? String(v)).join(", ");
+      }
       const resolved = lookupMaps[field.name]?.[String(value)];
       if (resolved) return resolved;
     }

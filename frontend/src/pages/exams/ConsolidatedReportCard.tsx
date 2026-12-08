@@ -36,6 +36,7 @@ interface TenantInfo {
   address: string;
   logoUrl: string;
   phone: string;
+  affiliationNo?: string;
 }
 
 interface StudentInfo {
@@ -48,6 +49,7 @@ interface StudentInfo {
   rollNo?: string;
   dob?: string;
   photoUrl?: string;
+  house?: string;
 }
 
 interface ExamInfo {
@@ -478,7 +480,7 @@ const ConsolidatedReportCard: React.FC = () => {
 
             {/* School Name Center */}
             <div style={{ flex: 1, textAlign: "center" }}>
-              <h1 className="school-name-title" style={{ fontSize: "46px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "6px", margin: 0, ["--school-color" as any]: schoolNameColor, color: schoolNameColor, lineHeight: 1.05 }}>
+              <h1 className="school-name-title" style={{ fontSize: "54px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "6px", margin: 0, ["--school-color" as any]: schoolNameColor, color: schoolNameColor, lineHeight: 1.05 }}>
                 {tenant.name}
               </h1>
               {tenant.address && (
@@ -486,12 +488,15 @@ const ConsolidatedReportCard: React.FC = () => {
                   {tenant.address}
                 </p>
               )}
-              <p style={{ fontSize: "17px", margin: "1px 0 0 0", lineHeight: "1.2", color: "#167d3f", fontWeight: "bold" }}>
+              <p style={{ fontSize: "17px", margin: "2px 0 0 0", lineHeight: "1.2", color: "#167d3f", fontWeight: "bold" }}>
                 {(reportData as any).reportTitle || (scope === "half-yearly" ? "Progress Report (Half Yearly)" : "Progress Report (Annual)")}
+                {academicYear ? ` : ${academicYear}` : ""}
               </p>
-              <p style={{ fontSize: "16px", margin: "0", lineHeight: "1.2", color: "#444", fontWeight: 600 }}>
-                Session : {academicYear}
-              </p>
+              {(tenant.affiliationNo || JSON.parse(localStorage.getItem("tenant") || "{}").affiliationNo) && (
+                <p style={{ fontSize: "15px", margin: "1px 0 0 0", lineHeight: "1.2", color: "#222", fontWeight: 700 }}>
+                  Affiliation No.: {tenant.affiliationNo || JSON.parse(localStorage.getItem("tenant") || "{}").affiliationNo}
+                </p>
+              )}
             </div>
 
             {/* Student Photo Right */}
@@ -501,7 +506,7 @@ const ConsolidatedReportCard: React.FC = () => {
                   src={studentPhotoUrl}
                   alt="Student"
                   loading="lazy"
-                  style={{ width: "82px", height: "98px", objectFit: "cover", border: "1px solid #444" }}
+                  style={{ width: "82px", height: "98px", minWidth: "82px", maxWidth: "82px", objectFit: "cover", objectPosition: "center 20%", backgroundColor: "#fff", border: "1px solid #444", boxSizing: "border-box", display: "inline-block", flexShrink: 0 }}
                 />
               ) : (
                 <div style={{ width: "82px", height: "98px", border: "1px solid #444", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "9px", color: "#999", backgroundColor: "#f9f9f9" }}>
@@ -512,11 +517,11 @@ const ConsolidatedReportCard: React.FC = () => {
           </div>
 
           {/* ====== STUDENT INFO ====== */}
-          <div className="student-info-block" style={{ display: "flex", flexWrap: "wrap", fontSize: "14px", fontWeight: 600, lineHeight: "1.7", marginTop: "8px", marginBottom: "6px", border: "1px solid #333", padding: "7px 14px" }}>
+          <div className="student-info-block" style={{ display: "flex", flexWrap: "wrap", fontSize: "16px", fontWeight: 600, lineHeight: "1.7", marginTop: "8px", marginBottom: "6px", border: "1px solid #333", padding: "7px 14px" }}>
             {[
               ["Name of the Student", student.name, "Class", `${student.className}${student.section ? ` ${student.section}` : ""}`],
               ["Admission Number", student.admissionNo, "Roll No.", student.rollNo || ""],
-              ["Date of Birth", student.dob || "", "House", "NA"],
+              ["Date of Birth", student.dob || "", "House", student.house || "NA"],
               ["Father's Name", student.fatherName, "Mother's Name", student.motherName || ""],
             ].map(([lLabel, lVal, rLabel, rVal], i) => (
               <React.Fragment key={i}>
@@ -525,12 +530,12 @@ const ConsolidatedReportCard: React.FC = () => {
                     wrapping. The right column (Class/House/Roll No./Mother's
                     Name) shifts right accordingly to make room. */}
                 <div style={{ width: "62%", display: "flex", paddingRight: "12px" }}>
-                  <span style={{ width: "150px", fontWeight: "bold" }}>{lLabel}</span>
+                  <span style={{ width: "170px", fontWeight: "bold" }}>{lLabel}</span>
                   <span style={{ width: "10px" }}>:</span>
                   <span style={{ flex: 1, fontWeight: "bold", color: "#1d3b8b", paddingLeft: "6px", whiteSpace: "nowrap" }}>{lVal}</span>
                 </div>
                 <div style={{ width: "38%", display: "flex", paddingLeft: "12px" }}>
-                  <span style={{ width: "120px", fontWeight: "bold" }}>{rLabel}</span>
+                  <span style={{ width: "135px", fontWeight: "bold" }}>{rLabel}</span>
                   <span style={{ width: "10px" }}>:</span>
                   <span style={{ flex: 1, fontWeight: "bold", color: "#1d3b8b", paddingLeft: "6px" }}>{rVal}</span>
                 </div>
@@ -911,9 +916,12 @@ const ConsolidatedReportCard: React.FC = () => {
           #print-area table td, #print-area table th { padding: 5px 7px !important; }
           .report-print-wrap { padding: 0 !important; }
           #print-area table { font-size: 13px !important; line-height: 1.3 !important; }
-          #print-area h1.school-name-title { font-size: 32px !important; }
+          #print-area h1.school-name-title { font-size: 54px !important; letter-spacing: 6px !important; line-height: 1.05 !important; }
+          #print-area table, #print-area table td, #print-area table th { border: 1.5px solid #000 !important; }
+          #print-area div[style*="1px solid #333"], #print-area div[style*="1px solid #444"] { border-color: #000 !important; }
           #print-area img[alt="School Logo"] { width: 64px !important; height: 64px !important; }
-          #print-area img[alt="Student"], #print-area div[style*="98px"] { width: 78px !important; height: 92px !important; }
+          #print-area img[alt="Student"], #print-area div[style*="98px"] { width: 82px !important; height: 98px !important; min-width: 82px !important; max-width: 82px !important; }
+          #print-area img[alt="Student"] { object-fit: cover !important; object-position: center 20% !important; background: #fff !important; }
           #print-area p { font-size: inherit; }
           #print-area .academic-heading + div { margin-top: 4px !important; }
           #print-area p { margin-top: 3px !important; margin-bottom: 3px !important; }
@@ -924,7 +932,7 @@ const ConsolidatedReportCard: React.FC = () => {
              never reaches them — they kept their larger on-screen sizes
              (13-15px) and that extra height is what pushed the signature
              block onto a second page. Shrink them for print specifically. */
-          #print-area .student-info-block { font-size: 13px !important; line-height: 1.5 !important; padding: 6px 12px !important; margin-top: 5px !important; margin-bottom: 5px !important; }
+          #print-area .student-info-block { font-size: 15px !important; line-height: 1.5 !important; padding: 6px 12px !important; margin-top: 5px !important; margin-bottom: 5px !important; }
           #print-area .skills-health-row { font-size: 12px !important; margin-top: 8px !important; }
           #print-area .skills-health-row td { padding: 4px 8px !important; font-size: 12px !important; }
           #print-area .skills-health-row tr:first-child td { font-size: 13.5px !important; }

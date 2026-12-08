@@ -154,7 +154,7 @@ export const loginService = async (email: string, password: string) => {
   if (user.tenantId) {
     tenant = await prisma.tenant.findUnique({
       where: { id: user.tenantId },
-      select: { id: true, name: true, type: true, logoUrl: true, backgroundUrl: true, address: true, phone: true, email: true, primaryColor: true },
+      select: { id: true, name: true, type: true, logoUrl: true, backgroundUrl: true, address: true, phone: true, email: true, affiliationNo: true, primaryColor: true },
     });
   }
 

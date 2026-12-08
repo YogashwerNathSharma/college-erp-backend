@@ -486,6 +486,7 @@ model Tenant {
   address       String?
   phone         String?
   email         String?
+  affiliationNo String?   // Board affiliation number (CBSE/ICSE/State etc.)
   primaryColor  String?   @default("#4f46e5")
 
   // Subscription Info
@@ -959,6 +960,8 @@ model House {
   motto       String?
   captain     String?
   viceCaptain String?
+  classes     String[] // Class IDs assigned to this house (whole class, unless sections of that class are chosen)
+  sections    String[] // Section IDs assigned to this house (section-wise house on report cards)
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

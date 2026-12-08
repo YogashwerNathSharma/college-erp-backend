@@ -3,7 +3,7 @@ import { X, Save, Loader2 } from "lucide-react";
 import axios from "axios";
 import { getFullUrl } from "../../utils/url";
 
-interface SelectOption { label: string; value: string; }
+interface SelectOption { label: string; value: string; classId?: string; }
 interface FieldConfig {
   name: string; label: string; type: string; required?: boolean;
   options?: SelectOption[]; placeholder?: string; min?: number; max?: number;
@@ -28,11 +28,11 @@ function normalizeOptions(payload: any, field: FieldConfig): SelectOption[] {
     if (typeof item !== "object") return { label: String(item), value: String(item) };
     const value = item?.[valueField] ?? item?.id ?? item?._id ?? item?.value;
     const label = item?.[labelField] ?? item?.label ?? item?.name ?? item?.title ?? item?.fullName ?? item?.code ?? value;
-    return value == null || value === "" ? null : { label: String(label ?? value), value: String(value) };
+    return value == null || value === "" ? null : { label: String(label ?? value), value: String(value), ...(item?.classId ? { classId: String(item.classId) } : {}) };
   }).filter(Boolean) as SelectOption[];
 }
 
-function LookupField({ field, value, onChange, query }: { field: FieldConfig; value: any; onChange: (v: any) => void; query?: Record<string, string> }) {
+function LookupField({ field, value, onChange, query, classFilter }: { field: FieldConfig; value: any; onChange: (v: any) => void; query?: Record<string, string>; classFilter?: string[] }) {
   const [options, setOptions] = useState<SelectOption[]>([]);
   const [loading, setLoading] = useState(Boolean(field.lookupUrl));
   const [failed, setFailed] = useState(false);
@@ -63,6 +63,10 @@ function LookupField({ field, value, onChange, query }: { field: FieldConfig; va
 
   if (multiple) {
     const selected = Array.isArray(value) ? value.map(String) : value ? String(value).split(",").map(s => s.trim()).filter(Boolean) : [];
+    // When classes are chosen, only show sections of those classes (keep already-selected ones visible)
+    const visibleOptions = classFilter && classFilter.length
+      ? options.filter(o => !o.classId || classFilter.includes(o.classId) || selected.includes(o.value))
+      : options;
     return <>
       <select
         multiple
@@ -70,9 +74,10 @@ function LookupField({ field, value, onChange, query }: { field: FieldConfig; va
         onChange={e => onChange(Array.from(e.target.selectedOptions).map(option => option.value))}
         className="w-full min-h-28 px-3 py-2.5 border rounded-lg border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-800 dark:text-gray-200 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
       >
-        {options.map(o => <option key={`${field.name}-${o.value}`} value={o.value}>{o.label}</option>)}
+        {visibleOptions.map(o => <option key={`${field.name}-${o.value}`} value={o.value}>{o.label}</option>)}
       </select>
-      <p className="text-xs text-gray-500 mt-1">Ctrl/Cmd + click to select multiple classes.</p>
+      <p className="text-xs text-gray-500 mt-1">Ctrl/Cmd + click to select multiple {field.label.replace(/^Assigned\s+/i, "").toLowerCase() || "values"}.</p>
+      {field.name === "sections" && <p className="text-xs text-gray-500 mt-1">Choose sections to assign only those sections; leave empty to assign the whole class.</p>}
       {failed && <p className="text-xs text-amber-600 mt-1">Could not load {field.label} values.</p>}
       {!failed && options.length === 0 && <p className="text-xs text-gray-500 mt-1">No {field.label} values available.</p>}
     </>;
@@ -191,7 +196,7 @@ export default function MasterForm({ modelKey, fields, initialData, onSubmit, on
     const cls = `w-full px-3 py-2.5 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none ${error ? "border-red-400" : "border-gray-300 dark:border-slate-600"} bg-white dark:bg-slate-700 text-gray-800 dark:text-gray-200`;
     switch (field.type) {
       case "select": return <select value={value} onChange={e => handleChange(field.name, e.target.value)} className={cls}><option value="">Select {field.label}</option>{field.options?.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>;
-      case "lookup": return <LookupField field={field} value={value} onChange={v => handleChange(field.name, v)} query={field.name === "sectionId" && formData.classId ? { classId: String(formData.classId) } : undefined} />;
+      case "lookup": return <LookupField field={field} value={value} onChange={v => handleChange(field.name, v)} query={field.name === "sectionId" && formData.classId ? { classId: String(formData.classId) } : undefined} classFilter={field.name === "sections" && Array.isArray(formData.classes) ? formData.classes.map(String) : undefined} />;
       case "textarea": return <textarea value={value} onChange={e => handleChange(field.name, e.target.value)} className={cls} rows={4} placeholder={field.placeholder} />;
       case "boolean": return <input type="checkbox" checked={Boolean(value)} onChange={e => handleChange(field.name, e.target.checked)} className="w-4 h-4" />;
       case "number": return <input type="number" value={value} onChange={e => handleChange(field.name, e.target.value)} min={field.min} max={field.max} className={cls} placeholder={field.placeholder} />;

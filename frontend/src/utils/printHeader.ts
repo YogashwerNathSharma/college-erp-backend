@@ -17,6 +17,7 @@ export const getPrintHeaderHTML = (): string => {
 
   const schoolName = tenant.name || tenant.schoolName || "School Name";
   const address = tenant.address || "";
+  const affiliationNo = tenant.affiliationNo || "";
   const logoUrl = tenant.logoUrl
     ? tenant.logoUrl.startsWith("http")
       ? tenant.logoUrl
@@ -38,6 +39,7 @@ export const getPrintHeaderHTML = (): string => {
       <div style="flex:1;text-align:center;padding:0 15px;">
         <h1 style="margin:0;font-size:18px;font-weight:bold;letter-spacing:0.5px;text-transform:uppercase;">${schoolName}</h1>
         ${address ? `<p style="margin:3px 0 0;font-size:11px;color:#444;">${address}</p>` : ""}
+        ${affiliationNo ? `<p style="margin:2px 0 0;font-size:10px;color:#555;">Affiliation No: ${affiliationNo}</p>` : ""}
       </div>
       <!-- RIGHT: Printed by + Date/Time -->
       <div style="flex-shrink:0;text-align:right;font-size:10px;color:#555;min-width:130px;">

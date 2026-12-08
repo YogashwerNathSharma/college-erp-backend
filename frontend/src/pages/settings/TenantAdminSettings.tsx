@@ -51,6 +51,7 @@ export default function TenantAdminSettings() {
     address: "",
     phone: "",
     email: "",
+    affiliationNo: "",
   });
 
   // Profile state
@@ -141,6 +142,7 @@ export default function TenantAdminSettings() {
           address: data.tenant.address || "",
           phone: data.tenant.phone || "",
           email: data.tenant.email || "",
+          affiliationNo: data.tenant.affiliationNo || "",
         });
       }
 
@@ -274,6 +276,13 @@ export default function TenantAdminSettings() {
       await axios.put(getFullUrl("/api/settings"), schoolInfo, {
         headers,
       });
+      // Keep cached tenant in sync so every print / report picks up changes instantly
+      try {
+        const cached = JSON.parse(localStorage.getItem("tenant") || "{}");
+        localStorage.setItem("tenant", JSON.stringify({ ...cached, ...schoolInfo }));
+      } catch {
+        /* ignore */
+      }
       toast.success("School info updated! 🏫");
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Failed to update");
@@ -616,6 +625,24 @@ export default function TenantAdminSettings() {
                   }
                   className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none"
                 />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Affiliation No
+                </label>
+                <input
+                  type="text"
+                  value={schoolInfo.affiliationNo}
+                  onChange={(e) =>
+                    setSchoolInfo({ ...schoolInfo, affiliationNo: e.target.value })
+                  }
+                  placeholder="e.g. 2131456 (CBSE / State Board)"
+                  className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none"
+                />
+                <p className="text-xs text-slate-400 mt-1">
+                  Shown on all reports, report cards &amp; certificates
+                </p>
               </div>
 
               <div className="md:col-span-2">

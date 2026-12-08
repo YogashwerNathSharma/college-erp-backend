@@ -143,7 +143,7 @@ export const getDashboard = async (
             ...(academicYearId ? { enrollment: { academicYearId, isDeleted: false } } : {}),
           },
         }),
-        prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true, logoUrl: true, backgroundUrl: true, type: true, address: true, phone: true, email: true } }),
+        prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true, logoUrl: true, backgroundUrl: true, type: true, address: true, phone: true, email: true, affiliationNo: true } }),
       ]);
 
       const totalPaid = Math.round(fees._sum.paidAmount ?? 0);

@@ -176,6 +176,8 @@ export const MASTER_CATEGORIES: MasterCategory[] = [
           { name: 'motto', label: 'Motto', type: 'text' },
           { name: 'captain', label: 'Captain', type: 'text' },
           { name: 'viceCaptain', label: 'Vice Captain', type: 'text' },
+          { name: 'classes', label: 'Assigned Classes', type: 'lookup', lookupUrl: '/api/class', lookupLabelField: 'name', lookupValueField: 'id', multiple: true },
+          { name: 'sections', label: 'Assigned Sections', type: 'lookup', lookupUrl: '/api/section/dropdown', lookupLabelField: 'label', lookupValueField: 'id', multiple: true },
         ],
       },
       {

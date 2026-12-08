@@ -51,6 +51,7 @@ interface ReportCardInfo {
   schoolName: string;
   schoolAddress: string;
   schoolLogo?: string;
+  affiliationNo?: string;
 }
 
 // ─────────────────────────────────────────────────────
@@ -148,6 +149,7 @@ export async function fetchReportCardData(
     schoolName: (tenant as any)?.name || "",
     schoolAddress: (tenant as any)?.address || "",
     schoolLogo: (tenant as any)?.logoUrl || undefined,
+    affiliationNo: (tenant as any)?.affiliationNo || undefined,
   };
 }
 
@@ -221,6 +223,13 @@ function buildReportCardPDF(info: ReportCardInfo): Promise<Buffer> {
         .font("Helvetica")
         .fillColor("#444")
         .text(info.schoolAddress, { align: "center" });
+    }
+    if (info.affiliationNo) {
+      doc
+        .fontSize(9)
+        .font("Helvetica")
+        .fillColor("#444")
+        .text(`Affiliation No: ${info.affiliationNo}`, { align: "center" });
     }
     doc.moveDown(0.3);
 

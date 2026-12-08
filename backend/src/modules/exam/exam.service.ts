@@ -555,7 +555,7 @@ export const getBulkReportCardsService = async (
 
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
-    select: { name: true, logoUrl: true, address: true, phone: true },
+    select: { name: true, logoUrl: true, address: true, phone: true, affiliationNo: true },
   });
   const classInfo = await prisma.class.findFirst({ where: { id: exam.classId } });
   const academicYear = await prisma.academicYear.findFirst({
@@ -869,7 +869,7 @@ export const getAggregatedReportService = async (
 
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
-    select: { name: true, logoUrl: true, address: true, phone: true },
+    select: { name: true, logoUrl: true, address: true, phone: true, affiliationNo: true },
   });
   const classInfo = await prisma.class.findFirst({ where: { id: anchorExam.classId } });
   const academicYear = await prisma.academicYear.findFirst({
@@ -1505,7 +1505,7 @@ export const getReportCardService = async (
 
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
-    select: { name: true, logoUrl: true, address: true, phone: true },
+    select: { name: true, logoUrl: true, address: true, phone: true, affiliationNo: true },
   });
 
   const classInfo = await prisma.class.findFirst({
@@ -1625,6 +1625,37 @@ export const getReportCardService = async (
 // 13. CONSOLIDATED REPORT CARD (All terms combined)
 //     ✅ FIXED: Added motherName, dob, rollNo, section, photoUrl
 // ─────────────────────────────────────────────────────
+// ── House resolution (House Master → Assigned Classes / Assigned Sections) ──
+// A section listed on a house wins. A class listed on a house applies to the
+// whole class only when that house has not picked specific sections of it.
+const loadHouseContext = async (tenantId: string, classId: string) => {
+  const [houses, classSections] = await Promise.all([
+    prisma.house.findMany({
+      where: { tenantId, isActive: true },
+      select: { name: true, classes: true, sections: true },
+    }),
+    prisma.section.findMany({ where: { tenantId, classId }, select: { id: true } }),
+  ]);
+  return { houses, classSectionIds: new Set(classSections.map((s: any) => String(s.id))) };
+};
+
+const pickHouseName = (
+  ctx: { houses: { name: string; classes: string[]; sections: string[] }[]; classSectionIds: Set<string> },
+  classId: string,
+  sectionId?: string | null
+): string => {
+  if (sectionId) {
+    const bySection = ctx.houses.find((h) => (h.sections || []).map(String).includes(String(sectionId)));
+    if (bySection) return bySection.name;
+  }
+  const byClass = ctx.houses.find(
+    (h) =>
+      (h.classes || []).map(String).includes(String(classId)) &&
+      !(h.sections || []).some((s) => ctx.classSectionIds.has(String(s)))
+  );
+  return byClass?.name || "";
+};
+
 export const getConsolidatedReportService = async (
   studentId: string,
   academicYearId: string,
@@ -1635,7 +1666,7 @@ export const getConsolidatedReportService = async (
   // 1. Get tenant info
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
-    select: { name: true, address: true, logoUrl: true, phone: true },
+    select: { name: true, address: true, logoUrl: true, phone: true, affiliationNo: true },
   });
   if (!tenant) throw new Error("Tenant not found");
 
@@ -1675,6 +1706,9 @@ export const getConsolidatedReportService = async (
     });
     sectionName = section?.name || "";
   }
+
+  // 4.6 House (section-wise, falls back to whole class)
+  const houseName = pickHouseName(await loadHouseContext(tenantId, classId), classId, enrollment?.sectionId);
 
   // 5. Get all exams for this class + academic year
   let exams = await prisma.exam.findMany({
@@ -2008,6 +2042,7 @@ export const getConsolidatedReportService = async (
       address: tenant.address,
       logoUrl: tenant.logoUrl,
       phone: tenant.phone,
+      affiliationNo: tenant.affiliationNo || "",
     },
     student: {
       name: formatStudentName(student.firstName, student.lastName),
@@ -2021,6 +2056,7 @@ export const getConsolidatedReportService = async (
       rollNo: student.rollNumber || "",             // ✅ NEW
       section: sectionName,                         // ✅ NEW
       photoUrl: student.photoUrl || "",             // ✅ NEW
+      house: houseName,
     },
     academicYear: academicYear.name,
     reportScope: scope,
@@ -2085,7 +2121,7 @@ export const getBulkConsolidatedReportsService = async (
   // ── 1. Class/exam-level data — fetched ONCE ──────────────────────────
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
-    select: { name: true, address: true, logoUrl: true, phone: true },
+    select: { name: true, address: true, logoUrl: true, phone: true, affiliationNo: true },
   });
   if (!tenant) throw new Error("Tenant not found");
 
@@ -2095,6 +2131,9 @@ export const getBulkConsolidatedReportsService = async (
   if (!academicYear) throw new Error("Academic year not found");
 
   const classInfo = await prisma.class.findFirst({ where: { id: classId } });
+
+  // House context (House Master → Assigned Classes / Sections) — fetched ONCE
+  const houseCtx = await loadHouseContext(tenantId, classId);
 
   let exams = await prisma.exam.findMany({
     where: { classId, academicYearId, tenantId, isDeleted: false },
@@ -2401,7 +2440,7 @@ export const getBulkConsolidatedReportsService = async (
       const healthRow: any = healthByStudent.get(studentId);
 
       results.push({
-        tenant: { name: tenant.name, address: tenant.address, logoUrl: tenant.logoUrl, phone: tenant.phone },
+        tenant: { name: tenant.name, address: tenant.address, logoUrl: tenant.logoUrl, phone: tenant.phone, affiliationNo: tenant.affiliationNo || "" },
         student: {
           name: formatStudentName(student.firstName, student.lastName),
           admissionNo: student.admissionNo,
@@ -2412,6 +2451,7 @@ export const getBulkConsolidatedReportsService = async (
           rollNo: student.rollNumber || "",
           section: sectionName,
           photoUrl: student.photoUrl || "",
+          house: pickHouseName(houseCtx, classId, enrollment?.sectionId),
         },
         academicYear: academicYear.name,
         reportScope: scope,

@@ -18,7 +18,7 @@ interface SubjectResult {
 }
 
 interface StudentReportData {
-  school: { name: string; address: string; phone?: string; logo?: string; };
+  school: { name: string; address: string; phone?: string; logo?: string; affiliationNo?: string; };
   student: { name: string; admissionNo: string; class: string; section?: string; fatherName: string; motherName?: string; rollNo?: string; dob?: string; photo?: string; };
   exam: { name: string; type: string; academicYear: string; };
   subjects: SubjectResult[];
@@ -82,7 +82,7 @@ const BulkReportCard: React.FC = () => {
         const rawList: any[] = res.data?.data || res.data || [];
         setProgress(80);
         allData = rawList.map((raw) => ({
-          school: { name: raw.tenant?.name || "", address: raw.tenant?.address || "", phone: raw.tenant?.phone || "", logo: raw.tenant?.logoUrl || raw.tenant?.logo || "" },
+          school: { name: raw.tenant?.name || "", address: raw.tenant?.address || "", phone: raw.tenant?.phone || "", logo: raw.tenant?.logoUrl || raw.tenant?.logo || "", affiliationNo: raw.tenant?.affiliationNo || JSON.parse(localStorage.getItem("tenant") || "{}").affiliationNo || "" },
           student: { name: raw.student?.name || "", admissionNo: raw.student?.admissionNo || "", class: raw.student?.className || "", section: raw.student?.section || "", fatherName: raw.student?.fatherName || "", motherName: raw.student?.motherName || "", rollNo: raw.student?.rollNo || "", dob: raw.student?.dob || "", photo: raw.student?.photoUrl || raw.student?.photo || "" },
           exam: { name: raw.exam?.name || "", type: raw.exam?.type || "", academicYear: raw.exam?.academicYear || "" },
           subjects: (raw.subjectMarks || []).map((s: any) => ({ subjectName: s.subjectName || "", maxMarks: s.maxMarks || 0, obtainedMarks: s.marksObtained, grade: s.grade || "-", status: s.status || "-", isAbsent: s.isAbsent || false })),
@@ -102,7 +102,7 @@ const BulkReportCard: React.FC = () => {
             const res = await axios.get(getFullUrl(`/api/exam/${examId}/report-card/${studentIds[i]}`), { headers });
             const raw = res.data?.data || res.data;
             results[i] = {
-              school: { name: raw.tenant?.name || "", address: raw.tenant?.address || "", phone: raw.tenant?.phone || "", logo: raw.tenant?.logoUrl || raw.tenant?.logo || "" },
+              school: { name: raw.tenant?.name || "", address: raw.tenant?.address || "", phone: raw.tenant?.phone || "", logo: raw.tenant?.logoUrl || raw.tenant?.logo || "", affiliationNo: raw.tenant?.affiliationNo || JSON.parse(localStorage.getItem("tenant") || "{}").affiliationNo || "" },
               student: { name: raw.student?.name || "", admissionNo: raw.student?.admissionNo || "", class: raw.student?.className || "", section: raw.student?.section || "", fatherName: raw.student?.fatherName || "", motherName: raw.student?.motherName || "", rollNo: raw.student?.rollNo || "", dob: raw.student?.dob || "", photo: raw.student?.photoUrl || raw.student?.photo || "" },
               exam: { name: raw.exam?.name || "", type: raw.exam?.type || "", academicYear: raw.exam?.academicYear || "" },
               subjects: (raw.subjectMarks || []).map((s: any) => ({ subjectName: s.subjectName || "", maxMarks: s.maxMarks || 0, obtainedMarks: s.marksObtained, grade: s.grade || "-", status: s.status || "-", isAbsent: s.isAbsent || false })),
@@ -195,7 +195,7 @@ const BulkReportCard: React.FC = () => {
   const fillPlaceholder = (text: string, data: StudentReportData, subjectIndex?: number): string => {
     if (!text) return text;
     const map: Record<string, string> = {
-      school_name: data.school.name, school_address: data.school.address, school_phone: data.school.phone || "",
+      school_name: data.school.name, school_address: data.school.address, school_phone: data.school.phone || "", affiliation_no: data.school.affiliationNo || "",
       student_name: data.student.name, name: data.student.name,
       admission_no: data.student.admissionNo, adm_no: data.student.admissionNo,
       class_name: data.student.class, class: data.student.class,
@@ -331,6 +331,7 @@ const BulkReportCard: React.FC = () => {
           <h1 style={{ fontSize: 26, fontWeight: "bold", textTransform: "uppercase", letterSpacing: 2, margin: 0 }}>{data.school.name}</h1>
           <p style={{ fontSize: 13, margin: "2px 0", color: "#333" }}>{data.school.address}</p>
           {data.school.phone && <p style={{ fontSize: 13, margin: 0, color: "#333" }}>Phone No: {data.school.phone}</p>}
+          {data.school.affiliationNo && <p style={{ fontSize: 13, margin: 0, color: "#333" }}>Affiliation No: {data.school.affiliationNo}</p>}
         </div>
         <div style={{ width: 85, flexShrink: 0 }}>
           {data.student.photo && getFullUrl(data.student.photo) ? (

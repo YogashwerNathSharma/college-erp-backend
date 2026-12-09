@@ -547,7 +547,7 @@ export const impersonateTenantService = async (tenantId: string) => {
       impersonatedBy: "SUPER_ADMIN",
     },
     secret,
-    { expiresIn: "2h" }
+    { expiresIn: (process.env.JWT_EXPIRES_IN || "3h") as any }
   );
 
   return {

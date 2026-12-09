@@ -1,6 +1,7 @@
 
 import { getFullUrl } from "../../utils/url";
-import React, { useState, useEffect, useRef } from "react";
+import { expandTemplateElements, fillSubjectPlaceholders, fillGeneralPlaceholders } from "../../utils/reportCardTemplate";
+import React, { useState, useEffect } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { useParams, useSearchParams } from "react-router-dom";
@@ -186,17 +187,8 @@ const BulkReportCard: React.FC = () => {
     };
 
     let result = text;
-    if (subjectIndex !== undefined && data.subjects[subjectIndex]) {
-      const subj = data.subjects[subjectIndex];
-      result = result
-        .replace(/\{\{subject_name\}\}/g, subj.subjectName || "")
-        .replace(/\{\{max_marks\}\}/g, String(subj.maxMarks || ""))
-        .replace(/\{\{marks_obtained\}\}/g, subj.obtainedMarks !== null ? String(subj.obtainedMarks) : "AB")
-        .replace(/\{\{obtained_marks\}\}/g, subj.obtainedMarks !== null ? String(subj.obtainedMarks) : "AB")
-        .replace(/\{\{subject_grade\}\}/g, subj.grade || "")
-        .replace(/\{\{subject_status\}\}/g, subj.status || "");
-    }
-    result = result.replace(/\{\{(\w+)\}\}/g, (match, key) => map[key] !== undefined ? map[key] : match);
+    if (subjectIndex !== undefined && data.subjects[subjectIndex]) result = fillSubjectPlaceholders(result, data.subjects[subjectIndex]);
+    result = fillGeneralPlaceholders(result, map);
     return result;
   };
 
@@ -208,46 +200,9 @@ const BulkReportCard: React.FC = () => {
     const pageH = customTemplate.pageHeight || 1123;
     const pageBg = customTemplate.canvasJSON?.pageBg || "#ffffff";
 
-    const hasSubjectPlaceholder = (el: any) => {
-      const t = el.text || "";
-      return t.includes("{{subject_name}}") || t.includes("{{max_marks}}") || t.includes("{{marks_obtained}}") || t.includes("{{obtained_marks}}");
-    };
+    // Repeat the subject row for every subject (shared with the single report card page)
+    const finalElements = expandTemplateElements(elements, data.subjects.length);
 
-    // Separate subject row elements from others
-    const expandedElements: any[] = [];
-    const subjectRowElements: any[] = [];
-    let subjectRowBaseY = 0;
-    let subjectRowHeight = 30;
-
-    elements.forEach((el: any) => {
-      if (hasSubjectPlaceholder(el)) {
-        if (subjectRowElements.length === 0) {
-          subjectRowBaseY = el.y;
-          subjectRowHeight = el.height || 30;
-        }
-        subjectRowElements.push(el);
-      } else {
-        expandedElements.push(el);
-      }
-    });
-
-    const finalElements: any[] = [];
-    expandedElements.forEach((el: any) => {
-      if (subjectRowElements.length > 0 && el.y > subjectRowBaseY) {
-        const extraRows = Math.max(0, data.subjects.length - 1);
-        finalElements.push({ ...el, y: el.y + (extraRows * subjectRowHeight) });
-      } else {
-        finalElements.push(el);
-      }
-    });
-
-    if (subjectRowElements.length > 0) {
-      data.subjects.forEach((_, sIdx) => {
-        subjectRowElements.forEach((el: any) => {
-          finalElements.push({ ...el, id: `${el.id}_s${sIdx}`, y: subjectRowBaseY + (sIdx * subjectRowHeight), _subjectIndex: sIdx });
-        });
-      });
-    }
 
     return (
       <div key={idx} className="page-break" style={{ width: pageW, minHeight: pageH, position: "relative", background: pageBg, margin: "0 auto", marginBottom: 20 }}>

@@ -5,9 +5,7 @@ import { getFullUrl } from "../../utils/url";
 import {
   FileText,
   Users,
-  TrendingUp,
   Award,
-  BarChart3,
   BookOpen,
   AlertCircle,
 } from "lucide-react";

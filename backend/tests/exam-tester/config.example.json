@@ -1,0 +1,24 @@
+{
+  "baseUrl": "http://localhost:5000",
+  "frontendUrl": "http://localhost:5173",
+  "email": "admin@yourschool.com",
+  "password": "your-admin-password",
+
+  "examId": "",
+  "academicYearId": "",
+
+  "writeExamId": "",
+
+  "teacherEmail": "",
+  "teacherPassword": "",
+  "teacherForeignExamId": "",
+
+  "studentEmail": "",
+  "studentPassword": "",
+  "parentEmail": "",
+  "parentPassword": "",
+
+  "slowMs": 1500,
+  "verySlowMs": 5000,
+  "maxStudents": 3
+}

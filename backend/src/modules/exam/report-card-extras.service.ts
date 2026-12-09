@@ -4,6 +4,7 @@
 
 import prisma from "../../utils/prisma";
 import { resolveReportCardTermNames } from "./report-card-print-data.service";
+import { saveLifeSkillRowsBatched } from "./report-card-bulk.service";
 
 export interface LifeSkillInput {
   skillName: string;
@@ -48,30 +49,7 @@ export const saveLifeSkillsService = async (
   tenantId: string
 ) => {
   const clean = (skills || []).filter((s) => s && s.skillName && s.skillName.trim());
-  for (const s of clean) {
-    await prisma.reportCardLifeSkill.upsert({
-      where: {
-        tenantId_studentId_academicYearId_skillName: {
-          tenantId,
-          studentId,
-          academicYearId,
-          skillName: s.skillName.trim(),
-        },
-      },
-      create: {
-        tenantId,
-        studentId,
-        academicYearId,
-        skillName: s.skillName.trim(),
-        term1Value: s.term1Value ?? null,
-        term2Value: s.term2Value ?? null,
-      },
-      update: {
-        term1Value: s.term1Value ?? null,
-        term2Value: s.term2Value ?? null,
-      },
-    });
-  }
+  await saveLifeSkillRowsBatched(tenantId, academicYearId, clean.map((x) => ({ studentId, ...x })));
   return { saved: clean.length };
 };
 

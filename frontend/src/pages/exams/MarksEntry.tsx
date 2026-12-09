@@ -302,7 +302,7 @@ const MarksEntry: React.FC = () => {
     // subject's max marks first, so FA (out of 20) and SA (out of 60) land on
     // the same scale — e.g. 18/20 = 90% and 54/60 = 90% both match the same band.
     const pct = (marks / maxMarks) * 100;
-    const m = Math.round(pct * 100) / 100;
+    const m = pct; // no rounding — identical to backend calculateGrade
     const band = gradeScale.find(
       (g) => m >= g.minPercentage && m <= g.maxPercentage
     );

@@ -425,15 +425,11 @@ const CreateEditExam: React.FC = () => {
         const examRes = await axios.post(getFullUrl("/api/exam"), payload, { headers });
         const examId = examRes.data?.data?.id;
 
-        // If schedules exist, create them one by one
+        // Create all schedules together (was one after another)
         if (examId && scheduleEntries.length > 0) {
-          for (const sched of scheduleEntries) {
-            await axios.post(
-              getFullUrl("/api/exam/schedule"),
-              { ...sched, examId },
-              { headers }
-            );
-          }
+          await Promise.all(scheduleEntries.map((sched) =>
+            axios.post(getFullUrl("/api/exam/schedule"), { ...sched, examId }, { headers })
+          ));
         }
         toast.success("Exam created successfully with schedule");
       } else {

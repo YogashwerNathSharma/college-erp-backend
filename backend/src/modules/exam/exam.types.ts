@@ -47,10 +47,6 @@ export interface EnterMarksInput {
   marks: MarksInput[];
 }
 
-export interface GenerateResultInput {
-  examId: string;
-}
-
 // ─────────────── NEW TYPES (ADDED) ───────────────
 
 export interface ExamScheduleInput {
@@ -91,14 +87,6 @@ export interface InvigilatorInput {
   examScheduleId: string;
   teacherId: string;
   role: "Chief" | "Assistant";
-}
-
-export interface GradeSettingInput {
-  grade: string;
-  minPercent: number;
-  maxPercent: number;
-  gradePoint: number;
-  remarks?: string;
 }
 
 // ─────────────────────── CUSTOM SEATING (NEW) ───────────────────────

@@ -1,4 +1,3 @@
-// @ts-nocheck
 
 
 // ═══════════════════════════════════════════════════════
@@ -17,12 +16,24 @@ import {
   CustomSeatingInput,
   BulkCreateExamInput,
 } from "./exam.types";
-import { resolveGradeScaleService as resolveGradeScale } from "../grade/grade.service";
+import { resolveGradeScaleService as resolveGradeScale, pickEffectiveScale } from "../grade/grade.service";
+import { findBy, filterBy, debugLog } from "./lookup";
+
 
 // ─────────────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────────────
 const SEATS_PER_BENCH = 3; // Left, Middle, Right
+
+// ─────────────────────────────────────────────────────
+// HELPER: make sure a row belongs to this school before changing it by id.
+// Without this, an admin of school A could edit/delete school B's exam,
+// schedule, question paper or invigilator just by sending its id.
+// ─────────────────────────────────────────────────────
+async function assertOwned(model: string, id: string, tenantId: string, label: string) {
+  const row = await (prisma as any)[model].findFirst({ where: { id, tenantId }, select: { id: true } });
+  if (!row) throw new Error(`${label} not found`);
+}
 
 // ─────────────────────────────────────────────────────
 // HELPER: Build a student's display name without duplication
@@ -101,7 +112,7 @@ function rankPercentForStudent(
   totalMax: number
 ): number {
   // Only (exam, subject) pairs that are on the report count.
-  const allowed = new Set(examSubjectRows.map((es: any) => `${es.examId}|${es.subjectId}`));
+  const allowed = new Set<any>(examSubjectRows.map((es: any) => `${es.examId}|${es.subjectId}`));
   const obtained = (marks || []).reduce((sum: number, m: any) => {
     if (!allowed.has(`${m.examId}|${m.subjectId}`)) return sum;
     if (markAttendanceStatus(m) !== "PRESENT") return sum;
@@ -174,7 +185,7 @@ function selectHalfYearlyExams<T extends { id: string; name?: string | null; sta
     firstSaIndex === -1
       ? chronological.filter((e) => !isSaExamName(e.name))
       : [...chronological.slice(0, firstSaIndex).filter((e) => !isSaExamName(e.name)), chronological[firstSaIndex]];
-  const ids = new Set(picked.map((e) => e.id));
+  const ids = new Set<any>(picked.map((e) => e.id));
   return exams.filter((e) => ids.has(e.id)); // keep caller's original order
 }
 
@@ -420,6 +431,7 @@ export const updateExamService = async (
   data: UpdateExamInput,
   tenantId: string
 ) => {
+  await assertOwned("exam", examId, tenantId, "Exam");
   return prisma.exam.update({
     where: { id: examId },
     data: {
@@ -464,21 +476,21 @@ export const getExamsService = async (
   });
 
   // Resolve class names
-  const classIds = [...new Set(exams.map((e) => e.classId))];
+  const classIds = [...new Set<any>(exams.map((e) => e.classId))];
   const classes = await prisma.class.findMany({
     where: { tenantId, id: { in: classIds } },
   });
 
   // Resolve academic-year (session) names so the exam dropdown can show
   // "FA 1 - Class 6 (2026-27)" and users can tell duplicate-named exams apart.
-  const yearIds = [...new Set(exams.map((e) => e.academicYearId).filter(Boolean))];
+  const yearIds = [...new Set<any>(exams.map((e) => e.academicYearId).filter(Boolean))];
   const years = yearIds.length
     ? await prisma.academicYear.findMany({ where: { id: { in: yearIds } } })
     : [];
 
   return exams.map((exam) => {
-    const cls = classes.find((c) => c.id === exam.classId);
-    const yr = years.find((y) => y.id === exam.academicYearId);
+    const cls = findBy(classes, "id", exam.classId);
+    const yr = findBy(years, "id", exam.academicYearId);
     return {
       ...exam,
       className: cls?.name || "N/A",
@@ -501,7 +513,7 @@ export const getExamByIdService = async (
   if (!exam) throw new Error("Exam not found");
 
   const examSubjects = await prisma.examSubject.findMany({
-    where: { examId, isDeleted: false },
+    where: { examId, tenantId, isDeleted: false },
   });
 
   const subjectIds = examSubjects.map((es) => es.subjectId);
@@ -510,7 +522,7 @@ export const getExamByIdService = async (
   });
 
   const subjectsWithDetails = examSubjects.map((es) => {
-    const subject = subjects.find((s) => s.id === es.subjectId);
+    const subject = findBy(subjects, "id", es.subjectId);
     return {
       ...es,
       subjectName: subject?.name || "Unknown",
@@ -527,6 +539,7 @@ export const deleteExamService = async (
   examId: string,
   tenantId: string
 ) => {
+  await assertOwned("exam", examId, tenantId, "Exam");
   return prisma.exam.update({
     where: { id: examId },
     data: { isDeleted: true, deletedAt: new Date() },
@@ -633,7 +646,7 @@ export const getExamSubjectsService = async (
   });
 
   return examSubjects.map((es) => {
-    const subject = subjects.find((s) => s.id === es.subjectId);
+    const subject = findBy(subjects, "id", es.subjectId);
     return {
       ...es,
       subjectName: subject?.name || "Unknown",
@@ -701,7 +714,7 @@ export const enterMarksService = async (
   // Replace ONLY the students present in this payload. A section teacher
   // saving Section A must never delete Section B's marks for the same exam.
   // Admin Marks Entry sends the whole class, so it still replaces everything.
-  const payloadStudentIds = [...new Set(toCreate.map((m) => m.studentId))];
+  const payloadStudentIds = [...new Set<any>(toCreate.map((m) => m.studentId))];
 
   // Delete + insert run together: if the insert fails, the delete is rolled
   // back, so old marks are never lost on a failed save.
@@ -758,7 +771,7 @@ export const getBulkReportCardsService = async (
     where: { id: { in: subjectIds }, isDeleted: false },
   });
 
-  const subjectSort = new Map(subjects.map((s: any) => [s.id, s]));
+  const subjectSort = new Map<any, any>(subjects.map((s: any) => [s.id, s]));
   examSubjects = [...examSubjects].sort((a: any, b: any) => {
     const sa = subjectSort.get(a.subjectId);
     const sb = subjectSort.get(b.subjectId);
@@ -775,15 +788,10 @@ export const getBulkReportCardsService = async (
   // Speed: all of these are independent → ONE parallel round instead of
   // ~11 sequential DB round trips. Same queries, same results.
   const [
-    examScale, fallbackScale, anyScale, tenant, classInfo, academicYear,
+    examScale, tenant, classInfo, academicYear,
     students, enrollments, allMarks, resultSummaries, resultsOutdated, houseNameByStudent, houseCtx,
   ] = await Promise.all([
     resolveGradeScale(tenantId, examId),
-    prisma.gradeSetting.findMany({
-      where: { tenantId, isDeleted: false, OR: [{ examId: null }, { examId: { isSet: false } }] },
-      orderBy: { minPercent: "desc" },
-    }),
-    prisma.gradeSetting.findMany({ where: { tenantId, isDeleted: false }, orderBy: { minPercent: "desc" } }),
     prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true, logoUrl: true, address: true, phone: true, affiliationNo: true } }),
     prisma.class.findFirst({ where: { tenantId, id: exam.classId } }),
     prisma.academicYear.findFirst({ where: { id: exam.academicYearId, tenantId, isDeleted: false } }),
@@ -803,24 +811,24 @@ export const getBulkReportCardsService = async (
     resolveHouseNames(tenantId, studentIds),
     loadHouseContext(tenantId, exam.classId), // House Master class/section fallback
   ]);
-  // Per-exam scale if configured for this exam, else any configured scale.
-  const gradeSettings = examScale && examScale.length ? examScale : anyScale;
-  const effectiveFallback = fallbackScale.length > 0 ? fallbackScale : (anyScale.length > 0 ? anyScale : gradeSettings);
-  const studentById = new Map(students.map((s: any) => [s.id, s]));
-  const enrollmentByStudent = new Map(enrollments.map((e: any) => [e.studentId, e]));
+  // ONE scale, same as Marks Entry (/api/grade?examId=) — see pickEffectiveScale.
+  const gradeSettings = examScale || [];
+  const effectiveFallback: typeof gradeSettings = [];
+  const studentById = new Map<any, any>(students.map((s: any) => [s.id, s]));
+  const enrollmentByStudent = new Map<any, any>(enrollments.map((e: any) => [e.studentId, e]));
 
-  const sectionIds = [...new Set(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
+  const sectionIds = [...new Set<any>(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
   const sections = sectionIds.length ? await prisma.section.findMany({ where: { tenantId, id: { in: sectionIds } } }) : [];
-  const sectionById = new Map(sections.map((s: any) => [s.id, s]));
+  const sectionById = new Map<any, any>(sections.map((s: any) => [s.id, s]));
 
-  const subjectById = new Map(subjects.map((x: any) => [x.id, x]));
+  const subjectById = new Map<any, any>(subjects.map((x: any) => [x.id, x]));
   const marksByStudent = new Map<string, typeof allMarks>();
   allMarks.forEach((m: any) => {
     if (!marksByStudent.has(m.studentId)) marksByStudent.set(m.studentId, []);
     marksByStudent.get(m.studentId)!.push(m);
   });
 
-  const resultSummaryByStudent = new Map(resultSummaries.map((r: any) => [r.studentId, r]));
+  const resultSummaryByStudent = new Map<any, any>(resultSummaries.map((r: any) => [r.studentId, r]));
 
   // Build each student's report purely in memory — no DB calls in this loop.
   return studentIds
@@ -829,7 +837,7 @@ export const getBulkReportCardsService = async (
       if (!student) return null; // same as "Student not found" — skip silently in bulk
 
       const marks = marksByStudent.get(studentId) || [];
-      const markBySubject = new Map(marks.map((m: any) => [m.subjectId, m]));
+      const markBySubject = new Map<any, any>(marks.map((m: any) => [m.subjectId, m]));
       const resultSummary = resultSummaryByStudent.get(studentId) || null;
       const enrollment = enrollmentByStudent.get(studentId);
       const sectionId = enrollment?.sectionId || exam.sectionId;
@@ -840,7 +848,15 @@ export const getBulkReportCardsService = async (
         const mark = markBySubject.get(es.subjectId);
         const obtained = mark?.marksObtained ?? 0;
         const percent = es.maxMarks > 0 ? (obtained / es.maxMarks) * 100 : 0;
-        const subjectGrade = calculateGrade(percent, gradeSettings, effectiveFallback);
+        // Same rule as Marks Entry: AB / L / M for non-present, no grade
+        // when marks were never entered, else grade of the subject %.
+        const att = markAttendanceStatus(mark);
+        const subjectGrade =
+          mark && att !== "PRESENT"
+            ? (att === "LEAVE" ? "L" : att === "MEDICAL" ? "M" : "AB")
+            : mark?.marksObtained === null || mark?.marksObtained === undefined
+              ? null
+              : calculateGrade(percent, gradeSettings, effectiveFallback);
         return {
           subjectName: subject?.name || "Unknown",
           maxMarks: es.maxMarks,
@@ -1118,10 +1134,10 @@ export const getMarksService = async (
   // that happen to have an enrolled student right now — so the register's
   // Section filter always offers every section of the class.
   const sectionRows = await prisma.section.findMany({
-    where: { classId: exam.classId, tenantId, isActive: true },
+    where: { classId: exam.classId, tenantId, isActive: true, isDeleted: false },
     select: { id: true, name: true },
   });
-  const sectionNameById = new Map(sectionRows.map((s: any) => [s.id, s.name]));
+  const sectionNameById = new Map<any, any>(sectionRows.map((s: any) => [s.id, s.name]));
   const sectionsList = sectionRows
     .map((s: any) => ({ id: s.id, name: s.name }))
     .sort((a: any, b: any) => a.name.localeCompare(b.name));
@@ -1131,11 +1147,11 @@ export const getMarksService = async (
     where: { examId, tenantId, isDeleted: false },
   });
 
-  const markByKey = new Map(existingMarks.map((m: any) => [`${m.studentId}|${m.subjectId}`, m]));
+  const markByKey = new Map<any, any>(existingMarks.map((m: any) => [`${m.studentId}|${m.subjectId}`, m]));
 
   // Build subject list
   const subjectList = examSubjects.map((es) => {
-    const subject = subjects.find((s) => s.id === es.subjectId);
+    const subject = findBy(subjects, "id", es.subjectId);
     return {
       subjectId: es.subjectId,
       subjectName: subject?.name || "Unknown",
@@ -1200,11 +1216,11 @@ export const generateResultService = async (
   const totalMaxMarks = examSubjects.reduce((sum, es) => sum + es.maxMarks, 0);
 
   // Only students of this exam's class (and section, if the exam is section-specific)
-  const enrollWhere = { classId: exam.classId, academicYearId: exam.academicYearId, tenantId, status: "active", isDeleted: false };
+  const enrollWhere: any = { classId: exam.classId, academicYearId: exam.academicYearId, tenantId, status: "active", isDeleted: false };
   if (exam.sectionId) enrollWhere.sectionId = exam.sectionId;
   const enrollments = await prisma.enrollment.findMany({ where: enrollWhere, select: { studentId: true, sectionId: true } });
-  const sectionByStudentForRank = new Map(enrollments.map((e: any) => [e.studentId, e.sectionId]));
-  const allowedStudentIds = new Set(enrollments.map((e) => e.studentId));
+  const sectionByStudentForRank = new Map<any, any>(enrollments.map((e: any) => [e.studentId, e.sectionId]));
+  const allowedStudentIds = new Set<any>(enrollments.map((e) => e.studentId));
 
   const allMarks = (await prisma.marksEntry.findMany({
     where: { examId, tenantId, isDeleted: false },
@@ -1215,7 +1231,7 @@ export const generateResultService = async (
   // subjects) count. Marks of deleted/inactive subjects stay in the DB but
   // must not add to the total — totalMaxMarks only covers active subjects,
   // so counting them pushed the percentage too high (even above 100%).
-  const examSubjectIdSet = new Set(examSubjects.map((es) => es.subjectId));
+  const examSubjectIdSet = new Set<any>(examSubjects.map((es) => es.subjectId));
   const studentMarksMap: Record<string, typeof allMarks> = {};
   allMarks.forEach((m) => {
     if (!examSubjectIdSet.has(m.subjectId)) return;
@@ -1234,17 +1250,8 @@ export const generateResultService = async (
   //   3. any configured scale. Previously every scale of the school was
   //   mixed together here, so Results and the report card could show
   //   different grades for the same percentage.
-  let gradeSettings = await resolveGradeScale(tenantId, examId);
-  const fallbackScale = await prisma.gradeSetting.findMany({
-    where: { tenantId, isDeleted: false, OR: [{ examId: null }, { examId: { isSet: false } }] },
-    orderBy: { minPercent: "desc" },
-  });
-  const anyScale = await prisma.gradeSetting.findMany({
-    where: { tenantId, isDeleted: false },
-    orderBy: { minPercent: "desc" },
-  });
-  if (!gradeSettings || gradeSettings.length === 0) gradeSettings = anyScale;
-  const effectiveFallback = fallbackScale.length > 0 ? fallbackScale : (anyScale.length > 0 ? anyScale : gradeSettings);
+  const gradeSettings = (await resolveGradeScale(tenantId, examId)) || [];
+  const effectiveFallback: typeof gradeSettings = [];
 
   const resultTypeConfig = await prisma.resultType.findFirst({
     where: { tenantId, name: exam.resultType, isDeleted: false },
@@ -1267,7 +1274,7 @@ export const generateResultService = async (
     const subjectGradePoints: number[] = [];
 
     marks.forEach((m) => {
-      const examSubject = examSubjects.find((es) => es.subjectId === m.subjectId);
+      const examSubject = findBy(examSubjects, "subjectId", m.subjectId);
       if (!examSubject) return;
       const subjStatus = subjectResultStatus(m, examSubject.passingMarks);
       if (subjStatus === "PASS") passedSubjects++;
@@ -1400,7 +1407,7 @@ export const getResultsService = async (
         select: { studentId: true, sectionId: true },
       })
     : [];
-  const sectionIds = [...new Set(enrolls.map((e) => e.sectionId).filter(Boolean))];
+  const sectionIds = [...new Set<any>(enrolls.map((e) => e.sectionId).filter(Boolean))];
   const sections = sectionIds.length
     ? await prisma.section.findMany({ where: { tenantId, id: { in: sectionIds } }, select: { id: true, name: true } })
     : [];
@@ -1408,7 +1415,7 @@ export const getResultsService = async (
   const sectionByStudent = new Map(enrolls.map((e) => [e.studentId, e.sectionId]));
 
   return results.map((r) => {
-    const student = students.find((s) => s.id === r.studentId);
+    const student = findBy(students, "id", r.studentId);
     const sid = sectionByStudent.get(r.studentId) || null;
     return {
       ...r,
@@ -1434,7 +1441,7 @@ export const getResultSectionsService = async (examId: string, tenantId: string)
   const exam = await prisma.exam.findFirst({ where: { id: examId, tenantId, isDeleted: false }, select: { classId: true, academicYearId: true, sectionId: true } });
   if (!exam) return { sections: [], enrolledCountBySection: {} };
   const [sections, enrollments] = await Promise.all([
-    prisma.section.findMany({ where: { classId: exam.classId, tenantId, isActive: true }, select: { id: true, name: true } }),
+    prisma.section.findMany({ where: { classId: exam.classId, tenantId, isActive: true, isDeleted: false }, select: { id: true, name: true } }),
     prisma.enrollment.findMany({
       where: { classId: exam.classId, academicYearId: exam.academicYearId, tenantId, status: "active", isDeleted: false, ...(exam.sectionId ? { sectionId: exam.sectionId } : {}) },
       select: { sectionId: true },
@@ -1473,9 +1480,9 @@ const loadHouseContext = async (tenantId: string, classId: string) => {
       where: { tenantId, isActive: true },
       select: { name: true, classes: true, sections: true },
     }),
-    prisma.section.findMany({ where: { tenantId, classId }, select: { id: true } }),
+    prisma.section.findMany({ where: { tenantId, classId, isDeleted: false }, select: { id: true } }),
   ]);
-  return { houses, classSectionIds: new Set(classSections.map((s: any) => String(s.id))) };
+  return { houses, classSectionIds: new Set<any>(classSections.map((s: any) => String(s.id))) };
 };
 
 const pickHouseName = (
@@ -1540,11 +1547,11 @@ async function resolveHouseNames(tenantId: string, studentIds: string[]): Promis
     console.warn("[HOUSE] raw lookup failed:", e?.message);
     return out;
   }
-  const houseIds = [...new Set(docs.map((d) => oid(d.houseId)).filter((x) => /^[a-f0-9]{24}$/i.test(x)))];
+  const houseIds = [...new Set<any>(docs.map((d) => oid(d.houseId)).filter((x) => /^[a-f0-9]{24}$/i.test(x)))];
   const houses = houseIds.length
     ? await prisma.house.findMany({ where: { tenantId, id: { in: houseIds } }, select: { id: true, name: true } })
     : [];
-  const nameById = new Map(houses.map((h: any) => [h.id, h.name]));
+  const nameById = new Map<any, any>(houses.map((h: any) => [h.id, h.name]));
   for (const d of docs) {
     const sid = oid(d._id);
     const cf = d.customFields && typeof d.customFields === "object" ? d.customFields : {};
@@ -1647,25 +1654,16 @@ export const getBulkConsolidatedReportsService = async (
     return ms ? Number(ms.maxMarks) : 0;
   };
 
-  const defaultGradeScale = await prisma.gradeSetting.findMany({
-    where: { tenantId, isDeleted: false, OR: [{ examId: null }, { examId: { isSet: false } }] },
+  // Same scale resolution as Marks Entry / single report card.
+  const allScaleRows = await prisma.gradeSetting.findMany({
+    where: { tenantId, isDeleted: false },
     orderBy: { minPercent: "desc" },
   });
-  const examScaleRows = await prisma.gradeSetting.findMany({
-    where: { tenantId, examId: { not: null }, isDeleted: false },
-    orderBy: { minPercent: "desc" },
-  });
-  const examScaleMap: Record<string, typeof defaultGradeScale> = {};
-  examScaleRows.forEach((row: any) => {
-    if (!examScaleMap[row.examId]) examScaleMap[row.examId] = [] as any;
-    examScaleMap[row.examId].push(row);
-  });
-  const anyConfiguredScale =
-    defaultGradeScale.length > 0 ? defaultGradeScale : (examScaleRows.length > 0 ? examScaleRows : []);
+  const anyConfiguredScale = pickEffectiveScale(allScaleRows as any[], null);
+  const scaleCache = new Map<string, typeof anyConfiguredScale>();
   const scaleForExam = (eId: string) => {
-    if (examScaleMap[eId]?.length) return examScaleMap[eId];
-    if (defaultGradeScale.length) return defaultGradeScale;
-    return anyConfiguredScale;
+    if (!scaleCache.has(eId)) scaleCache.set(eId, pickEffectiveScale(allScaleRows as any[], eId));
+    return scaleCache.get(eId)!;
   };
 
   const examIds = exams.map((e: any) => e.id);
@@ -1678,7 +1676,7 @@ export const getBulkConsolidatedReportsService = async (
     await Promise.all(exams.map((e: any) => resolveExamSubjectRows(e, tenantId)))
   ).flat();
 
-  const allSubjectIds = [...new Set(allExamSubjects.map((es: any) => es.subjectId))];
+  const allSubjectIds = [...new Set<any>(allExamSubjects.map((es: any) => es.subjectId))];
   let allSubjects = await prisma.subject.findMany({
     where: { id: { in: allSubjectIds }, isDeleted: false },
     select: { id: true, name: true, sortOrder: true, createdAt: true },
@@ -1692,7 +1690,7 @@ export const getBulkConsolidatedReportsService = async (
   // Speed: Map lookups instead of .find()/.filter() inside the per-student,
   // per-exam, per-subject loops (was O(students × exams × subjects × rows)).
   const esKey = (examId: string, subjectId: string) => `${examId}|${subjectId}`;
-  const esByKey = new Map(allExamSubjects.map((es: any) => [esKey(es.examId, es.subjectId), es]));
+  const esByKey = new Map<any, any>(allExamSubjects.map((es: any) => [esKey(es.examId, es.subjectId), es]));
   const esByExam = new Map<string, any[]>();
   const esBySubject = new Map<string, any[]>();
   allExamSubjects.forEach((es: any) => {
@@ -1701,8 +1699,8 @@ export const getBulkConsolidatedReportsService = async (
     if (!esBySubject.has(es.subjectId)) esBySubject.set(es.subjectId, []);
     esBySubject.get(es.subjectId)!.push(es);
   });
-  const subjectById = new Map(allSubjects.map((x: any) => [x.id, x]));
-  const schemeMaxByExam = new Map(exams.map((x: any) => [x.id, schemeMaxForExam(x.name)]));
+  const subjectById = new Map<any, any>(allSubjects.map((x: any) => [x.id, x]));
+  const schemeMaxByExam = new Map<any, any>(exams.map((x: any) => [x.id, schemeMaxForExam(x.name)]));
 
   // Rank's class-wide max (identical for every student within this exam
   // set) — computed once instead of inside a per-student loop.
@@ -1718,7 +1716,7 @@ export const getBulkConsolidatedReportsService = async (
     select: { studentId: true, sectionId: true },
   });
   const classStudentIds = enrollments.map((e: any) => e.studentId);
-  const enrollmentByStudent = new Map(enrollments.map((e: any) => [e.studentId, e]));
+  const enrollmentByStudent = new Map<any, any>(enrollments.map((e: any) => [e.studentId, e]));
   // A requested student whose enrollment is not "active" (e.g. left/TC) —
   // still pick up their section for this class+year, as the single card did.
   const missingEnroll = studentIds.filter((id) => !enrollmentByStudent.has(id));
@@ -1769,11 +1767,11 @@ export const getBulkConsolidatedReportsService = async (
   });
   // House names, fetched once for the whole batch (see resolveHouseNames).
   const houseNameByStudent = await resolveHouseNames(tenantId, studentIds);
-  const studentById = new Map(students.map((s: any) => [s.id, s]));
+  const studentById = new Map<any, any>(students.map((s: any) => [s.id, s]));
 
-  const sectionIds = [...new Set(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
+  const sectionIds = [...new Set<any>(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
   const sections = sectionIds.length ? await prisma.section.findMany({ where: { tenantId, id: { in: sectionIds } } }) : [];
-  const sectionById = new Map(sections.map((s: any) => [s.id, s]));
+  const sectionById = new Map<any, any>(sections.map((s: any) => [s.id, s]));
 
   // Life Skills + Health print extras — same resolution as
   // getReportCardPrintExtrasService, but the exam/template/skill-master/
@@ -1794,7 +1792,7 @@ export const getBulkConsolidatedReportsService = async (
     const masters = await prisma.reportCardSkillMaster.findMany({
       where: { tenantId, id: { in: extrasTemplate.skills.map((s: any) => s.skillId) } },
     });
-    const byId = new Map(masters.map((m: any) => [m.id, m.name]));
+    const byId = new Map<any, any>(masters.map((m: any) => [m.id, m.name]));
     skillNames = extrasTemplate.skills.map((s: any) => byId.get(s.skillId)).filter(Boolean) as string[];
   } else if (examForExtras) {
     const masters = await prisma.reportCardSkillMaster.findMany({
@@ -1816,7 +1814,7 @@ export const getBulkConsolidatedReportsService = async (
   const healthRowsAll = await prisma.reportCardHealth.findMany({
     where: { tenantId, studentId: { in: studentIds }, academicYearId },
   });
-  const healthByStudent = new Map(healthRowsAll.map((h: any) => [h.studentId, h]));
+  const healthByStudent = new Map<any, any>(healthRowsAll.map((h: any) => [h.studentId, h]));
 
   const schoolReopenMaster = examForExtras
     ? await prisma.schoolReopenMaster.findFirst({
@@ -1834,7 +1832,7 @@ export const getBulkConsolidatedReportsService = async (
       const enrollment = enrollmentByStudent.get(studentId);
       const sectionName = enrollment?.sectionId ? (sectionById.get(enrollment.sectionId)?.name || "") : "";
       const allMarks = marksByStudent.get(studentId) || [];
-      const markByKey = new Map(allMarks.map((m: any) => [esKey(m.examId, m.subjectId), m]));
+      const markByKey = new Map<any, any>(allMarks.map((m: any) => [esKey(m.examId, m.subjectId), m]));
 
       const examInfo = exams.map((exam: any) => {
         const subjectsForExam = esByExam.get(exam.id) || [];
@@ -1852,7 +1850,7 @@ export const getBulkConsolidatedReportsService = async (
           if (mk && !mk.isAbsent && mk.marksObtained !== null) examObtained += mk.marksObtained;
         });
         const examPct = examMaxForStudent > 0 ? (examObtained / examMaxForStudent) * 100 : 0;
-        const examGrade = calculateGrade(examPct, scaleForExam(exam.id), anyConfiguredScale);
+        const examGrade = calculateGrade(examPct, scaleForExam(exam.id));
         // Same subject rule as Results (Fix 7): ABSENT = fail, LEAVE/MEDICAL
         // not counted, PRESENT passes at >= passing marks. Exam passes only if
         // no subject failed. Nothing entered for this exam → no result yet.
@@ -1893,7 +1891,7 @@ export const getBulkConsolidatedReportsService = async (
           let grade: string | null = null;
           if (marksObtained !== null && maxMarks > 0 && !isAbsent) {
             const percent = (marksObtained / maxMarks) * 100;
-            grade = calculateGrade(percent, scaleForExam(exam.id), anyConfiguredScale);
+            grade = calculateGrade(percent, scaleForExam(exam.id));
           }
           return { examId: exam.id, marks: marksObtained, maxMarks, grade, isAbsent, attendanceStatus };
         });
@@ -2062,8 +2060,8 @@ export const getExamScheduleService = async (
     orderBy: { examDate: "asc" },
   });
 
-  const subjectIds = [...new Set(schedules.map((s) => s.subjectId))];
-  const roomIds = [...new Set(schedules.map((s) => s.roomId).filter(Boolean))];
+  const subjectIds = [...new Set<any>(schedules.map((s) => s.subjectId))];
+  const roomIds = [...new Set<any>(schedules.map((s) => s.roomId).filter(Boolean))];
 
   const [subjects, rooms] = await Promise.all([
     subjectIds.length > 0 ? prisma.subject.findMany({ where: { id: { in: subjectIds } } }) : [],
@@ -2071,8 +2069,8 @@ export const getExamScheduleService = async (
   ]);
 
   return schedules.map((sch) => {
-    const sub = subjects.find((s: any) => s.id === sch.subjectId);
-    const room = rooms.find((r: any) => r.id === sch.roomId);
+    const sub = findBy(subjects, "id", sch.subjectId);
+    const room = findBy(rooms, "id", sch.roomId);
     return {
       ...sch,
       subjectName: (sub as any)?.name || "Unknown",
@@ -2090,6 +2088,7 @@ export const updateExamScheduleService = async (
   data: UpdateExamScheduleInput,
   tenantId: string
 ) => {
+  await assertOwned("examSchedule", scheduleId, tenantId, "Schedule");
   return prisma.examSchedule.update({
     where: { id: scheduleId },
     data: {
@@ -2108,6 +2107,7 @@ export const deleteExamScheduleService = async (
   scheduleId: string,
   tenantId: string
 ) => {
+  await assertOwned("examSchedule", scheduleId, tenantId, "Schedule");
   await prisma.examSchedule.update({
     where: { id: scheduleId },
     data: { isDeleted: true, deletedAt: new Date() },
@@ -2204,7 +2204,7 @@ export const getSeatingByScheduleService = async (
     orderBy: { seatNo: "asc" },
   });
 
-  const studentIds = [...new Set(seatings.map((s: any) => s.studentId))];
+  const studentIds = [...new Set<any>(seatings.map((s: any) => s.studentId))];
   const students = studentIds.length > 0
     ? await prisma.student.findMany({ where: { tenantId, id: { in: studentIds } } })
     : [];
@@ -2217,7 +2217,7 @@ export const getSeatingByScheduleService = async (
     : [];
 
   // Class names
-  const classIds = [...new Set(enrollments.map((e: any) => e.classId))];
+  const classIds = [...new Set<any>(enrollments.map((e: any) => e.classId))];
   const classesData = classIds.length > 0
     ? await prisma.class.findMany({ where: { tenantId, id: { in: classIds } } })
     : [];
@@ -2235,7 +2235,7 @@ export const getSeatingByScheduleService = async (
   }
 
   // Sections
-  const sectionIds = [...new Set(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
+  const sectionIds = [...new Set<any>(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
   const sectionsData = sectionIds.length > 0
     ? await prisma.section.findMany({ where: { tenantId, id: { in: sectionIds } } })
     : [];
@@ -2251,7 +2251,7 @@ export const getSeatingByScheduleService = async (
   }
 
   // Get all rooms used
-  const roomIds = [...new Set(seatings.map((s: any) => s.roomId))];
+  const roomIds = [...new Set<any>(seatings.map((s: any) => s.roomId))];
   const rooms = roomIds.length > 0
     ? await prisma.examRoom.findMany({ where: { id: { in: roomIds } } })
     : [];
@@ -2262,7 +2262,7 @@ export const getSeatingByScheduleService = async (
 
   // Build seats array with room info
   const seats = seatings.map((seat: any) => {
-    const student = students.find((s: any) => s.id === seat.studentId);
+    const student = findBy(students, "id", seat.studentId);
     const classId = studentClassMap[seat.studentId] || "";
     const sectionId = studentSectionMap[seat.studentId] || "";
     return {
@@ -2381,11 +2381,11 @@ export const getAdmitCardService = async (
   let seatNo = "";
   if (schedules.length > 0) {
     const scheduleIds = schedules.map((s: any) => s.id);
-    console.log('[ADMIT-CARD] Looking for seating:', { scheduleIds, studentId, tenantId });
+    debugLog('[ADMIT-CARD] Looking for seating:', { scheduleIds, studentId, tenantId });
     const seating = await prisma.seatingArrangement.findFirst({
       where: { examScheduleId: { in: scheduleIds }, studentId, tenantId, isDeleted: false },
     });
-    console.log('[ADMIT-CARD] Seating found:', seating ? { roomId: seating.roomId, seatNo: seating.seatNo } : 'NONE');
+    debugLog('[ADMIT-CARD] Seating found:', seating ? { roomId: seating.roomId, seatNo: seating.seatNo } : 'NONE');
     if (seating) {
       seatNo = seating.seatNo || "";
       const room = await prisma.examRoom.findFirst({ where: { id: seating.roomId } });
@@ -2401,8 +2401,8 @@ export const getAdmitCardService = async (
   ]);
 
   const schedule = schedules.map((sch: any) => {
-    const sub = subjects.find((s: any) => s.id === sch.subjectId);
-    const room = rooms.find((r: any) => r.id === sch.roomId);
+    const sub = findBy(subjects, "id", sch.subjectId);
+    const room = findBy(rooms, "id", sch.roomId);
     return {
       examDate: sch.examDate,
       startTime: sch.startTime,
@@ -2475,7 +2475,7 @@ export const getAdmitCardsService = async (
     : [];
 
   return admitCards.map((ac: any) => {
-    const student = students.find((s: any) => s.id === ac.studentId);
+    const student = findBy(students, "id", ac.studentId);
     const enrollment = (student as any)?.enrollments?.[0];
     return {
       ...ac,
@@ -2532,7 +2532,7 @@ export const getQuestionPapersService = async (
     : [];
 
   return papers.map((p: any) => {
-    const sub = subjects.find((s: any) => s.id === p.subjectId);
+    const sub = findBy(subjects, "id", p.subjectId);
     return { ...p, subjectName: (sub as any)?.name || "Unknown" };
   });
 };
@@ -2544,6 +2544,7 @@ export const deleteQuestionPaperService = async (
   paperId: string,
   tenantId: string
 ) => {
+  await assertOwned("questionPaper", paperId, tenantId, "Question paper");
   await prisma.questionPaper.update({
     where: { id: paperId },
     data: { isDeleted: true, deletedAt: new Date() },
@@ -2596,7 +2597,7 @@ export const getInvigilatorsService = async (
     : [];
 
   return assignments.map((a: any) => {
-    const teacher = teachers.find((t: any) => t.id === a.teacherId);
+    const teacher = findBy(teachers, "id", a.teacherId);
     return { ...a, teacherName: (teacher as any)?.name || "Unknown" };
   });
 };
@@ -2608,6 +2609,7 @@ export const removeInvigilatorService = async (
   assignmentId: string,
   tenantId: string
 ) => {
+  await assertOwned("invigilatorAssignment", assignmentId, tenantId, "Invigilator assignment");
   await prisma.invigilatorAssignment.update({
     where: { id: assignmentId },
     data: { isDeleted: true },
@@ -2641,11 +2643,11 @@ export const getExamDashboardService = async (
     take: 5,
   });
 
-  const classIds = [...new Set(upcomingExams.map((e) => e.classId))];
+  const classIds = [...new Set<any>(upcomingExams.map((e) => e.classId))];
   const classes = await prisma.class.findMany({ where: { tenantId, id: { in: classIds } } });
 
   const enrichedUpcoming = upcomingExams.map((exam) => {
-    const cls = classes.find((c: any) => c.id === exam.classId);
+    const cls = findBy(classes, "id", exam.classId);
     return { ...exam, className: cls?.name || "N/A" };
   });
 
@@ -2657,7 +2659,7 @@ export const getExamDashboardService = async (
     select: { examId: true, percentage: true, grade: true, status: true, passedSubjects: true, failedSubjects: true, totalSubjects: true },
   });
 
-  const examIdsInScope = [...new Set(summaries.map((s) => s.examId))];
+  const examIdsInScope = [...new Set<any>(summaries.map((s) => s.examId))];
   const examsInScope = examIdsInScope.length
     ? await prisma.exam.findMany({
         where: { id: { in: examIdsInScope }, tenantId, isDeleted: false },
@@ -2665,14 +2667,14 @@ export const getExamDashboardService = async (
       })
     : [];
   const classNamesInScope = await prisma.class.findMany({
-    where: { tenantId, id: { in: [...new Set(examsInScope.map((e) => e.classId))] } },
+    where: { tenantId, id: { in: [...new Set<any>(examsInScope.map((e) => e.classId))] } },
     select: { id: true, name: true },
   });
   const classNameById = new Map(classNamesInScope.map((c) => [c.id, c.name]));
 
   // Pass vs fail per exam
   const examResults = examsInScope.map((exam) => {
-    const rows = summaries.filter((s) => s.examId === exam.id);
+    const rows = filterBy(summaries, "examId", exam.id);
     const pass = rows.filter((r) => r.status === "PASS").length;
     const fail = rows.length - pass;
     const total = rows.length || 1;
@@ -2698,7 +2700,7 @@ export const getExamDashboardService = async (
 
   // Average percentage per exam (used as subject-like bars)
   const subjectPerformance = examsInScope.map((exam) => {
-    const rows = summaries.filter((s) => s.examId === exam.id);
+    const rows = filterBy(summaries, "examId", exam.id);
     const avg = rows.length ? rows.reduce((sum, r) => sum + r.percentage, 0) / rows.length : 0;
     return { subject: exam.name, avgScore: Math.round(avg), fullMark: 100 };
   });
@@ -2713,7 +2715,7 @@ export const getExamDashboardService = async (
     .filter((e) => e.isPublished)
     .slice(0, 5)
     .map((exam) => {
-      const rows = summaries.filter((s) => s.examId === exam.id);
+      const rows = filterBy(summaries, "examId", exam.id);
       const pass = rows.filter((r) => r.status === "PASS").length;
       const avgMarks = rows.length ? rows.reduce((sum, r) => sum + r.percentage, 0) / rows.length : 0;
       return {
@@ -2790,8 +2792,8 @@ export const getExamDashboardService = async (
       prisma.student.findMany({ where: { tenantId, id: { in: tops.map((x) => x.top.studentId) } }, select: { id: true, firstName: true, lastName: true } }),
       prisma.class.findMany({ where: { tenantId, id: { in: tops.map((x) => x.cid) } }, select: { id: true, name: true } }),
     ]);
-    const stById = new Map(topStudents.map((x: any) => [x.id, x]));
-    const clById = new Map(topClasses.map((x: any) => [x.id, x]));
+    const stById = new Map<any, any>(topStudents.map((x: any) => [x.id, x]));
+    const clById = new Map<any, any>(topClasses.map((x: any) => [x.id, x]));
     for (const { cid, top } of tops) {
       const st: any = stById.get(top.studentId);
       const cl: any = clById.get(cid);
@@ -2864,7 +2866,7 @@ const buildSectionMaps = async (
     }
   }
 
-  const sectionIds = [...new Set(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
+  const sectionIds = [...new Set<any>(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
   const sectionRows = sectionIds.length
     ? await prisma.section.findMany({ where: { tenantId, id: { in: sectionIds } }, select: { id: true, name: true } })
     : [];
@@ -2893,7 +2895,7 @@ export const getExamReportsService = async (
       // filtered section-wise on the client.
       const secMaps = await buildSectionMaps(examId, tenantId, studentIds);
       return results.map((r) => {
-        const s = students.find((st: any) => st.id === r.studentId);
+        const s = findBy(students, "id", r.studentId);
         const secId = secMaps.sectionByStudent.get(r.studentId) || null;
         return {
           ...r,
@@ -2915,7 +2917,7 @@ export const getExamReportsService = async (
       const students = await prisma.student.findMany({ where: { tenantId, id: { in: studentIds } } });
       const secMaps = await buildSectionMaps(examId, tenantId, studentIds);
       return results.map((r, i) => {
-        const s = students.find((st: any) => st.id === r.studentId);
+        const s = findBy(students, "id", r.studentId);
         const { rank: _oldRank, ...rest } = r;
         const secId = secMaps.sectionByStudent.get(r.studentId) || null;
         return {
@@ -2945,8 +2947,8 @@ export const getExamReportsService = async (
       const marks = await prisma.marksEntry.findMany({ where: { examId, tenantId, isDeleted: false } });
 
       return examSubjects.map((es) => {
-        const sub = subjects.find((s: any) => s.id === es.subjectId);
-        const subMarks = marks.filter((m) => m.subjectId === es.subjectId);
+        const sub = findBy(subjects, "id", es.subjectId);
+        const subMarks = filterBy(marks, "subjectId", es.subjectId);
         const totalStudents = subMarks.length;
         const passed = subMarks.filter((m) => !m.isAbsent && m.marksObtained >= es.passingMarks).length;
         const highest = subMarks.length > 0 ? Math.max(...subMarks.map((m) => m.marksObtained)) : 0;
@@ -2973,13 +2975,13 @@ export const getExamReportsService = async (
 
     case "attendance": {
       const marks = await prisma.marksEntry.findMany({ where: { examId, tenantId, isDeleted: false } });
-      const studentIds = [...new Set(marks.map((m) => m.studentId))];
+      const studentIds = [...new Set<any>(marks.map((m) => m.studentId))];
       const students = await prisma.student.findMany({ where: { tenantId, id: { in: studentIds } } });
       const examSubjects = await prisma.examSubject.findMany({ where: { examId, tenantId, isDeleted: false } });
 
       return studentIds.map((sid) => {
-        const student = students.find((s: any) => s.id === sid);
-        const studentMarks = marks.filter((m) => m.studentId === sid);
+        const student = findBy(students, "id", sid);
+        const studentMarks = filterBy(marks, "studentId", sid);
         const absentCount = studentMarks.filter((m) => m.isAbsent).length;
         const presentCount = examSubjects.length - absentCount;
         return {
@@ -2997,15 +2999,15 @@ export const getExamReportsService = async (
       const marks = await prisma.marksEntry.findMany({
         where: { examId, tenantId, isDeleted: false, ...(options?.subjectId && { subjectId: options.subjectId }) },
       });
-      const studentIds = [...new Set(marks.map((m) => m.studentId))];
-      const subIds = [...new Set(marks.map((m) => m.subjectId))];
+      const studentIds = [...new Set<any>(marks.map((m) => m.studentId))];
+      const subIds = [...new Set<any>(marks.map((m) => m.subjectId))];
       const [students, subjects] = await Promise.all([
         prisma.student.findMany({ where: { tenantId, id: { in: studentIds } } }),
         prisma.subject.findMany({ where: { id: { in: subIds } } }),
       ]);
       return marks.map((m) => {
-        const student = students.find((s: any) => s.id === m.studentId);
-        const sub = subjects.find((s: any) => s.id === m.subjectId);
+        const student = findBy(students, "id", m.studentId);
+        const sub = findBy(subjects, "id", m.subjectId);
         return {
           studentName: student ? formatStudentName((student as any).firstName, (student as any).lastName) : "Unknown",
           admissionNo: (student as any)?.admissionNo || "",
@@ -3293,7 +3295,7 @@ export const generateCustomSeatingService = async (
   // Rooms to use
   const allRoomIds = (roomIds && roomIds.length > 0) ? roomIds : [roomId];
 
-  console.log("\n🪑 [SEATING] Rooms:", allRoomIds.length, "| Classes:", classIds.length);
+  debugLog("\n🪑 [SEATING] Rooms:", allRoomIds.length, "| Classes:", classIds.length);
 
   // Validate schedule
   const schedule = await prisma.examSchedule.findFirst({
@@ -3346,7 +3348,7 @@ export const generateCustomSeatingService = async (
         },
       });
       actualScheduleId = tempSchedule.id;
-      console.log("🪑 [SEATING] Created temp schedule:", tempSchedule.id, "for exam:", exam.id);
+      debugLog("🪑 [SEATING] Created temp schedule:", tempSchedule.id, "for exam:", exam.id);
     }
   }
   if (!exam) throw new Error("Exam not found. Please create an exam schedule first.");
@@ -3378,12 +3380,12 @@ export const generateCustomSeatingService = async (
           isDeleted: false,
         },
       });
-      console.log("🪑 [SEATING] Used active year fallback:", activeYear.id, "| Enrollments:", enrollments.length);
+      debugLog("🪑 [SEATING] Used active year fallback:", activeYear.id, "| Enrollments:", enrollments.length);
     }
   }
 
   // Deduplicate students (one per studentId)
-  const studentIds = [...new Set(enrollments.map((e: any) => e.studentId))];
+  const studentIds = [...new Set<any>(enrollments.map((e: any) => e.studentId))];
   if (studentIds.length === 0) throw new Error("No students found in selected classes");
 
   const students = await prisma.student.findMany({
@@ -3391,7 +3393,7 @@ export const generateCustomSeatingService = async (
     orderBy: { firstName: "asc" },
   });
 
-  console.log("🪑 [SEATING] Enrollments:", enrollments.length, "| Unique studentIds:", studentIds.length, "| Students found:", students.length);
+  debugLog("🪑 [SEATING] Enrollments:", enrollments.length, "| Unique studentIds:", studentIds.length, "| Students found:", students.length);
   
   // Extra safety: check for duplicate student names (debug)
   const nameCount: Record<string, number> = {};
@@ -3400,7 +3402,7 @@ export const generateCustomSeatingService = async (
     nameCount[name] = (nameCount[name] || 0) + 1;
   });
   const dupes = Object.entries(nameCount).filter(([_, c]) => c > 1);
-  if (dupes.length > 0) console.log("⚠️ [SEATING] Duplicate names:", dupes.map(([n, c]) => n + ":" + c).join(", "));
+  if (dupes.length > 0) debugLog("⚠️ [SEATING] Duplicate names:", dupes.map(([n, c]) => n + ":" + c).join(", "));
 
   // Map student → classId
   const enrollmentMap: Record<string, string> = {};
@@ -3439,15 +3441,16 @@ export const generateCustomSeatingService = async (
   let totalAssigned = 0;
   const roomAssignments: { roomId: string; roomName: string; count: number }[] = [];
 
+  let lastGridSize = 0; // seats in the last room (returned below; was out of scope)
   for (let roomIndex = 0; roomIndex < allRoomIds.length; roomIndex++) {
     if (remainingStudents.length === 0) break;
 
     const currentRoomId = allRoomIds[roomIndex];
-    const roomInfo = roomsData.find((r: any) => r.id === currentRoomId);
+    const roomInfo = findBy(roomsData, "id", currentRoomId);
     // Use actual room capacity from DB; fallback to frontend-provided rows
     const roomCapacity = (roomInfo as any)?.capacity || (rows * SEATS_PER_BENCH);
     const roomBenches = Math.ceil(roomCapacity / SEATS_PER_BENCH);
-    const gridSize = roomBenches * SEATS_PER_BENCH;
+    const gridSize = roomBenches * SEATS_PER_BENCH; lastGridSize = gridSize;
 
     let placed: any[];
     let overflow: any[];
@@ -3497,16 +3500,16 @@ export const generateCustomSeatingService = async (
       count: seatingData.length,
     });
 
-    console.log(`🪑 [SEATING] Room ${roomIndex + 1} (${(roomInfo as any)?.name}): ${seatingData.length}/${gridSize} seats filled`);
+    debugLog(`🪑 [SEATING] Room ${roomIndex + 1} (${(roomInfo as any)?.name}): ${seatingData.length}/${gridSize} seats filled`);
   }
 
   const unassigned = remainingStudents.length;
-  console.log("🪑 [SEATING] DONE! Assigned:", totalAssigned, "| Unassigned:", unassigned);
+  debugLog("🪑 [SEATING] DONE! Assigned:", totalAssigned, "| Unassigned:", unassigned);
 
   // If copyToScheduleIds provided, duplicate same seating to other schedules
   const { copyToScheduleIds } = data;
   if (copyToScheduleIds && copyToScheduleIds.length > 0) {
-    console.log("🪑 [SEATING] Copying to", copyToScheduleIds.length, "other schedules...");
+    debugLog("🪑 [SEATING] Copying to", copyToScheduleIds.length, "other schedules...");
 
     // Get all seating records just created for the primary schedule
     const primaryRecords = await prisma.seatingArrangement.findMany({
@@ -3531,7 +3534,7 @@ export const generateCustomSeatingService = async (
     if (copyData.length > 0) {
       await prisma.seatingArrangement.createMany({ data: copyData });
     }
-    console.log("🪑 [SEATING] Copied to all schedules! Total records:", primaryRecords.length, "x", (copyToScheduleIds.length + 1));
+    debugLog("🪑 [SEATING] Copied to all schedules! Total records:", primaryRecords.length, "x", (copyToScheduleIds.length + 1));
   }
 
   return {
@@ -3542,7 +3545,7 @@ export const generateCustomSeatingService = async (
     unassigned,
     rows,
     cols,
-    gridSize,
+    gridSize: lastGridSize,
     mixClasses,
     classesUsed: classIds.length,
     totalStudents: augmented.length,

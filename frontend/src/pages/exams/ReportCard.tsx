@@ -1,5 +1,6 @@
 
 import { getFullUrl } from "../../utils/url";
+import { expandTemplateElements, fillSubjectPlaceholders, fillGeneralPlaceholders } from "../../utils/reportCardTemplate";
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -319,74 +320,15 @@ const ReportCard: React.FC = () => {
       if (!text) return text;
       let result = text;
       // If this is a repeating subject row, fill subject-specific placeholders
-      if (subjectIndex !== undefined && data.subjects[subjectIndex]) {
-        const subj = data.subjects[subjectIndex];
-        result = result
-          .replace(/\{\{subject_name\}\}/g, subj.subjectName || "")
-          .replace(/\{\{max_marks\}\}/g, String(subj.maxMarks || ""))
-          .replace(/\{\{marks_obtained\}\}/g, subj.obtainedMarks !== null ? String(subj.obtainedMarks) : "AB")
-          .replace(/\{\{obtained_marks\}\}/g, subj.obtainedMarks !== null ? String(subj.obtainedMarks) : "AB")
-          .replace(/\{\{subject_grade\}\}/g, subj.grade || "")
-          .replace(/\{\{subject_status\}\}/g, subj.status || "");
-      }
+      if (subjectIndex !== undefined && data.subjects[subjectIndex]) result = fillSubjectPlaceholders(result, data.subjects[subjectIndex]);
       // Replace all general placeholders
-      result = result.replace(/\{\{(\w+)\}\}/g, (match, key) => {
-        return placeholderMap[key] !== undefined ? placeholderMap[key] : match;
-      });
+      result = fillGeneralPlaceholders(result, placeholderMap);
       return result;
     };
 
-    // Detect repeating subject rows in template elements
-    const hasSubjectPlaceholder = (el: any) => {
-      const text = el.text || "";
-      return text.includes("{{subject_name}}") || text.includes("{{max_marks}}") || text.includes("{{marks_obtained}}") || text.includes("{{obtained_marks}}");
-    };
+    // Repeat the subject row for every subject (shared with the other report card page)
+    const finalElements = expandTemplateElements(elements, data.subjects.length);
 
-    // Expand template: for each element with subject placeholders, create copies for each subject
-    const expandedElements: any[] = [];
-    const subjectRowElements: any[] = [];
-    let subjectRowBaseY = 0;
-    let subjectRowHeight = 30;
-    
-    elements.forEach((el: any) => {
-      if (hasSubjectPlaceholder(el)) {
-        if (subjectRowElements.length === 0) {
-          subjectRowBaseY = el.y;
-          subjectRowHeight = el.height || 30;
-        }
-        subjectRowElements.push(el);
-      } else {
-        expandedElements.push(el);
-      }
-    });
-
-    // Now duplicate subject row elements for each subject
-    const finalElements: any[] = [];
-    let yOffset = 0;
-
-    expandedElements.forEach((el: any) => {
-      // If this element is BELOW the subject rows, shift it down based on actual number of subjects
-      if (subjectRowElements.length > 0 && el.y > subjectRowBaseY) {
-        const extraRows = Math.max(0, data.subjects.length - 1); // -1 because template already has 1 row
-        finalElements.push({ ...el, y: el.y + (extraRows * subjectRowHeight) });
-      } else {
-        finalElements.push(el);
-      }
-    });
-
-    // Insert subject rows
-    if (subjectRowElements.length > 0) {
-      data.subjects.forEach((subj, sIdx) => {
-        subjectRowElements.forEach((el: any) => {
-          finalElements.push({
-            ...el,
-            id: `${el.id}_subj_${sIdx}`,
-            y: subjectRowBaseY + (sIdx * subjectRowHeight),
-            _subjectIndex: sIdx,
-          });
-        });
-      });
-    }
 
     return (
       <div className="min-h-screen bg-gray-100 print:bg-white print:min-h-0">

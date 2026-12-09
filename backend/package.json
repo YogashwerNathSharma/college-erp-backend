@@ -16,6 +16,11 @@
     "map:update": "node scripts/generate-project-map.js",
     "add-feature": "node scripts/add-feature.js",
     "lint": "eslint \"src/**/*.ts\"",
+    "test:exam": "node tests/exam-tester/index.cjs",
+    "test:exam:static": "node tests/exam-tester/index.cjs --static",
+    "test:exam:write": "node tests/exam-tester/index.cjs --write",
+    "test:exam:screens": "node tests/exam-tester/index.cjs --screens",
+    "test:exam:browser": "node tests/exam-tester/index.cjs --browser --screens",
     "lint:fix": "eslint \"src/**/*.ts\" --fix"
   },
   "prisma": {

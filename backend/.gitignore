@@ -3,3 +3,5 @@ node_modules
 dist
 build
 uploads
+tests/exam-tester/config.local.json
+tests/exam-tester/reports/

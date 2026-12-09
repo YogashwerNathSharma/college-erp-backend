@@ -109,6 +109,43 @@ export const bulkSetGradesService = async (
 };
 
 // ─────────────────────────────────────────────────────
+// SINGLE SOURCE OF TRUTH for "which grade scale applies to this exam".
+// Used by Marks Entry (/api/grade?examId=), Report Card, Results and the
+// consolidated card so every screen shows the SAME grade.
+//   1. this exam's own scale
+//   2. tenant default scale (examId = null / missing)
+//   3. last resort: ONE other exam's scale (the most recently created one)
+//      — never all scales mixed together (that produced overlapping bands
+//      and wrong grades).
+// ─────────────────────────────────────────────────────
+export const pickEffectiveScale = <T extends { examId?: string | null; minPercent: number; createdAt?: Date | string | null }>(
+  rows: T[],
+  examId?: string | null
+): T[] => {
+  const scoped = normalizeExamId(examId);
+  const sortDesc = (a: T[]) => [...a].sort((x, y) => y.minPercent - x.minPercent);
+  if (scoped) {
+    const own = rows.filter((r) => r.examId === scoped);
+    if (own.length) return sortDesc(own);
+  }
+  const defaults = rows.filter((r) => !r.examId);
+  if (defaults.length) return sortDesc(defaults);
+  if (!rows.length) return [];
+  const groups = new Map<string, T[]>();
+  rows.forEach((r) => {
+    const k = String(r.examId);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(r);
+  });
+  const newest = (a: T[]) => Math.max(...a.map((r) => (r.createdAt ? new Date(r.createdAt).getTime() : 0)));
+  const best = [...groups.values()].sort((a, b) => newest(b) - newest(a))[0];
+  return sortDesc(best);
+};
+
+const loadTenantScaleRows = (tenantId: string) =>
+  prisma.gradeSetting.findMany({ where: { tenantId, isDeleted: false }, orderBy: { minPercent: "desc" } });
+
+// ─────────────────────────────────────────────────────
 // GET GRADES
 //   No examId        → returns the tenant-wide default scale.
 //   examId provided  → returns that exam's scale if it has one,
@@ -121,43 +158,16 @@ export const getGradesService = async (
   examId?: string | null
 ) => {
   const scopedExamId = normalizeExamId(examId);
+  const rows = await loadTenantScaleRows(tenantId);
 
-  // Default scale request
+  // Default scale request (Grade Settings → Default)
   if (!scopedExamId) {
-    const defaults = await prisma.gradeSetting.findMany({
-      // Match both null examId and legacy rows where the field is absent.
-      where: { tenantId, isDeleted: false, OR: [{ examId: null }, { examId: { isSet: false } }] },
-      orderBy: { minPercent: "desc" },
-    });
-    return defaults.map((g) => ({ ...g, isInherited: false }));
+    return rows.filter((r: any) => !r.examId).map((g) => ({ ...g, isInherited: false }));
   }
 
-  // Exam-specific request
-  const examRows = await prisma.gradeSetting.findMany({
-    where: { tenantId, examId: scopedExamId, isDeleted: false },
-    orderBy: { minPercent: "desc" },
-  });
-
-  if (examRows.length > 0) {
-    return examRows.map((g) => ({ ...g, isInherited: false }));
-  }
-
-  // No per-exam scale yet → inherit the default scale (read-only preview)
-  const defaults = await prisma.gradeSetting.findMany({
-    where: { tenantId, isDeleted: false, OR: [{ examId: null }, { examId: { isSet: false } }] },
-    orderBy: { minPercent: "desc" },
-  });
-  if (defaults.length > 0) {
-    return defaults.map((g) => ({ ...g, isInherited: true }));
-  }
-
-  // Same last-resort fallback the report card uses: any configured scale for
-  // this tenant (bands are percentage-based, so any scale works).
-  const anyScale = await prisma.gradeSetting.findMany({
-    where: { tenantId, isDeleted: false },
-    orderBy: { minPercent: "desc" },
-  });
-  return anyScale.map((g) => ({ ...g, isInherited: true }));
+  // Exam request → exactly the scale the report card will use.
+  const effective = pickEffectiveScale(rows as any[], scopedExamId);
+  return effective.map((g: any) => ({ ...g, isInherited: g.examId !== scopedExamId }));
 };
 
 // ─────────────────────────────────────────────────────
@@ -169,20 +179,8 @@ export const resolveGradeScaleService = async (
   tenantId: string,
   examId?: string | null
 ) => {
-  const scopedExamId = normalizeExamId(examId);
-
-  if (scopedExamId) {
-    const examRows = await prisma.gradeSetting.findMany({
-      where: { tenantId, examId: scopedExamId, isDeleted: false },
-      orderBy: { minPercent: "desc" },
-    });
-    if (examRows.length > 0) return examRows;
-  }
-
-  return prisma.gradeSetting.findMany({
-    where: { tenantId, isDeleted: false, OR: [{ examId: null }, { examId: { isSet: false } }] },
-    orderBy: { minPercent: "desc" },
-  });
+  const rows = await loadTenantScaleRows(tenantId);
+  return pickEffectiveScale(rows as any[], examId);
 };
 
 // ─────────────────────────────────────────────────────
@@ -192,6 +190,9 @@ export const deleteGradeService = async (
   gradeId: string,
   tenantId: string
 ) => {
+  // Only this school's grade row (another school's id → "not found")
+  const own = await prisma.gradeSetting.findFirst({ where: { id: gradeId, tenantId }, select: { id: true } });
+  if (!own) throw new Error("Grade not found");
   return prisma.gradeSetting.update({
     where: { id: gradeId },
     data: { isDeleted: true },

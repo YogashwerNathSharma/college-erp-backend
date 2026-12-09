@@ -9,21 +9,13 @@ import {
   TrendingUp,
   TrendingDown,
   Award,
-  Users,
   BarChart3,
-  ClipboardList,
-  Clock,
   ArrowRight,
-  Plus,
   RefreshCw,
   ChevronRight,
-  PenTool,
   Grid3X3,
   CreditCard,
-  BookOpen,
   Target,
-  Star,
-  Filter,
   LayoutDashboard,
   ClipboardCheck,
 } from "lucide-react";
@@ -39,11 +31,6 @@ import {
   Pie,
   Cell,
   Legend,
-  RadarChart,
-  PolarGrid,
-  PolarAngleAxis,
-  PolarRadiusAxis,
-  Radar,
 } from "recharts";
 
 const API = `${API_BASE_URL}/api`;

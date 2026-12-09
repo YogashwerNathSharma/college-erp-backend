@@ -1,7 +1,8 @@
-// @ts-nocheck
 // seating.service.ts — Production Seating Engine
 
 import prisma from '../../utils/prisma';
+
+import { findBy, filterBy, debugLog } from "./lookup";
 
 export interface BenchPatternEntry {
   benchSlot: number;
@@ -26,7 +27,7 @@ function sortStudentsByRollNo(students: { id: string; admissionNo?: string | nul
 }
 
 export const generateInterleavedSeatingService = async (data: any) => {
-  console.log('[SEATING] generateInterleavedSeatingService called', JSON.stringify({
+  debugLog('[SEATING] generateInterleavedSeatingService called', JSON.stringify({
     examScheduleId: data.examScheduleId,
     classIds: data.classIds,
     roomConfigs: data.roomConfigs,
@@ -41,15 +42,15 @@ export const generateInterleavedSeatingService = async (data: any) => {
   if (!tenantId) throw new Error('tenantId is missing — auth issue');
 
   const schedule = await prisma.examSchedule.findFirst({
-    where: { id: examScheduleId, tenantId },
+    where: { id: examScheduleId, tenantId, isDeleted: false }, // no seating for a deleted subject
   });
-  console.log('[SEATING] schedule:', schedule?.id || 'NOT FOUND');
+  debugLog('[SEATING] schedule:', schedule?.id || 'NOT FOUND');
   if (!schedule) throw new Error(`Exam schedule not found. ID: ${examScheduleId}, tenantId: ${tenantId}`);
 
   const exam = await prisma.exam.findFirst({
     where: { id: schedule.examId, tenantId },
   });
-  console.log('[SEATING] exam:', exam?.id || 'NOT FOUND');
+  debugLog('[SEATING] exam:', exam?.id || 'NOT FOUND');
   if (!exam) throw new Error(`Exam not found for schedule: ${examScheduleId}`);
 
   const academicYearId = data.academicYearId || exam.academicYearId;
@@ -104,33 +105,42 @@ export const generateInterleavedSeatingService = async (data: any) => {
     console.warn('[SEATING] Enrollment query failed:', e.message);
   }
 
-  for (const classId of classIds) {
-    let studentIds: string[] = enrolledByClass.get(classId) || [];
-
-    if (studentIds.length === 0) {
-      try {
-        const students = await prisma.student.findMany({
-          where: { classId, tenantId, isDeleted: false },
-          select: { id: true },
-        });
-        studentIds = students.map((s: any) => s.id);
-      } catch (e: any) {
-        console.warn('[SEATING] Student direct query failed:', e.message);
-      }
-    }
-
-    if (studentIds.length > 0) {
-      const studentData = await prisma.student.findMany({
-        where: { tenantId, id: { in: studentIds }, isDeleted: false },
-        select: { id: true, admissionNo: true },
+  // Speed: was 2 DB queries PER class. Now: classes with no enrollment rows
+  // get ONE fallback query together, and admission numbers for every student
+  // come from ONE query. Same students, same roll-number order.
+  const classesWithoutEnrollment = classIds.filter((cid: string) => !(enrolledByClass.get(cid) || []).length);
+  if (classesWithoutEnrollment.length > 0) {
+    try {
+      const direct = await prisma.student.findMany({
+        where: { classId: { in: classesWithoutEnrollment }, tenantId, isDeleted: false },
+        select: { id: true, classId: true },
       });
+      direct.forEach((st: any) => {
+        if (!enrolledByClass.has(st.classId)) enrolledByClass.set(st.classId, []);
+        enrolledByClass.get(st.classId)!.push(st.id);
+      });
+    } catch (e: any) {
+      console.warn('[SEATING] Student direct query failed:', e.message);
+    }
+  }
+
+  const everyStudentId = [...new Set(classIds.flatMap((cid: string) => enrolledByClass.get(cid) || []))];
+  const admissionNoById = new Map<string, string>();
+  if (everyStudentId.length > 0) {
+    const studentData = await prisma.student.findMany({
+      where: { tenantId, id: { in: everyStudentId }, isDeleted: false },
+      select: { id: true, admissionNo: true },
+    });
+    for (const st of studentData as any[]) admissionNoById.set(st.id, st.admissionNo || '');
+  }
+
+  for (const classId of classIds) {
+    const studentIds: string[] = enrolledByClass.get(classId) || [];
+    if (studentIds.length > 0) {
       const sorted = sortStudentsByRollNo(
-        studentIds.map((id: string) => ({
-          id,
-          admissionNo: studentData.find((s: any) => s.id === id)?.admissionNo || '',
-        }))
+        studentIds.map((id: string) => ({ id, admissionNo: admissionNoById.get(id) || '' }))
       );
-      classQueues.set(classId, sorted.map((s: any) => s.id));
+      classQueues.set(classId, sorted.map((st: any) => st.id));
     }
   }
 
@@ -143,7 +153,7 @@ export const generateInterleavedSeatingService = async (data: any) => {
     );
 
   const deleted = await prisma.seatingArrangement.deleteMany({ where: { examScheduleId, tenantId } });
-  console.log('[SEATING] deleted old records:', deleted.count);
+  debugLog('[SEATING] deleted old records:', deleted.count);
 
   const toCreate: any[] = [];
 
@@ -209,7 +219,7 @@ export const generateInterleavedSeatingService = async (data: any) => {
     }
   }
 
-  console.log('[SEATING] seats to create:', toCreate.length);
+  debugLog('[SEATING] seats to create:', toCreate.length);
 
   if (toCreate.length === 0)
     throw new Error(
@@ -218,7 +228,7 @@ export const generateInterleavedSeatingService = async (data: any) => {
     );
 
   await prisma.seatingArrangement.createMany({ data: toCreate });
-  console.log('[SEATING] createMany done');
+  debugLog('[SEATING] createMany done');
 
   const unassignedCount = Array.from(classQueues.values()).reduce((acc: number, q: any) => acc + q.length, 0);
 
@@ -304,10 +314,11 @@ export const generateWholeExamSeatingService = async (data: any) => {
  * className, sectionName, roomName — for print use.
  */
 export const getSeatingWithDetailsService = async (examScheduleId: string, tenantId: string) => {
-  const seats = await prisma.seatingArrangement.findMany({ where: { examScheduleId, tenantId } });
+  // isDeleted: re-generating a room's seating marks old seats deleted — don't print them
+  const seats = await prisma.seatingArrangement.findMany({ where: { examScheduleId, tenantId, isDeleted: false } });
   if (seats.length === 0) return [];
 
-  const studentIds = [...new Set(seats.map((s: any) => s.studentId).filter(Boolean))];
+  const studentIds = [...new Set<any>(seats.map((s: any) => s.studentId).filter(Boolean))];
   const students = await prisma.student.findMany({
     where: { tenantId, id: { in: studentIds }, isDeleted: false },
     select: { id: true, firstName: true, lastName: true, admissionNo: true, fatherName: true },
@@ -321,28 +332,28 @@ export const getSeatingWithDetailsService = async (examScheduleId: string, tenan
       })
     : [];
 
-  const classIds = [...new Set(enrollments.map((e: any) => e.classId).filter(Boolean))];
+  const classIds = [...new Set<any>(enrollments.map((e: any) => e.classId).filter(Boolean))];
   const clsList = classIds.length > 0
     ? await prisma.class.findMany({ where: { tenantId, id: { in: classIds } }, select: { id: true, name: true } })
     : [];
 
-  const sectionIds = [...new Set(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
+  const sectionIds = [...new Set<any>(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
   const sectionList = sectionIds.length > 0
     ? await prisma.section.findMany({ where: { tenantId, id: { in: sectionIds } }, select: { id: true, name: true } })
     : [];
 
   // Fetch room names
-  const roomIds = [...new Set(seats.map((s: any) => s.roomId).filter(Boolean))];
+  const roomIds = [...new Set<any>(seats.map((s: any) => s.roomId).filter(Boolean))];
   const roomsList = roomIds.length > 0
     ? await prisma.examRoom.findMany({ where: { id: { in: roomIds } }, select: { id: true, name: true } })
     : [];
 
   return seats.map((seat: any) => {
-    const student = students.find((s: any) => s.id === seat.studentId);
-    const enrollment = enrollments.find((e: any) => e.studentId === seat.studentId);
-    const cls = clsList.find((c: any) => c.id === enrollment?.classId);
-    const section = sectionList.find((sec: any) => sec.id === enrollment?.sectionId);
-    const room = roomsList.find((r: any) => r.id === seat.roomId);
+    const student = findBy(students, "id", seat.studentId);
+    const enrollment = findBy(enrollments, "studentId", seat.studentId);
+    const cls = findBy(clsList, "id", enrollment?.classId);
+    const section = findBy(sectionList, "id", enrollment?.sectionId);
+    const room = findBy(roomsList, "id", seat.roomId);
     return {
       ...seat,
       seatNumber: seat.seatNo,
@@ -373,7 +384,7 @@ export const getAttendanceRegisterService = async (examId: string, tenantId: str
   });
   if (schedules.length === 0) throw new Error('No schedules for this exam');
 
-  const subjectIds = [...new Set(schedules.map((s: any) => s.subjectId))];
+  const subjectIds = [...new Set<any>(schedules.map((s: any) => s.subjectId))];
   const subjects = await prisma.subject.findMany({ where: { id: { in: subjectIds } } });
 
   // Use first schedule's seating as the base room plan
@@ -383,7 +394,7 @@ export const getAttendanceRegisterService = async (examId: string, tenantId: str
   });
   if (seats.length === 0) throw new Error('No seating found. Generate seating first.');
 
-  const studentIds = [...new Set(seats.map((s: any) => s.studentId).filter(Boolean))];
+  const studentIds = [...new Set<any>(seats.map((s: any) => s.studentId).filter(Boolean))];
   const students = await prisma.student.findMany({
     where: { tenantId, id: { in: studentIds }, isDeleted: false },
     select: { id: true, firstName: true, lastName: true, admissionNo: true, fatherName: true },
@@ -394,17 +405,17 @@ export const getAttendanceRegisterService = async (examId: string, tenantId: str
     select: { studentId: true, classId: true, sectionId: true },
   });
 
-  const classIds = [...new Set(enrollments.map((e: any) => e.classId).filter(Boolean))];
+  const classIds = [...new Set<any>(enrollments.map((e: any) => e.classId).filter(Boolean))];
   const clsList = classIds.length > 0
     ? await prisma.class.findMany({ where: { tenantId, id: { in: classIds } }, select: { id: true, name: true } })
     : [];
 
-  const sectionIds = [...new Set(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
+  const sectionIds = [...new Set<any>(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
   const sectionList = sectionIds.length > 0
     ? await prisma.section.findMany({ where: { tenantId, id: { in: sectionIds } }, select: { id: true, name: true } })
     : [];
 
-  const roomIds = [...new Set(seats.map((s: any) => s.roomId).filter(Boolean))];
+  const roomIds = [...new Set<any>(seats.map((s: any) => s.roomId).filter(Boolean))];
   const roomsList = await prisma.examRoom.findMany({ where: { id: { in: roomIds } }, select: { id: true, name: true } });
 
   // Group seats by room
@@ -412,10 +423,10 @@ export const getAttendanceRegisterService = async (examId: string, tenantId: str
   for (const seat of seats) {
     const rid = seat.roomId;
     if (!roomMap[rid]) roomMap[rid] = [];
-    const student = students.find((s: any) => s.id === seat.studentId);
-    const enrollment = enrollments.find((e: any) => e.studentId === seat.studentId);
-    const cls = clsList.find((c: any) => c.id === enrollment?.classId);
-    const section = sectionList.find((sec: any) => sec.id === enrollment?.sectionId);
+    const student = findBy(students, "id", seat.studentId);
+    const enrollment = findBy(enrollments, "studentId", seat.studentId);
+    const cls = findBy(clsList, "id", enrollment?.classId);
+    const section = findBy(sectionList, "id", enrollment?.sectionId);
     roomMap[rid].push({
       seatNo: seat.seatNo,
       studentId: seat.studentId,
@@ -428,7 +439,7 @@ export const getAttendanceRegisterService = async (examId: string, tenantId: str
   }
 
   const scheduleInfo = schedules.map((sch: any) => {
-    const sub = subjects.find((s: any) => s.id === sch.subjectId);
+    const sub = findBy(subjects, "id", sch.subjectId);
     return {
       id: sch.id,
       subjectName: (sub as any)?.name || 'Unknown',
@@ -437,7 +448,7 @@ export const getAttendanceRegisterService = async (examId: string, tenantId: str
   });
 
   const rooms = roomIds.map(rid => {
-    const room = roomsList.find((r: any) => r.id === rid);
+    const room = findBy(roomsList, "id", rid);
     const students = (roomMap[rid] || []).sort((a: any, b: any) => {
       // Sort by seatNo string numerically
       return a.seatNo.localeCompare(b.seatNo, undefined, { numeric: true });

@@ -1,4 +1,5 @@
 
+import ExamSelectBox from "./ExamSelectBox";
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -114,18 +115,16 @@ const InvigilatorAssignment: React.FC = () => {
       setSchedules(schedulesData);
 
       // Fetch invigilators for all schedules
-      const allInvigilators: InvigilatorItem[] = [];
-      for (const sch of schedulesData) {
+      // All schedules in parallel (was one request after another)
+      const perSchedule = await Promise.all(schedulesData.map(async (sch: any) => {
         try {
-          const invRes = await axios.get(getFullUrl(`/api/exam/invigilators/${sch.id}`),
-            { headers }
-          );
-          const invData = invRes.data?.data || invRes.data || [];
-          allInvigilators.push(...invData);
+          const invRes = await axios.get(getFullUrl(`/api/exam/invigilators/${sch.id}`), { headers });
+          return (invRes.data?.data || invRes.data || []) as InvigilatorItem[];
         } catch {
-          // Skip if no invigilators
+          return [] as InvigilatorItem[]; // Skip if no invigilators
         }
-      }
+      }));
+      const allInvigilators: InvigilatorItem[] = perSchedule.flat();
       setInvigilators(allInvigilators);
     } catch (error) {
       toast.error("Failed to load schedules");
@@ -215,27 +214,7 @@ const InvigilatorAssignment: React.FC = () => {
         </div>
 
         {/* Exam Selection */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 mb-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Select Exam
-              </label>
-              <select
-                value={selectedExam}
-                onChange={(e) => setSelectedExam(e.target.value)}
-                className="w-full rounded-lg border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 text-sm"
-              >
-                <option value="">-- Select Exam --</option>
-                {exams.map((exam) => (
-                  <option key={exam.id} value={exam.id}>
-                    {exam.name} {exam.class ? `(${exam.class.name})` : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
+        <ExamSelectBox exams={exams} value={selectedExam} onChange={setSelectedExam} />
 
         {selectedExam && (
           <>

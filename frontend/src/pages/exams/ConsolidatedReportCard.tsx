@@ -19,6 +19,7 @@ const PROMOTION_ITEMS = ["Passed and Promoted to Class", "School Reopen"];
 
 
 import { getFullUrl } from "../../utils/url";
+import { ConsolidatedPrintOptions, StudentInfoBlock, ResultStrip, SideTables, RemarkTable } from "./ConsolidatedCardParts";
 import React, { useEffect, useState, useRef } from "react";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
@@ -365,52 +366,12 @@ const ConsolidatedReportCard: React.FC = () => {
 
           <div className="h-6 w-px bg-gray-200" />
 
-          <div className="flex items-center gap-2">
-            <label className="text-sm font-medium text-gray-700">Terms:</label>
-            <select
-              value={scope}
-              onChange={(e) => {
-                const next = new URLSearchParams(searchParams);
-                next.set("scope", e.target.value);
-                setSearchParams(next);
-              }}
-              className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              title="Half Yearly shows FA1, FA2 and SA1 only. Full Year shows every term."
-            >
-              <option value="half-yearly">Half Yearly (FA1, FA2, SA1)</option>
-              <option value="full">Full Year (All Terms)</option>
-            </select>
-          </div>
-
-          <div className="h-6 w-px bg-gray-200" />
-
-          <label className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
-            Fit to Page:
-            <select
-              value={printScale}
-              onChange={(e) => setPrintScale(e.target.value)}
-              className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-              title="Shrinks the printed report so it stays on one A4 page"
-            >
-              <option value="1">100% (original size)</option>
-              <option value="0.95">95%</option>
-              <option value="0.9">90%</option>
-              <option value="0.85">85% (fits one A4 page)</option>
-              <option value="0.8">80%</option>
-            </select>
-          </label>
-
-          <div className="h-6 w-px bg-gray-200" />
-
-          <label className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showWatermark}
-              onChange={(e) => setShowWatermark(e.target.checked)}
-              className="w-4 h-4 accent-primary-600"
-            />
-            Watermark
-          </label>
+          <ConsolidatedPrintOptions
+            scope={scope}
+            onScopeChange={(v) => { const next = new URLSearchParams(searchParams); next.set("scope", v); setSearchParams(next); }}
+            printScale={printScale} setPrintScale={setPrintScale}
+            showWatermark={showWatermark} setShowWatermark={setShowWatermark}
+          />
 
           <label className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
             School Name Color:
@@ -524,31 +485,7 @@ const ConsolidatedReportCard: React.FC = () => {
           </div>
 
           {/* ====== STUDENT INFO ====== */}
-          <div className="student-info-block" style={{ display: "flex", flexWrap: "wrap", fontSize: "16px", fontWeight: 600, lineHeight: "1.7", marginTop: "8px", marginBottom: "6px", border: "1px solid #333", padding: "7px 14px" }}>
-            {[
-              ["Name of the Student", student.name, "Class", `${student.className}${student.section ? ` ${student.section}` : ""}`],
-              ["Admission Number", student.admissionNo, "Roll No.", student.rollNo || ""],
-              ["Date of Birth", student.dob || "", "House", (student as any).house || "NA"],
-              ["Father's Name", student.fatherName, "Mother's Name", student.motherName || ""],
-            ].map(([lLabel, lVal, rLabel, rVal], i) => (
-              <React.Fragment key={i}>
-                {/* Left column widened (50% -> 62%) so a long student name
-                    (up to ~24 characters) always fits on one line without
-                    wrapping. The right column (Class/House/Roll No./Mother's
-                    Name) shifts right accordingly to make room. */}
-                <div style={{ width: "62%", display: "flex", paddingRight: "12px" }}>
-                  <span style={{ width: "170px", fontWeight: "bold" }}>{lLabel}</span>
-                  <span style={{ width: "10px" }}>:</span>
-                  <span style={{ flex: 1, fontWeight: "bold", color: "#1d3b8b", paddingLeft: "6px", whiteSpace: "nowrap" }}>{lVal}</span>
-                </div>
-                <div style={{ width: "38%", display: "flex", paddingLeft: "12px" }}>
-                  <span style={{ width: "135px", fontWeight: "bold" }}>{rLabel}</span>
-                  <span style={{ width: "10px" }}>:</span>
-                  <span style={{ flex: 1, fontWeight: "bold", color: "#1d3b8b", paddingLeft: "6px" }}>{rVal}</span>
-                </div>
-              </React.Fragment>
-            ))}
-          </div>
+          <StudentInfoBlock student={student} />
 
           {/* ====== ACADEMIC ACHIEVEMENTS ====== */}
           <p className="academic-heading" style={{ fontSize: "15px", fontWeight: "bold", margin: "8px 0 6px 0", color: "#1d3b8b", textTransform: "uppercase", letterSpacing: "0.5px" }}>
@@ -709,24 +646,7 @@ const ConsolidatedReportCard: React.FC = () => {
           </div>
 
           {/* ====== RESULT STRIP ====== */}
-          <table className="result-strip-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px", border: "1px solid #333", borderTop: "none" }}>
-            <tbody>
-              <tr style={{ backgroundColor: "#fff", fontWeight: "bold" }}>
-                <td style={{ border: "1px solid #333", padding: "6px 8px", textAlign: "center" }}>Overall Marks</td>
-                <td style={{ border: "1px solid #333", padding: "6px 8px", textAlign: "center" }}>Percentage</td>
-                <td style={{ border: "1px solid #333", padding: "6px 8px", textAlign: "center" }}>Result</td>
-                <td style={{ border: "1px solid #333", padding: "6px 8px", textAlign: "center" }}>Overall Grade</td>
-                <td style={{ border: "1px solid #333", padding: "6px 8px", textAlign: "center" }}>Rank</td>
-              </tr>
-              <tr style={{ fontWeight: "bold", color: "#000", fontSize: "14px" }}>
-                <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.totalMarks} / {grandTotal.totalMaxMarks}</td>
-                <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.percentage}%</td>
-                <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{resultLabel}</td>
-                <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{isGradeOn("final") ? (grandTotal.grade || "—") : "—"}</td>
-                <td style={{ border: "1px solid #333", padding: "7px", textAlign: "center" }}>{grandTotal.rank || ""}</td>
-              </tr>
-            </tbody>
-          </table>
+          <ResultStrip grandTotal={grandTotal} resultLabel={resultLabel} isGradeOn={isGradeOn} />
 
           {/* ====== LIFE SKILLS (left) + HEALTH (right), SIDE BY SIDE ====== */}
           {(() => {
@@ -799,70 +719,14 @@ const ConsolidatedReportCard: React.FC = () => {
                     set to its own row count so all three share that height
                     proportionally to how many rows they each have. */}
                 <div style={{ flex: "2 1 0%", display: "flex", flexDirection: "column", gap: "6px" }}>
-                  {rightTables.map(({ title, rows }, ti) => {
-                    // In the Health table only: pair every two rows onto
-                    // ONE row (Height+Weight, then Blood Group+Dental
-                    // Hygiene) so it renders as a 2x2 grid, like the other
-                    // tables' single column but doubled up. The header
-                    // must span all 4 columns here (not 2) so the paired
-                    // cells never end up outside the table's own box.
-                    const isHealth = title === "Health";
-                    const displayRows: any[] = isHealth
-                      ? rows.reduce((acc: any[], row, idx) => {
-                          if (idx % 2 === 0) acc.push([...row]);
-                          else acc[acc.length - 1].push(...row);
-                          return acc;
-                        }, [])
-                      : rows;
-                    const rowCount = displayRows.length + 1; // +1 header
-                    return (
-                      <table key={title} style={{ ...tableStyle, flex: `${rowCount} 1 0%`, height: "100%" }}>
-                        <tbody style={{ height: "100%" }}>
-                          <tr style={{ height: `${100 / rowCount}%` }}>
-                            <td colSpan={isHealth ? 4 : 2} style={{ ...headerCellStyle, textAlign: "center" }}>{title}</td>
-                          </tr>
-                          {displayRows.map((row, i) => {
-                            if (row.length === 4) {
-                              const [label1, value1, label2, value2] = row;
-                              return (
-                                <tr key={i} style={{ height: `${100 / rowCount}%` }}>
-                                  <td style={{ ...cellStyle, width: "32%", padding: "4px 4px", whiteSpace: "nowrap", fontWeight: 700, verticalAlign: "middle" }}>{label1}</td>
-                                  <td style={{ ...cellStyle, width: "18%", verticalAlign: "middle", textAlign: "center" }}>{value1 || ""}</td>
-                                  <td style={{ ...cellStyle, width: "32%", padding: "4px 4px", whiteSpace: "nowrap", fontWeight: 700, verticalAlign: "middle" }}>{label2}</td>
-                                  <td style={{ ...cellStyle, width: "18%", verticalAlign: "middle", textAlign: "center" }}>{value2 || ""}</td>
-                                </tr>
-                              );
-                            }
-                            const [label, value] = row;
-                            return (
-                              <tr key={i} style={{ height: `${100 / rowCount}%` }}>
-                                <td style={{ ...cellStyle, width: "55%", fontWeight: 600, verticalAlign: "middle" }}>{label}</td>
-                                <td style={{ ...cellStyle, width: "45%", verticalAlign: "middle", textAlign: "center" }}>{value || ""}</td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    );
-                  })}
+                  <SideTables rightTables={rightTables} tableStyle={tableStyle} cellStyle={cellStyle} headerCellStyle={headerCellStyle} />
                 </div>
               </div>
             );
           })()}
 
           {/* ====== CLASS TEACHER'S REMARK — bottom-most, full-width ====== */}
-          <table className="remark-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: "15px", border: "1px solid #333", borderTop: "none", marginTop: "6px" }}>
-            <tbody>
-              <tr>
-                <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "bold", width: "22%", textAlign: "center", backgroundColor: "#fff" }}>
-                  Class Teacher's Remark
-                </td>
-                <td style={{ border: "1px solid #333", padding: "6px 10px", height: "45px", verticalAlign: "top", fontSize: "13px" }}>
-                  {(reportData as any)?.health?.classTeacherRemark || ""}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <RemarkTable reportData={reportData} />
 
           {/* Both signature blocks share the SAME reserved height above
               their line (52px = the Principal's 48px signature image +

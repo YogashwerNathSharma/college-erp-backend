@@ -1,10 +1,10 @@
-// @ts-nocheck
 // ═══════════════════════════════════════════════════════════════════════════
 // bulk-admit-cards.service.ts — Fast bulk admit card fetch (all in one query)
 // ═══════════════════════════════════════════════════════════════════════════
 
 import prisma from '../../utils/prisma';
 
+import { findBy, filterBy } from "./lookup";
 // ─────────────────────────────────────────────────
 // SERVICE: Get all admit cards for an exam term (bulk)
 // classId optional → filter by class
@@ -51,13 +51,15 @@ export const getBulkAdmitCardsService = async (data: {
   const examIds = exams.map(e => e.id);
 
   // 2. Get all admit cards
+  // isDeleted: generating admit cards again marks the old ones deleted —
+  // without this filter students got duplicate cards in bulk print.
   const admitCards = await prisma.admitCard.findMany({
-    where: { examId: { in: examIds }, tenantId },
+    where: { examId: { in: examIds }, tenantId, isDeleted: false },
   });
 
   if (admitCards.length === 0) return [];
 
-  const studentIds = [...new Set(admitCards.map(ac => ac.studentId))];
+  const studentIds = [...new Set<any>(admitCards.map(ac => ac.studentId))];
 
   // 3. Batch fetch all students. NOTE: class/section live on ENROLLMENT, not on
   // the Student model (Student has no classId/sectionId column). We pull the
@@ -100,13 +102,14 @@ export const getBulkAdmitCardsService = async (data: {
   }
 
   // 5. Batch fetch schedules for all exams
+  // isDeleted: a deleted schedule (subject) must not print on the admit card
   const allSchedules = await prisma.examSchedule.findMany({
-    where: { examId: { in: examIds }, tenantId },
+    where: { examId: { in: examIds }, tenantId, isDeleted: false },
     orderBy: { examDate: 'asc' },
   });
 
-  const subjectIds = [...new Set(allSchedules.map(s => s.subjectId).filter(Boolean))];
-  const roomIds = [...new Set(allSchedules.map(s => s.roomId).filter(Boolean))];
+  const subjectIds = [...new Set<any>(allSchedules.map(s => s.subjectId).filter(Boolean))];
+  const roomIds = [...new Set<any>(allSchedules.map(s => s.roomId).filter(Boolean))];
 
   const [subjects, rooms] = await Promise.all([
     prisma.subject.findMany({ where: { id: { in: subjectIds } }, select: { id: true, name: true } }),
@@ -134,15 +137,15 @@ export const getBulkAdmitCardsService = async (data: {
       })
     : [];
   // Fetch seating room names
-  const seatingRoomIds = [...new Set(seatings.map(s => s.roomId).filter(Boolean))];
+  const seatingRoomIds = [...new Set<any>(seatings.map(s => s.roomId).filter(Boolean))];
   const seatingRooms = seatingRoomIds.length > 0
     ? await prisma.examRoom.findMany({ where: { id: { in: seatingRoomIds } }, select: { id: true, name: true } })
     : [];
 
   // 8. Assemble result
   return admitCards.map(ac => {
-    const student = students.find(s => s.id === ac.studentId);
-    const exam = exams.find(e => e.id === ac.examId);
+    const student = findBy(students, "id", ac.studentId);
+    const exam = findBy(exams, "id", ac.examId);
     const enr = enrollmentByStudent[ac.studentId] || { className: "", sectionName: "" };
     const cls = enr.className ? { name: enr.className } : null;
     const sec = enr.sectionName ? { name: enr.sectionName } : null;
@@ -151,14 +154,14 @@ export const getBulkAdmitCardsService = async (data: {
     // Find seating for this student (from any schedule of this exam)
     const examScheduleIds = examSchedules.map(s => s.id);
     const studentSeating = seatings.find(s => s.studentId === ac.studentId && examScheduleIds.includes(s.examScheduleId));
-    const seatingRoom = studentSeating ? seatingRooms.find(r => r.id === studentSeating.roomId) : null;
+    const seatingRoom = studentSeating ? findBy(seatingRooms, "id", studentSeating.roomId) : null;
 
     const schedule = examSchedules.map(sch => ({
       examDate: sch.examDate?.toISOString() || '',
       startTime: sch.startTime || '',
       endTime: sch.endTime || '',
-      subject: subjects.find(s => s.id === sch.subjectId) || { name: '' },
-      room: rooms.find(r => r.id === sch.roomId) || { name: '' },
+      subject: findBy(subjects, "id", sch.subjectId) || { name: '' },
+      room: findBy(rooms, "id", sch.roomId) || { name: '' },
     }));
 
     return {

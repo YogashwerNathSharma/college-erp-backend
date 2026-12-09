@@ -3,7 +3,6 @@
 // ═══════════════════════════════════════════════════════
 
 import express from "express";
-import prisma from "../../utils/prisma";
 import {
   createExam,
   updateExam,
@@ -44,13 +43,6 @@ import {
   bulkCreateExam,
 } from "./exam.controller";
 import {
-  generateInterleavedSeatingService,
-  generateWholeExamSeatingService,
-  getSeatingWithDetailsService,
-  getAttendanceRegisterService,
-} from "./seating.service";
-import { getBulkAdmitCardsService } from "./bulk-admit-cards.service";
-import {
   getReportCardExtras,
   saveLifeSkills,
   saveHealth,
@@ -70,202 +62,170 @@ import {
   saveBulkLifeSkills,
 } from "./report-card-bulk.controller";
 import { saveStudentMarks } from "./marks-student.controller";
+import {
+  generateInterleavedSeating,
+  generateWholeExamSeating,
+  getSeatingDetail,
+  getAttendanceRegister,
+  getBulkAdmitCards,
+  deleteAdmitCards,
+} from "./exam-misc.controller";
+import { teacherExamGuard, teacherStudentGuard } from "./exam-teacher-scope.middleware";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
 import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
 import { allowRoles } from "../../middleware/role.middleware";
-import { requirePermission } from "../../middleware/permission.middleware";
+import { requirePermission, requireAnyPermission } from "../../middleware/permission.middleware";
 
 const router = express.Router();
 
-// Apply auth + tenant + academic year middleware
-router.use(authMiddleware, resolveTenant, resolveAcademicYear);
+// Exam module is staff-only. Students and parents read their OWN marks via
+// /api/student-portal/* and /api/parent/child/:id/* — never these routes, so
+// blocking them here stops a student opening another student's report card.
+const staffOnly = (req: any, res: any, next: any) => {
+  const role = String(req.user?.role || "").toUpperCase();
+  if (role === "STUDENT" || role === "PARENT") {
+    return res.status(403).json({ success: false, message: "Forbidden: exam module is for staff only" });
+  }
+  next();
+};
+
+// Shared permission guards
+const canViewMarks = requirePermission("marks.view");
+const canViewExams = requireAnyPermission("exams.view", "marks.view");
+
+// Apply auth + tenant + academic year + staff-only ONCE for every route below
+// (per-route authMiddleware was running a second time on each request).
+router.use(authMiddleware, resolveTenant, resolveAcademicYear, staffOnly);
 
 // ═══════════════════════════════════════════════════════
 // STATIC ROUTES FIRST (before :id routes)
 // ═══════════════════════════════════════════════════════
 
-router.get("/", authMiddleware, requirePermission("marks.view"), getExams);
-router.post("/", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), createExam);
+router.get("/", requirePermission("marks.view"), getExams);
+router.post("/", allowRoles("ADMIN", "SUPER_ADMIN"), createExam);
 
-router.get("/dashboard", authMiddleware, requirePermission("marks.view"), getExamDashboard);
+router.get("/dashboard", requirePermission("marks.view"), getExamDashboard);
 
 // Bulk Create Exam (All Classes + Schedule at once)
-router.post("/bulk-create", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), bulkCreateExam);
-router.get("/reports", authMiddleware, requirePermission("marks.view"), getExamReports);
+router.post("/bulk-create", allowRoles("ADMIN", "SUPER_ADMIN"), bulkCreateExam);
+router.get("/reports", requirePermission("marks.view"), getExamReports);
 
-router.post("/subjects", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), addExamSubjects);
-router.post("/marks", authMiddleware, requirePermission("marks.entry"), enterMarks);
+router.post("/subjects", allowRoles("ADMIN", "SUPER_ADMIN"), addExamSubjects);
+router.post("/marks", requirePermission("marks.entry"), teacherExamGuard, enterMarks);
 
-router.get("/consolidated-report/:studentId", authMiddleware, requirePermission("marks.view"), getConsolidatedReport);
-router.get("/consolidated-report-bulk", authMiddleware, requirePermission("marks.view"), getBulkConsolidatedReport);
+router.get("/consolidated-report/:studentId", requirePermission("marks.view"), teacherStudentGuard, getConsolidatedReport);
+router.get("/consolidated-report-bulk", requirePermission("marks.view"), teacherStudentGuard, getBulkConsolidatedReport);
+router.post("/consolidated-report-bulk", requirePermission("marks.view"), teacherStudentGuard, getBulkConsolidatedReport);
 
 // Report card extras: Life Skills + Health (DB-backed, per student per session)
-router.get("/report-card-extras/:studentId", authMiddleware, requirePermission("marks.view"), getReportCardExtras);
-router.post("/report-card-extras/:studentId/life-skills", authMiddleware, requirePermission("marks.entry"), saveLifeSkills);
-router.post("/report-card-extras/:studentId/health", authMiddleware, requirePermission("marks.entry"), saveHealth);
+router.get("/report-card-extras/:studentId", requirePermission("marks.view"), teacherStudentGuard, getReportCardExtras);
+router.post("/report-card-extras/:studentId/life-skills", requirePermission("marks.entry"), teacherStudentGuard, saveLifeSkills);
+router.post("/report-card-extras/:studentId/health", requirePermission("marks.entry"), teacherStudentGuard, saveHealth);
 
 // Skill master (admin-managed list of report card life skills)
-router.get("/report-card-skills", authMiddleware, requirePermission("marks.view"), listSkillMasters);
-router.post("/report-card-skills", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), createSkillMaster);
-router.put("/report-card-skills/:id", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), updateSkillMaster);
+router.get("/report-card-skills", requirePermission("marks.view"), listSkillMasters);
+router.post("/report-card-skills", allowRoles("ADMIN", "SUPER_ADMIN"), createSkillMaster);
+router.put("/report-card-skills/:id", allowRoles("ADMIN", "SUPER_ADMIN"), updateSkillMaster);
 
 // Report card template per exam (layout + ordered skills)
-router.get("/:examId/report-card-template", authMiddleware, requirePermission("marks.view"), getTemplateByExam);
-router.put("/:examId/report-card-template", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), upsertTemplate);
-router.put("/report-card-template/:templateId/skills", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), setTemplateSkills);
+router.get("/:examId/report-card-template", requirePermission("marks.view"), teacherExamGuard, getTemplateByExam);
+router.put("/:examId/report-card-template", allowRoles("ADMIN", "SUPER_ADMIN"), upsertTemplate);
+router.put("/report-card-template/:templateId/skills", allowRoles("ADMIN", "SUPER_ADMIN"), setTemplateSkills);
 
 // Bulk life-skill entry for a whole exam (class-wide, Marks Entry style)
-router.get("/report-card-bulk/:examId", authMiddleware, requirePermission("marks.view"), getBulkLifeSkills);
-router.post("/report-card-bulk/:examId", authMiddleware, requirePermission("marks.entry"), saveBulkLifeSkills);
+router.get("/report-card-bulk/:examId", requirePermission("marks.view"), teacherExamGuard, getBulkLifeSkills);
+router.post("/report-card-bulk/:examId", requirePermission("marks.entry"), teacherExamGuard, saveBulkLifeSkills);
 
 // Save marks for ONE student only (other students are not touched)
-router.post("/:id/marks/student", authMiddleware, requirePermission("marks.entry"), saveStudentMarks);
+router.post("/:id/marks/student", requirePermission("marks.entry"), teacherExamGuard, saveStudentMarks);
 
 // Exam Schedule
-router.post("/schedule", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), createExamSchedule);
-router.put("/schedule/:scheduleId", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), updateExamSchedule);
-router.delete("/schedule/:scheduleId", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), deleteExamSchedule);
+router.post("/schedule", allowRoles("ADMIN", "SUPER_ADMIN"), createExamSchedule);
+router.put("/schedule/:scheduleId", allowRoles("ADMIN", "SUPER_ADMIN"), updateExamSchedule);
+router.delete("/schedule/:scheduleId", allowRoles("ADMIN", "SUPER_ADMIN"), deleteExamSchedule);
 
 // ─────────────────────────────────────────────────────────────
 // SEATING ROUTES
 // ─────────────────────────────────────────────────────────────
-router.post("/seating/generate", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), generateSeating);
-router.post("/seating/generate-custom", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), generateCustomSeating);
-router.post("/seating/ai-arrange", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), aiArrangeSeating);
+router.post("/seating/generate", allowRoles("ADMIN", "SUPER_ADMIN"), generateSeating);
+router.post("/seating/generate-custom", allowRoles("ADMIN", "SUPER_ADMIN"), generateCustomSeating);
+router.post("/seating/ai-arrange", allowRoles("ADMIN", "SUPER_ADMIN"), aiArrangeSeating);
 
 // Single schedule interleaved seating
 router.post(
   "/seating/generate-interleaved",
-  authMiddleware,
   allowRoles("ADMIN", "SUPER_ADMIN"),
-  async (req: any, res: any) => {
-    try {
-      const tenantId = req.user?.tenantId;
-      const result = await generateInterleavedSeatingService({ ...req.body, tenantId });
-      res.json({ success: true, data: result });
-    } catch (error: any) {
-      console.error("INTERLEAVED SEATING ERROR:", error);
-      res.status(500).json({ success: false, message: error.message || "Error generating seating" });
-    }
-  }
+  generateInterleavedSeating
 );
 
 // Whole-exam seating — generates same plan for ALL subject schedules at once
 router.post(
   "/seating/generate-whole-exam",
-  authMiddleware,
   allowRoles("ADMIN", "SUPER_ADMIN"),
-  async (req: any, res: any) => {
-    try {
-      const tenantId = req.user?.tenantId;
-      const result = await generateWholeExamSeatingService({ ...req.body, tenantId });
-      res.json({ success: true, data: result });
-    } catch (error: any) {
-      console.error("WHOLE EXAM SEATING ERROR:", error);
-      res.status(500).json({ success: false, message: error.message || "Error generating whole-exam seating" });
-    }
-  }
+  generateWholeExamSeating
 );
 
 // Get seating with full student details (enriched — includes fatherName, sectionName)
 router.get(
   "/seating-detail/:scheduleId",
-  authMiddleware,
-  async (req: any, res: any) => {
-    try {
-      const tenantId = req.user?.tenantId;
-      const { scheduleId } = req.params;
-      const seats = await getSeatingWithDetailsService(scheduleId, tenantId);
-      res.json({ success: true, data: seats });
-    } catch (error: any) {
-      res.status(500).json({ success: false, message: error.message });
-    }
-  }
+  canViewExams,
+  getSeatingDetail
 );
 
-router.get("/seating/:scheduleId", authMiddleware, getSeatingBySchedule);
+router.get("/seating/:scheduleId", canViewExams, getSeatingBySchedule);
 
 // Attendance register — room-wise list with all subject dates as columns
 router.get(
   "/attendance-register/:examId",
-  authMiddleware,
-  async (req: any, res: any) => {
-    try {
-      const tenantId = req.user?.tenantId;
-      const { examId } = req.params;
-      const data = await getAttendanceRegisterService(examId, tenantId);
-      res.json({ success: true, data });
-    } catch (error: any) {
-      console.error("ATTENDANCE REGISTER ERROR:", error);
-      res.status(500).json({ success: false, message: error.message || "Error fetching attendance register" });
-    }
-  }
+  canViewExams,
+  teacherExamGuard,
+  getAttendanceRegister
 );
 
 // ─────────────────────────────────────────────────────────────
 // ADMIT CARD ROUTES
 // ─────────────────────────────────────────────────────────────
-router.post("/admit-cards/generate", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), generateAdmitCards);
+router.post("/admit-cards/generate", allowRoles("ADMIN", "SUPER_ADMIN"), generateAdmitCards);
 
 router.get(
   "/admit-cards/bulk",
-  authMiddleware,
-  async (req: any, res: any) => {
-    try {
-      const tenantId = req.user?.tenantId;
-      const { examName, classId } = req.query as { examName: string; classId?: string };
-      if (!examName) return res.status(400).json({ success: false, message: "examName is required" });
-      const data = await getBulkAdmitCardsService({ examName, classId, tenantId });
-      res.json({ success: true, data });
-    } catch (error: any) {
-      console.error("BULK ADMIT CARDS ERROR:", error);
-      res.status(500).json({ success: false, message: error.message || "Error fetching bulk admit cards" });
-    }
-  }
+  canViewExams,
+  getBulkAdmitCards
 );
 
 // Question Papers
-router.post("/question-papers", authMiddleware, allowRoles("ADMIN", "TEACHER", "SUPER_ADMIN"), uploadQuestionPaper);
-router.delete("/question-papers/:paperId", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), deleteQuestionPaper);
+router.post("/question-papers", allowRoles("ADMIN", "TEACHER", "SUPER_ADMIN"), uploadQuestionPaper);
+router.delete("/question-papers/:paperId", allowRoles("ADMIN", "SUPER_ADMIN"), deleteQuestionPaper);
 
 // Invigilators
-router.post("/invigilators", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), assignInvigilator);
-router.get("/invigilators/:scheduleId", authMiddleware, getInvigilators);
-router.delete("/invigilators/:assignmentId", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), removeInvigilator);
+router.post("/invigilators", allowRoles("ADMIN", "SUPER_ADMIN"), assignInvigilator);
+router.get("/invigilators/:scheduleId", canViewExams, getInvigilators);
+router.delete("/invigilators/:assignmentId", allowRoles("ADMIN", "SUPER_ADMIN"), removeInvigilator);
 
 // ═══════════════════════════════════════════════════════
 // DYNAMIC :id ROUTES (AFTER all static routes)
 // ═══════════════════════════════════════════════════════
 
-router.get("/:id", authMiddleware, getExamById);
-router.put("/:id", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), updateExam);
-router.delete("/:id", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), deleteExam);
-router.patch("/:id/move", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), moveExam);
+router.get("/:id", canViewExams, teacherExamGuard, getExamById);
+router.put("/:id", allowRoles("ADMIN", "SUPER_ADMIN"), updateExam);
+router.delete("/:id", allowRoles("ADMIN", "SUPER_ADMIN"), deleteExam);
+router.patch("/:id/move", allowRoles("ADMIN", "SUPER_ADMIN"), moveExam);
 
-router.get("/:id/subjects", authMiddleware, getExamSubjects);
-router.get("/:id/marks", authMiddleware, getMarks);
-router.post("/:id/generate-results", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), generateResults);
-router.get("/:id/results", authMiddleware, getResults);
-router.get("/:examId/report-card/:studentId", authMiddleware, getReportCard);
-router.get("/:examId/report-cards-bulk", authMiddleware, getBulkReportCards);
-router.get("/:examId/aggregated-report/:studentId", authMiddleware, getAggregatedReport);
-router.get("/:id/schedule", authMiddleware, getExamSchedule);
+router.get("/:id/subjects", canViewExams, teacherExamGuard, getExamSubjects);
+router.get("/:id/marks", canViewMarks, teacherExamGuard, getMarks);
+router.post("/:id/generate-results", allowRoles("ADMIN", "SUPER_ADMIN"), generateResults);
+router.get("/:id/results", canViewMarks, teacherExamGuard, getResults);
+router.get("/:examId/report-card/:studentId", canViewMarks, teacherExamGuard, getReportCard);
+router.get("/:examId/report-cards-bulk", canViewMarks, teacherExamGuard, getBulkReportCards);
+router.get("/:examId/aggregated-report/:studentId", canViewMarks, teacherExamGuard, getAggregatedReport);
+router.get("/:id/schedule", canViewExams, teacherExamGuard, getExamSchedule);
 
-router.get("/:id/admit-cards", authMiddleware, getAdmitCards);
-router.get("/:examId/admit-card/:studentId", authMiddleware, getAdmitCard);
+router.get("/:id/admit-cards", canViewExams, teacherExamGuard, getAdmitCards);
+router.get("/:examId/admit-card/:studentId", canViewExams, teacherExamGuard, getAdmitCard);
 
-router.delete("/:id/admit-cards", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), async (req: any, res: any) => {
-  try {
-    const tenantId = req.user?.tenantId;
-    const examId = req.params.id;
-    const result = await prisma.admitCard.deleteMany({ where: { examId, tenantId } });
-    res.json({ success: true, message: `Deleted ${result.count} admit cards`, count: result.count });
-  } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-});
+router.delete("/:id/admit-cards", allowRoles("ADMIN", "SUPER_ADMIN"), deleteAdmitCards);
 
-router.get("/:id/question-papers", authMiddleware, getQuestionPapers);
+router.get("/:id/question-papers", canViewExams, teacherExamGuard, getQuestionPapers);
 
 export default router;

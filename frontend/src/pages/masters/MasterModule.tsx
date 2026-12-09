@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import MasterTable from "./MasterTable";
 import MasterForm from "./MasterForm";
+import AssignHousePage from "../students/AssignHousePage";
 import BulkAddForm from "./BulkAddForm";
 
 const RECENT_COLORS = [
@@ -54,6 +55,31 @@ interface FieldConfig { name: string; label: string; type: string; required?: bo
 interface PaginationInfo { page: number; limit: number; total: number; totalPages: number; hasNext: boolean; hasPrev: boolean; }
 
 function getEffectiveFields(modelKey: string, configuredFields: FieldConfig[]): FieldConfig[] {
+  const libraryFallbacks: Record<string, FieldConfig[]> = {
+    "language-master": [
+      { name: "name", label: "Language", type: "text", required: true },
+      { name: "code", label: "Code", type: "text", placeholder: "en, hi, mr" },
+    ],
+    "rack-master": [
+      { name: "name", label: "Rack Name/Number", type: "text", required: true },
+      { name: "location", label: "Location", type: "text", required: true },
+      { name: "capacity", label: "Capacity (books)", type: "number", required: true },
+    ],
+    "shelf-master": [
+      { name: "name", label: "Shelf Name", type: "text", required: true },
+      { name: "rackId", label: "Rack No.", type: "lookup", required: true, lookupUrl: "/api/masters/rack-master/dropdown", lookupLabelField: "name", lookupValueField: "id" },
+      { name: "level", label: "Level Number", type: "number", required: true },
+    ],
+  };
+
+  if (libraryFallbacks[modelKey]) {
+    const fallback = libraryFallbacks[modelKey];
+    return fallback.map((fallbackField) => {
+      const configured = configuredFields.find((field) => field.name === fallbackField.name);
+      return configured ? { ...fallbackField, ...configured, ...(fallbackField.type === "lookup" ? fallbackField : {}) } : fallbackField;
+    });
+  }
+
   if (modelKey === "school-master") return configuredFields.filter((field) => field.name === "name" || field.name === "code");
   if (modelKey === "timetable-slot-master") {
     const timetableFields: FieldConfig[] = [
@@ -134,14 +160,14 @@ export default function MasterModule() {
       if (res.data.success) {
         setEntries(res.data.data);
         setPagination(res.data.pagination);
-        if (res.data.config?.fields) setFields(getEffectiveFields(modelKey, res.data.config.fields));
+        setFields(getEffectiveFields(modelKey, res.data.config?.fields || []));
       }
     } catch (err) { console.error("Failed to load entries:", err); } finally { setLoading(false); }
   }, [search, showInactive, yearFilter, classFilter]);
 
   useEffect(() => { if (selectedModel) fetchEntries(selectedModel); }, [selectedModel, search, showInactive, yearFilter, classFilter, fetchEntries]);
   const handleCategoryClick = (category: MasterCategory) => { setSelectedCategory(category); setCurrentView("child_grid"); };
-  const handleModelClick = (model: MasterModel) => { setSelectedModel(model.key); setSelectedModelLabel(model.label); setSearch(""); setYearFilter(""); setClassFilter(""); setPagination({ page: 1, limit: 25, total: 0, totalPages: 0, hasNext: false, hasPrev: false }); setCurrentView("table_view"); };
+  const handleModelClick = (model: MasterModel) => { setFields(getEffectiveFields(model.key, [])); setSelectedModel(model.key); setSelectedModelLabel(model.label); setSearch(""); setYearFilter(""); setClassFilter(""); setPagination({ page: 1, limit: 25, total: 0, totalPages: 0, hasNext: false, hasPrev: false }); setCurrentView("table_view"); };
   const handleBackToCategories = () => { setSelectedCategory(null); setSelectedModel(null); setCurrentView("categories"); };
   const handleBackToChildGrid = () => { setSelectedModel(null); setCurrentView("child_grid"); };
   const handleCreate = () => { setEditingEntry(null); setShowForm(true); };
@@ -218,6 +244,11 @@ export default function MasterModule() {
           </div>
         </div>
         <MasterTable entries={entries} fields={fields} loading={loading} search={search} onSearch={setSearch} showInactive={showInactive} onShowInactive={setShowInactive} pagination={pagination} onPageChange={(page) => fetchEntries(selectedModel, page)} onEdit={handleEdit} onDelete={handleDelete} onToggle={handleToggle} onClone={handleClone} />
+        {selectedModel === "house-master" && (
+          <div className="mt-6 p-4 border border-slate-200 dark:border-slate-800 rounded-xl">
+            <AssignHousePage embedded />
+          </div>
+        )}
       </div>}
       {showForm && selectedModel && <MasterForm modelKey={selectedModel} fields={fields} initialData={editingEntry} onSubmit={handleFormSubmit} onClose={() => { setShowForm(false); setEditingEntry(null); }} loading={formLoading} title={`${editingEntry ? "Edit" : "Add"} ${selectedModelLabel}`} />}
       {showBulkForm && selectedModel && <BulkAddForm fields={fields} onSubmit={handleBulkSubmit} onClose={() => setShowBulkForm(false)} loading={bulkLoading} title={`Bulk Add ${selectedModelLabel}`} />}

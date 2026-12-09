@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { useNavigate, useParams } from "react-router-dom";
@@ -306,7 +306,17 @@ const MarksEntry: React.FC = () => {
     const band = gradeScale.find(
       (g) => m >= g.minPercentage && m <= g.maxPercentage
     );
-    return band?.grade ?? "";
+    if (band) return band.grade;
+    // Same rule as the backend report card (calculateGrade): if the
+    // percentage falls in a gap between bands, use the numerically closest
+    // band — so Marks Entry never shows "-" where the report card shows a grade.
+    let closest = gradeScale[0];
+    let best = Infinity;
+    for (const g of gradeScale) {
+      const d = m < g.minPercentage ? g.minPercentage - m : m > g.maxPercentage ? m - g.maxPercentage : 0;
+      if (d < best) { best = d; closest = g; }
+    }
+    return closest?.grade ?? "";
   };
 
   // Per-subject grade — matched on the subject's raw marks.
@@ -324,7 +334,19 @@ const MarksEntry: React.FC = () => {
 
   // Aggregate a student's total, max total, percentage and overall grade
   // across the currently visible subjects.
+  // Speed: typing in one cell re-renders the grid; only the edited student
+  // object changes (others keep the same reference), so cache each
+  // student's summary and recompute only for changed rows / subject columns.
+  const summaryCache = useRef(new WeakMap<Student, { key: string; value: any }>());
   const studentSummary = (student: Student) => {
+    const key = visibleSubjects.map((s) => `${s.subjectId}:${s.maxMarks}`).join(",") + "|" + gradeScale.length;
+    const hit = summaryCache.current.get(student);
+    if (hit && hit.key === key) return hit.value;
+    const value = computeStudentSummary(student);
+    summaryCache.current.set(student, { key, value });
+    return value;
+  };
+  const computeStudentSummary = (student: Student) => {
     let total = 0;
     let maxTotal = 0;
     let gradedCount = 0; // subjects that count toward the average (not absent)
@@ -340,13 +362,15 @@ const MarksEntry: React.FC = () => {
     // Overall grade for THIS term only (visible subjects of this exam).
     // Bands are per-subject raw marks, so compare the student's AVERAGE marks per
     // subject (total / number of graded subjects) against the same band scale.
-    const avg = gradedCount > 0 ? total / gradedCount : 0;
-    const avgMax = gradedCount > 0 ? maxTotal / visibleSubjects.length : 0;
+    // Overall grade = grade of the overall percentage (total / max total),
+    // exactly like the report card summary. (Before it compared an average
+    // over graded subjects with an average max over ALL subjects, which
+    // gave a different grade when any subject was absent/blank.)
     return {
       total,
       maxTotal,
       percentage,
-      grade: gradedCount > 0 ? gradeForMarks(avg, avgMax) : "",
+      grade: gradedCount > 0 ? gradeForMarks(total, maxTotal) : "",
     };
   };
 

@@ -3,8 +3,7 @@
 // every other student's marks are left untouched.
 
 import prisma from "../../utils/prisma";
-
-const VALID_STATUSES = ["PRESENT", "ABSENT", "LEAVE", "MEDICAL"];
+import { validateMarksPayload, resolveMarkStatus } from "./marks-validation.service";
 
 export const saveStudentMarksService = async (
   examId: string,
@@ -31,11 +30,18 @@ export const saveStudentMarksService = async (
   });
   if (!enrolled) throw new Error("Student is not enrolled in this exam's class");
 
+  // Same checks as the whole-class save: subject belongs to the class,
+  // marks are numbers between 0 and the subject max.
+  await validateMarksPayload(
+    examId,
+    (marks || []).filter((m: any) => m && m.subjectId).map((m: any) => ({ ...m, studentId })),
+    tenantId
+  );
+
   const rows = (marks || [])
     .filter((m: any) => m && m.subjectId)
     .map((m: any) => {
-      const raw = (m.status || "").toString().toUpperCase();
-      const status = VALID_STATUSES.includes(raw) ? raw : m.isAbsent ? "ABSENT" : "PRESENT";
+      const status = resolveMarkStatus(m);
       const didNotAppear = status !== "PRESENT";
       return {
         examId,
@@ -49,10 +55,13 @@ export const saveStudentMarksService = async (
     });
 
   // Replace only this student's marks for this exam
-  await prisma.marksEntry.deleteMany({ where: { examId, studentId, tenantId } });
-  if (rows.length > 0) {
-    await prisma.marksEntry.createMany({ data: rows });
-  }
+  // Nothing valid → leave existing marks alone. Otherwise delete + insert
+  // together so a failed insert never loses the old marks.
+  if (rows.length === 0) return { saved: 0, studentId };
+  await prisma.$transaction([
+    prisma.marksEntry.deleteMany({ where: { examId, studentId, tenantId } }),
+    prisma.marksEntry.createMany({ data: rows }),
+  ]);
 
   return { saved: rows.length, studentId };
 };

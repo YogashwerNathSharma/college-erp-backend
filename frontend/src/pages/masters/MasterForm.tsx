@@ -194,8 +194,15 @@ export default function MasterForm({ modelKey, fields, initialData, onSubmit, on
     const value = formData[field.name] ?? "";
     const error = errors[field.name];
     const cls = `w-full px-3 py-2.5 border rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none ${error ? "border-red-400" : "border-gray-300 dark:border-slate-600"} bg-white dark:bg-slate-700 text-gray-800 dark:text-gray-200`;
+    const resultTypeOptions = modelKey === "result-type-master" && field.name === "name" && field.type === "select"
+      ? [
+          ...(field.options || []),
+          { label: "Marks + Grade", value: "BOTH" },
+          { label: "Marks + Grade + CGPA", value: "MARKS_GRADE_CGPA" },
+        ].filter((option, index, list) => list.findIndex(item => item.value === option.value) === index)
+      : field.options || [];
     switch (field.type) {
-      case "select": return <select value={value} onChange={e => handleChange(field.name, e.target.value)} className={cls}><option value="">Select {field.label}</option>{field.options?.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>;
+      case "select": return <select value={value} onChange={e => handleChange(field.name, e.target.value)} className={cls}><option value="">Select {field.label}</option>{resultTypeOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>;
       case "lookup": return <LookupField field={field} value={value} onChange={v => handleChange(field.name, v)} query={field.name === "sectionId" && formData.classId ? { classId: String(formData.classId) } : undefined} classFilter={field.name === "sections" && Array.isArray(formData.classes) ? formData.classes.map(String) : undefined} />;
       case "textarea": return <textarea value={value} onChange={e => handleChange(field.name, e.target.value)} className={cls} rows={4} placeholder={field.placeholder} />;
       case "boolean": return <input type="checkbox" checked={Boolean(value)} onChange={e => handleChange(field.name, e.target.checked)} className="w-4 h-4" />;

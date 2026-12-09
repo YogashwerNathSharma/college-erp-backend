@@ -14,6 +14,6 @@ export const saveStudentMarks = async (req: any, res: Response) => {
     return res.json({ success: true, data });
   } catch (error: any) {
     console.error("SAVE STUDENT MARKS ERROR:", error);
-    return res.status(400).json({ success: false, message: error.message || "Error saving marks" });
+    return res.status(400).json({ success: false, message: error.message || "Error saving marks", ...(error?.errors ? { errors: error.errors } : {}) });
   }
 };

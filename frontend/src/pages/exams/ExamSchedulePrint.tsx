@@ -73,23 +73,17 @@ const ExamSchedulePrint: React.FC = () => {
         ? allExams.filter((e: any) => e.name === examName)
         : allExams;
 
-      // Fetch schedule for each exam
-      const examsWithSchedule: ExamDetail[] = [];
-      for (const exam of filteredExams) {
-        try {
-          const schedRes = await axios.get(
-            getFullUrl(`/api/exam/${exam.id}/schedule`),
-            { headers }
-          );
-          const schedules = schedRes.data?.data || schedRes.data || [];
-          examsWithSchedule.push({
-            ...exam,
-            schedules,
-          });
-        } catch {
-          examsWithSchedule.push({ ...exam, schedules: [] });
-        }
-      }
+      // Speed: fetch every exam's schedule in parallel (was one by one).
+      const examsWithSchedule: ExamDetail[] = await Promise.all(
+        filteredExams.map(async (exam: any) => {
+          try {
+            const schedRes = await axios.get(getFullUrl(`/api/exam/${exam.id}/schedule`), { headers });
+            return { ...exam, schedules: schedRes.data?.data || schedRes.data || [] };
+          } catch {
+            return { ...exam, schedules: [] };
+          }
+        })
+      );
 
       setExams(examsWithSchedule);
     } catch (error) {

@@ -26,6 +26,8 @@ import {
   getAggregatedReportService,
   getConsolidatedReportService,
   getBulkConsolidatedReportsService,
+  isResultsOutdatedService,
+  getResultSectionsService,
 } from "./exam.service";
 
 /////////////////////////
@@ -195,7 +197,11 @@ export const enterMarks = async (req: any, res: Response) => {
     return res.json({ success: true, data: result });
   } catch (error: any) {
     console.error("ENTER MARKS ERROR:", error);
-    return res.status(500).json({ success: false, message: error.message || "Error saving marks" });
+    return res.status(error?.statusCode || 500).json({
+      success: false,
+      message: error.message || "Error saving marks",
+      ...(error?.errors ? { errors: error.errors } : {}),
+    });
   }
 };
 
@@ -206,7 +212,12 @@ export const getMarks = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
     const examId = req.params.id;
-    const result = await getMarksService(examId, tenantId);
+    const result: any = await getMarksService(examId, tenantId);
+    // Section-only class teacher: only their own section's students.
+    const allowed: Set<string> | undefined = req.teacherAllowedStudentIds;
+    if (allowed && Array.isArray(result?.students)) {
+      result.students = result.students.filter((s: any) => allowed.has(s.studentId));
+    }
     return res.json({ success: true, data: result });
   } catch (error: any) {
     console.error("GET MARKS ERROR:", error);
@@ -236,8 +247,15 @@ export const getResults = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
     const examId = req.params.id;
-    const result = await getResultsService(examId, tenantId);
-    return res.json({ success: true, data: result });
+    const [result, resultsOutdated, sectionInfo] = await Promise.all([
+      getResultsService(examId, tenantId),
+      isResultsOutdatedService(examId, tenantId),
+      getResultSectionsService(examId, tenantId),
+    ]);
+    const allowed: Set<string> | undefined = req.teacherAllowedStudentIds;
+    const visible = allowed && Array.isArray(result) ? result.filter((r: any) => allowed.has(r.studentId)) : result;
+    // data stays the same array; resultsOutdated is an extra top-level flag
+    return res.json({ success: true, data: visible, resultsOutdated, sections: sectionInfo.sections, enrolledCountBySection: sectionInfo.enrolledCountBySection });
   } catch (error: any) {
     console.error("GET RESULTS ERROR:", error);
     return res.status(500).json({ success: false, message: error.message || "Error fetching results" });
@@ -356,9 +374,12 @@ export const getConsolidatedReport = async (req: any, res: Response) => {
 export const getBulkConsolidatedReport = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
-    const academicYearId = req.academicYearId || req.query.academicYearId;
-    const classId = req.query.classId;
-    const studentIdsRaw = req.query.students;
+    // Accepts GET (query) or POST (JSON body). POST is used for big classes
+    // so a long student list never hits the URL length limit.
+    const src = req.method === "POST" ? { ...req.query, ...(req.body || {}) } : req.query;
+    const academicYearId = req.academicYearId || src.academicYearId;
+    const classId = src.classId;
+    const studentIdsRaw = src.students;
     const studentIds = typeof studentIdsRaw === "string"
       ? studentIdsRaw.split(",").map((s) => s.trim()).filter(Boolean)
       : Array.isArray(studentIdsRaw) ? studentIdsRaw : [];
@@ -375,7 +396,7 @@ export const getBulkConsolidatedReport = async (req: any, res: Response) => {
       academicYearId as string,
       classId as string,
       tenantId,
-      req.query.scope === "half-yearly" ? "half-yearly" : "full"
+      src.scope === "half-yearly" ? "half-yearly" : "full"
     );
 
     return res.json({ success: true, data: result });

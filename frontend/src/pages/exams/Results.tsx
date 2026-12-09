@@ -56,6 +56,7 @@ const Results: React.FC = () => {
 
   const [exam, setExam] = useState<Exam | null>(null);
   const [results, setResults] = useState<ResultItem[]>([]);
+  const [resultsOutdated, setResultsOutdated] = useState(false);
   const [sectionFilter, setSectionFilter] = useState<string>("all");
   const [allSections, setAllSections] = useState<{ id: string; name: string }[]>([]);
   const [enrolledCountBySection, setEnrolledCountBySection] = useState<Record<string, number>>({});
@@ -97,40 +98,23 @@ const Results: React.FC = () => {
 const fetchResults = async () => {
   setLoading(true);
   try {
-    // First fetch exam details
-    const examRes = await axios.get(getFullUrl(`/api/exam/${id}`),
-      { headers }
-    );
+    // Speed: exam details + results in parallel; the section list and
+    // enrolled counts now come with /results (no extra /marks call).
+    const [examRes, res] = await Promise.all([
+      axios.get(getFullUrl(`/api/exam/${id}`), { headers }),
+      axios.get(getFullUrl(`/api/exam/${id}/results`), { headers }),
+    ]);
     const examData = examRes.data?.data || examRes.data;
     setExam(examData);
 
-
-    // Then fetch results
-    const res = await axios.get(getFullUrl(`/api/exam/${id}/results`),
-      { headers }
-    );
     // ✅ Backend returns array directly OR { data: [...] }
     const data = res.data?.data || res.data;
     const resultsList = Array.isArray(data) ? data : (data.results || data || []);
     setResults(resultsList);
-
-    // Section list: reuse the EXACT SAME endpoint/list Marks Entry shows
-    // (GET /api/exam/:id/marks -> data.sections), instead of re-deriving it
-    // from Section master or Enrollment separately. That endpoint already
-    // resolves "real" sections for this exam's class+year the right way —
-    // mirroring it here guarantees this dropdown always matches Marks Entry
-    // exactly, with no separate logic that can drift out of sync.
-    try {
-      const marksRes = await axios.get(getFullUrl(`/api/exam/${id}/marks`), { headers });
-      const marksData = marksRes.data?.data || marksRes.data || {};
-      const secList = Array.isArray(marksData.sections) ? marksData.sections : [];
-      setAllSections(secList.map((s: any) => ({ id: s.id, name: s.name })));
-      const countMap: Record<string, number> = {};
-      (marksData.students || []).forEach((s: any) => {
-        if (s.sectionId) countMap[s.sectionId] = (countMap[s.sectionId] || 0) + 1;
-      });
-      setEnrolledCountBySection(countMap);
-    } catch { setAllSections([]); }
+    setResultsOutdated(Boolean(res.data?.resultsOutdated));
+    const secList = Array.isArray(res.data?.sections) ? res.data.sections : [];
+    setAllSections(secList.map((s: any) => ({ id: s.id, name: s.name })));
+    setEnrolledCountBySection(res.data?.enrolledCountBySection || {});
   } catch (error) {
     console.error("Fetch results error:", error);
     setResults([]);
@@ -234,6 +218,14 @@ const fetchResults = async () => {
             {results.length > 0 ? "Regenerate Results" : "Generate Results"}
           </button>
         </div>
+
+        {/* Marks were saved after the last Generate Results → rank/CGPA stale */}
+        {resultsOutdated && results.length > 0 && (
+          <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            ⚠️ Marks changed after results were generated — rank and CGPA may be out of date.
+            Please click <b>Regenerate Results</b>.
+          </div>
+        )}
 
         {/* Section filter */}
         {results.length > 0 && sectionOptions.length > 0 && (

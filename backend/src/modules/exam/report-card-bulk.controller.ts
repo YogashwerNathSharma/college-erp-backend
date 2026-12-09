@@ -8,7 +8,11 @@ import {
 export const getBulkLifeSkills = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
-    const data = await getBulkLifeSkillsService(req.params.examId, tenantId);
+    const data: any = await getBulkLifeSkillsService(req.params.examId, tenantId);
+    const allowed: Set<string> | undefined = req.teacherAllowedStudentIds;
+    if (allowed && Array.isArray(data?.students)) {
+      data.students = data.students.filter((s: any) => allowed.has(s.studentId));
+    }
     return res.json({ success: true, data });
   } catch (error: any) {
     console.error("GET BULK LIFE SKILLS ERROR:", error);

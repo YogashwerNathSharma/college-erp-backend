@@ -17,7 +17,7 @@ import {
 
 const router = Router();
 
-router.use(authMiddleware, resolveTenant, resolveAcademicYear, allowRoles("TEACHER"));
+router.use("/applications", authMiddleware, resolveTenant, resolveAcademicYear, allowRoles("TEACHER"));
 
 router.get("/applications", getTeacherApplicationsController);
 router.put("/applications/:id/approve", approveApplicationController);

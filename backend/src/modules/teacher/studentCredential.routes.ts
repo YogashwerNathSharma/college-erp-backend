@@ -22,7 +22,7 @@ import {
 
 const router = Router();
 
-router.use(authMiddleware, resolveTenant, resolveAcademicYear, allowRoles("TEACHER"));
+router.use("/my-class-students", authMiddleware, resolveTenant, resolveAcademicYear, allowRoles("TEACHER"));
 
 router.get("/my-class-students/credentials", getMyClassStudentsCredentialsController);
 router.post("/my-class-students/:studentId/generate-login", teacherGenerateLoginController);

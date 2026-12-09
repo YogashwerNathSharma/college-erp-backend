@@ -20,7 +20,7 @@ import {
 
 const router = Router();
 
-router.use(authMiddleware, resolveTenant, resolveAcademicYear, allowRoles("TEACHER"));
+router.use("/chapter-tests", authMiddleware, resolveTenant, resolveAcademicYear, allowRoles("TEACHER"));
 
 router.get("/chapter-tests/subjects", getMyClassSubjectsController);
 router.get("/chapter-tests/history", getMyChapterTestHistoryController);

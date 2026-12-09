@@ -18,7 +18,7 @@ import {
 
 const router = Router();
 
-router.use(authMiddleware, resolveTenant, resolveAcademicYear, allowRoles("TEACHER"));
+router.use("/complaints", authMiddleware, resolveTenant, resolveAcademicYear, allowRoles("TEACHER"));
 
 router.get("/complaints", getTeacherComplaintsController);
 router.post("/complaints", raiseTeacherComplaintController);

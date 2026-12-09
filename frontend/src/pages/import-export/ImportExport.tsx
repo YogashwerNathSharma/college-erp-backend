@@ -159,14 +159,18 @@ export default function ImportExport() {
 
       // Auto-map columns by fuzzy matching labels
       const autoMapping: Record<string, string> = {};
+      const norm = (v: string) => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const usedFields = new Set<string>();
       actualColumns.forEach((col) => {
-        const colLower = col.toLowerCase().replace(/[^a-z0-9]/g, "");
-        const matchedField = templateFields.find((f) => {
-          const fieldLower = f.label.toLowerCase().replace(/[^a-z0-9]/g, "");
-          return fieldLower === colLower || f.field.toLowerCase() === colLower;
+        const colLower = norm(col);
+        const matchedField = templateFields.find((f: any) => {
+          if (usedFields.has(f.field)) return false;
+          const names = [f.label, f.field, ...(Array.isArray(f.aliases) ? f.aliases : [])].map(norm);
+          return names.includes(colLower);
         });
         if (matchedField) {
           autoMapping[col] = matchedField.field;
+          usedFields.add(matchedField.field);
         }
       });
       setColumnMapping(autoMapping);
@@ -510,6 +514,20 @@ export default function ImportExport() {
                       ? "✅ Data looks good! You can proceed with the import."
                       : "❌ Too many errors. Please fix your file and re-upload."}
                   </p>
+
+                  {Array.isArray(previewData.errorSummary) && previewData.errorSummary.length > 0 && (
+                    <div className="mb-4 p-3 rounded-lg bg-red-50 dark:bg-red-900/10 max-h-[220px] overflow-y-auto">
+                      <p className="text-sm font-semibold text-red-600 mb-2">Errors found (fix these or change the column mapping):</p>
+                      <ul className="text-xs text-gray-700 dark:text-gray-300 space-y-1">
+                        {previewData.errorSummary.map((e: any) => (
+                          <li key={e.message}>• {e.message} — <b>{e.count}</b> row(s)</li>
+                        ))}
+                      </ul>
+                      {(previewData.previewResults || []).filter((r: any) => !r.isValid).slice(0, 5).map((r: any) => (
+                        <p key={r.row} className="text-xs text-gray-500 mt-1">Row {r.row}: {(r.errors || []).join(", ")}</p>
+                      ))}
+                    </div>
+                  )}
 
                   <div className="flex justify-end gap-3">
                     <button

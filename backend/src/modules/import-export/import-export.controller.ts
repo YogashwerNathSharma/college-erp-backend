@@ -10,7 +10,7 @@ const MODULE_FIELDS = {
     { field: "fullName", label: "Name", required: false, type: "string" }, { field: "firstName", label: "First Name", required: false, type: "string" }, { field: "lastName", label: "Last Name", required: false, type: "string" }, { field: "admissionNo", label: "Admission Number", required: true, type: "string" }, { field: "email", label: "Email", required: false, type: "email" }, { field: "phone", label: "Phone", required: false, type: "phone" }, { field: "dob", label: "Date of Birth", required: false, type: "date" }, { field: "gender", label: "Gender", required: false, type: "string" }, { field: "fatherName", label: "Father's Name", required: false, type: "string" }, { field: "motherName", label: "Mother's Name", required: false, type: "string" }, { field: "className", label: "Class", required: false, type: "string" }, { field: "classSection", label: "Class & Section", required: false, type: "string" }, { field: "rollNumber", label: "Roll Number", required: false, type: "string" }, { field: "sectionName", label: "Section", required: false, type: "string" }, { field: "address", label: "Address", required: false, type: "string" }, { field: "city", label: "City", required: false, type: "string" }, { field: "state", label: "State", required: false, type: "string" }, { field: "pincode", label: "Pincode", required: false, type: "string" }, { field: "bloodGroup", label: "Blood Group", required: false, type: "string" }, { field: "category", label: "Category", required: false, type: "string" }, { field: "religion", label: "Religion", required: false, type: "string" }, { field: "nationality", label: "Nationality", required: false, type: "string" }, { field: "aadharNo", label: "Aadhar Number", required: false, type: "string" },
   ],
   TEACHER: [
-    { field: "firstName", label: "First Name", required: true, type: "string" }, { field: "lastName", label: "Last Name", required: true, type: "string" }, { field: "email", label: "Email", required: true, type: "email" }, { field: "phone", label: "Phone", required: true, type: "phone" }, { field: "employeeId", label: "Employee ID", required: true, type: "string" }, { field: "department", label: "Department", required: true, type: "string" }, { field: "designation", label: "Designation", required: false, type: "string" }, { field: "qualification", label: "Qualification", required: false, type: "string" }, { field: "experience", label: "Experience (Years)", required: false, type: "number" }, { field: "dob", label: "Date of Birth", required: false, type: "date" }, { field: "gender", label: "Gender", required: true, type: "enum:MALE,FEMALE,OTHER" }, { field: "joiningDate", label: "Joining Date", required: true, type: "date" }, { field: "salary", label: "Basic Salary", required: false, type: "number" }, { field: "address", label: "Address", required: false, type: "string" },
+    { field: "fullName", label: "Teacher Name", aliases: ["name", "teachername", "fullname", "staffname", "employeename"], required: false, type: "string" }, { field: "firstName", label: "First Name", required: false, type: "string" }, { field: "lastName", label: "Last Name", required: false, type: "string" }, { field: "email", label: "Email", aliases: ["emailid", "mail"], required: false, type: "email" }, { field: "phone", label: "Phone", aliases: ["mobile", "mobileno", "phoneno", "contactno", "mobilenumber"], required: false, type: "phone" }, { field: "employeeId", label: "Employee ID", aliases: ["empid", "empcode", "employeecode", "staffid"], required: false, type: "string" }, { field: "department", label: "Department", aliases: ["dept"], required: false, type: "string" }, { field: "designation", label: "Designation", aliases: ["post"], required: false, type: "string" }, { field: "qualification", label: "Qualification", required: false, type: "string" }, { field: "experience", label: "Experience (Years)", aliases: ["expinyears", "experienceyears", "exp"], required: false, type: "number" }, { field: "dob", label: "Date of Birth", aliases: ["birthdate", "dateofbirth"], required: false, type: "date" }, { field: "gender", label: "Gender", aliases: ["sex"], required: false, type: "gender" }, { field: "joiningDate", label: "Joining Date", aliases: ["dateofjoin", "dateofjoining", "doj", "joindate"], required: false, type: "date" }, { field: "salary", label: "Basic Salary", aliases: ["salary"], required: false, type: "number" }, { field: "address", label: "Address", required: false, type: "string" }, { field: "fatherName", label: "Father Name", required: false, type: "string" }, { field: "city", label: "City", required: false, type: "string" },
   ],
   FEE_STRUCTURE: [
     { field: "className", label: "Class", required: true, type: "string" }, { field: "feeHead", label: "Fee Head", required: true, type: "string" }, { field: "amount", label: "Amount", required: true, type: "number" }, { field: "frequency", label: "Frequency", required: true, type: "enum:MONTHLY,QUARTERLY,HALF_YEARLY,YEARLY,ONE_TIME" }, { field: "dueDate", label: "Due Date", required: false, type: "date" },
@@ -31,6 +31,27 @@ function mappedValue(row: Record<string, any>, mapping: Record<string, string>, 
   return source ? row[source] : undefined;
 }
 
+function parseFlexibleDate(value: any): Date | null {
+  if (value == null || value === "") return null;
+  if (value instanceof Date) return isNaN(value.getTime()) ? null : value;
+  const raw = String(value).trim();
+  if (/^\d{4,5}(\.\d+)?$/.test(raw)) { const serial = Number(raw); if (serial > 20000 && serial < 80000) { const d = new Date(Math.round((serial - 25569) * 86400000)); return isNaN(d.getTime()) ? null : d; } }
+  let m = raw.match(/^(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})/);
+  if (m) { const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])); return isNaN(d.getTime()) ? null : d; }
+  m = raw.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})$/);
+  if (m) { let y = Number(m[3]); if (y < 100) y += 2000; const day = Number(m[1]), mon = Number(m[2]); if (mon < 1 || mon > 12 || day < 1 || day > 31) return null; const d = new Date(y, mon - 1, day); return isNaN(d.getTime()) ? null : d; }
+  const d = new Date(raw); return isNaN(d.getTime()) ? null : d;
+}
+
+function normalizeGender(value: any): "MALE" | "FEMALE" | "OTHER" | null {
+  const g = String(value ?? "").trim().toUpperCase();
+  if (!g) return null;
+  if (g === "MALE" || g === "M") return "MALE";
+  if (g === "FEMALE" || g === "F") return "FEMALE";
+  if (g === "OTHER" || g === "O") return "OTHER";
+  return null;
+}
+
 function validateRow(row: Record<string, any>, fields: any[], mapping: Record<string, string>) {
   const errors: string[] = [];
   for (const fieldDef of fields) {
@@ -44,9 +65,15 @@ function validateRow(row: Record<string, any>, fields: any[], mapping: Record<st
       // (e.g. "ABSENT(AB)", "ABSENT(NA)") instead of a number — that is
       // handled downstream in processMarksRow, not a validation error here.
       if (fieldDef.type === "number" && isNaN(Number(strVal)) && !(fieldDef.field === "marksObtained" && /absent|\bab\b|\bna\b/i.test(strVal))) errors.push(`${fieldDef.label}: Must be a number`);
-      if (fieldDef.type === "date" && isNaN(Date.parse(strVal))) errors.push(`${fieldDef.label}: Invalid date format`);
+      if (fieldDef.type === "date" && !parseFlexibleDate(strVal)) errors.push(`${fieldDef.label}: Invalid date format (use DD-MM-YYYY)`);
+      if (fieldDef.type === "gender" && !normalizeGender(strVal)) errors.push(`${fieldDef.label}: Must be Male, Female or Other`);
       if (fieldDef.type.startsWith("enum:")) { const allowed = fieldDef.type.replace("enum:", "").split(","); if (!allowed.includes(strVal.toUpperCase())) errors.push(`${fieldDef.label}: Must be one of ${allowed.join(", ")}`); }
     }
+  }
+  if (fields === MODULE_FIELDS.TEACHER) {
+    const fullName = mappedValue(row, mapping, "fullName");
+    const firstName = mappedValue(row, mapping, "firstName");
+    if ((!fullName || !String(fullName).trim()) && (!firstName || !String(firstName).trim())) errors.push("Teacher Name or First Name is required");
   }
   if (fields === MODULE_FIELDS.STUDENT) {
     const fullName = mappedValue(row, mapping, "fullName");
@@ -244,7 +271,10 @@ export const validateImport = async (req: Request, res: Response) => {
     const validCount = validationResults.filter((r: any) => r.isValid).length;
     const invalidCount = validationResults.filter((r: any) => !r.isValid).length;
     const limit = Math.max(1, Math.min(Number(previewRows) || 100, 100));
-    return res.json({ success: true, data: { totalRows: parsed.rows.length, previewResults: validationResults.slice(0, limit), validCount, invalidCount, canProceed: invalidCount === 0 || validCount > 0 } });
+    const errorCounts: Record<string, number> = {};
+    validationResults.forEach((r: any) => (r.errors || []).forEach((e: string) => { errorCounts[e] = (errorCounts[e] || 0) + 1; }));
+    const errorSummary = Object.entries(errorCounts).sort((a, b) => b[1] - a[1]).map(([message, count]) => ({ message, count }));
+    return res.json({ success: true, data: { totalRows: parsed.rows.length, previewResults: validationResults.slice(0, limit), errorSummary, validCount, invalidCount, canProceed: invalidCount === 0 || validCount > 0 } });
   } catch (error: any) { console.error("Error validating import:", error); return res.status(500).json({ success: false, message: error?.message || "Import validation failed" }); }
 };
 
@@ -503,6 +533,47 @@ async function processMarksBatch(
   return { successRows: resolved.length, errors };
 }
 
+async function processTeacherRow(mapped: Record<string, any>, tenantId: string, academicYearId: string | undefined, rowNum: number) {
+  const clean = (v: any) => v == null ? "" : String(v).replace(/\s+/g, " ").trim();
+  let firstName = clean(mapped.firstName), lastName = clean(mapped.lastName);
+  const fullName = clean(mapped.fullName);
+  if (!firstName && fullName) { const parts = fullName.split(" "); firstName = parts.shift() || ""; lastName = lastName || parts.join(" "); }
+  if (!firstName) throw new Error("Teacher Name or First Name is required");
+  const name = `${firstName} ${lastName}`.trim();
+  let yearId = academicYearId;
+  if (!yearId) { const activeYear = await prisma.academicYear.findFirst({ where: { tenantId, isActive: true } }); yearId = activeYear?.id; }
+  if (!yearId) throw new Error("No active academic year found. Please set an active academic year first.");
+  const employeeId = clean(mapped.employeeId) || null;
+  const rawEmail = clean(mapped.email).toLowerCase();
+  const realEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : "";
+  const phone = clean(mapped.phone).replace(/[^\d+]/g, "");
+  let departmentId: string | null = null, designationId: string | null = null;
+  if (clean(mapped.department)) { const dep = await prisma.department.findFirst({ where: { tenantId, OR: [{ name: { equals: clean(mapped.department), mode: "insensitive" } }, { code: { equals: clean(mapped.department), mode: "insensitive" } }] } }); if (dep) departmentId = dep.id; }
+  if (clean(mapped.designation)) { const des = await prisma.designation.findFirst({ where: { tenantId, OR: [{ name: { equals: clean(mapped.designation), mode: "insensitive" } }, { code: { equals: clean(mapped.designation), mode: "insensitive" } }] } }); if (des) designationId = des.id; }
+  const base = { tenantId, isDeleted: false, academicYearId: yearId };
+  let existing = null;
+  if (employeeId) existing = await prisma.teacher.findFirst({ where: { ...base, employeeId } });
+  if (!existing && realEmail) existing = await prisma.teacher.findFirst({ where: { ...base, email: realEmail } });
+  if (!existing && phone && !/^(\d)\1+$/.test(phone)) existing = await prisma.teacher.findFirst({ where: { ...base, name: { equals: name, mode: "insensitive" }, phone } });
+  if (!existing) existing = await prisma.teacher.findFirst({ where: { ...base, name: { equals: name, mode: "insensitive" }, ...(employeeId ? {} : { employeeId: null }) } });
+  if (realEmail) {
+    const emailOwner = await prisma.teacher.findFirst({ where: { email: realEmail } });
+    if (emailOwner && emailOwner.id !== existing?.id) throw new Error(`Email "${realEmail}" is already used by another teacher`);
+  }
+  const data: any = { firstName, lastName, name, phone, gender: normalizeGender(mapped.gender), dob: parseFlexibleDate(mapped.dob), employeeId, departmentId, designationId };
+  if (existing) {
+    if (realEmail) data.email = realEmail;
+    if (!phone) delete data.phone;
+    for (const k of ["gender", "dob", "employeeId", "departmentId", "designationId"]) if (data[k] == null) delete data[k];
+    await prisma.teacher.update({ where: { id: existing.id }, data });
+    return "updated";
+  }
+  const slug = (employeeId || name).toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "") || "teacher";
+  data.email = realEmail || `${slug}.${String(tenantId).slice(-6)}.${Date.now().toString(36)}${rowNum}@noemail.local`;
+  await prisma.teacher.create({ data: { ...data, tenantId, academicYearId: yearId } });
+  return "created";
+}
+
 export const processImport = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
@@ -546,6 +617,7 @@ export const processImport = async (req: Request, res: Response) => {
         const mapped: Record<string, any> = {};
         for (const [sourceCol, targetField] of Object.entries(mapping)) if (row[sourceCol] !== undefined && row[sourceCol] !== "") mapped[targetField as string] = row[sourceCol];
         if (fields) { const validation = validateRow(row, fields, mapping); if (!validation.isValid) { errors.push({ row: rowNum, errors: validation.errors }); failedRows++; if (!skipErrors) break; continue; } }
+        if (job.module === "TEACHER") { await processTeacherRow(mapped, tenantId, academicYearId, rowNum); successRows++; continue; }
         if (job.module !== "STUDENT") {
           errors.push({ row: rowNum, errors: [`Module ${job.module} import not yet implemented`] }); failedRows++; if (!skipErrors) break; continue;
         }

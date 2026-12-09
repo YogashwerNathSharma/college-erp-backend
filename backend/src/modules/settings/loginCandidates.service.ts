@@ -54,7 +54,8 @@ export const getLoginCandidates = async (tenantId: string): Promise<LoginCandida
   const designations = designationIds.length
     ? await prisma.designation.findMany({ where: { id: { in: designationIds } }, select: { id: true, name: true } })
     : [];
-  const desName = new Map(designations.map((d: any) => [String(d.id), d.name]));
+  const desName = new Map<string, string>();
+  for (const d of designations as any[]) desName.set(String(d.id), String(d.name || ""));
 
   const taken = new Set(users.map((u: any) => String(u.email || "").toLowerCase()));
   const out: LoginCandidate[] = [];

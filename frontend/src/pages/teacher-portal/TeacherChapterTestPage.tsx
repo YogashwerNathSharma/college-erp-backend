@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters, useBeforeUnloadWarning } from "../../hooks/useUrlFilters";
 
 //////////////////////////////////////////////////////
 // Teacher — Chapter Test (bulk marks entry, subject-wise)
@@ -45,9 +46,16 @@ export default function TeacherChapterTestPage() {
   const [sectionLabel, setSectionLabel] = useState("");
   const [history, setHistory] = useState<HistorySubject[]>([]);
   const [historyOpenFor, setHistoryOpenFor] = useState<string | null>(null);
-  const [subjectId, setSubjectId] = useState("");
-  const [chapterName, setChapterName] = useState("");
-  const [testDate, setTestDate] = useState("");
+  // Subject / chapter / date live in the URL (audit 5.3).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ subject: "", chapter: "", date: "" });
+  const subjectId = urlFilters.subject;
+  const chapterName = urlFilters.chapter;
+  const testDate = urlFilters.date;
+  const setSubjectId = (v: string) => setUrlFilter("subject", v);
+  const setChapterName = (v: string) => setUrlFilter("chapter", v);
+  const setTestDate = (v: string) => setUrlFilter("date", v);
+  const [isDirty, setIsDirty] = useState(false);
+  useBeforeUnloadWarning(isDirty);
   const [maxMarks, setMaxMarks] = useState<number>(10);
   const [roster, setRoster] = useState<RosterStudent[]>([]);
   const [loadingSubjects, setLoadingSubjects] = useState(true);
@@ -90,6 +98,7 @@ export default function TeacherChapterTestPage() {
         params: { subjectId, chapterName: chapterName || undefined, testDate: testDate || undefined },
       });
       setRoster(res.data?.data?.students || []);
+      setIsDirty(false);
     } catch (err: any) {
       setError(err?.response?.data?.message || "Could not load students");
     } finally {
@@ -98,6 +107,7 @@ export default function TeacherChapterTestPage() {
   };
 
   const updateStudent = (studentId: string, patch: Partial<RosterStudent>) => {
+    setIsDirty(true);
     setRoster((prev) => prev.map((s) => (s.studentId === studentId ? { ...s, ...patch } : s)));
   };
 
@@ -149,6 +159,7 @@ export default function TeacherChapterTestPage() {
         })),
       });
       setSaveMsg(`Saved ${res.data?.data?.saved ?? 0} student(s).`);
+      setIsDirty(false);
       // Auto-hide the confirmation after a few seconds.
       setTimeout(() => setSaveMsg(null), 4000);
       loadHistory();

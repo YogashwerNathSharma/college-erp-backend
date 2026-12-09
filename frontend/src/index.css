@@ -41,7 +41,9 @@ html.dark .text-slate-500, html.dark .text-gray-500 {
 /* Dark mode form elements */
 html.dark select, html.dark input[type="text"], html.dark input[type="date"],
 html.dark input[type="email"], html.dark input[type="number"],
-html.dark input[type="search"], html.dark textarea {
+html.dark input[type="search"], html.dark textarea,
+html.dark input:not([type]), html.dark input[type="tel"], html.dark input[type="password"],
+html.dark input[type="url"], html.dark input[type="month"], html.dark input[type="time"] {
   background-color: #1e293b !important;
   border-color: #475569 !important;
   color: #e2e8f0 !important;
@@ -546,3 +548,36 @@ html.dark #print-area .bg-white {
     padding: 8px !important;
   }
 }
+
+/* ================================================================
+   SEARCH / TEXT INPUTS — always readable text (light + dark)
+   Inputs without a type attribute were not covered above, so in dark
+   mode they kept the browser's white background with light text.
+   ================================================================ */
+input:not([type]), input[type="text"], input[type="search"], input[type="email"],
+input[type="tel"], input[type="number"], input[type="password"], textarea {
+  color: #111827;
+  caret-color: currentColor;
+}
+input::placeholder, textarea::placeholder { color: #9ca3af; opacity: 1; }
+html.dark input:not([type]), html.dark input[type="text"], html.dark input[type="search"],
+html.dark input[type="email"], html.dark input[type="tel"], html.dark input[type="number"],
+html.dark input[type="password"], html.dark textarea {
+  color: #f1f5f9 !important;
+  -webkit-text-fill-color: #f1f5f9;
+}
+html.dark input::placeholder, html.dark textarea::placeholder {
+  color: #94a3b8 !important;
+  -webkit-text-fill-color: #94a3b8;
+}
+/* Browser autofill keeps text visible */
+html.dark input:-webkit-autofill {
+  -webkit-text-fill-color: #f1f5f9 !important;
+  -webkit-box-shadow: 0 0 0 1000px #1e293b inset !important;
+}
+
+/* Dark mode: light status badges */
+html.dark .bg-green-50 { background-color: rgba(22,163,74,.18) !important; }
+html.dark .text-green-700 { color: #4ade80 !important; }
+html.dark .bg-amber-50\/60 { background-color: rgba(245,158,11,.12) !important; }
+html.dark .bg-gray-100 { background-color: #334155 !important; }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, Suspense } from "react";
 import { performLogout } from "../../utils/logout";
 import { Outlet, NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -21,7 +21,6 @@ import {
   FiBell,
   FiLogOut,
   FiShield,
-  FiClipboard,
   FiBookOpen,
   FiStar,
   FiSun,
@@ -69,9 +68,51 @@ const navItems: NavItem[] = [
   { label: "My Salary", icon: FiDollarSign, path: "/teacher/salary" },
   { label: "Notices", icon: FiBell, path: "/teacher/notices" },
   { label: "My Profile", icon: FiUser, path: "/teacher/profile" },
-  { label: "Approve Leave", icon: FiShield, path: "/teacher/approve-leave", principalOnly: true },
-  { label: "Reports", icon: FiClipboard, path: "/teacher/reports", principalOnly: true },
+  // NOTE: "Approve Leave" (/teacher/approve-leave) and "Reports" (/teacher/reports) are hidden
+  // because no such routes exist under /teacher in App.tsx yet (clicking them showed a blank page).
+  // Re-add them here once the pages + routes are created.
 ];
+
+// ─────────────────────────────────────────────────────────────
+// Page prefetch — loads page code in the background so switching pages is instant.
+// Paths must match the lazy imports in App.tsx (Vite reuses the same chunk).
+// ─────────────────────────────────────────────────────────────
+
+const teacherPageLoaders: Record<string, () => Promise<unknown>> = {
+  "/teacher/dashboard": () => import("../../pages/teacher-portal/TeacherDashboardPage"),
+  "/teacher/my-students": () => import("../../pages/teacher-portal/MyStudentsPage"),
+  "/teacher/student-logins": () => import("../../pages/teacher-portal/StudentLoginsPage"),
+  "/teacher/complaints": () => import("../../pages/teacher-portal/TeacherComplaintsPage"),
+  "/teacher/applications": () => import("../../pages/teacher-portal/TeacherApplicationsPage"),
+  "/teacher/chapter-tests": () => import("../../pages/teacher-portal/TeacherChapterTestPage"),
+  "/teacher/fees": () => import("../../pages/teacher-portal/StudentFeesPage"),
+  "/teacher/attendance": () => import("../../pages/teacher-portal/MarkAttendancePage"),
+  "/teacher/marks": () => import("../../pages/teacher-portal/MarksEntryPage"),
+  "/teacher/skills": () => import("../../pages/teacher-portal/TeacherSkillsPage"),
+  "/teacher/homework": () => import("../../pages/teacher-portal/HomeworkPage"),
+  "/teacher/timetable": () => import("../../pages/teacher-portal/MyTimetablePage"),
+  "/teacher/leave": () => import("../../pages/teacher-portal/MyLeavePage"),
+  "/teacher/salary": () => import("../../pages/teacher-portal/MySalaryPage"),
+  "/teacher/notices": () => import("../../pages/teacher-portal/NoticesPage"),
+  "/teacher/profile": () => import("../../pages/teacher-portal/MyProfilePage"),
+};
+
+const prefetchedPages = new Set<string>();
+function prefetchTeacherPage(path: string) {
+  if (prefetchedPages.has(path)) return;
+  const load = teacherPageLoaders[path];
+  if (!load) return;
+  prefetchedPages.add(path);
+  load().catch(() => prefetchedPages.delete(path));
+}
+
+function PageSpinner() {
+  return (
+    <div className="flex items-center justify-center py-16">
+      <div className="w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
+    </div>
+  );
+}
 
 // ─────────────────────────────────────────────────────────────
 // Sidebar
@@ -143,7 +184,7 @@ function TeacherSidebar({
       )}
 
       <aside
-        className={`fixed top-0 left-0 z-50 h-full w-64 bg-white border-r border-gray-200 transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:z-auto ${
+        className={`fixed top-0 left-0 z-50 h-full w-64 shrink-0 flex flex-col overflow-y-auto overscroll-contain bg-white border-r border-gray-200 transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:z-auto ${
           isOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -193,7 +234,7 @@ function TeacherSidebar({
         </div>
 
         {/* Nav items */}
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto max-h-[calc(100vh-230px)]">
+        <nav className="flex-1 px-3 py-4 space-y-1">
           {filteredItems.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname === item.path;
@@ -202,6 +243,9 @@ function TeacherSidebar({
                 key={item.path}
                 to={item.path}
                 onClick={onClose}
+                onMouseEnter={() => prefetchTeacherPage(item.path)}
+                onFocus={() => prefetchTeacherPage(item.path)}
+                onTouchStart={() => prefetchTeacherPage(item.path)}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
                   isActive
                     ? "bg-indigo-50 text-indigo-700 border border-indigo-100"
@@ -292,11 +336,36 @@ export default function TeacherLayout() {
     setSidebarOpen(false);
   }, [location.pathname]);
 
+  // Background-prefetch all teacher pages once the current page has loaded
+  // (skipped on Data Saver / 2G so it never slows a weak connection).
+  useEffect(() => {
+    const conn = (navigator as any).connection;
+    if (conn?.saveData || /2g/.test(conn?.effectiveType || "")) return;
+    const paths = Object.keys(teacherPageLoaders);
+    let i = 0;
+    let cancelled = false;
+    const idle = (cb: () => void) => {
+      const ric = (window as any).requestIdleCallback;
+      if (ric) ric(cb, { timeout: 3000 });
+      else setTimeout(cb, 600);
+    };
+    const next = () => {
+      if (cancelled || i >= paths.length) return;
+      prefetchTeacherPage(paths[i++]);
+      idle(next);
+    };
+    const start = setTimeout(() => idle(next), 2000);
+    return () => {
+      cancelled = true;
+      clearTimeout(start);
+    };
+  }, []);
+
   // Get current page title from nav items
   const currentTitle = navItems.find((n) => location.pathname === n.path)?.label || "Dashboard";
 
   return (
-    <div className="flex h-screen bg-gray-50 overflow-x-hidden">
+    <div className="flex h-screen supports-[height:100dvh]:h-dvh bg-gray-50 overflow-hidden">
       {/* Sidebar */}
       <TeacherSidebar
         isOpen={sidebarOpen}
@@ -307,12 +376,13 @@ export default function TeacherLayout() {
       />
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col min-h-screen overflow-y-auto">
+      <main className="flex-1 flex flex-col min-h-0 min-w-0 overflow-y-auto">
         {/* Top bar */}
-        <header className="sticky top-0 z-30 bg-white border-b border-gray-200 px-4 sm:px-6 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 bg-white border-b border-gray-200 px-3 sm:px-6 py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(true)}
+              aria-label="Open menu"
               className="lg:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg"
             >
               <FiMenu size={20} />
@@ -324,14 +394,17 @@ export default function TeacherLayout() {
               <button
                 type="button"
                 onClick={() => navigate("/teacher/dashboard")}
-                className="px-3 py-1.5 text-sm font-medium rounded-lg border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100"
+                title="Dashboard"
+                aria-label="Back to Dashboard"
+                className="shrink-0 px-2.5 sm:px-3 py-1.5 text-sm font-medium rounded-lg border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 whitespace-nowrap"
               >
-                ← Dashboard
+                <span className="sm:hidden">← Home</span>
+                <span className="hidden sm:inline">← Dashboard</span>
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 sm:gap-3 shrink-0">
             <Link
               to="/teacher/notices"
               title="Notices"
@@ -349,7 +422,7 @@ export default function TeacherLayout() {
             </button>
             <button
               onClick={() => performLogout()}
-              className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+              className="hidden sm:block p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
               title="Logout"
             >
               <FiLogOut size={18} />
@@ -369,9 +442,11 @@ export default function TeacherLayout() {
         </header>
 
         {/* Content area — renders child routes */}
-        <div className="flex-1 p-4 sm:p-6 lg:p-8">
+        <div className="flex-1 p-3 sm:p-6 lg:p-8">
           <TeacherSectionProvider>
-            <Outlet />
+            <Suspense fallback={<PageSpinner />}>
+              <Outlet />
+            </Suspense>
           </TeacherSectionProvider>
         </div>
       </main>

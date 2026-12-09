@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   Megaphone,
   Filter,
@@ -52,13 +53,11 @@ export default function BulkCommunication() {
   // State
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [sections, setSections] = useState<SectionItem[]>([]);
-  const [filters, setFilters] = useState<BulkFilters>({
-    classId: "",
-    sectionId: "",
-    gender: "",
-    status: "active",
-    category: "",
-  });
+  // Audience filters live in the URL (audit 2.5). Message text is NOT kept.
+  const [urlFilters, , setUrlFilters] = useUrlFilters({ classId: "", sectionId: "", gender: "", status: "active", category: "" });
+  const filters = urlFilters as unknown as BulkFilters;
+  const setFilters = (fn: BulkFilters | ((prev: BulkFilters) => BulkFilters)) =>
+    setUrlFilters((typeof fn === "function" ? fn(filters) : fn) as any);
   const [channel, setChannel] = useState<Channel>("sms");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");

@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import { API_BASE_URL as CENTRAL_API_URL } from "../../config/api";
 import PrintSignature from "../../components/PrintSignature";
+import { useLogoSize, LogoSizeControl } from "./LogoSizeControl";
 
 // ============================================================
 // Bulk version of ConsolidatedReportCard — SAME report format (Half
@@ -57,6 +58,7 @@ const ConsolidatedBulkReportCard: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [showWatermark, setShowWatermark] = useState(true);
   const [schoolNameColor, setSchoolNameColor] = useState("#167d3f");
+  const [logoSize, setLogoSize] = useLogoSize();
   // Default to the same 85% the user verified gives a perfect single-page
   // print on the single-student Consolidated report (same "Fit to Page"
   // control, same CSS zoom mechanism) — so Bulk Print starts already
@@ -228,6 +230,8 @@ const ConsolidatedBulkReportCard: React.FC = () => {
             School Name Color:
             <input type="color" value={schoolNameColor} onChange={(e) => setSchoolNameColor(e.target.value)} className="w-8 h-8 p-0 border border-gray-300 rounded cursor-pointer" title="Pick school name color" />
           </label>
+
+          <LogoSizeControl value={logoSize} onChange={setLogoSize} />
         </div>
       </div>
 
@@ -307,7 +311,7 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                 <div style={{ position: "relative", zIndex: 1 }}>
                   {/* HEADER */}
                   <div style={{ display: "flex", alignItems: "flex-start" }}>
-                    <div style={{ width: "95px", flexShrink: 0, paddingTop: "4px" }}>
+                    <div style={{ width: `${Math.max(95, logoSize + 5)}px`, flexShrink: 0, paddingTop: "0px" }}>
                       {/* No "loading=lazy" here (unlike the single-student
                           page, where it's harmless with only one image on
                           screen): with 81 copies, most logo/photo images
@@ -320,7 +324,7 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                           eagerly, as soon as the page mounts, spreads that
                           same network cost across the page's normal load
                           time instead of dumping it all at print time. */}
-                      {logoUrl && <img src={logoUrl} alt="School Logo" loading="eager" decoding="async" style={{ width: "80px", height: "80px", objectFit: "contain" }} />}
+                      {logoUrl && <img src={logoUrl} alt="School Logo" loading="eager" decoding="async" style={{ width: `${logoSize}px`, height: `${logoSize}px`, objectFit: "contain" }} />}
                     </div>
                     <div style={{ flex: 1, textAlign: "center" }}>
                       <h1 className="school-name-title" style={{ fontSize: "54px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "6px", margin: 0, ["--school-color" as any]: schoolNameColor, color: schoolNameColor, lineHeight: 1.05 }}>
@@ -340,11 +344,11 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                         </p>
                       )}
                     </div>
-                    <div style={{ width: "95px", flexShrink: 0, textAlign: "right" }}>
+                    <div style={{ width: "105px", flexShrink: 0, textAlign: "right" }}>
                       {studentPhotoUrl ? (
-                        <img src={studentPhotoUrl} alt="Student" loading="eager" decoding="async" style={{ width: "82px", height: "98px", minWidth: "82px", maxWidth: "82px", objectFit: "cover", objectPosition: "center 20%", backgroundColor: "#fff", border: "1px solid #444", boxSizing: "border-box", display: "inline-block", flexShrink: 0 }} />
+                        <img src={studentPhotoUrl} alt="Student" loading="eager" decoding="async" style={{ width: "72px", height: "86px", minWidth: "72px", maxWidth: "72px", objectFit: "cover", objectPosition: "center 20%", backgroundColor: "#fff", border: "1px solid #444", boxSizing: "border-box", display: "inline-block", flexShrink: 0 }} />
                       ) : (
-                        <div style={{ width: "82px", height: "98px", border: "1px solid #444", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "9px", color: "#999", backgroundColor: "#f9f9f9" }}>Photo</div>
+                        <div style={{ width: "72px", height: "86px", border: "1px solid #444", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "9px", color: "#999", backgroundColor: "#f9f9f9" }}>Photo</div>
                       )}
                     </div>
                   </div>
@@ -580,8 +584,8 @@ const ConsolidatedBulkReportCard: React.FC = () => {
           .bulk-consolidated-page h1.school-name-title { font-size: 54px !important; letter-spacing: 6px !important; line-height: 1.05 !important; }
           .bulk-consolidated-page table, .bulk-consolidated-page table td, .bulk-consolidated-page table th { border: 1.5px solid #000 !important; }
           .bulk-consolidated-page div[style*="1px solid #333"], .bulk-consolidated-page div[style*="1px solid #444"] { border-color: #000 !important; }
-          .bulk-consolidated-page img[alt="School Logo"] { width: 64px !important; height: 64px !important; }
-          .bulk-consolidated-page img[alt="Student"], .bulk-consolidated-page div[style*="98px"] { width: 82px !important; height: 98px !important; min-width: 82px !important; max-width: 82px !important; }
+          .bulk-consolidated-page img[alt="School Logo"] { width: ${logoSize}px !important; height: ${logoSize}px !important; }
+          .bulk-consolidated-page img[alt="Student"], .bulk-consolidated-page div[style*="86px"] { width: 72px !important; height: 86px !important; min-width: 72px !important; max-width: 72px !important; }
           .bulk-consolidated-page img[alt="Student"] { object-fit: cover !important; object-position: center 20% !important; background: #fff !important; }
           .bulk-consolidated-page p { font-size: inherit; margin-top: 3px !important; margin-bottom: 3px !important; }
           .bulk-consolidated-page .academic-heading + div { margin-top: 4px !important; }

@@ -21,6 +21,7 @@ import {
   Square,
 } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import { PageHeader, StatusBadge, ConfirmDialog, LoadingSkeleton, EmptyState } from "../../components/enterprise";
 
 // ═══════════════════════════════════════════════════════════════
@@ -90,17 +91,26 @@ export default function AdmissionApproval() {
   const [loading, setLoading] = useState(true);
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [page, setPage] = useState(1);
+  // Status / class / dates / search / page live in the URL (audit 2.4).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ page: "1", status: "pending", classId: "", from: "", to: "", q: "" });
+  const page = Math.max(1, Number(urlFilters.page) || 1);
+  const setPage = (v: number | ((p: number) => number)) =>
+    setUrlFilter("page", String(typeof v === "function" ? v(page) : v));
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [processing, setProcessing] = useState<string | null>(null);
 
   // Filters
-  const [filterClass, setFilterClass] = useState("");
-  const [filterStatus, setFilterStatus] = useState("pending");
-  const [filterDateFrom, setFilterDateFrom] = useState("");
-  const [filterDateTo, setFilterDateTo] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const filterClass = urlFilters.classId;
+  const setFilterClass = (v: string) => setUrlFilter("classId", v);
+  const filterStatus = urlFilters.status;
+  const setFilterStatus = (v: string) => setUrlFilter("status", v);
+  const filterDateFrom = urlFilters.from;
+  const setFilterDateFrom = (v: string) => setUrlFilter("from", v);
+  const filterDateTo = urlFilters.to;
+  const setFilterDateTo = (v: string) => setUrlFilter("to", v);
+  const searchQuery = urlFilters.q;
+  const setSearchQuery = (v: string) => setUrlFilter("q", v);
 
   // Modals
   const [detailModal, setDetailModal] = useState<DetailModalData>({ student: null, open: false });

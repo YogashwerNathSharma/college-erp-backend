@@ -3,6 +3,7 @@ import React, { useState, useEffect } from "react";
 import { API_BASE_URL } from "../../config/api";
 import axios from "axios";
 import toast from "react-hot-toast";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 
 const API = `${API_BASE_URL}/api`;
 
@@ -20,8 +21,15 @@ const FeeReminderPage: React.FC = () => {
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [academicYears, setAcademicYears] = useState<AcademicYearOption[]>([]);
 
-  const [selectedClass, setSelectedClass] = useState("");
-  const [selectedYear, setSelectedYear] = useState("");
+  // Working filters live in the URL (audit 3.x) — refresh / Back keep them.
+
+  const [urlFilters, setUrlFilter] = useUrlFilters({ classId: "", yearId: "" });
+
+  const selectedClass = urlFilters.classId;
+
+  const setSelectedClass = (v: string) => setUrlFilter("classId", v);
+  const selectedYear = urlFilters.yearId;
+  const setSelectedYear = (v: string) => setUrlFilter("yearId", v);
   const [template, setTemplate] = useState("MONTHLY");
   const [sendTo, setSendTo] = useState<"ALL" | "DUE_ONLY">("DUE_ONLY");
   const [message, setMessage] = useState(MESSAGE_TEMPLATES[0].message);

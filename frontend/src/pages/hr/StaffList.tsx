@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   Users, UserPlus, Search, Download, Eye, Phone, Mail,
   Home, ChevronRight, Loader2, X, AlertCircle, Building2, Filter
@@ -20,13 +21,41 @@ interface Staff {
   photo?: string;
 }
 
+const LOGIN_ROLES: [string, string][] = [
+  ["", "No login"], ["PRINCIPAL", "Principal"], ["ACCOUNTANT", "Accountant"], ["LIBRARIAN", "Librarian"],
+  ["TRANSPORT_MANAGER", "Transport Manager"], ["HOSTEL_WARDEN", "Hostel Warden"], ["HR_MANAGER", "HR Manager"],
+  ["RECEPTIONIST", "Receptionist"], ["STAFF", "Staff"],
+];
+
+// API returns Prisma Staff rows ({ staff: [...] }) -> normalise to the page's shape
+const normalizeStaff = (r: any): Staff => ({
+  id: r.id,
+  employeeId: r.employeeId || "",
+  name: r.name || `${r.firstName || ""} ${r.lastName || ""}`.trim() || "-",
+  designation: r.designation?.name || r.designation || r.designationName || "-",
+  department: r.department?.name || r.department || r.departmentName || "-",
+  phone: r.phone || "",
+  email: r.email || "",
+  joiningDate: r.joiningDate || "",
+  salary: Number(r.salary ?? r.basicSalary ?? 0),
+  status: r.status || (r.isActive === false ? "INACTIVE" : "ACTIVE"),
+  photo: r.photo,
+});
+
 export default function StaffList() {
+  const [logins, setLogins] = useState<Record<string, { userId: string; role: string; email: string }>>({});
+  const [roleBusy, setRoleBusy] = useState("");
   const [staff, setStaff] = useState<Staff[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  // Filters live in the URL (audit 6.x) — refresh / Back keep them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ q: "", dept: "", status: "" });
+  const search = urlFilters.q;
+  const setSearch = (v: string) => setUrlFilter("q", v);
+  const departmentFilter = urlFilters.dept;
+  const setDepartmentFilter = (v: string) => setUrlFilter("dept", v);
+  const statusFilter = urlFilters.status;
+  const setStatusFilter = (v: string) => setUrlFilter("status", v);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showDetailPanel, setShowDetailPanel] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null);
@@ -45,13 +74,49 @@ export default function StaffList() {
     try {
       const res = await axios.get(getFullUrl("/api/hr/staff"), { headers });
       const data = res.data?.data;
-      setStaff(Array.isArray(data) ? data : []);
+      const rows = Array.isArray(data) ? data : Array.isArray(data?.staff) ? data.staff : Array.isArray(data?.data) ? data.data : [];
+      setStaff(rows.map(normalizeStaff));
+      axios.get(getFullUrl("/api/hr/staff-logins"), { headers }).then((r) => setLogins(r.data?.data || {})).catch(() => setLogins({}));
     } catch (err: any) {
       setError(err.response?.data?.message || "Failed to fetch staff");
     } finally {
       setLoading(false);
     }
   };
+
+  const handleRoleChange = async (s: Staff, role: string) => {
+    const cur = logins[s.id]?.role || "";
+    if (role === cur) return;
+    const msg = !role
+      ? `${s.name} ka login band karna hai?`
+      : cur ? `${s.name} ka role ${cur} se ${role} karna hai?\n(Uski permissions naye role ke default par reset ho jayengi)`
+      : `${s.name} ka ${role} login banana hai?`;
+    if (!window.confirm(msg)) return;
+    setRoleBusy(s.id);
+    try {
+      const r = await axios.put(getFullUrl(`/api/hr/staff/${s.id}/login-role`), { role }, { headers });
+      const d = r.data?.data || {};
+      if (d.password) window.alert(`Login ban gaya ✅\n\nLogin ID: ${d.email}\nPassword: ${d.password}\n\nYe password abhi note kar lo, dobara nahi dikhega.`);
+      const lr = await axios.get(getFullUrl("/api/hr/staff-logins"), { headers });
+      setLogins(lr.data?.data || {});
+    } catch (err: any) {
+      window.alert(err.response?.data?.message || "Role change nahi hua");
+    } finally {
+      setRoleBusy("");
+    }
+  };
+
+  const roleSelect = (s: Staff, cls = "") => (
+    <select
+      value={logins[s.id]?.role || ""}
+      disabled={roleBusy === s.id}
+      onChange={(e) => handleRoleChange(s, e.target.value)}
+      className={`border border-gray-300 rounded-lg px-2 py-1 text-xs bg-white ${cls}`}
+      title="Login role"
+    >
+      {LOGIN_ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </select>
+  );
 
   const handleAddStaff = async () => {
     try {
@@ -177,12 +242,13 @@ export default function StaffList() {
                     <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Department</th>
                     <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Contact</th>
                     <th className="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase">Status</th>
+                    <th className="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase">Login Role</th>
                     <th className="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {filteredStaff.length === 0 ? (
-                    <tr><td colSpan={6} className="px-4 py-12 text-center text-gray-500">No staff found</td></tr>
+                    <tr><td colSpan={7} className="px-4 py-12 text-center text-gray-500">No staff found</td></tr>
                   ) : filteredStaff.map(s => (
                     <tr key={s.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-4 py-3">
@@ -207,6 +273,7 @@ export default function StaffList() {
                           {s.status.replace("_", " ")}
                         </span>
                       </td>
+                      <td className="px-4 py-3 text-center">{roleSelect(s)}</td>
                       <td className="px-4 py-3 text-center">
                         <button onClick={() => { setSelectedStaff(s); setShowDetailPanel(true); }}
                           className="p-1.5 text-gray-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition-colors">
@@ -242,6 +309,7 @@ export default function StaffList() {
                 </div>
                 <div className="mt-3 pt-3 border-t flex items-center justify-between text-sm text-gray-600">
                   <span>{s.phone}</span>
+                  {roleSelect(s)}
                   <button onClick={() => { setSelectedStaff(s); setShowDetailPanel(true); }}
                     className="text-indigo-600 font-medium text-xs">View Profile</button>
                 </div>

@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { getPrintSignatureHTML } from "../../components/PrintSignature";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 
 interface AcademicYear { id: string; name: string; }
 interface ClassItem { id: string; name: string; }
@@ -28,9 +29,14 @@ const PrintStudents = () => {
   const printRef = useRef<HTMLDivElement>(null);
 
   // Filters
-  const [academicYearId, setAcademicYearId] = useState("");
-  const [classId, setClassId] = useState("");
-  const [sectionId, setSectionId] = useState("");
+  // Year / class / section live in the URL (audit 2.5).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ yearId: "", classId: "", sectionId: "" });
+  const academicYearId = urlFilters.yearId;
+  const classId = urlFilters.classId;
+  const sectionId = urlFilters.sectionId;
+  const setAcademicYearId = (v: string) => setUrlFilter("yearId", v);
+  const setClassId = (v: string) => setUrlFilter("classId", v);
+  const setSectionId = (v: string) => setUrlFilter("sectionId", v);
 
   // Data
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);

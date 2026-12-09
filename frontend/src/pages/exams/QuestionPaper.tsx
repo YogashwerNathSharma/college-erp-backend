@@ -4,8 +4,9 @@ import ExamSelectBox from "./ExamSelectBox";
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters, useSmartBack } from "../../hooks/useUrlFilters";
 import {
   ArrowLeft,
   Plus,
@@ -49,7 +50,12 @@ const QuestionPaper: React.FC = () => {
   const headers = { Authorization: `Bearer ${token}` };
 
   const [exams, setExams] = useState<Exam[]>([]);
-  const [selectedExam, setSelectedExam] = useState("");
+  const { id: routeExamId } = useParams<{ id: string }>();
+  // Selected exam lives in the URL (?exam=..) — refresh / Back keeps it (audit 1.8).
+  const [urlFilters, setUrlFilter, setUrlFilters] = useUrlFilters({ exam: "" });
+  const selectedExam = urlFilters.exam || routeExamId || "";
+  const setSelectedExam = (v: string) => setUrlFilter("exam", v === routeExamId ? "" : v);
+  const goBack = useSmartBack("/exams");
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [papers, setPapers] = useState<QuestionPaperItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -165,7 +171,7 @@ const QuestionPaper: React.FC = () => {
         {/* Header */}
         <div className="flex items-center mb-6">
           <button
-            onClick={() => navigate("/exams")}
+            onClick={goBack}
             className="mr-4 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />

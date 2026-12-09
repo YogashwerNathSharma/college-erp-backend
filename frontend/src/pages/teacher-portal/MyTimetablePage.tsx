@@ -49,7 +49,41 @@ export default function MyTimetablePage() {
     <div className="space-y-6">
       <h2 className="text-xl font-bold text-gray-800">My Timetable</h2>
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile: day-wise list */}
+        <div className="md:hidden divide-y divide-gray-100">
+          {days.map((day, di) => {
+            const dayEntries = periods
+              .filter((p) => p.num !== 0)
+              .map((p) => ({ p, entry: getEntry(day, p.num) }))
+              .filter((x) => x.entry?.subject?.name);
+            return (
+              <div key={day} className="px-4 py-3">
+                <p className="text-sm font-semibold text-gray-800 mb-2">{dayLabels[di]}</p>
+                {dayEntries.length === 0 ? (
+                  <p className="text-xs text-gray-400">No classes</p>
+                ) : (
+                  <div className="space-y-2">
+                    {dayEntries.map(({ p, entry }) => (
+                      <div key={p.num} className="flex items-center justify-between gap-3 rounded-lg bg-gray-50 px-3 py-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-indigo-700 truncate">{entry?.subject?.name}</p>
+                          {entry?.class?.name && <p className="text-xs text-gray-500 truncate">{entry.class.name}</p>}
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-xs font-medium text-gray-700">{p.label}</p>
+                          <p className="text-xs text-gray-500">{p.time}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Tablet / desktop: full weekly grid */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm min-w-[700px]">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>

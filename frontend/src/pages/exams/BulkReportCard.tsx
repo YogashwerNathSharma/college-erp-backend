@@ -8,6 +8,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { Printer, Loader2, Download } from "lucide-react";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
+import { useLogoSize, LogoSizeControl } from "./LogoSizeControl";
 
 interface SubjectResult {
   subjectName: string;
@@ -45,6 +46,7 @@ const BulkReportCard: React.FC = () => {
   const [studentsData, setStudentsData] = useState<StudentReportData[]>([]);
   const [customTemplate, setCustomTemplate] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [logoSize, setLogoSize] = useLogoSize();
   const [progress, setProgress] = useState(0);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [isMobile] = useState(() =>
@@ -250,8 +252,8 @@ const BulkReportCard: React.FC = () => {
     <div key={idx} className="page-break bg-white shadow print:shadow-none" style={{ width: 794, minHeight: 1123, margin: "0 auto", marginBottom: 40, pageBreakAfter: "always", breakAfter: "page", padding: "40px 50px", fontFamily: "'Times New Roman', Times, serif", position: "relative" }}>
       {/* Header */}
       <div style={{ display: "flex", alignItems: "center", marginBottom: 8, position: "relative" }}>
-        <div style={{ width: 85, flexShrink: 0 }}>
-          {data.school.logo && <img src={getFullUrl(data.school.logo)} alt="Logo" style={{ width: 75, height: 75, objectFit: "contain" }} />}
+        <div style={{ width: Math.max(85, logoSize + 5), flexShrink: 0 }}>
+          {data.school.logo && <img src={getFullUrl(data.school.logo)} alt="Logo" style={{ width: logoSize, height: logoSize, objectFit: "contain" }} />}
         </div>
         <div style={{ flex: 1, textAlign: "center" }}>
           <h1 style={{ fontSize: 26, fontWeight: "bold", textTransform: "uppercase", letterSpacing: 2, margin: 0 }}>{data.school.name}</h1>
@@ -259,18 +261,18 @@ const BulkReportCard: React.FC = () => {
           {data.school.phone && <p style={{ fontSize: 13, margin: 0, color: "#333" }}>Phone No: {data.school.phone}</p>}
           {data.school.affiliationNo && <p style={{ fontSize: 13, margin: 0, color: "#333" }}>Affiliation No: {data.school.affiliationNo}</p>}
         </div>
-        <div style={{ width: 85, flexShrink: 0 }}>
+        <div style={{ width: 105, flexShrink: 0, textAlign: "right" }}>
           {data.student.photo && getFullUrl(data.student.photo) ? (
             <img
               src={getFullUrl(data.student.photo)}
               alt="Student"
-              style={{ width: 80, height: 95, objectFit: "cover", border: "1.5px solid #444" }}
+              style={{ width: 72, height: 86, objectFit: "cover", border: "1.5px solid #444", display: "inline-block" }}
             />
           ) : (
             <div
               style={{
-                width: 80,
-                height: 95,
+                width: 72,
+                height: 86,
                 border: "1.5px solid #444",
                 display: "flex",
                 alignItems: "center",
@@ -396,6 +398,7 @@ const BulkReportCard: React.FC = () => {
               {downloadingPdf ? "Generating..." : "Download PDF"}
             </button>
           )}
+          <LogoSizeControl value={logoSize} onChange={setLogoSize} />
           <button onClick={handlePrint} className="inline-flex items-center px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 shadow-sm">
             <Printer className="w-4 h-4 mr-2" />
             {isMobile ? "Print" : "Print All"}

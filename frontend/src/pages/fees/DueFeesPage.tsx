@@ -3,6 +3,7 @@ import axios from "axios";
 import { AlertCircle, Search, ChevronDown, ChevronRight, Users, IndianRupee, X, Printer } from "lucide-react";
 
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 
 interface DueFeeStudent {
   studentId: string;
@@ -28,9 +29,14 @@ interface ClassWiseDue {
 export default function DueFeesPage() {
   const [classData, setClassData] = useState<ClassWiseDue[]>([]);
   const [loading, setLoading] = useState(true);
-  const [expandedClass, setExpandedClass] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [view, setView] = useState<"class" | "student">("class");
+  // Working filters live in the URL (audit 3.x) — refresh / Back keep them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ open: "", q: "", view: "class" });
+  const expandedClass = urlFilters.open || null;
+  const setExpandedClass = (v: string | null) => setUrlFilter("open", v || "");
+  const search = urlFilters.q;
+  const setSearch = (v: string) => setUrlFilter("q", v);
+  const view = urlFilters.view as "class" | "student";
+  const setView = (v: "class" | "student") => setUrlFilter("view", v);
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
   const [studentFees, setStudentFees] = useState<any[]>([]);
 

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { API_BASE_URL } from "../../config/api";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
+import StudentNavBar from "../../components/common/StudentNavBar";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { FiDollarSign, FiDownload } from "react-icons/fi";
@@ -31,9 +33,14 @@ const MONTHS = [
 
 const TeacherSalary = () => {
   const [teachers, setTeachers] = useState<any[]>([]);
-  const [selectedTeacher, setSelectedTeacher] = useState("");
-  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  // Filters live in the URL (audit 6.x) — refresh / Back keep them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ teacher: "", month: String(new Date().getMonth() + 1), year: String(new Date().getFullYear()) });
+  const selectedTeacher = urlFilters.teacher;
+  const setSelectedTeacher = (v: string) => setUrlFilter("teacher", v);
+  const selectedMonth = Number(urlFilters.month);
+  const setSelectedMonth = (v: number) => setUrlFilter("month", String(v));
+  const selectedYear = Number(urlFilters.year);
+  const setSelectedYear = (v: number) => setUrlFilter("year", String(v));
   const [salary, setSalary] = useState<SalaryRecord | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -83,6 +90,17 @@ const TeacherSalary = () => {
   return (
     <div className="p-6">
       <h1 className="text-2xl font-bold text-gray-800 mb-6">Payroll / Salary</h1>
+
+      {teachers.length > 1 && selectedTeacher && (
+        <StudentNavBar
+          label="Teacher"
+          className="mb-4"
+          students={teachers.map((t: any) => ({ id: t.id, name: t.name || `${t.firstName || ""} ${t.lastName || ""}`.trim(), hint: t.employeeId || undefined }))}
+          currentId={selectedTeacher}
+          onChange={setSelectedTeacher}
+          isDirty={false}
+        />
+      )}
 
       {/* Filters */}
       <div className="bg-white rounded-lg shadow p-6 mb-6">

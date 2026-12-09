@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { ArrowLeft, Loader2, Save, Search } from "lucide-react";
 import { getFullUrl } from "../../utils/url";
+import {
+  useUrlFilters,
+  useDropInvalidFilter,
+  useSmartBack,
+  useBeforeUnloadWarning,
+  confirmDiscard,
+} from "../../hooks/useUrlFilters";
 
 interface Skill {
   id: string;
@@ -52,7 +59,6 @@ const mobileInput =
   "w-full min-h-[44px] border border-gray-300 rounded-lg px-3 py-2 text-base text-center bg-white text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500";
 
 export default function LifeSkillsBulkEntry() {
-  const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const token = localStorage.getItem("token");
   const headers = { Authorization: `Bearer ${token}` };
@@ -69,11 +75,23 @@ export default function LifeSkillsBulkEntry() {
   // hard-coded — matches the printed report card and the single-student
   // Class Teacher Evaluation screen.
   const [termNames, setTermNames] = useState<{ term1: string; term2: string }>({ term1: "Term-1", term2: "Term-2" });
-  const [query, setQuery] = useState("");
+  // Search + section live in the URL (audit 1.6) — refresh/Back keep them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ q: "", section: "" });
+  const query = urlFilters.q;
+  const setQuery = (v: string) => setUrlFilter("q", v);
   const [sections, setSections] = useState<SectionOption[]>([]);
   // Only shown when the exam has more than one section — lets the admin
   // view/fill just one section at a time instead of the whole class mixed together.
-  const [sectionFilter, setSectionFilter] = useState("");
+  const sectionFilter = urlFilters.section;
+  const setSectionFilter = (v: string) => setUrlFilter("section", v);
+  // Unsaved changes (audit rule 4). Save always saves the whole class, so
+  // switching section/search never loses data — only leaving the page does.
+  const [isDirty, setIsDirty] = useState(false);
+  useBeforeUnloadWarning(isDirty);
+  const smartBack = useSmartBack(id ? `/exams/${id}/results` : "/exams");
+  const goBack = () => {
+    if (confirmDiscard(isDirty)) smartBack();
+  };
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -125,6 +143,7 @@ export default function LifeSkillsBulkEntry() {
   }, [id]);
 
   const setCell = (sid: string, skill: string, term: "term1" | "term2", value: string) => {
+    setIsDirty(true);
     setCells((prev) => {
       const k = key(sid, skill);
       const cur = prev[k] || { term1: "", term2: "" };
@@ -135,6 +154,7 @@ export default function LifeSkillsBulkEntry() {
   const getCell = (sid: string, skill: string) => cells[key(sid, skill)] || { term1: "", term2: "" };
 
   const setHealthField = (sid: string, field: keyof Omit<HealthRow, "studentId">, value: string) => {
+    setIsDirty(true);
     setHealth((prev) => ({
       ...prev,
       [sid]: { height: "", weight: "", bloodGroup: "", dentalHygiene: "", ...prev[sid], [field]: value },
@@ -176,12 +196,15 @@ export default function LifeSkillsBulkEntry() {
       }));
       await axios.post(getFullUrl(`/api/exam/report-card-bulk/${id}`), { rows: payload, healthRows: healthPayload }, { headers });
       toast.success("Life skills saved for the class");
+      setIsDirty(false);
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Save failed");
     } finally {
       setSaving(false);
     }
   };
+
+  useDropInvalidFilter(sectionFilter, sections.map((s) => s.id), () => setSectionFilter(""), { ready: !loading });
 
   if (loading) {
     return (
@@ -199,7 +222,7 @@ export default function LifeSkillsBulkEntry() {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex items-center min-w-0">
           <button
-            onClick={() => navigate("/exams")}
+            onClick={goBack}
             className="mr-2 md:mr-4 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />

@@ -1,4 +1,5 @@
 import { getFullUrl } from '../../utils/url';
+import { useUrlFilters, useSmartBack } from "../../hooks/useUrlFilters";
 import { AdmitCardDetail as SharedAdmitCardDetail, printAdmitCards, AdmitCardLayout } from '../../utils/admitCardPrint';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
@@ -40,14 +41,20 @@ const AdmitCardPage: React.FC = () => {
   const headers = { Authorization: `Bearer ${token}` };
 
   const [exams, setExams] = useState<Exam[]>([]);
-  const [selectedExam, setSelectedExam] = useState(paramExamId || '');
+  // Selected exam lives in the URL (?exam=..) — refresh / Back keeps it (audit 1.8).
+  const [urlFilters, setUrlFilter, setUrlFilters] = useUrlFilters({ exam: "", classId: "", student: "" });
+  const selectedExam = urlFilters.exam || paramExamId || "";
+  const setSelectedExam = (v: string) => setUrlFilter("exam", v === paramExamId ? "" : v);
+  const goBack = useSmartBack("/exams");
   const [admitCards, setAdmitCards] = useState<AdmitCardItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [printMode, setPrintMode] = useState<PrintMode>('school');
   const [classes, setClasses] = useState<ClassItem[]>([]);
-  const [selectedClass, setSelectedClass] = useState('');
-  const [selectedStudent, setSelectedStudent] = useState('');
+  const selectedClass = urlFilters.classId;
+  const setSelectedClass = (v: string) => setUrlFilter("classId", v);
+  const selectedStudent = urlFilters.student;
+  const setSelectedStudent = (v: string) => setUrlFilter("student", v);
   const [viewingCard, setViewingCard] = useState<AdmitCardDetail | null>(null);
   const [viewLoading, setViewLoading] = useState(false);
   const [bulkPrinting, setBulkPrinting] = useState(false);
@@ -406,7 +413,7 @@ const AdmitCardPage: React.FC = () => {
       <div className="min-h-screen bg-gray-50">
         <div className="max-w-6xl mx-auto px-4 py-6">
           <div className="flex items-center mb-6">
-            <button onClick={() => navigate('/exams')} className="mr-4 p-2 rounded-lg hover:bg-gray-100">
+            <button onClick={goBack} className="mr-4 p-2 rounded-lg hover:bg-gray-100">
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div>

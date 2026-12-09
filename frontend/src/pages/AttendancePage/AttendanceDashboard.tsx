@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { API_BASE_URL } from "../../config/api";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   Users, UserCheck, UserX, Clock, TrendingUp, ClipboardCheck,
   BarChart3, Bell, ArrowRight, RefreshCw, ChevronRight, AlertCircle, Phone, Download,
@@ -51,7 +52,10 @@ export default function AttendanceDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
-  const [selectedAcademicYear, setSelectedAcademicYear] = useState("");
+  // Year lives in the URL (audit 4.3).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ yearId: "" });
+  const selectedAcademicYear = urlFilters.yearId;
+  const setSelectedAcademicYear = (v: string) => setUrlFilter("yearId", v);
   const [stats, setStats] = useState<DashboardStats>(emptyStats);
 
   useEffect(() => { void loadAcademicYears(); }, []);
@@ -64,7 +68,8 @@ export default function AttendanceDashboard() {
       const res = await axios.get(`${API}/academic`, { headers: getHeaders(), timeout: 15000 });
       const years: AcademicYear[] = Array.isArray(res.data?.data) ? res.data.data : [];
       setAcademicYears(years);
-      const current = years.find(y => y.isCurrent) || years[0];
+      const fromUrl = years.find(y => y.id === new URLSearchParams(window.location.search).get("yearId"));
+      const current = fromUrl || years.find(y => y.isCurrent) || years[0];
       if (current) setSelectedAcademicYear(current.id);
       else { setError("No academic year is available for this tenant."); setLoading(false); }
     } catch (err) {

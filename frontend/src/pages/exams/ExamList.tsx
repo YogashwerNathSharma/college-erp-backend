@@ -3,6 +3,7 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters, useDropInvalidFilter } from "../../hooks/useUrlFilters";
 import {
   Plus,
   Edit,
@@ -53,8 +54,14 @@ const ExamList: React.FC = () => {
   const [exams, setExams] = useState<Exam[]>([]);
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
-  const [selectedClass, setSelectedClass] = useState("");
-  const [selectedYear, setSelectedYear] = useState("");
+  // Class + Year live in the URL (?classId=..&yearId=..) — coming Back from
+  // any of the 10 exam detail pages keeps the same list (audit 1.4).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ classId: "", yearId: "" });
+  const selectedClass = urlFilters.classId;
+  const selectedYear = urlFilters.yearId;
+  const setSelectedClass = (v: string) => setUrlFilter("classId", v);
+  const setSelectedYear = (v: string) => setUrlFilter("yearId", v);
+  const [dropdownsLoaded, setDropdownsLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
 
@@ -62,7 +69,6 @@ const ExamList: React.FC = () => {
 
   useEffect(() => {
     fetchDropdowns();
-    fetchExams();
   }, []);
 
   useEffect(() => {
@@ -77,10 +83,15 @@ const ExamList: React.FC = () => {
       ]);
       setClasses(classRes.data?.data || classRes.data || []);
       setAcademicYears(yearRes.data?.data || yearRes.data || []);
+      setDropdownsLoaded(true);
     } catch (error) {
       toast.error("Failed to load filter options");
     }
   };
+
+  // Old link with a class/year that no longer exists → silently "All".
+  useDropInvalidFilter(selectedClass, classes.map((c) => c.id), () => setSelectedClass(""), { ready: dropdownsLoaded });
+  useDropInvalidFilter(selectedYear, academicYears.map((y) => y.id), () => setSelectedYear(""), { ready: dropdownsLoaded });
 
   const fetchExams = async () => {
     setLoading(true);

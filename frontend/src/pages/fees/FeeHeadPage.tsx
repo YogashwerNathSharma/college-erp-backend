@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   FiPlus,
   FiEdit2,
@@ -100,8 +101,12 @@ const initialFormData: FeeHeadFormData = {
 const FeeHeadPage: React.FC = () => {
   const [feeHeads, setFeeHeads] = useState<FeeHead[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [filterCategory, setFilterCategory] = useState("");
+  // Working filters live in the URL (audit 3.x) — refresh / Back keep them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ q: "", category: "" });
+  const searchQuery = urlFilters.q;
+  const setSearchQuery = (v: string) => setUrlFilter("q", v);
+  const filterCategory = urlFilters.category;
+  const setFilterCategory = (v: string) => setUrlFilter("category", v);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);

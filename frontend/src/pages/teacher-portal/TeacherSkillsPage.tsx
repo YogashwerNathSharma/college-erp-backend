@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
-import { Link } from "react-router-dom";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
+import StudentNavBar from "../../components/common/StudentNavBar";
 import ClassTeacherSkills from "./ClassTeacherSkills";
 
 //////////////////////////////////////////////////////
@@ -41,6 +42,9 @@ export default function TeacherSkillsPage() {
   const [section, setSection] = useState<SectionInfo | null>(null);
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [loading, setLoading] = useState(true);
+  // Open student lives in the URL + ◀ Prev / Next ▶ (audit 5.2).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ studentId: "" });
+  const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,11 +82,8 @@ export default function TeacherSkillsPage() {
   }, [headers]);
 
   return (
-    <div className="p-4 md:p-6 space-y-5">
+    <div className="space-y-5">
       <div className="flex items-center gap-3">
-        <Link to="/teacher/dashboard" className="p-2 rounded-lg text-gray-500 hover:bg-gray-100">
-          <ArrowLeft className="w-5 h-5" />
-        </Link>
         <div>
           <h1 className="text-xl font-bold text-gray-900">Enter Skill</h1>
           {section && <p className="text-sm text-gray-500">{section.label}</p>}
@@ -98,11 +99,22 @@ export default function TeacherSkillsPage() {
       ) : students.length === 0 ? (
         <p className="text-sm text-gray-500">Is section me students nahi mile.</p>
       ) : (
-        <ClassTeacherSkills
-          classId={section.classId}
-          academicYearId={section.academicYearId}
-          students={students}
-        />
+        <>
+          <StudentNavBar
+            className="mb-4"
+            students={students.map((s) => ({ id: s.id, name: s.name, hint: s.admissionNo || undefined }))}
+            currentId={urlFilters.studentId}
+            onChange={(sid) => setUrlFilter("studentId", sid)}
+            isDirty={dirty}
+          />
+          <ClassTeacherSkills
+            classId={section.classId}
+            academicYearId={section.academicYearId}
+            students={students}
+            studentId={urlFilters.studentId}
+            onDirtyChange={setDirty}
+          />
+        </>
       )}
     </div>
   );

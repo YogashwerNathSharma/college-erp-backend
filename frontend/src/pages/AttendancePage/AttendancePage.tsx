@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { API_BASE_URL } from "../../config/api";
 import axios from "axios";
 import { toast } from "react-hot-toast";
+import { useUrlFilters, useBeforeUnloadWarning, confirmDiscard } from "../../hooks/useUrlFilters";
 
 const API = `${API_BASE_URL}/api`;
 
@@ -34,12 +35,29 @@ const AttendancePage = () => {
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [sections, setSections] = useState<SectionOption[]>([]);
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
-  const [selectedClass, setSelectedClass] = useState("");
-  const [selectedSection, setSelectedSection] = useState("");
-  const [selectedAcademicYear, setSelectedAcademicYear] = useState("");
-  const [selectedDate, setSelectedDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
+  // Year / class / section / date live in the URL (audit 4.1) — refresh or
+  // Back reopens the same register. Changing any of them with unsaved marks
+  // asks first.
+  const [urlFilters, setUrlFilter] = useUrlFilters({
+    yearId: "", classId: "", sectionId: "", date: new Date().toISOString().split("T")[0],
+  });
+  const selectedClass = urlFilters.classId;
+  const selectedSection = urlFilters.sectionId;
+  const selectedAcademicYear = urlFilters.yearId;
+  const selectedDate = urlFilters.date;
+  const [isDirty, setIsDirty] = useState(false);
+  useBeforeUnloadWarning(isDirty);
+  const guarded = (key: "yearId" | "classId" | "sectionId" | "date") => (v: string) => {
+    if (v === urlFilters[key] || !confirmDiscard(isDirty)) return;
+    setIsDirty(false);
+    setUrlFilter(key, v);
+  };
+  const setSelectedClass = guarded("classId");
+  const setSelectedSection = guarded("sectionId");
+  const setSelectedAcademicYear = guarded("yearId");
+  const setSelectedDate = guarded("date");
+  const classInit = useRef(true);
+  const autoLoaded = useRef(false);
 
   // Data
   const [students, setStudents] = useState<StudentAttendance[]>([]);
@@ -62,10 +80,20 @@ const AttendancePage = () => {
   useEffect(() => {
     if (selectedClass) {
       fetchSections(selectedClass);
-      setSelectedSection("");
-      setStudents([]);
+      // First run = URL restore → keep section.
+      if (!classInit.current) { setUrlFilter("sectionId", ""); setStudents([]); }
     }
+    classInit.current = false;
   }, [selectedClass]);
+
+  // Refresh / Back: once sections are loaded, reopen the same register.
+  useEffect(() => {
+    if (autoLoaded.current || !selectedClass || !selectedSection || !selectedDate) return;
+    if (!sections.some((s) => s.id === selectedSection)) return;
+    autoLoaded.current = true;
+    fetchAttendance();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sections]);
 
   const fetchAcademicYears = async () => {
     try {
@@ -76,8 +104,9 @@ const AttendancePage = () => {
       const years = res.data.data || [];
       setAcademicYears(years);
       const active = years.find((y: AcademicYear) => y.isCurrent);
-      if (active) {
-        setSelectedAcademicYear(active.id);
+      // Default only when the URL has no year yet.
+      if (active && !new URLSearchParams(window.location.search).get("yearId")) {
+        setUrlFilter("yearId", active.id);
       }
     } catch (err) {
       console.error("Error fetching academic years:", err);
@@ -131,6 +160,7 @@ const AttendancePage = () => {
 
       setStudents(res.data.students || []);
       setIsMarked(res.data.isMarked || false);
+      setIsDirty(false);
     } catch (err) {
       console.error("Error fetching attendance:", err);
       toast.error("Error fetching attendance data");
@@ -141,6 +171,7 @@ const AttendancePage = () => {
 
   // Set explicit status for a specific student
   const setStudentStatus = (studentId: string, status: "PRESENT" | "ABSENT") => {
+    setIsDirty(true);
     setStudents((prev) =>
       prev.map((s) => {
         if (s.studentId === studentId) {
@@ -153,6 +184,7 @@ const AttendancePage = () => {
 
   // Mark all present
   const markAllPresent = () => {
+    setIsDirty(true);
     setStudents((prev) =>
       prev.map((s) => ({ ...s, status: "PRESENT" as const }))
     );
@@ -160,6 +192,7 @@ const AttendancePage = () => {
 
   // Mark all absent
   const markAllAbsent = () => {
+    setIsDirty(true);
     setStudents((prev) =>
       prev.map((s) => ({ ...s, status: "ABSENT" as const }))
     );
@@ -197,6 +230,7 @@ const AttendancePage = () => {
           headers: { Authorization: `Bearer ${token}` },
         });
         toast.success("Attendance updated successfully!");
+        setIsDirty(false);
       } else {
         await axios.post(`${API}/attendance/mark`, payload, {
           headers: { Authorization: `Bearer ${token}` },
@@ -205,6 +239,7 @@ const AttendancePage = () => {
       }
 
       setIsMarked(true);
+      setIsDirty(false);
     } catch (err) {
       console.error("Error saving attendance:", err);
       toast.error("Error saving attendance");

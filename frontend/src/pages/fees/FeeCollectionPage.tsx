@@ -29,6 +29,8 @@ import toast from "react-hot-toast";
 
 
 import { printDocument } from "../../utils/print";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
+import StudentNavBar from "../../components/common/StudentNavBar";
 
 
 
@@ -622,13 +624,22 @@ const FeeCollectionPage: React.FC = () => {
 
 
 
-  const [selectedClass, setSelectedClass] = useState("");
+  // Class / section / open student live in the URL (audit 3.1) — refresh or
+  // Back keeps them; after collecting a payment, ▶ Next student is one click.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ classId: "", sectionId: "", enr: "" });
+  const selectedClass = urlFilters.classId;
+  const setSelectedClass = (v: string) => setUrlFilter("classId", v);
+  // Students of the chosen class/section (for Prev/Next) + the open one.
+  const [classStudents, setClassStudents] = useState<any[]>([]);
+  const [currentEnr, setCurrentEnr] = useState("");
+  const fromFilterRef = React.useRef(false);
 
 
 
 
 
-  const [selectedSection, setSelectedSection] = useState("");
+  const selectedSection = urlFilters.sectionId;
+  const setSelectedSection = (v: string) => setUrlFilter("sectionId", v);
 
 
 
@@ -946,6 +957,21 @@ const FeeCollectionPage: React.FC = () => {
 
 
 
+  // Remember the class list from "Search by class" for Prev/Next.
+  useEffect(() => {
+    if (fromFilterRef.current && searchResults.length > 0) setClassStudents(searchResults);
+  }, [searchResults]);
+
+  // Refresh / Back: reload the class list, then the student that was open.
+  useEffect(() => {
+    const enr = urlFilters.enr;
+    (async () => {
+      if (urlFilters.classId) await handleFilterSearch();
+      if (enr) await handleSearchByEnrollment(enr);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const fetchClasses = async (yearId?: string) => {
 
 
@@ -1031,6 +1057,7 @@ const FeeCollectionPage: React.FC = () => {
 
 
   const handleFilterSearch = async () => {
+    fromFilterRef.current = true;
 
 
 
@@ -1398,6 +1425,11 @@ const FeeCollectionPage: React.FC = () => {
 
 
   const handleSearch = async () => {
+    // Name/admission search — not a class list, so no Prev/Next.
+    fromFilterRef.current = false;
+    setClassStudents([]);
+    setCurrentEnr("");
+    setUrlFilter("enr", "");
 
 
 
@@ -1632,6 +1664,8 @@ const FeeCollectionPage: React.FC = () => {
 
 
   const handleSearchByEnrollment = async (enrollmentId: string) => {
+    setCurrentEnr(enrollmentId);
+    setUrlFilter("enr", enrollmentId);
 
 
 
@@ -3433,7 +3467,15 @@ const FeeCollectionPage: React.FC = () => {
 
 
 
-      {/* Student Info Card */}
+      {student && currentEnr && classStudents.length > 1 && (
+            <StudentNavBar
+              className="mb-4"
+              students={classStudents.map((s: any) => ({ id: s.enrollmentId, name: s.name, hint: s.admissionNo || undefined }))}
+              currentId={currentEnr}
+              onChange={(enr) => handleSearchByEnrollment(enr)}
+            />
+          )}
+          {/* Student Info Card */}
 
 
 

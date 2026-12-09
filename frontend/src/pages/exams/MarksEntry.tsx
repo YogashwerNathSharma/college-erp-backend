@@ -7,6 +7,13 @@ import { ArrowLeft, Save, Loader2, ClipboardList, Printer, ChevronLeft, ChevronR
 
 import { getFullUrl } from "../../utils/url";
 import { useAcademicYear } from "../../context/AcademicYearContext";
+import {
+  useUrlFilters,
+  useDropInvalidFilter,
+  useSmartBack,
+  useBeforeUnloadWarning,
+  confirmDiscard,
+} from "../../hooks/useUrlFilters";
 
 interface SubjectInfo {
   _id: string;
@@ -86,7 +93,23 @@ const MarksEntry: React.FC = () => {
 
   // Filters / view controls
   const [sections, setSections] = useState<SectionOption[]>([]);
-  const [selectedSection, setSelectedSection] = useState<string>("");
+  // Section lives in the URL (?section=..) — refresh / Back keeps it (audit 1.5).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ section: "" });
+  const selectedSection = urlFilters.section;
+  const setSelectedSection = (v: string) => setUrlFilter("section", v);
+  // Unsaved-marks tracking (audit rule 4): ids of students edited since load/save.
+  const [dirtyIds, setDirtyIds] = useState<Set<string>>(() => new Set());
+  const isDirty = dirtyIds.size > 0;
+  const markDirty = (studentIndex: number) => {
+    const sid = students[studentIndex]?._id;
+    if (!sid) return;
+    setDirtyIds((prev) => (prev.has(sid) ? prev : new Set(prev).add(sid)));
+  };
+  useBeforeUnloadWarning(isDirty);
+  const smartBack = useSmartBack("/exams");
+  const goBack = () => {
+    if (confirmDiscard(isDirty)) smartBack();
+  };
   const [viewMode, setViewMode] = useState<"all" | "single">("all");
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
 
@@ -249,6 +272,7 @@ const MarksEntry: React.FC = () => {
         return { ...student, marks: newMarks };
       })
     );
+    markDirty(studentIndex);
   };
 
   // Set attendance status for a cell. Non-PRESENT statuses clear the marks
@@ -272,6 +296,7 @@ const MarksEntry: React.FC = () => {
         return { ...student, marks: newMarks };
       })
     );
+    markDirty(studentIndex);
   };
 
   const getMarkColor = (
@@ -393,6 +418,12 @@ const MarksEntry: React.FC = () => {
         { headers }
       );
       toast.success(`${student.name} ke marks save ho gaye`);
+      setDirtyIds((prev) => {
+        if (!prev.has(student._id)) return prev;
+        const next = new Set(prev);
+        next.delete(student._id);
+        return next;
+      });
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Save failed");
     }
@@ -431,6 +462,7 @@ const MarksEntry: React.FC = () => {
     
     // ✅ Force toast + navigate
     toast.success(res.data?.message || "Marks saved successfully!");
+    setDirtyIds(new Set());
     navigate(`/exams/${id}/results`);  // ← Results page pe jaao
     
   } catch (error: any) {
@@ -482,6 +514,9 @@ const MarksEntry: React.FC = () => {
     viewMode === "single"
       ? orderedSubjects.filter((s) => s.subjectId === selectedSubjectId)
       : orderedSubjects;
+
+  // Section from URL not in this exam's class → silently "All Sections".
+  useDropInvalidFilter(selectedSection, sections.map((s) => s.id), () => setSelectedSection(""), { ready: !loading });
 
   // Students filtered by selected section (class + section wise)
   const visibleStudents = selectedSection
@@ -757,7 +792,7 @@ const MarksEntry: React.FC = () => {
         <div className="max-w-5xl mx-auto">
           <div className="flex items-center mb-6">
             <button
-              onClick={() => navigate("/exams")}
+              onClick={goBack}
               className="mr-4 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
             >
               <ArrowLeft className="w-5 h-5" />
@@ -791,7 +826,7 @@ const MarksEntry: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6">
           <div className="flex items-center">
             <button
-              onClick={() => navigate("/exams")}
+              onClick={goBack}
               className="mr-4 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
             >
               <ArrowLeft className="w-5 h-5" />

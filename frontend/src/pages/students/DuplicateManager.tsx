@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   Copy,
   Search,
@@ -60,8 +61,14 @@ export default function DuplicateManager() {
   const [selectedPrimary, setSelectedPrimary] = useState<Record<string, string>>({});
 
   // Manual check fields
-  const [checkField, setCheckField] = useState<"aadhaar" | "phone" | "email">("phone");
-  const [checkValue, setCheckValue] = useState("");
+  // Search field/value + "already scanned/checked" live in the URL (audit 2.6)
+  // — opening a student and pressing Back re-shows the same results instead
+  // of having to Scan / Check again.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ field: "phone", value: "", scanned: "", checked: "" });
+  const checkField = (["aadhaar", "phone", "email"].includes(urlFilters.field) ? urlFilters.field : "phone") as "aadhaar" | "phone" | "email";
+  const setCheckField = (v: "aadhaar" | "phone" | "email") => setUrlFilter("field", v);
+  const checkValue = urlFilters.value;
+  const setCheckValue = (v: string) => { setUrlFilter("value", v); setUrlFilter("checked", ""); };
   const [checkResult, setCheckResult] = useState<DuplicateStudent[] | null>(null);
   const [checking, setChecking] = useState(false);
 
@@ -77,6 +84,7 @@ export default function DuplicateManager() {
       if (res.data.success) {
         setDuplicates(res.data.data || []);
         setHasScanned(true);
+        setUrlFilter("scanned", "1");
         if ((res.data.data || []).length === 0) {
           toast.success("No duplicates found! Database is clean.");
         } else {
@@ -109,6 +117,7 @@ export default function DuplicateManager() {
         authHeaders()
       );
       setCheckResult(res.data.data || []);
+      setUrlFilter("checked", "1");
       if ((res.data.data || []).length === 0) {
         toast.success("No duplicates found for this value");
       }
@@ -118,6 +127,13 @@ export default function DuplicateManager() {
       setChecking(false);
     }
   };
+
+  // Coming Back / refresh: re-run what was already shown (read-only GETs).
+  useEffect(() => {
+    if (urlFilters.scanned === "1") handleScan();
+    if (urlFilters.checked === "1" && urlFilters.value.trim()) handleManualCheck();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ─── Merge Students ────────────────────────────────────────
   const handleMerge = async () => {

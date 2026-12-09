@@ -354,7 +354,7 @@ export default function TenantAdminSettings() {
     setCandidateKey(key);
     const c = candidates.find((x: any) => `${x.type}:${x.id}` === key);
     if (!c) { setCreateForm({ ...createForm, name: "", email: "", phone: "", role: "" }); return; }
-    setCreateForm({ ...createForm, name: c.name || "", email: c.email || "", phone: c.phone || "", role: c.role || "" });
+    setCreateForm({ ...createForm, name: c.name || "", email: c.email || "", phone: c.phone || "", role: candidateType === "PRINCIPAL" ? "PRINCIPAL" : c.role || "" });
   };
 
   // BULK LOGIN: Teachers / Staff / Principal without login
@@ -1251,12 +1251,17 @@ export default function TenantAdminSettings() {
                         <option value="">
                           {candidatesLoading ? "Loading..." : "-- Select karo (ya neeche manually bharo) --"}
                         </option>
+                        {!candidatesLoading && candidates.length > 0 && !candidates.some((c: any) => {
+                          const q = candidateSearch.trim().toLowerCase();
+                          const typeOk = candidateType === "ALL" || candidateType === "PRINCIPAL" || (c.type === candidateType && (candidateType !== "STAFF" || c.role !== "PRINCIPAL"));
+                          return typeOk && (!q || `${c.name} ${c.employeeId} ${c.email}`.toLowerCase().includes(q));
+                        }) && <option value="" disabled>Koi match nahi — spelling check karo ya search khaali karo</option>}
                         {(["TEACHER", "STAFF"] as const).map((grp) => {
                           const q = candidateSearch.trim().toLowerCase();
                           const list = candidates.filter((c: any) =>
                             c.type === grp &&
                             (candidateType === "ALL" ||
-                              (candidateType === "PRINCIPAL" ? c.role === "PRINCIPAL" : c.type === candidateType && (candidateType !== "STAFF" || c.role !== "PRINCIPAL"))) &&
+                              (candidateType === "PRINCIPAL" ? true : c.type === candidateType && (candidateType !== "STAFF" || c.role !== "PRINCIPAL"))) &&
                             (!q || `${c.name} ${c.employeeId} ${c.email}`.toLowerCase().includes(q))
                           );
                           if (!list.length) return null;

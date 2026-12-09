@@ -3,6 +3,7 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import { Loader2, Save } from "lucide-react";
 import { getFullUrl } from "../../utils/url";
+import { useBeforeUnloadWarning } from "../../hooks/useUrlFilters";
 
 //////////////////////////////////////////////////////
 // Class Teacher Evaluation card (same format as admin Life Skills & Health)
@@ -90,9 +91,18 @@ export interface ClassTeacherSkillsProps {
   academicYearId: string;
   students: StudentOption[];
   studentId?: string;
+  /** Tells the page when there are unsaved changes (for Next/Prev warning). */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-export default function ClassTeacherSkills({ classId, academicYearId, students, studentId: controlledStudentId }: ClassTeacherSkillsProps) {
+export default function ClassTeacherSkills({ classId, academicYearId, students, studentId: controlledStudentId, onDirtyChange }: ClassTeacherSkillsProps) {
+  // Unsaved-changes tracking (audit rule 4).
+  const [isDirty, setIsDirtyState] = useState(false);
+  const setIsDirty = (v: boolean) => {
+    setIsDirtyState(v);
+    onDirtyChange?.(v);
+  };
+  useBeforeUnloadWarning(isDirty);
   const token = localStorage.getItem("token");
   const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
 
@@ -184,7 +194,14 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
       .finally(() => setLoadingValues(false));
   }, [studentId, academicYearId]);
 
+  // New student loaded → nothing unsaved.
+  useEffect(() => {
+    setIsDirty(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studentId]);
+
   const setSkillValue = (skillName: string, term: "term1" | "term2", value: string) => {
+    setIsDirty(true);
     setValues((prev) => ({
       ...prev,
       [skillName]: { term1: prev[skillName]?.term1 || "", term2: prev[skillName]?.term2 || "", [term]: value },
@@ -192,6 +209,7 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
   };
 
   const setHealthValue = (key: keyof HealthValue, value: string) => {
+    setIsDirty(true);
     setHealth((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -220,6 +238,7 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
         { headers }
       );
       toast.success("Class Teacher Evaluation saved");
+      setIsDirty(false);
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Save failed");
     } finally {

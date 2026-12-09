@@ -77,6 +77,7 @@ import {
 } from "../../components/enterprise";
 
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters, useDropInvalidFilter } from "../../hooks/useUrlFilters";
 
 
 
@@ -450,29 +451,48 @@ export default function StudentsPage() {
 
   // ─── Filter State ───
 
-  const [search, setSearch] = useState("");
-
-  const [classFilter, setClassFilter] = useState("");
-
-  const [sectionFilter, setSectionFilter] = useState("");
-
-  const [statusFilter, setStatusFilter] = useState("");
-
-  const [genderFilter, setGenderFilter] = useState("");
+  // All list filters + page + sort live in the URL (audit 2.1) — opening a
+  // student's Profile / Edit / ID Card and pressing Back returns to the SAME
+  // class, section, search, page and sort.
+  const [urlFilters, setUrlFilter] = useUrlFilters({
+    q: "",
+    classId: "",
+    sectionId: "",
+    status: "",
+    gender: "",
+    view: "table",
+    page: "1",
+    size: "50",
+    sort: "fullName",
+    dir: "asc",
+  });
+  const search = urlFilters.q;
+  const classFilter = urlFilters.classId;
+  const sectionFilter = urlFilters.sectionId;
+  const statusFilter = urlFilters.status;
+  const genderFilter = urlFilters.gender;
+  const setSearch = (v: string) => setUrlFilter("q", v);
+  const setClassFilter = (v: string) => setUrlFilter("classId", v);
+  const setSectionFilter = (v: string) => setUrlFilter("sectionId", v);
+  const setStatusFilter = (v: string) => setUrlFilter("status", v);
+  const setGenderFilter = (v: string) => setUrlFilter("gender", v);
 
 
 
   // ─── View & Table State ───
 
-  const [viewMode, setViewMode] = useState<ViewMode>("table");
-
-  const [page, setPage] = useState(1);
-
-  const [pageSize, setPageSize] = useState(50);
-
-  const [sortKey, setSortKey] = useState<string>("fullName");
-
-  const [sortDir, setSortDir] = useState<SortDir>("asc");
+  const viewMode = urlFilters.view as ViewMode;
+  const setViewMode = (v: ViewMode) => setUrlFilter("view", v);
+  const page = Math.max(1, Number(urlFilters.page) || 1);
+  const setPage = (v: number | ((p: number) => number)) =>
+    setUrlFilter("page", String(typeof v === "function" ? v(page) : v));
+  const pageSize = Number(urlFilters.size) || 50;
+  const setPageSize = (v: number) => setUrlFilter("size", String(v));
+  const sortKey = urlFilters.sort;
+  const setSortKey = (v: string) => setUrlFilter("sort", v);
+  const sortDir = (urlFilters.dir === "desc" ? "desc" : "asc") as SortDir;
+  const setSortDir = (v: SortDir | ((d: SortDir) => SortDir)) =>
+    setUrlFilter("dir", typeof v === "function" ? v(sortDir) : v);
 
 
 
@@ -865,13 +885,16 @@ export default function StudentsPage() {
 
 
 
-  // Reset page when filters change
-
+  // Reset page when filters change — but NOT on first load / coming Back,
+  // otherwise the page number from the URL would be lost.
+  const filterSig = [search, classFilter, sectionFilter, statusFilter, genderFilter, pageSize].join("|");
+  const prevFilterSig = useRef(filterSig);
   useEffect(() => {
-
+    if (prevFilterSig.current === filterSig) return;
+    prevFilterSig.current = filterSig;
     setPage(1);
-
-  }, [search, classFilter, sectionFilter, statusFilter, genderFilter, pageSize]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterSig]);
 
 
 
@@ -1194,6 +1217,10 @@ export default function StudentsPage() {
   // ═══════════════════════════════════════════════════════
 
 
+
+  // Old link / other academic year: class or section not found → silently clear.
+  useDropInvalidFilter(classFilter, classes.map((c) => c.id), () => setClassFilter(""), { ready: classes.length > 0 });
+  useDropInvalidFilter(sectionFilter, sections.map((s) => s.id), () => setSectionFilter(""), { ready: sections.length > 0 });
 
   const hasFilters = search || classFilter || sectionFilter || statusFilter || genderFilter;
 

@@ -25,6 +25,7 @@ export default defineConfig({
           if (id.includes('node_modules/react-hot-toast') || id.includes('node_modules/sonner')) return 'vendor-toast';
           if (id.includes('node_modules/date-fns')) return 'vendor-dates';
           if (id.includes('node_modules/axios') || id.includes('node_modules/qs')) return 'vendor-http';
+          if (id.includes('node_modules/xlsx')) return 'vendor-xlsx';
           if (id.includes('node_modules/')) return 'vendor-misc';
         },
       },

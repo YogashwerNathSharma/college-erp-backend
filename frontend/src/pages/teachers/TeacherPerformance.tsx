@@ -1,6 +1,8 @@
 
 import { useEffect, useState } from "react";
 import { API_BASE_URL } from "../../config/api";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
+import StudentNavBar from "../../components/common/StudentNavBar";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { FiStar, FiSave } from "react-icons/fi";
@@ -24,8 +26,12 @@ const DEFAULT_PARAMETERS: Parameter[] = [
 const TeacherPerformance = () => {
   const [teachers, setTeachers] = useState<any[]>([]);
   const [academicYears, setAcademicYears] = useState<any[]>([]);
-  const [selectedTeacher, setSelectedTeacher] = useState("");
-  const [selectedYear, setSelectedYear] = useState("");
+  // Filters live in the URL (audit 6.x) — refresh / Back keep them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ teacher: "", yearId: "" });
+  const selectedTeacher = urlFilters.teacher;
+  const setSelectedTeacher = (v: string) => setUrlFilter("teacher", v);
+  const selectedYear = urlFilters.yearId;
+  const setSelectedYear = (v: string) => setUrlFilter("yearId", v);
   const [parameters, setParameters] = useState<Parameter[]>(DEFAULT_PARAMETERS);
   const [overallRemarks, setOverallRemarks] = useState("");
   const [loading, setLoading] = useState(false);
@@ -134,6 +140,17 @@ const TeacherPerformance = () => {
   return (
     <div className="p-6">
       <h1 className="text-2xl font-bold text-gray-800 mb-6">Performance</h1>
+
+      {teachers.length > 1 && selectedTeacher && (
+        <StudentNavBar
+          label="Teacher"
+          className="mb-4"
+          students={teachers.map((t: any) => ({ id: t.id, name: t.name || `${t.firstName || ""} ${t.lastName || ""}`.trim(), hint: t.employeeId || undefined }))}
+          currentId={selectedTeacher}
+          onChange={setSelectedTeacher}
+          isDirty={false}
+        />
+      )}
 
       {/* Filters */}
       <div className="bg-white rounded-lg shadow p-6 mb-6">

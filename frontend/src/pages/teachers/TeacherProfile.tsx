@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { API_BASE_URL } from "../../config/api";
+import { useSmartBack } from "../../hooks/useUrlFilters";
 import { useParams, useNavigate } from "react-router-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -46,6 +47,7 @@ const TeacherProfile = () => {
   const navigate = useNavigate();
   const [teacher, setTeacher] = useState<Teacher | null>(null);
   const [activeTab, setActiveTab] = useState("Personal Info");
+  const goBack = useSmartBack("/teachers");
   const [documents, setDocuments] = useState<any[]>([]);
   const [salary, setSalary] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -113,7 +115,7 @@ const TeacherProfile = () => {
       {/* Header */}
       <div className="flex items-center gap-4 mb-6">
         <button
-          onClick={() => navigate("/teachers")}
+          onClick={goBack}
           className="p-2 hover:bg-gray-100 rounded-lg transition"
         >
           <FiArrowLeft size={20} />

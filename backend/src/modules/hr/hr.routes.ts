@@ -23,6 +23,7 @@ import {
   getStaffAttendanceHandler,
   getStaffAttendanceReportHandler,
 } from "./hr.controller";
+import { getStaffLoginsHandler, setStaffLoginRoleHandler } from "./staffLogin.controller";
 
 const router = Router();
 
@@ -31,6 +32,10 @@ router.use(authMiddleware, resolveTenant, resolveAcademicYear);
 // ============================================
 // STAFF MANAGEMENT
 // ============================================
+// Staff login role (Staff List dropdown)
+router.get("/staff-logins", allowRoles("ADMIN"), getStaffLoginsHandler);
+router.put("/staff/:id/login-role", allowRoles("ADMIN"), setStaffLoginRoleHandler);
+
 router.get("/staff", getAllStaffHandler);
 router.get("/staff/:id", getStaffByIdHandler);
 router.post("/staff", allowRoles("ADMIN"), createStaffHandler);

@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import PrintSignature from '../../components/PrintSignature';
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters, useSmartBack } from "../../hooks/useUrlFilters";
+import StudentNavBar from "../../components/common/StudentNavBar";
 
 interface StudentProfile {
   id: string;
@@ -78,6 +80,15 @@ const StudentProfilePage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [fetchingProfile, setFetchingProfile] = useState(!!urlStudentId);
 
+  // Year / class / section / student live in the URL (audit 2.2) — refresh
+  // or Back keeps the same selection instead of jumping to the first class.
+  const [urlFilters, , setUrlFilters] = useUrlFilters({ yearId: "", classId: "", sectionId: "", student: "" });
+  const urlRef = useRef(urlFilters);
+  urlRef.current = urlFilters;
+  const goBack = useSmartBack('/students');
+  // Classmates of the open student (direct /students/:id/profile mode) for Next/Prev.
+  const [peers, setPeers] = useState<any[]>([]);
+
   const tenantInfo: TenantInfo = JSON.parse(localStorage.getItem('tenant') || '{}');
   const userInfo = JSON.parse(localStorage.getItem('user') || '{}');
 
@@ -134,7 +145,8 @@ const StudentProfilePage: React.FC = () => {
         setAcademicYears(years);
 
         // Auto-select current/active year
-        const current = years.find((y: any) => y.isCurrent || y.isActive) || years[0];
+        const fromUrl = years.find((y: any) => y.id === urlRef.current.yearId);
+        const current = fromUrl || years.find((y: any) => y.isCurrent || y.isActive) || years[0];
         if (current) {
           setSelectedYear(current);
         }
@@ -160,7 +172,7 @@ const StudentProfilePage: React.FC = () => {
         const rawClasses = response.data?.data || response.data || [];
         const classData = Array.isArray(rawClasses) ? rawClasses : [];
         setClasses(classData);
-        setSelectedClass(classData[0] || null);
+        setSelectedClass(classData.find((c: any) => c.id === urlRef.current.classId) || classData[0] || null);
         setSections([]);
         setSelectedSection(null);
         setStudents([]);
@@ -191,7 +203,7 @@ const StudentProfilePage: React.FC = () => {
         const rawSections = response.data?.data || response.data || [];
         const sectionData = Array.isArray(rawSections) ? rawSections : [];
         setSections(sectionData);
-        setSelectedSection(sectionData[0] || null);
+        setSelectedSection(sectionData.find((s: any) => s.id === urlRef.current.sectionId) || sectionData[0] || null);
         setStudents([]);
         if (!urlStudentId) {
           setSelectedStudent(null);
@@ -222,8 +234,10 @@ const StudentProfilePage: React.FC = () => {
         const studentData = Array.isArray(rawStudents) ? rawStudents : [];
         setStudents(studentData);
         if (!urlStudentId) {
-          setSelectedStudent(null);
-          setStudentProfile(null);
+          // Restore the student from the URL (refresh / Back), else none.
+          const fromUrl = studentData.find((s: any) => s.id === urlRef.current.student);
+          setSelectedStudent(fromUrl || null);
+          if (!fromUrl) setStudentProfile(null);
         }
       } catch (error) {
         toast.error('Failed to fetch students');
@@ -258,6 +272,41 @@ const StudentProfilePage: React.FC = () => {
     fetchStudentProfile();
   }, [selectedStudent]);
 
+  // Direct mode (/students/:id/profile): load the same class + section so the
+  // admin can go Next/Prev without returning to the list (audit 2.2).
+  useEffect(() => {
+    if (!urlStudentId || !studentProfile) return;
+    const e: any = (studentProfile as any).enrollments?.[0] || {};
+    const classId = e.classId || e.class?.id;
+    const sectionId = e.sectionId || e.section?.id;
+    const yearId = e.academicYearId || e.academicYear?.id;
+    if (!classId || !sectionId) { setPeers([]); return; }
+    const q = `classId=${classId}&sectionId=${sectionId}${yearId ? `&academicYearId=${yearId}` : ''}`;
+    axios
+      .get(getFullUrl(`/api/students?${q}`))
+      .then((res) => {
+        const raw = res.data?.data?.students || res.data?.data || res.data?.students || res.data || [];
+        setPeers(Array.isArray(raw) ? raw : []);
+      })
+      .catch(() => setPeers([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlStudentId, (studentProfile as any)?.enrollments?.[0]?.class?.id, (studentProfile as any)?.enrollments?.[0]?.section?.id]);
+
+  const navList = (urlStudentId ? peers : students).map((s: any) => ({
+    id: s.id,
+    name: `${s.firstName || ''} ${s.lastName || ''}`.trim() || s.fullName || s.name || '',
+    hint: s.admissionNo || undefined,
+  }));
+  const goToStudent = (sid: string) => {
+    if (urlStudentId) {
+      // replace → one Back still returns to the Students list
+      navigate(`/students/${sid}/profile`, { replace: true });
+    } else {
+      setUrlFilters({ student: sid });
+      setSelectedStudent(students.find((s: any) => s.id === sid) || null);
+    }
+  };
+
   const handlePrint = () => {
     window.print();
   };
@@ -273,7 +322,7 @@ const StudentProfilePage: React.FC = () => {
           </h1>
           {urlStudentId && (
             <div className="flex gap-2">
-              <button onClick={() => navigate('/students')} className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
+              <button onClick={goBack} className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
                 ← Back to List
               </button>
               <button onClick={() => navigate(`/students/${urlStudentId}/edit`)} className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors">
@@ -297,6 +346,7 @@ const StudentProfilePage: React.FC = () => {
                 value={selectedYear?.id || ''}
                 onChange={(e) => {
                   const year = academicYears.find((y: any) => y.id === e.target.value);
+                  setUrlFilters({ yearId: e.target.value, classId: "", sectionId: "", student: "" });
                   setSelectedYear(year);
                 }}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent bg-white cursor-pointer"
@@ -317,6 +367,7 @@ const StudentProfilePage: React.FC = () => {
                 value={selectedClass?.id || ''}
                 onChange={(e) => {
                   const classItem = classes.find((c: any) => c.id === e.target.value);
+                  setUrlFilters({ classId: e.target.value, sectionId: "", student: "" });
                   setSelectedClass(classItem);
                 }}
                 disabled={!selectedYear}
@@ -338,6 +389,7 @@ const StudentProfilePage: React.FC = () => {
                 value={selectedSection?.id || ''}
                 onChange={(e) => {
                   const section = sections.find((s: any) => s.id === e.target.value);
+                  setUrlFilters({ sectionId: e.target.value, student: "" });
                   setSelectedSection(section);
                 }}
                 disabled={!selectedClass}
@@ -359,6 +411,7 @@ const StudentProfilePage: React.FC = () => {
                 value={selectedStudent?.id || ''}
                 onChange={(e) => {
                   const student = students.find((s: any) => s.id === e.target.value);
+                  setUrlFilters({ student: e.target.value });
                   setSelectedStudent(student);
                 }}
                 disabled={!selectedSection}
@@ -374,6 +427,15 @@ const StudentProfilePage: React.FC = () => {
             </div>
           </div>
         </div>}
+
+        {navList.length > 1 && (selectedStudent?.id || urlStudentId) && (
+          <StudentNavBar
+            className="mb-6"
+            students={navList}
+            currentId={urlStudentId || selectedStudent?.id}
+            onChange={goToStudent}
+          />
+        )}
 
         {/* Loading State */}
         {(loading || fetchingProfile) && (

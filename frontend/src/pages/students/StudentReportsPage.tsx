@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { getPrintSignatureHTML } from "../../components/PrintSignature";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   Users, UserCheck, UserX, UserPlus, GraduationCap, ClipboardList,
   BarChart3, Hash, BookOpen, Search, Printer, Download, Eye,
@@ -227,22 +228,34 @@ export default function StudentReportsPage() {
   const [students, setStudents] = useState<StudentData[]>([]);
 
   // ─── Filter State ──────────────────────────────────────────
-  const [selectedReport, setSelectedReport] = useState<string>("");
-  const [academicYearId, setAcademicYearId] = useState<string>("");
-  const [classId, setClassId] = useState<string>("");
-  const [sectionId, setSectionId] = useState<string>("");
+  // Report + year / class / section / status / gender / category live in the
+  // URL (audit 2.5) — refresh / Back reopens the same report with same filters.
+  const [urlFilters, setUrlFilter] = useUrlFilters({
+    report: "", yearId: "", classId: "", sectionId: "", status: "active", gender: "", category: "",
+  });
+  const selectedReport = urlFilters.report;
+  const academicYearId = urlFilters.yearId;
+  const classId = urlFilters.classId;
+  const sectionId = urlFilters.sectionId;
+  const setSelectedReport = (v: string) => setUrlFilter("report", v);
+  const setAcademicYearId = (v: string) => setUrlFilter("yearId", v);
+  const setClassId = (v: string) => setUrlFilter("classId", v);
+  const setSectionId = (v: string) => setUrlFilter("sectionId", v);
   const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth());
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
-  const [statusFilter, setStatusFilter] = useState<string>("active");
-  const [genderFilter, setGenderFilter] = useState<string>("");
-  const [categoryFilter, setCategoryFilter] = useState<string>("");
+  const statusFilter = urlFilters.status;
+  const genderFilter = urlFilters.gender;
+  const categoryFilter = urlFilters.category;
+  const setStatusFilter = (v: string) => setUrlFilter("status", v);
+  const setGenderFilter = (v: string) => setUrlFilter("gender", v);
+  const setCategoryFilter = (v: string) => setUrlFilter("category", v);
 
   // ─── UI State ──────────────────────────────────────────────
   const [loading, setLoading] = useState(false);
   const [generated, setGenerated] = useState(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [showFilterPanel, setShowFilterPanel] = useState(false);
+  const [showFilterPanel, setShowFilterPanel] = useState(() => !!new URLSearchParams(window.location.search).get("report"));
   const [summaryData, setSummaryData] = useState<{
     total: number; boys: number; girls: number; newAdmissions: number; tcIssued: number; active: number;
   }>({ total: 0, boys: 0, girls: 0, newAdmissions: 0, tcIssued: 0, active: 0 });
@@ -268,7 +281,8 @@ export default function StudentReportsPage() {
         setAcademicYears(years);
         setClasses(cls);
         const current = years.find((y: any) => y.isCurrent) || years[0];
-        if (current) setAcademicYearId(current.id);
+        // Only default the year when the URL has none (refresh / Back keeps it).
+        if (current && !new URLSearchParams(window.location.search).get("yearId")) setAcademicYearId(current.id);
       } catch (err) {
         console.error("Failed to load dropdowns:", err);
       }

@@ -4,12 +4,15 @@ import { expandTemplateElements, fillSubjectPlaceholders, fillGeneralPlaceholder
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Printer, Loader2, Download } from "lucide-react";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import PrintSignature from "../../components/PrintSignature";
 import ScaleToFit from "../../components/ScaleToFit";
+import StudentNavBar, { NavStudent } from "../../components/common/StudentNavBar";
+import { useSmartBack } from "../../hooks/useUrlFilters";
+import { useLogoSize, LogoSizeControl } from "./LogoSizeControl";
 
 interface SubjectResult {
   subjectName: string;
@@ -82,12 +85,56 @@ const ReportCard: React.FC = () => {
 
   const [data, setData] = useState<ReportCardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [logoSize, setLogoSize] = useLogoSize();
   const [customTemplate, setCustomTemplate] = useState<any>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [isMobile] = useState(() =>
     /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768
   );
   const customTemplateId = searchParams.get("customTemplate");
+
+  // ◀ Prev / Next ▶ student (audit 1.2) — read-only page, so no unsaved
+  // warning needed. List = same exam, same section as the open student
+  // (or ?sectionId= from the link). Uses the existing /results GET.
+  const location = useLocation();
+  const goBack = useSmartBack(`/exams/${examId}/results`);
+  const [navStudents, setNavStudents] = useState<(NavStudent & { sectionId?: string | null })[]>([]);
+  useEffect(() => {
+    if (!examId) return;
+    axios
+      .get(getFullUrl(`/api/exam/${examId}/results`), { headers })
+      .then((res) => {
+        const d = res.data?.data || res.data;
+        const list = Array.isArray(d) ? d : d?.results || [];
+        setNavStudents(
+          list
+            .filter((r: any) => r?.studentId)
+            .map((r: any) => ({
+              id: String(r.studentId),
+              name: r.studentName || "",
+              hint: r.admissionNo || undefined,
+              sectionId: r.sectionId || null,
+            }))
+        );
+      })
+      .catch(() => setNavStudents([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [examId]);
+  const navSectionId =
+    searchParams.get("sectionId") || navStudents.find((s) => s.id === studentId)?.sectionId || "";
+  const scopedNavStudents = navSectionId ? navStudents.filter((s) => s.sectionId === navSectionId) : navStudents;
+  // Same page, other student: swap the last path segment, keep ?template= etc.
+  // replace → Back still returns straight to Results.
+  const goToStudent = (sid: string) => {
+    const base = location.pathname.replace(/[^/]+$/, encodeURIComponent(sid));
+    navigate(`${base}${location.search}`, { replace: true });
+  };
+  const studentNav =
+    scopedNavStudents.length > 1 && studentId !== "all" ? (
+      <div className="max-w-[850px] mx-auto px-3 md:px-6 pb-3">
+        <StudentNavBar students={scopedNavStudents} currentId={studentId} onChange={goToStudent} />
+      </div>
+    ) : null;
 
   useEffect(() => {
     if (!examId || !studentId) return;
@@ -250,7 +297,7 @@ const ReportCard: React.FC = () => {
         <div className="text-center">
           <h3 className="text-lg font-medium text-gray-900">Report card not found</h3>
           <button
-            onClick={() => navigate(`/exams/${examId}/results`)}
+            onClick={goBack}
             className="mt-4 text-primary-600 hover:text-primary-700 text-sm font-medium"
           >
             ← Back to Results
@@ -336,7 +383,7 @@ const ReportCard: React.FC = () => {
         <div className="print:hidden bg-white shadow-sm border-b border-gray-200 sticky top-0 z-50">
           <div className="max-w-[850px] mx-auto px-6 py-3 flex items-center justify-between">
             <div className="flex items-center">
-              <button onClick={() => navigate(`/exams/${examId}/results`)} className="mr-4 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg">
+              <button onClick={goBack} className="mr-4 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg">
                 <ArrowLeft className="w-5 h-5" />
               </button>
               <h1 className="text-lg font-semibold text-gray-900">Report Card - {customTemplate.name}</h1>
@@ -352,12 +399,14 @@ const ReportCard: React.FC = () => {
                   {downloadingPdf ? "Generating..." : "Download PDF"}
                 </button>
               )}
+              <LogoSizeControl value={logoSize} onChange={setLogoSize} />
               <button onClick={handlePrint} className="inline-flex items-center px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 shadow-sm">
                 <Printer className="w-4 h-4 mr-2" />
                 {isMobile ? "Print" : "Print Report"}
               </button>
             </div>
           </div>
+          {studentNav}
         </div>
 
         {/* Canvas Render */}
@@ -467,7 +516,7 @@ const ReportCard: React.FC = () => {
         <div className="max-w-[850px] mx-auto px-3 md:px-6 py-3 flex items-center justify-between">
           <div className="flex items-center">
             <button
-              onClick={() => navigate(`/exams/${examId}/results`)}
+              onClick={goBack}
               className="mr-4 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
             >
               <ArrowLeft className="w-5 h-5" />
@@ -485,6 +534,7 @@ const ReportCard: React.FC = () => {
                 {downloadingPdf ? "Generating..." : "Download PDF"}
               </button>
             )}
+            <LogoSizeControl value={logoSize} onChange={setLogoSize} />
             <button
               onClick={handlePrint}
               className="inline-flex items-center px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 transition-colors shadow-sm"
@@ -494,6 +544,7 @@ const ReportCard: React.FC = () => {
             </button>
           </div>
         </div>
+          {studentNav}
       </div>
 
       {/* Template Selector - Hidden on print */}
@@ -564,13 +615,13 @@ const ReportCard: React.FC = () => {
             {/* ====== HEADER ====== */}
             <div style={{ display: "flex", alignItems: "center", marginBottom: "4px" }}>
               {/* Logo Left */}
-              <div style={{ width: "85px", flexShrink: 0 }}>
+              <div style={{ width: `${Math.max(85, logoSize + 5)}px`, flexShrink: 0 }}>
                 {logoUrl && (
                   <img
                     src={logoUrl}
                     alt="School Logo"
                     loading="lazy"
-                    style={{ width: "75px", height: "75px", objectFit: "contain" }}
+                    style={{ width: `${logoSize}px`, height: `${logoSize}px`, objectFit: "contain" }}
                   />
                 )}
               </div>
@@ -691,15 +742,15 @@ const ReportCard: React.FC = () => {
               </div>
 
               {/* Right: Student Photo */}
-              <div style={{ width: "90px", marginLeft: "16px", flexShrink: 0 }}>
+              <div style={{ width: "80px", marginLeft: "16px", flexShrink: 0 }}>
                 {studentPhotoUrl ? (
                   <img
                     src={studentPhotoUrl}
                     alt="Student"
                     loading="lazy"
                     style={{
-                      width: "80px",
-                      height: "95px",
+                      width: "72px",
+                      height: "86px",
                       objectFit: "cover",
                       border: "1.5px solid #444",
                     }}
@@ -707,8 +758,8 @@ const ReportCard: React.FC = () => {
                 ) : (
                   <div
                     style={{
-                      width: "80px",
-                      height: "95px",
+                      width: "72px",
+                      height: "86px",
                       border: "1.5px solid #444",
                       display: "flex",
                       alignItems: "center",

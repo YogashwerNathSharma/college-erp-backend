@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import { useAcademicYear } from "../../context/AcademicYearContext";
 import {
   FiHome,
@@ -580,8 +581,11 @@ function AttendanceSection() {
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
   const [activeAcademicYearId, setActiveAcademicYearId] = useState("");
-  const [selectedClass, setSelectedClass] = useState("");
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0]);
+  const [urlFilters, setUrlFilter] = useUrlFilters({ attClass: "", attDate: new Date().toISOString().split("T")[0] });
+  const selectedClass = urlFilters.attClass;
+  const setSelectedClass = (v: string) => setUrlFilter("attClass", v);
+  const selectedDate = urlFilters.attDate;
+  const setSelectedDate = (v: string) => setUrlFilter("attDate", v);
   const [students, setStudents] = useState<Student[]>([]);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -808,9 +812,13 @@ function MarksSection() {
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
-  const [selectedClass, setSelectedClass] = useState("");
-  const [selectedExam, setSelectedExam] = useState("");
-  const [selectedSubject, setSelectedSubject] = useState("");
+  const [urlFilters, setUrlFilter] = useUrlFilters({ mkClass: "", mkExam: "", mkSubject: "" });
+  const selectedClass = urlFilters.mkClass;
+  const setSelectedClass = (v: string) => setUrlFilter("mkClass", v);
+  const selectedExam = urlFilters.mkExam;
+  const setSelectedExam = (v: string) => setUrlFilter("mkExam", v);
+  const selectedSubject = urlFilters.mkSubject;
+  const setSelectedSubject = (v: string) => setUrlFilter("mkSubject", v);
   const [marks, setMarks] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -1009,8 +1017,11 @@ function MarksSection() {
 function StudentRecordsSection() {
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
-  const [selectedClass, setSelectedClass] = useState("");
-  const [searchTerm, setSearchTerm] = useState("");
+  const [urlFilters, setUrlFilter] = useUrlFilters({ srClass: "", srQ: "" });
+  const selectedClass = urlFilters.srClass;
+  const setSelectedClass = (v: string) => setUrlFilter("srClass", v);
+  const searchTerm = urlFilters.srQ;
+  const setSearchTerm = (v: string) => setUrlFilter("srQ", v);
   const [loading, setLoading] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [editForm, setEditForm] = useState({ phone: "", address: "", guardianName: "", guardianPhone: "" });
@@ -1953,7 +1964,10 @@ function ReportsSection() {
 
 export default function TeacherPortal({ isPrincipal = false }: TeacherPortalProps) {
   const { selectedAcademicYearId } = useAcademicYear();
-  const [activeSection, setActiveSection] = useState<SectionId>("dashboard");
+  // Open tab lives in the URL (audit 5.4) — refresh / Back stays on it.
+  const [tabFilters, setTabFilter] = useUrlFilters({ tab: "dashboard" });
+  const activeSection = tabFilters.tab as SectionId;
+  const setActiveSection = (v: SectionId) => setTabFilter("tab", v);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const user = useMemo(() => getCurrentUser(), []);
 

@@ -3,6 +3,7 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import { useNavigate, useParams } from "react-router-dom";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters, useDropInvalidFilter, useSmartBack } from "../../hooks/useUrlFilters";
 import {
   ArrowLeft,
   Loader2,
@@ -57,7 +58,12 @@ const Results: React.FC = () => {
   const [exam, setExam] = useState<Exam | null>(null);
   const [results, setResults] = useState<ResultItem[]>([]);
   const [resultsOutdated, setResultsOutdated] = useState(false);
-  const [sectionFilter, setSectionFilter] = useState<string>("all");
+  // Section filter lives in the URL (?section=..) so coming Back from
+  // Skills / Report Card lands on the SAME section (audit 1.1).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ section: "all" });
+  const sectionFilter = urlFilters.section;
+  const setSectionFilter = (v: string) => setUrlFilter("section", v);
+  const goBack = useSmartBack("/exams");
   const [allSections, setAllSections] = useState<{ id: string; name: string }[]>([]);
   const [enrolledCountBySection, setEnrolledCountBySection] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
@@ -153,6 +159,12 @@ const fetchResults = async () => {
       : results.filter((r) => r.sectionId).map((r) => [r.sectionId as string, r.sectionName || "Section"])
   );
   const sectionOptions = Array.from(sectionOptionsMap.entries());
+  // Section in URL not part of this exam's class (old link / other year) →
+  // silently fall back to "All" instead of showing an empty table.
+  useDropInvalidFilter(sectionFilter, sectionOptions.map(([sid]) => sid), () => setSectionFilter("all"), {
+    ready: !loading,
+    keep: ["all"],
+  });
   const visibleResults =
     sectionFilter === "all"
       ? results
@@ -188,7 +200,7 @@ const fetchResults = async () => {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6">
           <div className="flex items-center">
             <button
-              onClick={() => navigate("/exams")}
+              onClick={goBack}
               className="mr-4 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
             >
               <ArrowLeft className="w-5 h-5" />

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters, useDropInvalidFilter, useSmartBack, confirmDiscard } from "../../hooks/useUrlFilters";
 import ClassTeacherSkills from "../teacher-portal/ClassTeacherSkills";
 
 //////////////////////////////////////////////////////
@@ -28,14 +29,16 @@ interface SectionOption {
 }
 
 export default function LifeSkillsEntry() {
-  const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   // Results page's "Skills" button links here with ?studentId=... for the
   // ONE student just clicked. Previously this was read nowhere, so the
   // page always fell back to its own dropdown (defaulted to "-- Select
   // Student --") instead of opening straight to that student.
-  const [searchParams] = useSearchParams();
-  const preselectedStudentId = searchParams.get("studentId") || undefined;
+  // studentId + section both live in the URL (audit 1.3) — Back / refresh
+  // keep the same student and section.
+  const [urlFilters, , setUrlFilters] = useUrlFilters({ studentId: "", section: "" });
+  const preselectedStudentId = urlFilters.studentId || undefined;
+  const goBack = useSmartBack(id ? `/exams/${id}/results` : "/exams");
   const token = localStorage.getItem("token");
   const headers = { Authorization: `Bearer ${token}` };
 
@@ -44,8 +47,10 @@ export default function LifeSkillsEntry() {
   const [sections, setSections] = useState<SectionOption[]>([]);
   // Only shown when the exam's class has more than one section — lets the
   // admin view/move through just one section at a time.
-  const [sectionFilter, setSectionFilter] = useState("");
+  const sectionFilter = urlFilters.section;
+  const setSectionFilter = (v: string) => setUrlFilters({ section: v });
   const [loading, setLoading] = useState(true);
+  const [skillsDirty, setSkillsDirty] = useState(false);
 
   // Load exam + its students only. Skills/Health/dropdown masters are all
   // fetched inside <ClassTeacherSkills> itself from classId/academicYearId.
@@ -76,7 +81,8 @@ export default function LifeSkillsEntry() {
         // the section filter to THAT student's own section, so the Previous/
         // Next bar still scopes to their section instead of showing "not found".
         const preStudent = preselectedStudentId ? mapped.find((s: any) => s.id === preselectedStudentId) : null;
-        if (preStudent?.sectionId) setSectionFilter(preStudent.sectionId);
+        // Only when no section is already chosen in the URL.
+        if (preStudent?.sectionId && !sectionFilter) setSectionFilter(preStudent.sectionId);
       } catch {
         toast.error("Failed to load life skills data");
       } finally {
@@ -85,6 +91,9 @@ export default function LifeSkillsEntry() {
     };
     load();
   }, [id]);
+
+  // Section from URL not in this exam's class → silently show all.
+  useDropInvalidFilter(sectionFilter, sections.map((s) => s.id), () => setSectionFilter(""), { ready: !loading });
 
   if (loading) {
     return (
@@ -103,13 +112,18 @@ export default function LifeSkillsEntry() {
   const currentIndex = preselectedStudentId ? filteredStudents.findIndex((s) => s.id === preselectedStudentId) : -1;
   const prevStudent = currentIndex > 0 ? filteredStudents[currentIndex - 1] : null;
   const nextStudent = currentIndex !== -1 && currentIndex < filteredStudents.length - 1 ? filteredStudents[currentIndex + 1] : null;
-  const goToStudent = (studentId: string) => navigate(`/exams/${id}/skills?studentId=${studentId}`);
+  // replace (not push) — moving student-to-student must not fill the Back
+  // button; one Back returns to Results.
+  const goToStudent = (studentId: string) => {
+    if (!confirmDiscard(skillsDirty)) return;
+    setUrlFilters({ studentId });
+  };
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
       <div className="flex items-center mb-6">
         <button
-          onClick={() => navigate("/exams")}
+          onClick={goBack}
           className="mr-4 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
         >
           <ArrowLeft className="w-5 h-5" />
@@ -148,7 +162,7 @@ export default function LifeSkillsEntry() {
           doesn't require going back to Results and clicking Skills again
           for the next one. */}
       {currentIndex !== -1 && (
-        <div className="flex items-center justify-between mb-4 px-4 py-2.5 bg-indigo-50 border border-indigo-100 rounded-xl">
+        <div className="no-print print:hidden flex items-center justify-between mb-4 px-4 py-2.5 bg-indigo-50 border border-indigo-100 rounded-xl">
           <button
             type="button"
             onClick={() => prevStudent && goToStudent(prevStudent.id)}
@@ -179,6 +193,7 @@ export default function LifeSkillsEntry() {
           academicYearId={exam?.academicYearId || ""}
           students={filteredStudents}
           studentId={preselectedStudentId}
+          onDirtyChange={setSkillsDirty}
         />
       )}
     </div>

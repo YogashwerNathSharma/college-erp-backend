@@ -4,6 +4,7 @@ import { API_BASE_URL } from "../../config/api";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { printDocument, printMultipleReceipts } from "../../utils/print";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   Search, Printer, FileText, Calendar, Users,
   IndianRupee, ChevronDown, ChevronUp, Filter, X,
@@ -50,10 +51,16 @@ const FeeReceiptsPage: React.FC = () => {
 
   // Filters
   const [classes, setClasses] = useState<any[]>([]);
-  const [filterDate, setFilterDate] = useState(() => new Date().toISOString().split("T")[0]);
-  const [filterClass, setFilterClass] = useState("");
-  const [filterSearch, setFilterSearch] = useState("");
-  const [viewMode, setViewMode] = useState<"day" | "all">("day");
+  // Working filters live in the URL (audit 3.x) — refresh / Back keep them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ date: new Date().toISOString().split("T")[0], classId: "", q: "", view: "day" });
+  const filterDate = urlFilters.date;
+  const setFilterDate = (v: string) => setUrlFilter("date", v);
+  const filterClass = urlFilters.classId;
+  const setFilterClass = (v: string) => setUrlFilter("classId", v);
+  const filterSearch = urlFilters.q;
+  const setFilterSearch = (v: string) => setUrlFilter("q", v);
+  const viewMode = urlFilters.view as "day" | "all";
+  const setViewMode = (v: "day" | "all") => setUrlFilter("view", v);
 
   // Print
   const [selectedReceipts, setSelectedReceipts] = useState<string[]>([]);

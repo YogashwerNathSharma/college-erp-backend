@@ -5,6 +5,7 @@ import axios from "axios";
 import toast from "react-hot-toast";
 
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 
 // Types
 interface FeeHead {
@@ -89,8 +90,12 @@ const FeeStructurePage: React.FC = () => {
   const [loading, setLoading] = useState(false);
 
   // Filters
-  const [filterAcademicYear, setFilterAcademicYear] = useState("");
-  const [filterClass, setFilterClass] = useState("");
+  // Working filters live in the URL (audit 3.x) — refresh / Back keep them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ yearId: "", classId: "" });
+  const filterAcademicYear = urlFilters.yearId;
+  const setFilterAcademicYear = (v: string) => setUrlFilter("yearId", v);
+  const filterClass = urlFilters.classId;
+  const setFilterClass = (v: string) => setUrlFilter("classId", v);
 
   // Modal state
   const [showModal, setShowModal] = useState(false);

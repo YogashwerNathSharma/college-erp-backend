@@ -75,7 +75,7 @@ export default function MyLeavePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <h2 className="text-xl font-bold text-gray-800">My Leave</h2>
         <button onClick={() => setShowApplyModal(true)} className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium">Apply Leave</button>
       </div>
@@ -109,7 +109,7 @@ export default function MyLeavePage() {
 
       {showApplyModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-xl">
+          <div className="bg-white rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain p-5 sm:p-6 shadow-xl">
             <h3 className="text-lg font-bold text-gray-800 mb-4">Apply for Leave</h3>
             <div className="space-y-4">
               {leaveTypes.length > 0 && (

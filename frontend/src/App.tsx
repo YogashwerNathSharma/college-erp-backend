@@ -20,6 +20,8 @@ import { PortalProvider } from "./context/PortalContext";
 import Sidebar from "./components/Sidebar";
 import TopNavbar from "./components/TopNavbar";
 import YnAiAssistant from "./components/YnAiAssistant";
+// Floating AI button temporarily hidden. Set to true to show it again.
+const SHOW_AI_ASSISTANT = false;
 import ModuleRouteGuard from "./guards/ModuleRouteGuard";
 import GracePeriodBanner from "./components/common/GracePeriodBanner";
 import MaintenanceBanner from "./components/common/MaintenanceBanner";
@@ -599,7 +601,7 @@ function ProtectedRoute() {
       <AppErrorBoundary>
         <Suspense fallback={<PageLoader />}>
           <Outlet />
-          <YnAiAssistant />
+          {SHOW_AI_ASSISTANT && <YnAiAssistant />}
         </Suspense>
       </AppErrorBoundary>
     );
@@ -637,7 +639,7 @@ function ProtectedRoute() {
   return (
     <AppErrorBoundary>
       <Outlet />
-      <YnAiAssistant />
+      {SHOW_AI_ASSISTANT && <YnAiAssistant />}
     </AppErrorBoundary>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import { useUrlFilters, useSmartBack } from "../../hooks/useUrlFilters";
 import { API_BASE_URL } from "../../config/api";
 import {
   FileText,
@@ -157,8 +158,13 @@ const ExamDashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
-  const [selectedClass, setSelectedClass] = useState("");
-  const [selectedYear, setSelectedYear] = useState("");
+  // Class + Year live in the URL (audit 1.8) — Back from any exam page keeps them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ classId: "", yearId: "" });
+  const selectedClass = urlFilters.classId;
+  const selectedYear = urlFilters.yearId;
+  const setSelectedClass = (v: string) => setUrlFilter("classId", v);
+  const setSelectedYear = (v: string) => setUrlFilter("yearId", v);
+  const goBack = useSmartBack("/exams");
 
   const [stats, setStats] = useState<DashboardStats>({
     totalExams: 0,
@@ -195,7 +201,8 @@ const ExamDashboard: React.FC = () => {
       setClasses(classList);
       setAcademicYears(yearList);
       const current = yearList.find((y: AcademicYear) => y.isCurrent);
-      if (current) setSelectedYear(current.id);
+      // Default to the current year only when the URL has no year yet.
+      if (current && !new URLSearchParams(window.location.search).get("yearId")) setSelectedYear(current.id);
     } catch (err) {
       console.error("Error fetching dropdowns:", err);
     }
@@ -351,7 +358,7 @@ const ExamDashboard: React.FC = () => {
           subtitle="Scheduled exams"
           icon={<Calendar size={22} className="text-amber-600" />}
           iconBg="bg-amber-50 dark:bg-amber-950"
-          onClick={() => navigate("/exams")}
+          onClick={goBack}
           delay={50}
         />
         <StatCard

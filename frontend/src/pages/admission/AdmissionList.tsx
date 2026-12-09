@@ -3,6 +3,7 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 
 //////////////////////////////////////////////////////
 // 📋 ADMISSION LIST PAGE
@@ -22,7 +23,10 @@ interface Admission {
 export default function AdmissionList() {
   const [admissions, setAdmissions] = useState<Admission[]>([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState("");
+  // Status filter lives in the URL (audit 2.4) — Back from an admission keeps it.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ status: "" });
+  const statusFilter = urlFilters.status;
+  const setStatusFilter = (v: string) => setUrlFilter("status", v);
   const navigate = useNavigate();
 
   useEffect(() => {

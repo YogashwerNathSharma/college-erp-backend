@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { getPrintSignatureHTML } from "../../components/PrintSignature";
 import { API_BASE_URL } from "../../config/api";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   Users, UserCheck, UserX, UserPlus, GraduationCap, ClipboardList,
   BarChart3, BookOpen, Search, Printer, Download, Eye,
@@ -149,23 +150,36 @@ export default function TeacherReports() {
   const [reportData, setReportData] = useState<any[] | null>(null);
 
   // ─── Filter State ───────────────────────────────────────────
-  const [selectedReport, setSelectedReport] = useState<string>("");
-  const [departmentFilter, setDepartmentFilter] = useState<string>("");
-  const [designationFilter, setDesignationFilter] = useState<string>("");
-  const [genderFilter, setGenderFilter] = useState<string>("");
-  const [statusFilter, setStatusFilter] = useState<string>("active");
-  const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth());
-  const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
-  const [dateFrom, setDateFrom] = useState<string>("");
-  const [dateTo, setDateTo] = useState<string>("");
-  const [leaveTypeFilter, setLeaveTypeFilter] = useState<string>("");
-  const [leaveStatusFilter, setLeaveStatusFilter] = useState<string>("");
+  // Filters live in the URL (audit 6.x) — refresh / Back keep them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ report: "", dept: "", desig: "", gender: "", status: "active", month: String(new Date().getMonth()), year: String(new Date().getFullYear()), from: "", to: "", leaveType: "", leaveStatus: "" });
+  const selectedReport = urlFilters.report;
+  const setSelectedReport = (v: string) => setUrlFilter("report", v);
+  const departmentFilter = urlFilters.dept;
+  const setDepartmentFilter = (v: string) => setUrlFilter("dept", v);
+  const designationFilter = urlFilters.desig;
+  const setDesignationFilter = (v: string) => setUrlFilter("desig", v);
+  const genderFilter = urlFilters.gender;
+  const setGenderFilter = (v: string) => setUrlFilter("gender", v);
+  const statusFilter = urlFilters.status;
+  const setStatusFilter = (v: string) => setUrlFilter("status", v);
+  const selectedMonth = Number(urlFilters.month);
+  const setSelectedMonth = (v: number) => setUrlFilter("month", String(v));
+  const selectedYear = Number(urlFilters.year);
+  const setSelectedYear = (v: number) => setUrlFilter("year", String(v));
+  const dateFrom = urlFilters.from;
+  const setDateFrom = (v: string) => setUrlFilter("from", v);
+  const dateTo = urlFilters.to;
+  const setDateTo = (v: string) => setUrlFilter("to", v);
+  const leaveTypeFilter = urlFilters.leaveType;
+  const setLeaveTypeFilter = (v: string) => setUrlFilter("leaveType", v);
+  const leaveStatusFilter = urlFilters.leaveStatus;
+  const setLeaveStatusFilter = (v: string) => setUrlFilter("leaveStatus", v);
 
   // ─── UI State ───────────────────────────────────────────────
   const [loading, setLoading] = useState(false);
   const [generated, setGenerated] = useState(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [showFilterPanel, setShowFilterPanel] = useState(false);
+  const [showFilterPanel, setShowFilterPanel] = useState(() => !!new URLSearchParams(window.location.search).get("report"));
   const [summaryData, setSummaryData] = useState<{
     total: number; male: number; female: number; active: number; onLeave: number; resigned: number;
   }>({ total: 0, male: 0, female: 0, active: 0, onLeave: 0, resigned: 0 });

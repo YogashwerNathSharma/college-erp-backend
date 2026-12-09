@@ -3,6 +3,8 @@ import React, { useState, useEffect } from "react";
 import { API_BASE_URL } from "../../config/api";
 import axios from "axios";
 import toast from "react-hot-toast";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
+import StudentNavBar from "../../components/common/StudentNavBar";
 import PrintSignature from "../../components/PrintSignature";
 import {
   Search, Printer, FileText, User, Hash, GraduationCap, Filter,
@@ -58,8 +60,13 @@ const StudentLedgerPage: React.FC = () => {
   const [academicYearId, setAcademicYearId] = useState("");
   const [classes, setClasses] = useState<any[]>([]);
   const [sections, setSections] = useState<any[]>([]);
-  const [selectedClass, setSelectedClass] = useState("");
-  const [selectedSection, setSelectedSection] = useState("");
+  // Class / section / open ledger live in the URL (audit 3.2).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ classId: "", sectionId: "", enr: "" });
+  const selectedClass = urlFilters.classId;
+  const selectedSection = urlFilters.sectionId;
+  const setSelectedClass = (v: string) => setUrlFilter("classId", v);
+  const setSelectedSection = (v: string) => setUrlFilter("sectionId", v);
+  const classInit = React.useRef(true);
   const [filterStudents, setFilterStudents] = useState<SearchResult[]>([]);
   const [studentsLoading, setStudentsLoading] = useState(false);
 
@@ -111,8 +118,9 @@ const StudentLedgerPage: React.FC = () => {
       } catch { setSections([]); }
     };
     fetchSections();
-    setSelectedSection("");
-    setFilterStudents([]);
+    // First run = restoring from URL → keep the section.
+    if (!classInit.current) { setSelectedSection(""); setFilterStudents([]); }
+    classInit.current = false;
   }, [selectedClass]);
 
   // ─── Fetch students when section changes ───
@@ -154,6 +162,7 @@ const StudentLedgerPage: React.FC = () => {
   };
 
   const loadLedger = async (enrollmentId: string) => {
+    setUrlFilter("enr", enrollmentId);
     setLoading(true);
     setSearchResults([]);
     try {
@@ -168,6 +177,12 @@ const StudentLedgerPage: React.FC = () => {
       setLoading(false);
     }
   };
+
+  // Refresh / Back: reopen the ledger that was open.
+  React.useEffect(() => {
+    if (urlFilters.enr) loadLedger(urlFilters.enr);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 0 }).format(amount);
@@ -303,6 +318,15 @@ const StudentLedgerPage: React.FC = () => {
             </div>
           )}
         </div>
+
+        {ledgerData && urlFilters.enr && filterStudents.length > 1 && (
+          <StudentNavBar
+            className="mt-4"
+            students={filterStudents.map((s) => ({ id: s.enrollmentId, name: s.name, hint: s.admissionNo || undefined }))}
+            currentId={urlFilters.enr}
+            onChange={(enr) => loadLedger(enr)}
+          />
+        )}
 
         {/* Student list from filter */}
         {studentsLoading && (

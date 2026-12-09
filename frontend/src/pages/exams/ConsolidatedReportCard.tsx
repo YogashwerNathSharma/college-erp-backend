@@ -28,6 +28,7 @@ import axios from "axios";
 import { API_BASE_URL as CENTRAL_API_URL } from "../../config/api";
 import ScaleToFit from "../../components/ScaleToFit";
 import PrintSignature from "../../components/PrintSignature";
+import { useLogoSize, LogoSizeControl } from "./LogoSizeControl";
 
 // ============================================================
 // Types
@@ -141,6 +142,7 @@ const ConsolidatedReportCard: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [showWatermark, setShowWatermark] = useState<boolean>(true);
   const [schoolNameColor, setSchoolNameColor] = useState<string>("#167d3f");
+  const [logoSize, setLogoSize] = useLogoSize();
   // Print scale — shrinks the whole report (via CSS zoom) ONLY when printing,
   // so a long report (many subjects/skills) can still be forced onto one A4 page.
   const [printScale, setPrintScale] = useState<string>("1");
@@ -383,6 +385,8 @@ const ConsolidatedReportCard: React.FC = () => {
               title="Pick school name color"
             />
           </label>
+
+          <LogoSizeControl value={logoSize} onChange={setLogoSize} />
         </div>
       </div>
 
@@ -435,13 +439,13 @@ const ConsolidatedReportCard: React.FC = () => {
           {/* ====== HEADER ====== */}
           <div style={{ display: "flex", alignItems: "flex-start" }}>
             {/* Logo Left */}
-            <div style={{ width: "95px", flexShrink: 0, paddingTop: "4px" }}>
+            <div style={{ width: `${Math.max(95, logoSize + 5)}px`, flexShrink: 0, paddingTop: "0px" }}>
               {logoUrl && (
                 <img
                   src={logoUrl}
                   alt="School Logo"
                   loading="lazy"
-                  style={{ width: "80px", height: "80px", objectFit: "contain" }}
+                  style={{ width: `${logoSize}px`, height: `${logoSize}px`, objectFit: "contain" }}
                 />
               )}
             </div>
@@ -468,16 +472,16 @@ const ConsolidatedReportCard: React.FC = () => {
             </div>
 
             {/* Student Photo Right */}
-            <div style={{ width: "95px", flexShrink: 0, textAlign: "right" }}>
+            <div style={{ width: "105px", flexShrink: 0, textAlign: "right" }}>
               {studentPhotoUrl ? (
                 <img
                   src={studentPhotoUrl}
                   alt="Student"
                   loading="lazy"
-                  style={{ width: "82px", height: "98px", minWidth: "82px", maxWidth: "82px", objectFit: "cover", objectPosition: "center 20%", backgroundColor: "#fff", border: "1px solid #444", boxSizing: "border-box", display: "inline-block", flexShrink: 0 }}
+                  style={{ width: "72px", height: "86px", minWidth: "72px", maxWidth: "72px", objectFit: "cover", objectPosition: "center 20%", backgroundColor: "#fff", border: "1px solid #444", boxSizing: "border-box", display: "inline-block", flexShrink: 0 }}
                 />
               ) : (
-                <div style={{ width: "82px", height: "98px", border: "1px solid #444", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "9px", color: "#999", backgroundColor: "#f9f9f9" }}>
+                <div style={{ width: "72px", height: "86px", border: "1px solid #444", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "9px", color: "#999", backgroundColor: "#f9f9f9" }}>
                   Photo
                 </div>
               )}
@@ -790,8 +794,8 @@ const ConsolidatedReportCard: React.FC = () => {
           #print-area h1.school-name-title { font-size: 54px !important; letter-spacing: 6px !important; line-height: 1.05 !important; }
           #print-area table, #print-area table td, #print-area table th { border: 1.5px solid #000 !important; }
           #print-area div[style*="1px solid #333"], #print-area div[style*="1px solid #444"] { border-color: #000 !important; }
-          #print-area img[alt="School Logo"] { width: 64px !important; height: 64px !important; }
-          #print-area img[alt="Student"], #print-area div[style*="98px"] { width: 82px !important; height: 98px !important; min-width: 82px !important; max-width: 82px !important; }
+          #print-area img[alt="School Logo"] { width: ${logoSize}px !important; height: ${logoSize}px !important; }
+          #print-area img[alt="Student"], #print-area div[style*="86px"] { width: 72px !important; height: 86px !important; min-width: 72px !important; max-width: 72px !important; }
           #print-area img[alt="Student"] { object-fit: cover !important; object-position: center 20% !important; background: #fff !important; }
           #print-area p { font-size: inherit; }
           #print-area .academic-heading + div { margin-top: 4px !important; }

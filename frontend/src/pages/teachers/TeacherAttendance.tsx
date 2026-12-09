@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { API_BASE_URL } from "../../config/api";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
+import StudentNavBar from "../../components/common/StudentNavBar";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { FiCheckCircle, FiXCircle, FiPercent, FiCalendar } from "react-icons/fi";
@@ -12,10 +14,12 @@ const API = `${API_BASE_URL}/api`;
 
 const TeacherAttendance = () => {
   const [teachers, setTeachers] = useState<any[]>([]);
-  const [selectedTeacher, setSelectedTeacher] = useState("");
-  const [selectedDate, setSelectedDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
+  // Filters live in the URL (audit 6.x) — refresh / Back keep them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ teacher: "", date: new Date().toISOString().split("T")[0] });
+  const selectedTeacher = urlFilters.teacher;
+  const setSelectedTeacher = (v: string) => setUrlFilter("teacher", v);
+  const selectedDate = urlFilters.date;
+  const setSelectedDate = (v: string) => setUrlFilter("date", v);
   const [timetable, setTimetable] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -102,6 +106,16 @@ const TeacherAttendance = () => {
       <h1 className="text-2xl font-bold text-gray-800 mb-6">Attendance</h1>
 
       {/* Filters */}
+      {teachers.length > 1 && selectedTeacher && (
+        <StudentNavBar
+          label="Teacher"
+          className="mb-4"
+          students={teachers.map((t: any) => ({ id: t.id, name: t.name || `${t.firstName || ""} ${t.lastName || ""}`.trim(), hint: t.employeeId || undefined }))}
+          currentId={selectedTeacher}
+          onChange={setSelectedTeacher}
+          isDirty={false}
+        />
+      )}
       <div className="bg-white rounded-lg shadow p-6 mb-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>

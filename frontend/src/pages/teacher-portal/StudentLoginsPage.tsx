@@ -121,21 +121,21 @@ export default function StudentLoginsPage() {
   const pendingCount = students.filter((s) => !s.hasLogin).length;
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="bg-gradient-to-br from-indigo-600 to-purple-600 text-white px-5 pt-8 pb-6 rounded-b-3xl">
-        <h1 className="text-xl font-bold">My Class — Student Logins</h1>
-        <p className="text-sm opacity-80 mt-1">
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-xl font-bold text-gray-800">My Class — Student Logins</h2>
+        <p className="text-sm text-gray-500 mt-1">
           Generate or reset portal login for your students, then note it down and share with them.
         </p>
       </div>
 
-      <div className="px-4 pt-6 pb-8 space-y-4">
+      <div className="space-y-4">
         {pendingCount > 0 && (
           <button
             type="button"
             onClick={generateAll}
             disabled={bulkBusy}
-            className="w-full bg-indigo-600 text-white rounded-xl py-3 text-sm font-semibold disabled:opacity-60"
+            className="w-full sm:w-auto sm:px-6 bg-indigo-600 text-white rounded-xl py-3 text-sm font-semibold disabled:opacity-60"
           >
             {bulkBusy ? "Generating..." : `Generate login for all ${pendingCount} student(s) without one`}
           </button>
@@ -152,31 +152,31 @@ export default function StudentLoginsPage() {
             You are not currently set as class teacher for any section.
           </p>
         ) : (
-          <div className="space-y-3">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {students.map((s) => {
               const r = revealed[s.studentId];
               return (
                 <div key={s.studentId} className="rounded-2xl bg-white shadow-sm border border-gray-100 p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-bold text-gray-800">{s.name}</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-gray-800 truncate">{s.name}</p>
                       <p className="text-xs text-gray-500">
                         Roll {s.rollNumber || "-"} · {s.admissionNo}
                       </p>
                     </div>
                     {s.hasLogin ? (
-                      <span className="text-xs font-semibold px-2 py-1 rounded-full bg-green-100 text-green-700">
+                      <span className="shrink-0 text-xs font-semibold px-2 py-1 rounded-full bg-green-100 text-green-700">
                         Has Login
                       </span>
                     ) : (
-                      <span className="text-xs font-semibold px-2 py-1 rounded-full bg-gray-100 text-gray-600">
+                      <span className="shrink-0 text-xs font-semibold px-2 py-1 rounded-full bg-gray-100 text-gray-600">
                         No Login
                       </span>
                     )}
                   </div>
 
                   {s.username && (
-                    <p className="text-xs text-gray-500 mt-2">
+                    <p className="text-xs text-gray-500 mt-2 break-all">
                       Username: <span className="font-mono text-gray-700">{s.username}</span>
                     </p>
                   )}
@@ -184,7 +184,7 @@ export default function StudentLoginsPage() {
                   {r && (
                     <div className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
                       <p className="text-xs text-amber-700">Note this down and share with the student:</p>
-                      <p className="text-sm font-mono font-semibold text-amber-900">
+                      <p className="text-sm font-mono font-semibold text-amber-900 break-all">
                         {r.username} / {r.password}
                       </p>
                     </div>

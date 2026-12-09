@@ -112,9 +112,9 @@ export default function MyProfilePage() {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6 pt-6 border-t border-gray-100">
           <div><p className="text-xs text-gray-500 uppercase tracking-wide">Name</p><p className="text-sm font-medium text-gray-800 mt-1">{user?.name || "-"}</p></div>
-          <div><p className="text-xs text-gray-500 uppercase tracking-wide">Email</p><p className="text-sm font-medium text-gray-800 mt-1">{user?.email || "-"}</p></div>
+          <div><p className="text-xs text-gray-500 uppercase tracking-wide">Email</p><p className="text-sm font-medium text-gray-800 mt-1 break-all">{user?.email || "-"}</p></div>
           <div><p className="text-xs text-gray-500 uppercase tracking-wide">Role</p><p className="text-sm font-medium text-gray-800 mt-1 capitalize">{user?.role || "-"}</p></div>
-          <div><p className="text-xs text-gray-500 uppercase tracking-wide">User ID</p><p className="text-sm font-medium text-gray-800 mt-1 font-mono text-xs">{user?.id || "-"}</p></div>
+          <div><p className="text-xs text-gray-500 uppercase tracking-wide">User ID</p><p className="text-sm font-medium text-gray-800 mt-1 font-mono text-xs break-all">{user?.id || "-"}</p></div>
         </div>
       </div>
 

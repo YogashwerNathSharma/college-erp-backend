@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import toast from "react-hot-toast";
 import { jsPDF } from "jspdf";
 import {
@@ -132,10 +133,16 @@ export default function StudentPrintEngine() {
   // Filters
   const [classes, setClasses] = useState<DropdownItem[]>([]);
   const [sections, setSections] = useState<DropdownItem[]>([]);
-  const [selectedClass, setSelectedClass] = useState("");
-  const [selectedSection, setSelectedSection] = useState("");
-  const [selectedStatus, setSelectedStatus] = useState("active");
-  const [searchQuery, setSearchQuery] = useState("");
+  // Class / section / status / search live in the URL (audit 2.5).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ classId: "", sectionId: "", status: "active", q: "" });
+  const selectedClass = urlFilters.classId;
+  const selectedSection = urlFilters.sectionId;
+  const selectedStatus = urlFilters.status;
+  const searchQuery = urlFilters.q;
+  const setSelectedClass = (v: string) => setUrlFilter("classId", v);
+  const setSelectedSection = (v: string) => setUrlFilter("sectionId", v);
+  const setSelectedStatus = (v: string) => setUrlFilter("status", v);
+  const setSearchQuery = (v: string) => setUrlFilter("q", v);
 
   // Students
   const [students, setStudents] = useState<Student[]>([]);

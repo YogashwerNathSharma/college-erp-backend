@@ -1,5 +1,6 @@
 
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import html2canvas from "html2canvas";
@@ -1955,7 +1956,10 @@ const TeacherIdCardPage: React.FC = () => {
   ? "https://yn-udp.onrender.com/api"
   : "http://localhost:5001/api";
 
-  const [mode, setMode] = useState<"individual" | "all">("individual");
+  // Filters live in the URL (audit 6.x) — refresh / Back keep them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ mode: "individual", dept: "", subject: "" });
+  const mode = urlFilters.mode as "individual" | "all";
+  const setMode = (v: "individual" | "all") => setUrlFilter("mode", v);
   const [teachers, setTeachers] = useState<TeacherData[]>([]);
   const [filteredTeachers, setFilteredTeachers] = useState<TeacherData[]>([]);
   const [selectedTeacher, setSelectedTeacher] = useState<TeacherData | null>(null);
@@ -1971,8 +1975,10 @@ const TeacherIdCardPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(false);
   const [tenant, setTenant] = useState<any>(null);
   const [showCards, setShowCards] = useState<boolean>(false);
-  const [departmentFilter, setDepartmentFilter] = useState<string>("");
-  const [subjectFilter, setSubjectFilter] = useState<string>("");
+  const departmentFilter = urlFilters.dept;
+  const setDepartmentFilter = (v: string) => setUrlFilter("dept", v);
+  const subjectFilter = urlFilters.subject;
+  const setSubjectFilter = (v: string) => setUrlFilter("subject", v);
 
   const printRef = useRef<HTMLDivElement>(null);
 

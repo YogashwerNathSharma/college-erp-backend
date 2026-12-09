@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import TeacherMarksRegister from "./TeacherMarksRegister";
 
 interface ClassItem { id: string; name: string; section?: string; }
@@ -20,7 +21,10 @@ export default function MarksEntryPage() {
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
   const [selectedClass, setSelectedClass] = useState("");
-  const [selectedExam, setSelectedExam] = useState("");
+  // Exam lives in the URL (audit 5.3); class = teacher's own section (auto).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ exam: "" });
+  const selectedExam = urlFilters.exam;
+  const setSelectedExam = (v: string) => setUrlFilter("exam", v);
 
   useEffect(() => {
     Promise.all([

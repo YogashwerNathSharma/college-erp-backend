@@ -1,5 +1,7 @@
 
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
+import StudentNavBar from "../../components/common/StudentNavBar";
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import html2canvas from "html2canvas";
@@ -1730,11 +1732,21 @@ const CustomTemplateCard: React.FC<{ template: any; student: StudentData; tenant
 };
 
 const StudentIdCardPage: React.FC = () => {
-  const [mode, setMode] = useState<"individual" | "class">("individual");
+  // Mode / class / section / student live in the URL (audit 2.3). Also makes
+  // the Students list's "ID Card" action (?studentId=..) actually open that
+  // student — before, the param was ignored and everything had to be re-chosen.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ mode: "individual", classId: "", sectionId: "", studentId: "" });
+  const mode = (urlFilters.mode === "class" ? "class" : "individual") as "individual" | "class";
+  const setMode = (v: "individual" | "class") => setUrlFilter("mode", v);
   const [classes, setClasses] = useState<any[]>([]);
   const [sections, setSections] = useState<any[]>([]);
-  const [selectedClass, setSelectedClass] = useState<string>("");
-  const [selectedSection, setSelectedSection] = useState<string>("");
+  const selectedClass = urlFilters.classId;
+  const setSelectedClass = (v: string) => setUrlFilter("classId", v);
+  const selectedSection = urlFilters.sectionId;
+  const setSelectedSection = (v: string) => setUrlFilter("sectionId", v);
+  // First run of the class/section effects = restoring from URL → don't wipe.
+  const classInit = useRef(true);
+  const sectionInit = useRef(true);
   const [students, setStudents] = useState<StudentData[]>([]);
   const [selectedStudent, setSelectedStudent] = useState<StudentData | null>(null);
   const [orientation, setOrientation] = useState<"landscape" | "portrait">("portrait");
@@ -1848,10 +1860,35 @@ const StudentIdCardPage: React.FC = () => {
   }, []);
 
 useEffect(() => { loadTenant(); fetchClasses(); fetchAcademicYears(); }, []);
-  useEffect(() => { if (selectedClass) { setSections([]); setSelectedSection(""); setStudents([]); setSelectedStudent(null); setShowCards(false); fetchSections(selectedClass); } }, [selectedClass]);
-  useEffect(() => { if (selectedClass && selectedSection) { setStudents([]); setSelectedStudent(null); setShowCards(false); fetchStudentsByClass(selectedClass, selectedSection); } }, [selectedSection]);
+  useEffect(() => {
+    const restoring = classInit.current;
+    classInit.current = false;
+    if (!selectedClass) return;
+    setSections([]);
+    if (!restoring) { setSelectedSection(""); setStudents([]); setSelectedStudent(null); setUrlFilter("studentId", ""); setShowCards(false); }
+    fetchSections(selectedClass);
+  }, [selectedClass]);
+  useEffect(() => {
+    const restoring = sectionInit.current;
+    if (selectedClass && selectedSection && !activeAcademicYearId) return; // wait for year
+    sectionInit.current = false;
+    if (selectedClass && selectedSection) {
+      setStudents([]);
+      if (!restoring) { setSelectedStudent(null); setUrlFilter("studentId", ""); setShowCards(false); }
+      fetchStudentsByClass(selectedClass, selectedSection);
+    }
+  }, [selectedSection, activeAcademicYearId]);
+  // Student from URL (refresh / Back / Students list "ID Card").
+  useEffect(() => {
+    const sid = urlFilters.studentId;
+    if (sid && (selectedStudent?.id || (selectedStudent as any)?._id) !== sid) fetchSingleStudent(sid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlFilters.studentId]);
 
-  const handleStudentSelect = (student: StudentData) => { fetchSingleStudent(student.id || (student as any)._id); };
+  const handleStudentSelect = (student: StudentData) => {
+    const sid = student.id || (student as any)._id;
+    setUrlFilter("studentId", sid); // effect above loads it
+  };
   const handleGenerateClass = () => { if (students.length === 0) return; setShowCards(true); };
   const handlePrint = () => { window.print(); };
 
@@ -1959,8 +1996,8 @@ useEffect(() => { loadTenant(); fetchClasses(); fetchAcademicYears(); }, []);
 
       <div className="no-print bg-white rounded-lg shadow-sm p-4 mb-4">
         <div className="flex gap-2 mb-4">
-          <button onClick={() => { setMode("individual"); setShowCards(false); setSelectedStudent(null); }} className={`px-4 py-2 rounded-md text-sm font-medium transition ${mode === "individual" ? "bg-primary-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"}`}>Individual</button>
-          <button onClick={() => { setMode("class"); setShowCards(false); setSelectedStudent(null); }} className={`px-4 py-2 rounded-md text-sm font-medium transition ${mode === "class" ? "bg-primary-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"}`}>Class-wise</button>
+          <button onClick={() => { setMode("individual"); setUrlFilter("studentId", ""); setShowCards(false); setSelectedStudent(null); }} className={`px-4 py-2 rounded-md text-sm font-medium transition ${mode === "individual" ? "bg-primary-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"}`}>Individual</button>
+          <button onClick={() => { setMode("class"); setUrlFilter("studentId", ""); setShowCards(false); setSelectedStudent(null); }} className={`px-4 py-2 rounded-md text-sm font-medium transition ${mode === "class" ? "bg-primary-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"}`}>Class-wise</button>
         </div>
         <div className="flex flex-wrap gap-3 items-end">
           <div><label className="block text-xs font-medium text-gray-600 mb-1">Class</label><select value={selectedClass} onChange={(e) => setSelectedClass(e.target.value)} className="border border-gray-300 rounded-md px-3 py-2 text-sm min-w-[140px]"><option value="">Select Class</option>{classes.map((c: any) => (<option key={c.id || c._id} value={c.id || c._id}>{c.name}</option>))}</select></div>
@@ -1972,6 +2009,15 @@ useEffect(() => { loadTenant(); fetchClasses(); fetchAcademicYears(); }, []);
           {showCards && cardsToDisplay.length > 0 && (<><button onClick={handleDownloadPDF} className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md text-sm font-medium transition">Download PDF</button><button onClick={handlePrint} className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-md text-sm font-medium transition">Print</button></>)}
         </div>
       </div>
+
+      {mode === "individual" && selectedStudent && students.length > 1 && (
+        <StudentNavBar
+          className="mb-4"
+          students={students.map((s: any) => ({ id: s.id || s._id, name: s.name || s.fullName || `${s.firstName || ""} ${s.lastName || ""}`.trim(), hint: s.admissionNo || undefined }))}
+          currentId={(selectedStudent as any).id || (selectedStudent as any)._id}
+          onChange={(sid) => setUrlFilter("studentId", sid)}
+        />
+      )}
 
       <div className="no-print bg-white rounded-lg shadow-sm p-4 mb-4">
         <div className="flex items-center justify-between mb-3">

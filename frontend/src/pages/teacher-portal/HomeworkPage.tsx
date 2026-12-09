@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import { FiBookOpen, FiPlus, FiCalendar } from "react-icons/fi";
 
 interface ClassItem { id: string; name: string; section?: string; }
@@ -15,7 +16,10 @@ function Spinner() { return (<div className="flex items-center justify-center py
 
 export default function HomeworkPage() {
   const [classes, setClasses] = useState<ClassItem[]>([]);
-  const [selectedClass, setSelectedClass] = useState("");
+  // Class lives in the URL (audit 5.3).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ classId: "" });
+  const selectedClass = urlFilters.classId;
+  const setSelectedClass = (v: string) => setUrlFilter("classId", v);
   const [homework, setHomework] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
@@ -59,7 +63,7 @@ export default function HomeworkPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <h2 className="text-xl font-bold text-gray-800">Homework</h2>
         <button onClick={() => setShowCreate(true)} className="flex items-center gap-2 px-4 py-2 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium"><FiPlus size={16} /> Create</button>
       </div>
@@ -76,12 +80,12 @@ export default function HomeworkPage() {
         <div className="space-y-3">
           {homework.map((hw: any, i: number) => (
             <div key={normalizeId(hw) || i} className="bg-white rounded-xl border border-gray-200 p-5">
-              <div className="flex items-start justify-between">
-                <div>
-                  <h3 className="font-semibold text-gray-800">{hw.title || "Homework"}</h3>
-                  <p className="text-sm text-gray-500 mt-1">{hw.description || "No description"}</p>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="font-semibold text-gray-800 break-words">{hw.title || "Homework"}</h3>
+                  <p className="text-sm text-gray-500 mt-1 break-words whitespace-pre-line">{hw.description || "No description"}</p>
                 </div>
-                {hw.dueDate && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-1 rounded flex items-center gap-1"><FiCalendar size={12} />{new Date(hw.dueDate).toLocaleDateString("en-IN")}</span>}
+                {hw.dueDate && <span className="shrink-0 whitespace-nowrap text-xs bg-amber-100 text-amber-700 px-2 py-1 rounded flex items-center gap-1"><FiCalendar size={12} />{new Date(hw.dueDate).toLocaleDateString("en-IN")}</span>}
               </div>
             </div>
           ))}
@@ -94,7 +98,7 @@ export default function HomeworkPage() {
 
       {showCreate && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-xl">
+          <div className="bg-white rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain p-5 sm:p-6 shadow-xl">
             <h3 className="text-lg font-bold text-gray-800 mb-4">Create Homework</h3>
             <div className="space-y-4">
               <div><label className="block text-sm font-medium text-gray-700 mb-1">Class *</label>

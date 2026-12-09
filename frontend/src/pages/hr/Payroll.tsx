@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   IndianRupee, Download, CheckCircle2, Clock, Calculator,
   Home, ChevronRight, Loader2, X, AlertCircle, FileDown, Check
@@ -26,10 +27,10 @@ export default function Payroll() {
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [month, setMonth] = useState(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-  });
+  // Month lives in the URL (audit 6.4).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ month: (() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; })() });
+  const month = urlFilters.month;
+  const setMonth = (v: string) => setUrlFilter("month", v);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const token = localStorage.getItem("token");

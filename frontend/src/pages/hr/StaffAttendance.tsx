@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   Calendar, CheckCircle2, XCircle, Clock, Users, UserCheck,
   Home, ChevronRight, Loader2, X, AlertCircle, Save, BarChart3
@@ -32,13 +33,18 @@ export default function StaffAttendance() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().split("T")[0]);
-  const [departmentFilter, setDepartmentFilter] = useState("");
-  const [viewMode, setViewMode] = useState<ViewMode>("mark");
-  const [reportMonth, setReportMonth] = useState(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  // Date / department / view / month live in the URL (audit 6.4).
+  const [urlFilters, setUrlFilter] = useUrlFilters({
+    date: new Date().toISOString().split("T")[0], dept: "", view: "mark", month: (() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; })(),
   });
+  const date = urlFilters.date;
+  const setDate = (v: string) => setUrlFilter("date", v);
+  const departmentFilter = urlFilters.dept;
+  const setDepartmentFilter = (v: string) => setUrlFilter("dept", v);
+  const viewMode = urlFilters.view as ViewMode;
+  const setViewMode = (v: ViewMode) => setUrlFilter("view", v);
+  const reportMonth = urlFilters.month;
+  const setReportMonth = (v: string) => setUrlFilter("month", v);
 
   const token = localStorage.getItem("token");
   const headers = { Authorization: `Bearer ${token}` };

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters, useBeforeUnloadWarning, confirmDiscard } from "../../hooks/useUrlFilters";
 
 // Assign House (Masters > House Master) to students, section-wise.
 // The house name then shows on the report card's "House" field.
@@ -14,7 +15,17 @@ const headers = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}
 export default function AssignHousePage({ embedded = false }: { embedded?: boolean }) {
   const [houses, setHouses] = useState<Opt[]>([]);
   const [sections, setSections] = useState<Opt[]>([]);
-  const [sectionId, setSectionId] = useState("");
+  // Section in the URL (audit 2.5). Own key so it never clashes with the page
+  // this is embedded in.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ houseSection: "" });
+  const sectionId = urlFilters.houseSection;
+  const [isDirty, setIsDirty] = useState(false);
+  useBeforeUnloadWarning(isDirty);
+  const setSectionId = (v: string) => {
+    if (v === sectionId || !confirmDiscard(isDirty)) return;
+    setIsDirty(false);
+    setUrlFilter("houseSection", v);
+  };
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -72,11 +83,14 @@ export default function AssignHousePage({ embedded = false }: { embedded?: boole
       .finally(() => setLoading(false));
   }, [sectionId]);
 
-  const setHouse = (id: string, houseId: string) =>
+  const setHouse = (id: string, houseId: string) => {
+    setIsDirty(true);
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, houseId } : r)));
+  };
 
   const applyToAll = () => {
     if (!bulkHouse) return;
+    setIsDirty(true);
     setRows((prev) => prev.map((r) => ({ ...r, houseId: bulkHouse === "__none" ? "" : bulkHouse })));
   };
 
@@ -90,7 +104,8 @@ export default function AssignHousePage({ embedded = false }: { embedded?: boole
       );
       const updated = res.data?.data?.updated ?? 0;
       if (updated === 0) toast.error("Nothing was saved — please check the students and try again");
-      else toast.success(`House saved for ${updated} student(s). Reopen the report card to see it.`);
+      else setIsDirty(false);
+      if (updated > 0) toast.success(`House saved for ${updated} student(s). Reopen the report card to see it.`);
     } catch (e: any) {
       toast.error(e?.response?.data?.message || "Save failed");
     } finally {

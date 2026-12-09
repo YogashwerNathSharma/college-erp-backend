@@ -5,6 +5,7 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import { printDocument } from "../../utils/print"; 
 import { printViaIframe } from "../../utils/printHelper";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   FiPrinter,
   FiDownload,
@@ -481,21 +482,40 @@ const REPORTS: ReportDefinition[] = [
 // ═══════════════════════════════════════════════════════════════════════════
 
 const FeeReportsPage: React.FC = () => {
-  const [selectedReport, setSelectedReport] = useState<string>("");
+  // Report + all its filters live in the URL (audit 3.4) — refresh / Back
+  // reopens the same report with the same date / class / year.
+  const [urlFilters, setUrlFilter] = useUrlFilters({
+    report: "", date: new Date().toISOString().split("T")[0], from: "", to: "",
+    year: String(new Date().getFullYear()), month: "", classId: "", sectionId: "",
+    ayId: "", method: "", category: "",
+  });
+  const selectedReport = urlFilters.report;
+  const setSelectedReport = (v: string) => setUrlFilter("report", v);
+  const classInit = React.useRef(true);
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<any>(null);
 
   // Filter states
-  const [filterDate, setFilterDate] = useState(new Date().toISOString().split("T")[0]);
-  const [filterFromDate, setFilterFromDate] = useState("");
-  const [filterToDate, setFilterToDate] = useState("");
-  const [filterYear, setFilterYear] = useState(new Date().getFullYear());
-  const [filterMonth, setFilterMonth] = useState<number | "">("");
-  const [filterClassId, setFilterClassId] = useState("");
-  const [filterSectionId, setFilterSectionId] = useState("");
-  const [filterAcademicYearId, setFilterAcademicYearId] = useState("");
-  const [filterMethod, setFilterMethod] = useState("");
-  const [filterFeeCategory, setFilterFeeCategory] = useState("");
+  const filterDate = urlFilters.date;
+  const setFilterDate = (v: string) => setUrlFilter("date", v);
+  const filterFromDate = urlFilters.from;
+  const setFilterFromDate = (v: string) => setUrlFilter("from", v);
+  const filterToDate = urlFilters.to;
+  const setFilterToDate = (v: string) => setUrlFilter("to", v);
+  const filterYear = Number(urlFilters.year) || new Date().getFullYear();
+  const setFilterYear = (v: number) => setUrlFilter("year", String(v));
+  const filterMonth: number | "" = urlFilters.month === "" ? "" : Number(urlFilters.month);
+  const setFilterMonth = (v: number | "") => setUrlFilter("month", v === "" ? "" : String(v));
+  const filterClassId = urlFilters.classId;
+  const setFilterClassId = (v: string) => setUrlFilter("classId", v);
+  const filterSectionId = urlFilters.sectionId;
+  const setFilterSectionId = (v: string) => setUrlFilter("sectionId", v);
+  const filterAcademicYearId = urlFilters.ayId;
+  const setFilterAcademicYearId = (v: string) => setUrlFilter("ayId", v);
+  const filterMethod = urlFilters.method;
+  const setFilterMethod = (v: string) => setUrlFilter("method", v);
+  const filterFeeCategory = urlFilters.category;
+  const setFilterFeeCategory = (v: string) => setUrlFilter("category", v);
   const [filterStudentQuery, setFilterStudentQuery] = useState("");
   const [studentSearchResults, setStudentSearchResults] = useState<any[]>([]);
   const [selectedEnrollmentId, setSelectedEnrollmentId] = useState("");
@@ -514,7 +534,9 @@ const FeeReportsPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    setFilterSectionId(""); // Reset section when class changes
+    // Reset section when class changes — not on first load (URL restore).
+    if (!classInit.current) setFilterSectionId("");
+    classInit.current = false;
     if (filterClassId) { fetchSections(filterClassId); }
     else { setSections([]); }
   }, [filterClassId]);

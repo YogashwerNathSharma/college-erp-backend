@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import { FiUsers, FiSearch, FiCamera } from "react-icons/fi";
 
 interface ClassItem { id: string; name: string; section?: string; students?: string[]; }
@@ -41,7 +42,10 @@ export default function MyStudentsPage() {
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [selectedClass, setSelectedClass] = useState("");
-  const [searchTerm, setSearchTerm] = useState("");
+  // Search lives in the URL (audit 5.1); class = teacher's own section (auto).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ q: "" });
+  const searchTerm = urlFilters.q;
+  const setSearchTerm = (v: string) => setUrlFilter("q", v);
   const [loading, setLoading] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [editForm, setEditForm] = useState({ phone: "", address: "", guardianName: "", guardianPhone: "" });
@@ -183,7 +187,7 @@ export default function MyStudentsPage() {
 
       {editingStudent && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-xl">
+          <div className="bg-white rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain p-5 sm:p-6 shadow-xl">
             <h3 className="text-lg font-bold text-gray-800 mb-4">Edit Student: {editingStudent.firstName} {editingStudent.lastName}</h3>
 
             {/* Photo: shows current photo, or an upload option when there is none */}

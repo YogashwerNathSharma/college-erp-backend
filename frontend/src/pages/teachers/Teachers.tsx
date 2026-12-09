@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from "react";
 import { API_BASE_URL } from "../../config/api";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -41,8 +42,12 @@ const Teachers = () => {
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [loading, setLoading] = useState(false);
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  // Filters live in the URL (audit 6.x) — refresh / Back keep them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ q: "", page: "1" });
+  const search = urlFilters.q;
+  const setSearch = (v: string) => setUrlFilter("q", v);
+  const page = Number(urlFilters.page);
+  const setPage = (v: number) => setUrlFilter("page", String(v));
   const [migrating, setMigrating] = useState(false);
 
   const token = localStorage.getItem("token");

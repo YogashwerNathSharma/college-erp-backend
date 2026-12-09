@@ -66,6 +66,7 @@ import sectionRoutes from "./modules/Section/section.routes";
 import studentRoutes from "./modules/students/student.routes";
 import studentHouseRoutes from "./modules/students/student-house.routes";
 import teacherRoutes from "./modules/teacher/teacher.routes";
+import principalRoutes from "./modules/principal/principal.routes";
 import subjectRoutes from "./modules/subject/subject.routes";
 
 // STUDENT MODULE - ENTERPRISE ENHANCED ROUTES
@@ -302,6 +303,8 @@ app.use("/api/teacher", moduleGate("teachers"), teacherApplicationRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherStudentCredentialRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherChapterTestRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherRoutes);
+// Principal portal (permissions come from Settings -> Roles & Permissions)
+app.use("/api/principal", principalRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherDashboardRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherLeaveRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherSalaryRoutes);

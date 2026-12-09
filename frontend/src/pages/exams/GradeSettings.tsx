@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Plus, Trash2, Save, Loader2, Settings } from "lucide-react";
 
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters, useSmartBack } from "../../hooks/useUrlFilters";
 
 interface GradeRow {
   _id?: string;
@@ -41,7 +42,11 @@ const GradeSettings: React.FC = () => {
   const [exams, setExams] = useState<
     { id: string; name: string; className: string; type: string }[]
   >([]);
-  const [selectedExam, setSelectedExam] = useState<string>("");
+  // Selected exam lives in the URL (?exam=..) — refresh / Back keeps it (audit 1.8).
+  const [urlFilters, setUrlFilter] = useUrlFilters({ exam: "" });
+  const selectedExam = urlFilters.exam;
+  const setSelectedExam = (v: string) => setUrlFilter("exam", v);
+  const goBack = useSmartBack("/exams");
   // True when the currently shown rows are inherited from the default scale
   // (i.e. this exam has no scale of its own yet).
   const [isInherited, setIsInherited] = useState(false);
@@ -228,7 +233,7 @@ const GradeSettings: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-6">
           <div className="flex items-center">
             <button
-              onClick={() => navigate("/exams")}
+              onClick={goBack}
               className="mr-4 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
             >
               <ArrowLeft className="w-5 h-5" />

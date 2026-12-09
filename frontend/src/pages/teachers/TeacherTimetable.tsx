@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { API_BASE_URL } from "../../config/api";
+import { useUrlFilters, useBeforeUnloadWarning, confirmDiscard } from "../../hooks/useUrlFilters";
+import StudentNavBar from "../../components/common/StudentNavBar";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { FiCalendar, FiSave, FiX, FiEdit2 } from "react-icons/fi";
@@ -41,8 +43,12 @@ interface EditingCell {
 
 const TeacherTimetable = () => {
   const [teachers, setTeachers] = useState<any[]>([]);
-  const [selectedTeacher, setSelectedTeacher] = useState("");
-  const [viewMode, setViewMode] = useState<"Weekly" | "Daily">("Weekly");
+  // Filters live in the URL (audit 6.x) — refresh / Back keep them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ teacher: "", view: "Weekly" });
+  const selectedTeacher = urlFilters.teacher;
+  const setSelectedTeacherRaw = (v: string) => setUrlFilter("teacher", v);
+  const viewMode = urlFilters.view as "Weekly" | "Daily";
+  const setViewMode = (v: "Weekly" | "Daily") => setUrlFilter("view", v);
   const [timetable, setTimetable] = useState<TimetableEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -63,6 +69,12 @@ const TeacherTimetable = () => {
 
   // Pending changes (unsaved)
   const [pendingChanges, setPendingChanges] = useState<TimetableEntry[]>([]);
+  // Unsaved timetable cells → warn before switching teacher / refresh (rule 4).
+  useBeforeUnloadWarning(pendingChanges.length > 0);
+  const setSelectedTeacher = (v: string) => {
+    if (v === selectedTeacher || !confirmDiscard(pendingChanges.length > 0)) return;
+    setSelectedTeacherRaw(v);
+  };
 
   const token = localStorage.getItem("token");
 
@@ -294,6 +306,17 @@ const TeacherTimetable = () => {
           </div>
         )}
       </div>
+
+      {teachers.length > 1 && selectedTeacher && (
+        <StudentNavBar
+          label="Teacher"
+          className="mb-4"
+          students={teachers.map((t: any) => ({ id: t.id, name: t.name || `${t.firstName || ""} ${t.lastName || ""}`.trim(), hint: t.employeeId || undefined }))}
+          currentId={selectedTeacher}
+          onChange={setSelectedTeacherRaw}
+          isDirty={pendingChanges.length > 0}
+        />
+      )}
 
       {/* Filters */}
       <div className="bg-white rounded-lg shadow p-6 mb-6">

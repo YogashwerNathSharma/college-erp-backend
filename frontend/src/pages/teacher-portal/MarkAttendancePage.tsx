@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { getFullUrl } from "../../utils/url";
+import { useUrlFilters, useBeforeUnloadWarning, confirmDiscard } from "../../hooks/useUrlFilters";
 import { FiUsers } from "react-icons/fi";
 
 interface ClassItem { id: string; name: string; section?: string; }
@@ -32,10 +33,21 @@ export default function MarkAttendancePage() {
   const [activeAcademicYearId, setActiveAcademicYearId] = useState("");
   const [selectedClass, setSelectedClass] = useState("");
   // Local (IST) calendar date, not UTC, so it matches the dashboard
-  const [selectedDate, setSelectedDate] = useState(() => {
-    const t = new Date();
-    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  // Date lives in the URL (audit 4.2); class is the teacher's own section and
+  // is auto-selected. Unsaved marks → warning before date change / refresh.
+  const [urlFilters, setUrlFilter] = useUrlFilters({
+    date: (() => {
+      const t = new Date();
+      return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    })(),
   });
+  const selectedDate = urlFilters.date;
+  const [isDirty, setIsDirty] = useState(false);
+  useBeforeUnloadWarning(isDirty);
+  const setSelectedDate = (v: string) => {
+    if (v === selectedDate || !confirmDiscard(isDirty)) return;
+    setUrlFilter("date", v);
+  };
   const [students, setStudents] = useState<Student[]>([]);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -75,6 +87,7 @@ export default function MarkAttendancePage() {
   }, [selectedClass, classes]);
 
   function updateStatus(studentId: string, status: "present" | "absent" | "late") {
+    setIsDirty(true);
     setRecords((prev) => prev.map((r) => (r.studentId === studentId ? { ...r, status } : r)));
   }
 
@@ -99,6 +112,7 @@ export default function MarkAttendancePage() {
       };
       await axios.post(getFullUrl("/api/attendance/mark"), payload, { headers: getAuthHeaders() });
       toast.success("Attendance marked successfully!");
+      setIsDirty(false);
     } catch (err: any) { toast.error(err?.response?.data?.message || "Failed to submit attendance"); }
     finally { setSubmitting(false); }
   }
@@ -132,26 +146,26 @@ export default function MarkAttendancePage() {
 
       {loading ? <Spinner /> : students.length > 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+          <div className="px-4 sm:px-5 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium text-gray-700">{students.length} student{students.length !== 1 ? "s" : ""}</p>
             <div className="flex gap-2">
-              <button onClick={() => setRecords(records.map((r) => ({ ...r, status: "present" })))} className="text-xs px-3 py-1.5 bg-green-50 text-green-700 rounded-lg hover:bg-green-100">All Present</button>
-              <button onClick={() => setRecords(records.map((r) => ({ ...r, status: "absent" })))} className="text-xs px-3 py-1.5 bg-red-50 text-red-700 rounded-lg hover:bg-red-100">All Absent</button>
+              <button onClick={() => { setIsDirty(true); setRecords(records.map((r) => ({ ...r, status: "present" }))); }} className="text-xs px-3 py-1.5 bg-green-50 text-green-700 rounded-lg hover:bg-green-100">All Present</button>
+              <button onClick={() => { setIsDirty(true); setRecords(records.map((r) => ({ ...r, status: "absent" }))); }} className="text-xs px-3 py-1.5 bg-red-50 text-red-700 rounded-lg hover:bg-red-100">All Absent</button>
             </div>
           </div>
-          <div className="divide-y divide-gray-100 max-h-[400px] overflow-y-auto">
+          <div className="divide-y divide-gray-100 sm:max-h-[400px] sm:overflow-y-auto">
             {students.map((student) => {
               const sid = normalizeId(student);
               const record = records.find((r) => r.studentId === sid);
               return (
-                <div key={sid} className="flex items-center justify-between px-5 py-3 hover:bg-gray-50">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center text-xs font-bold text-indigo-600">{student.firstName?.[0] || "S"}</div>
-                    <div><p className="text-sm font-medium text-gray-800">{student.lastName && student.lastName.trim().toLowerCase() !== student.firstName?.trim().toLowerCase() ? `${student.firstName} ${student.lastName}` : student.firstName}</p>{student.rollNumber && <p className="text-xs text-gray-500">Roll: {student.rollNumber}</p>}</div>
+                <div key={sid} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between px-4 sm:px-5 py-3 hover:bg-gray-50">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 shrink-0 bg-indigo-100 rounded-full flex items-center justify-center text-xs font-bold text-indigo-600">{student.firstName?.[0] || "S"}</div>
+                    <div className="min-w-0"><p className="text-sm font-medium text-gray-800 truncate">{student.lastName && student.lastName.trim().toLowerCase() !== student.firstName?.trim().toLowerCase() ? `${student.firstName} ${student.lastName}` : student.firstName}</p>{student.rollNumber && <p className="text-xs text-gray-500">Roll: {student.rollNumber}</p>}</div>
                   </div>
-                  <div className="flex gap-1.5">
+                  <div className="flex gap-1.5 w-full sm:w-auto shrink-0">
                     {(["present", "absent", "late"] as const).map((status) => (
-                      <button key={status} onClick={() => updateStatus(sid, status)} className={`text-xs px-3 py-1.5 rounded-lg border font-medium capitalize transition-all ${record?.status === status ? statusColors[status] : "bg-gray-50 text-gray-500 border-gray-200 hover:bg-gray-100"}`}>{status}</button>
+                      <button key={status} onClick={() => updateStatus(sid, status)} className={`flex-1 sm:flex-none text-xs px-3 py-2 sm:py-1.5 rounded-lg border font-medium capitalize transition-all ${record?.status === status ? statusColors[status] : "bg-gray-50 text-gray-500 border-gray-200 hover:bg-gray-100"}`}>{status}</button>
                     ))}
                   </div>
                 </div>

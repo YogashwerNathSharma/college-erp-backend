@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { API_BASE_URL } from "../../config/api";
 import axios from "axios";
 import toast from "react-hot-toast";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   IndianRupee,
   TrendingUp,
@@ -229,7 +230,10 @@ const FeeDashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [academicYears, setAcademicYears] = useState<{ id: string; name: string }[]>([]);
-  const [selectedYear, setSelectedYear] = useState("");
+  // Working filters live in the URL (audit 3.x) — refresh / Back keep them.
+  const [urlFilters, setUrlFilter] = useUrlFilters({ yearId: "" });
+  const selectedYear = urlFilters.yearId;
+  const setSelectedYear = (v: string) => setUrlFilter("yearId", v);
 
   useEffect(() => {
     fetchAcademicYears();

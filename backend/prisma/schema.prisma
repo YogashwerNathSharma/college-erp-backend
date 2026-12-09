@@ -1882,6 +1882,8 @@ model TeacherClass {
   id        String  @id @default(auto()) @map("_id") @db.ObjectId
   teacherId String  @db.ObjectId
   classId   String  @db.ObjectId
+  // Sections of this class the teacher teaches. Empty = whole class (all sections).
+  sectionIds String[] @db.ObjectId
   teacher   Teacher @relation(fields: [teacherId], references: [id])
   class     Class   @relation(fields: [classId], references: [id])
   isDeleted Boolean @default(false)

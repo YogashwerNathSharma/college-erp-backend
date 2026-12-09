@@ -3,6 +3,7 @@ import { create, getAll, getById, update, partialUpdate, remove, upload, dashboa
 import { saveAssignments } from "./teacher.assignment.controller";
 import { uploadMyPhoto, getMyPhoto } from "./teacher.me.controller";
 import { getStudentFeesSummary } from "./studentFees.controller";
+import { migrateTeacherEmails } from "./teacherEmailMigration.service";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
 import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
@@ -41,6 +42,21 @@ router.post(
 
 // Teacher management is available to both institution admins and super admins.
 const teacherAdminRoles = allowRoles("ADMIN", "SUPER_ADMIN");
+
+// Convert old teacher emails to firstname+lastname+year@rms.com (login ID).
+// POST /api/teacher/migrate-emails           -> preview (nothing saved)
+// POST /api/teacher/migrate-emails?apply=1   -> really update Teacher + login User
+router.post("/migrate-emails", authMiddleware, teacherAdminRoles, resolveTenant, async (req: any, res) => {
+  try {
+    const tenantId = req.tenantId || req.user?.tenantId;
+    if (!tenantId) return res.status(400).json({ success: false, message: "Tenant not found" });
+    const apply = ["1", "true", "yes"].includes(String(req.query.apply || req.body?.apply || "").toLowerCase());
+    const data = await migrateTeacherEmails(String(tenantId), apply);
+    return res.json({ success: true, data });
+  } catch (e: any) {
+    return res.status(500).json({ success: false, message: e?.message || "Migration failed" });
+  }
+});
 
 router.post(
   "/",

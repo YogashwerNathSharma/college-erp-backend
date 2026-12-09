@@ -7,7 +7,9 @@ export const saveTeacherAssignments = async (
   teacherId: string,
   tenantId: string,
   academicYearId: string,
-  assignments: TeacherAssignment[]
+  assignments: TeacherAssignment[],
+  extraClassIds: string[] = [],
+  classSections: Record<string, string[]> = {}
 ) => {
   if (!academicYearId) throw new Error("Academic year is required");
 
@@ -28,10 +30,12 @@ export const saveTeacherAssignments = async (
     ).values()
   );
 
-  if (!uniqueAssignments.length) throw new Error("Please add at least one subject assignment");
+  // Classes can be assigned WITHOUT a subject (extraClassIds).
+  const onlyClassIds = (extraClassIds || []).filter(Boolean).map(String);
+  if (!uniqueAssignments.length && !onlyClassIds.length) throw new Error("Please assign at least one class");
 
   const subjectIds = [...new Set(uniqueAssignments.map((a) => a.subjectId))];
-  const classIds = [...new Set(uniqueAssignments.map((a) => a.classId))];
+  const classIds = [...new Set([...uniqueAssignments.map((a) => a.classId), ...onlyClassIds])];
 
   // Subject/Class in the active Prisma schema use academicYearId as the
   // authoritative year boundary. TeacherSubject also stores classId, so the
@@ -116,15 +120,30 @@ export const saveTeacherAssignments = async (
     }
   }
 
+  // Sections per class (empty = whole class). Only sections that really
+  // belong to that class in this academic year are kept.
+  const wantedSectionIds = [...new Set(Object.values(classSections || {}).flat().filter(Boolean).map(String))];
+  const validSections = wantedSectionIds.length
+    ? await prisma.section.findMany({
+        where: { id: { in: wantedSectionIds }, tenantId, academicYearId },
+        select: { id: true, classId: true },
+      })
+    : [];
+  const sectionsFor = (classId: string) => {
+    const wanted = new Set((classSections?.[classId] || []).map(String));
+    return validSections.filter((s: any) => s.classId === classId && wanted.has(s.id)).map((s: any) => s.id);
+  };
+
   for (const classId of desiredClassIds) {
+    const sectionIds = sectionsFor(classId);
     const existing = await prisma.teacherClass.findFirst({ where: { teacherId, classId } });
     if (existing) {
       await prisma.teacherClass.update({
         where: { id: existing.id },
-        data: { isDeleted: false, deletedAt: null },
+        data: { isDeleted: false, deletedAt: null, sectionIds },
       });
     } else {
-      await prisma.teacherClass.create({ data: { teacherId, classId } });
+      await prisma.teacherClass.create({ data: { teacherId, classId, sectionIds } });
     }
   }
 

@@ -19,6 +19,8 @@ import {
   deleteUser,
   resetUserPassword,
   getRoles,
+  getLoginCandidatesHandler,
+  bulkCreateLoginsHandler,
 } from "./settings.controller";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
@@ -110,6 +112,11 @@ router.get("/users", allowRoles("ADMIN"), getUsers);
 
 // Get available roles
 router.get("/roles", allowRoles("ADMIN"), getRoles);
+
+// Teachers / Staff / Principal who have no login yet (Create User dropdown)
+router.get("/login-candidates", allowRoles("ADMIN"), getLoginCandidatesHandler);
+// Create logins for ALL of them in one go (returns passwords once)
+router.post("/users/bulk-logins", allowRoles("ADMIN"), bulkCreateLoginsHandler);
 
 // Get single user by ID
 router.get("/users/:id", allowRoles("ADMIN"), getUserById);

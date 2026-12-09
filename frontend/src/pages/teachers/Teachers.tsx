@@ -4,9 +4,10 @@ import { API_BASE_URL } from "../../config/api";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
-import { FiPlus, FiEdit2, FiTrash2, FiSearch } from "react-icons/fi";
+import { FiPlus, FiEdit2, FiTrash2, FiSearch, FiRefreshCw } from "react-icons/fi";
 
 const API = `${API_BASE_URL}/api`;
+const PAGE_SIZE = 50;
 
 interface Subject {
   id: string;
@@ -42,6 +43,7 @@ const Teachers = () => {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [migrating, setMigrating] = useState(false);
 
   const token = localStorage.getItem("token");
 
@@ -50,7 +52,7 @@ const Teachers = () => {
     try {
       const res = await axios.get(`${API}/teacher`, {
         headers: { Authorization: `Bearer ${token}` },
-        params: { page, limit: 10, search },
+        params: { page, limit: PAGE_SIZE, search },
       });
 
       if (res.data.success) {
@@ -72,6 +74,50 @@ const Teachers = () => {
     e.preventDefault();
     setPage(1);
     fetchTeachers();
+  };
+
+  // Old emails (…@noemail.local etc.) -> firstname+lastname+year@rms.com
+  const downloadCsv = (rows: any[]) => {
+    const cell = (v: any) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const head = ["Name", "Academic Year", "Old Email", "New Login ID", "Login Exists", "Status"];
+    const body = rows.map((r) => [r.name, r.academicYear, r.oldEmail, r.newEmail, r.hasLogin ? "Yes" : "No", r.status].map(cell).join(","));
+    const blob = new Blob(["\uFEFF" + [head.join(","), ...body].join("\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `teacher-login-ids-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  const handleMigrateEmails = async () => {
+    setMigrating(true);
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const preview = await axios.post(`${API}/teacher/migrate-emails`, {}, { headers });
+      const p = preview.data?.data;
+      if (!p) throw new Error("Preview failed");
+      if (!p.changed) {
+        toast.success(`Sab ${p.alreadyOk} teachers pehle se sahi format mein hain`);
+        return;
+      }
+      const sample = p.rows.filter((r: any) => r.status === "WILL_UPDATE").slice(0, 5)
+        .map((r: any) => `${r.name}: ${r.oldEmail}  ->  ${r.newEmail}`).join("\n");
+      const ok = confirm(
+        `${p.changed} teachers ki email (login ID) badlegi. Password same rahega.\n\n` +
+        `Example:\n${sample}\n\n` + (p.failed ? `${p.failed} mein error hai (skip honge).\n\n` : "") +
+        `Update karein?`
+      );
+      if (!ok) return;
+      const res = await axios.post(`${API}/teacher/migrate-emails?apply=1`, {}, { headers });
+      const r = res.data?.data;
+      toast.success(`${r.changed} teachers update ho gaye${r.failed ? `, ${r.failed} error` : ""}`);
+      downloadCsv(r.rows);
+      fetchTeachers();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || "Email update failed");
+    } finally {
+      setMigrating(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -96,6 +142,16 @@ const Teachers = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
         <h1 className="text-2xl font-bold text-gray-800">Teachers</h1>
+        <div className="flex items-center gap-2">
+        <button
+          onClick={handleMigrateEmails}
+          disabled={migrating}
+          title="Purani email ko firstname+lastname+year@rms.com format mein badlo"
+          className="flex items-center gap-2 border border-primary-600 text-primary-600 px-4 py-2 rounded-lg hover:bg-primary-50 transition disabled:opacity-50"
+        >
+          <FiRefreshCw size={16} className={migrating ? "animate-spin" : ""} />
+          {migrating ? "Updating..." : "Update Login IDs"}
+        </button>
         <button
           onClick={() => navigate("/teachers/add")}
           className="flex items-center gap-2 bg-primary-600 text-white px-4 py-2 rounded-lg hover:bg-primary-700 transition"
@@ -103,6 +159,7 @@ const Teachers = () => {
           <FiPlus size={18} />
           Add Teacher
         </button>
+        </div>
       </div>
 
       {/* Search */}
@@ -164,7 +221,7 @@ const Teachers = () => {
                   className="border-b hover:bg-gray-50 transition"
                 >
                   <td className="px-4 py-3 text-sm text-gray-700">
-                    {(page - 1) * 10 + index + 1}
+                    {(page - 1) * PAGE_SIZE + index + 1}
                   </td>
                   <td className="px-4 py-3 text-sm font-medium text-gray-800">
                     {teacher.name}
@@ -226,8 +283,8 @@ const Teachers = () => {
           {meta && meta.totalPages > 1 && (
             <div className="flex justify-between items-center px-4 py-3 border-t">
               <p className="text-sm text-gray-600">
-                Showing {(page - 1) * 10 + 1} to{" "}
-                {Math.min(page * 10, meta.total)} of {meta.total} teachers
+                Showing {(page - 1) * PAGE_SIZE + 1} to{" "}
+                {Math.min(page * PAGE_SIZE, meta.total)} of {meta.total} teachers
               </p>
               <div className="flex gap-2">
                 <button

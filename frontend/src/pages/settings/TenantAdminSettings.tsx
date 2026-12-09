@@ -97,6 +97,12 @@ export default function TenantAdminSettings() {
     autoGenerate: true,
     pwd: "",
   });
+  // People (Teacher / Staff / Principal) without a login -> pick from dropdown
+  const [candidates, setCandidates] = useState<any[]>([]);
+  const [candidateKey, setCandidateKey] = useState("");
+  const [candidateType, setCandidateType] = useState("ALL");
+  const [candidateSearch, setCandidateSearch] = useState("");
+  const [candidatesLoading, setCandidatesLoading] = useState(false);
   const [createdCredentials, setCreatedCredentials] = useState<{
     email: string;
     pwd: string;
@@ -325,6 +331,74 @@ export default function TenantAdminSettings() {
   // CREATE USER
   //////////////////////////////////////////////////////
 
+  const fetchCandidates = async () => {
+    setCandidatesLoading(true);
+    try {
+      const res = await axios.get(getFullUrl("/api/settings/login-candidates"), { headers });
+      setCandidates(res.data?.data || []);
+    } catch (err: any) {
+      setCandidates([]);
+      toast.error(err.response?.data?.message || "Teachers / staff list load nahi hui");
+    } finally {
+      setCandidatesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (showCreateModal) { setCandidateKey(""); setCandidateSearch(""); fetchCandidates(); }
+  }, [showCreateModal]);
+
+  const selectedCandidate = candidates.find((c: any) => `${c.type}:${c.id}` === candidateKey) || null;
+
+  const pickCandidate = (key: string) => {
+    setCandidateKey(key);
+    const c = candidates.find((x: any) => `${x.type}:${x.id}` === key);
+    if (!c) { setCreateForm({ ...createForm, name: "", email: "", phone: "", role: "" }); return; }
+    setCreateForm({ ...createForm, name: c.name || "", email: c.email || "", phone: c.phone || "", role: c.role || "" });
+  };
+
+  // BULK LOGIN: Teachers / Staff / Principal without login
+  const [bulkType, setBulkType] = useState("ALL");
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  const handleBulkLogins = async () => {
+    setBulkBusy(true);
+    try {
+      const res = await axios.get(getFullUrl("/api/settings/login-candidates"), { headers });
+      const all: any[] = res.data?.data || [];
+      const list = all.filter((c: any) => bulkType === "ALL"
+        || (bulkType === "TEACHER" && c.type === "TEACHER")
+        || (bulkType === "PRINCIPAL" && c.type === "STAFF" && c.role === "PRINCIPAL")
+        || (bulkType === "STAFF" && c.type === "STAFF" && c.role !== "PRINCIPAL"));
+      if (!list.length) { toast.success("Sabka login pehle se bana hua hai"); return; }
+      const t = list.filter((c: any) => c.type === "TEACHER").length;
+      const ok = window.confirm(
+        `${list.length} logon ka login banega (Teachers: ${t}, Staff/Principal: ${list.length - t}).\n\n` +
+        `Har ek ka password apne aap banega aur ek CSV file download hogi.\n` +
+        `⚠️ Password sirf isi CSV mein milenge, use sambhal ke rakhna.\n\nLogin banayein?`
+      );
+      if (!ok) return;
+      const types = bulkType === "ALL" ? [] : [bulkType];
+      const r = await axios.post(getFullUrl("/api/settings/users/bulk-logins"), { types }, { headers });
+      const d = r.data?.data;
+      const cell = (v: any) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const head = ["Name", "Type", "Role", "Employee ID", "Login ID", "Password", "Status"];
+      const rows = (d?.results || []).map((x: any) => [x.name, x.type, x.role, x.employeeId, x.email, x.password, x.status].map(cell).join(","));
+      const blob = new Blob(["\uFEFF" + [head.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `logins-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      toast.success(`${d?.created || 0} login ban gaye${d?.failed ? `, ${d.failed} mein error (CSV dekho)` : ""}`);
+      fetchUsers(1);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Bulk login failed");
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   const handleCreateUser = async () => {
     if (!createForm.name || !createForm.email || !createForm.role) {
       toast.error("Name, Email aur Role required hain");
@@ -343,6 +417,7 @@ export default function TenantAdminSettings() {
         phone: createForm.phone.trim() || undefined,
         role: createForm.role,
       };
+      if (selectedCandidate?.type === "STAFF") payload["staffId"] = selectedCandidate.id;
       if (!createForm.autoGenerate && createForm.pwd) {
         payload["password"] = createForm.pwd;
       }
@@ -359,6 +434,8 @@ export default function TenantAdminSettings() {
         pwd: finalPwd,
       });
       toast.success("User created successfully! ✅");
+      setCandidateKey("");
+      fetchCandidates();
 
       fetchUsers(1);
     } catch (err: any) {
@@ -875,6 +952,27 @@ export default function TenantAdminSettings() {
                   User Management
                 </h2>
               </div>
+              <div className="flex items-center gap-2">
+              <select
+                value={bulkType}
+                onChange={(e) => setBulkType(e.target.value)}
+                className="px-3 py-2.5 border border-slate-300 rounded-xl outline-none bg-white text-sm"
+                title="Kinke login ek saath banane hain"
+              >
+                <option value="ALL">Sab</option>
+                <option value="TEACHER">Teachers</option>
+                <option value="STAFF">Staff</option>
+                <option value="PRINCIPAL">Principal</option>
+              </select>
+              <button
+                onClick={handleBulkLogins}
+                disabled={bulkBusy}
+                className="px-4 py-2.5 border border-primary-600 text-primary-600 hover:bg-primary-50 rounded-xl font-medium flex items-center gap-2 disabled:opacity-50"
+                title="Jinka login nahi hai, sabka login ek saath banao"
+              >
+                <RefreshCw size={16} className={bulkBusy ? "animate-spin" : ""} />
+                {bulkBusy ? "Ban raha hai..." : "Bulk Login"}
+              </button>
               <button
                 onClick={() => {
                   resetCreateForm();
@@ -885,6 +983,7 @@ export default function TenantAdminSettings() {
                 <Plus size={16} />
                 Add User
               </button>
+              </div>
             </div>
 
             {/* Filters */}
@@ -1120,6 +1219,68 @@ export default function TenantAdminSettings() {
                   </div>
 
                   <div className="space-y-4">
+                    {/* Pick existing Teacher / Staff / Principal */}
+                    <div className="p-3 rounded-xl border border-primary-200 bg-primary-50/40 space-y-2">
+                      <label className="block text-sm font-medium text-slate-700">
+                        Teacher / Staff / Principal chuno
+                      </label>
+                      <div className="flex gap-2">
+                        <select
+                          value={candidateType}
+                          onChange={(e) => setCandidateType(e.target.value)}
+                          className="px-3 py-2 border border-slate-300 rounded-xl outline-none bg-white text-sm"
+                        >
+                          <option value="ALL">Sab</option>
+                          <option value="TEACHER">Teacher</option>
+                          <option value="STAFF">Staff</option>
+                          <option value="PRINCIPAL">Principal</option>
+                        </select>
+                        <input
+                          type="text"
+                          value={candidateSearch}
+                          onChange={(e) => setCandidateSearch(e.target.value)}
+                          placeholder="Naam / Emp ID se dhoondho"
+                          className="flex-1 px-3 py-2 border border-slate-300 rounded-xl outline-none text-sm"
+                        />
+                      </div>
+                      <select
+                        value={candidateKey}
+                        onChange={(e) => pickCandidate(e.target.value)}
+                        className="w-full px-4 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none bg-white"
+                      >
+                        <option value="">
+                          {candidatesLoading ? "Loading..." : "-- Select karo (ya neeche manually bharo) --"}
+                        </option>
+                        {(["TEACHER", "STAFF"] as const).map((grp) => {
+                          const q = candidateSearch.trim().toLowerCase();
+                          const list = candidates.filter((c: any) =>
+                            c.type === grp &&
+                            (candidateType === "ALL" ||
+                              (candidateType === "PRINCIPAL" ? c.role === "PRINCIPAL" : c.type === candidateType && (candidateType !== "STAFF" || c.role !== "PRINCIPAL"))) &&
+                            (!q || `${c.name} ${c.employeeId} ${c.email}`.toLowerCase().includes(q))
+                          );
+                          if (!list.length) return null;
+                          return (
+                            <optgroup key={grp} label={grp === "TEACHER" ? `Teachers (${list.length})` : `Staff / Principal (${list.length})`}>
+                              {list.map((c: any) => (
+                                <option key={`${c.type}:${c.id}`} value={`${c.type}:${c.id}`}>
+                                  {c.name}{c.employeeId ? ` (${c.employeeId})` : ""} — {c.designation}
+                                </option>
+                              ))}
+                            </optgroup>
+                          );
+                        })}
+                      </select>
+                      <p className="text-xs text-slate-500">
+                        {candidates.length
+                          ? `${candidates.length} log hain jinka login abhi nahi bana. Select karne par naam, email, phone aur role apne aap bhar jayega.`
+                          : candidatesLoading ? "" : "Sab teachers / staff ka login pehle se bana hua hai."}
+                      </p>
+                      {selectedCandidate?.emailGenerated && (
+                        <p className="text-xs text-amber-600">Is staff ki email nahi thi, login ID apne aap banayi gayi hai aur staff record mein save ho jayegi.</p>
+                      )}
+                    </div>
+
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">
                         Full Name *
@@ -1142,6 +1303,8 @@ export default function TenantAdminSettings() {
                       <input
                         type="email"
                         value={createForm.email}
+                        readOnly={selectedCandidate?.type === "TEACHER"}
+                        title={selectedCandidate?.type === "TEACHER" ? "Teacher ki login ID uske profile se match honi chahiye" : undefined}
                         onChange={(e) =>
                           setCreateForm({
                             ...createForm,

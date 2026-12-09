@@ -21,7 +21,15 @@ export const saveAssignments = async (req: any, res: Response) => {
       .filter((a: any) => a?.classId && a?.subjectId)
       .map((a: any) => ({ classId: String(a.classId), subjectId: String(a.subjectId) }));
 
-    const result = await saveTeacherAssignments(teacherId, tenantId, academicYearId, normalized);
+    let classIds = req.body?.classIds;
+    if (typeof classIds === "string") { try { classIds = JSON.parse(classIds); } catch { classIds = [classIds]; } }
+    if (!Array.isArray(classIds)) classIds = [];
+
+    let classSections = req.body?.classSections;
+    if (typeof classSections === "string") { try { classSections = JSON.parse(classSections); } catch { classSections = {}; } }
+    if (!classSections || typeof classSections !== "object" || Array.isArray(classSections)) classSections = {};
+
+    const result = await saveTeacherAssignments(teacherId, tenantId, academicYearId, normalized, classIds.map(String), classSections);
     return res.json({ success: true, data: result, message: "Subject assignments saved successfully" });
   } catch (e: any) {
     console.error("Teacher subject assignment save failed:", e);

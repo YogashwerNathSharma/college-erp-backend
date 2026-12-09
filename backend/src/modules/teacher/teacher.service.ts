@@ -1,6 +1,7 @@
 import { getPagination } from "../../utils/pagination";
 import prisma from "../../utils/prisma";
 import { buildPaginationMeta } from "../../utils/pagination";
+import { academicStartYear, generateUniqueTeacherEmail } from "../../utils/teacherEmail";
 
 const resolveTeacherSubjectRows = async (
   db: any, teacherId: string, subjectIds: string[], classIds: string[], tenantId: string,
@@ -41,11 +42,18 @@ export const createTeacher = async (data: any, tenantId: string) => {
   const assignmentIds = assignmentSubjectIds(data), assignmentClasses = assignmentClassIds(data);
   const subjectIds = data.subjectIds?.length ? data.subjectIds : assignmentIds;
   const classIds = data.classIds?.length ? data.classIds : assignmentClasses;
-  const existing = await prisma.teacher.findFirst({ where: { email: data.email, tenantId, isDeleted: false, ...(data.academicYearId ? { academicYearId: data.academicYearId } : {}) } });
-  if (existing) throw new Error("Teacher already exists with this email");
   if (!data.academicYearId) throw new Error("Academic year is required");
   const year = await prisma.academicYear.findFirst({ where: { id: data.academicYearId, tenantId } });
   if (!year) throw new Error("Invalid academic year");
+  // Email is no longer typed by the admin: it is generated as
+  // firstname+lastname+year@rms.com (see utils/teacherEmail.ts).
+  // Duplicate protection therefore uses name + phone in the same year.
+  if (data.phone) {
+    const dup = await prisma.teacher.findFirst({ where: { tenantId, academicYearId: data.academicYearId, phone: data.phone,
+      firstName: { equals: String(data.firstName || "").trim(), mode: "insensitive" }, lastName: { equals: String(data.lastName || "").trim(), mode: "insensitive" } } });
+    if (dup) throw new Error("Teacher already exists with this name and phone");
+  }
+  const teacherEmail = await generateUniqueTeacherEmail(prisma, { firstName: data.firstName, lastName: data.lastName, year: academicStartYear(year) });
   if (subjectIds.length) {
     const subjects = await prisma.subject.findMany({ where: { id: { in: [...new Set(subjectIds)] }, tenantId, academicYearId: data.academicYearId } });
     if (subjects.length !== [...new Set(subjectIds)].length) throw new Error("Invalid subject(s) for selected academic year");
@@ -56,8 +64,8 @@ export const createTeacher = async (data: any, tenantId: string) => {
   }
   return prisma.$transaction(async tx => {
     const teacher = await tx.teacher.create({ data: {
-      firstName: data.firstName, lastName: data.lastName, name: `${data.firstName} ${data.lastName}`,
-      email: data.email, phone: data.phone, gender: data.gender || null, dob: data.dob ? new Date(data.dob) : null,
+      firstName: data.firstName, lastName: String(data.lastName || "").trim(), name: `${String(data.firstName || "").trim()} ${String(data.lastName || "").trim()}`.trim(),
+      email: teacherEmail, phone: data.phone, gender: data.gender || null, dob: data.dob ? new Date(data.dob) : null,
       employeeId: data.employeeId || null, maritalStatus: data.maritalStatus || null, photoUrl: data.photoUrl || null,
       tenantId, academicYearId: data.academicYearId,
     } });
@@ -65,7 +73,14 @@ export const createTeacher = async (data: any, tenantId: string) => {
       const rows = await resolveTeacherSubjectRows(tx, teacher.id, subjectIds, classIds, tenantId, data.academicYearId, data.assignments);
       if (rows.length) await tx.teacherSubject.createMany({ data: rows });
     }
-    if (classIds.length) await tx.teacherClass.createMany({ data: [...new Set(classIds)].map((classId: string) => ({ teacherId: teacher.id, classId })) });
+    if (classIds.length) {
+      let classSections: any = data.classSections;
+      if (typeof classSections === "string") { try { classSections = JSON.parse(classSections); } catch { classSections = {}; } }
+      const wanted = [...new Set(Object.values(classSections || {}).flat().filter(Boolean).map(String))] as string[];
+      const valid = wanted.length ? await tx.section.findMany({ where: { id: { in: wanted }, tenantId, academicYearId: data.academicYearId }, select: { id: true, classId: true } }) : [];
+      const sectionsFor = (classId: string) => valid.filter((s: any) => s.classId === classId && (classSections?.[classId] || []).includes(s.id)).map((s: any) => s.id);
+      await tx.teacherClass.createMany({ data: [...new Set(classIds)].map((classId: string) => ({ teacherId: teacher.id, classId, sectionIds: sectionsFor(classId) })) });
+    }
     return teacher;
   });
 };
@@ -83,7 +98,7 @@ export const getTeachers = async (query: any, tenantId: string) => {
     prisma.teacher.findMany({ where: whereClause, include: { subjects: { where: { isDeleted: false }, include: { subject: true } }, classes: { where: { isDeleted: false }, include: { class: true } } }, orderBy: { createdAt: "desc" }, skip, take: limit }),
     prisma.teacher.count({ where: whereClause }),
   ]);
-  const data = rawTeachers.map((t: any) => ({ ...t, subjects: (t.subjects || []).filter((s: any) => s?.subject).map((s: any) => ({ ...s.subject, classId: s.subject.classId })), classes: (t.classes || []).filter((c: any) => c?.class).map((c: any) => c.class) }));
+  const data = rawTeachers.map((t: any) => ({ ...t, subjects: (t.subjects || []).filter((s: any) => s?.subject).map((s: any) => ({ ...s.subject, classId: s.subject.classId })), classes: (t.classes || []).filter((c: any) => c?.class).map((c: any) => ({ ...c.class, sectionIds: c.sectionIds || [] })) }));
   return { data, meta: buildPaginationMeta(total, page, limit) };
 };
 
@@ -93,17 +108,16 @@ export const getTeacherById = async (id: string, tenantId: string, academicYearI
   return {
     ...teacher,
     subjects: (teacher.subjects || []).filter((s: any) => s?.subject && (!academicYearId || s.subject.academicYearId === academicYearId)).map((s: any) => ({ ...s.subject, classId: s.subject.classId })),
-    classes: (teacher.classes || []).filter((c: any) => c?.class && (!academicYearId || c.class.academicYearId === academicYearId)).map((c: any) => c.class),
+    classes: (teacher.classes || []).filter((c: any) => c?.class && (!academicYearId || c.class.academicYearId === academicYearId)).map((c: any) => ({ ...c.class, sectionIds: c.sectionIds || [] })),
   };
 };
 
 export const updateTeacher = async (id: string, data: any, tenantId: string) => {
   const existing = await prisma.teacher.findFirst({ where: { id, tenantId, isDeleted: false } });
   if (!existing) throw new Error("Teacher not found");
-  if (data.email && data.email !== existing.email) {
-    const emailExists = await prisma.teacher.findFirst({ where: { email: data.email, tenantId, isDeleted: false, id: { not: id }, ...(data.academicYearId ? { academicYearId: data.academicYearId } : {}) } });
-    if (emailExists) throw new Error("Email already in use by another teacher");
-  }
+  // Email (login ID) is fixed after creation: the Teacher profile is matched
+  // to its login User by email, so changing it here would break the login.
+  // Use scripts/migrate-teacher-emails.ts to change emails safely.
   const yearId = data.academicYearId || existing.academicYearId;
   const year = await prisma.academicYear.findFirst({ where: { id: yearId, tenantId } });
   if (!year) throw new Error("Invalid academic year");
@@ -121,9 +135,9 @@ export const updateTeacher = async (id: string, data: any, tenantId: string) => 
   }
   return prisma.$transaction(async tx => {
     const teacher = await tx.teacher.update({ where: { id }, data: {
-      firstName: data.firstName || existing.firstName, lastName: data.lastName || existing.lastName,
-      name: data.firstName && data.lastName ? `${data.firstName} ${data.lastName}` : existing.name,
-      email: data.email || existing.email, phone: data.phone || existing.phone,
+      firstName: data.firstName || existing.firstName, lastName: data.lastName !== undefined ? String(data.lastName).trim() : existing.lastName,
+      name: data.firstName ? `${String(data.firstName).trim()} ${data.lastName !== undefined ? String(data.lastName).trim() : existing.lastName || ""}`.trim() : existing.name,
+      email: existing.email, phone: data.phone || existing.phone,
       gender: data.gender !== undefined ? data.gender : existing.gender, dob: data.dob ? new Date(data.dob) : existing.dob,
       employeeId: data.employeeId !== undefined ? data.employeeId : existing.employeeId,
       maritalStatus: data.maritalStatus !== undefined ? data.maritalStatus : existing.maritalStatus,

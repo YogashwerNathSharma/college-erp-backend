@@ -1,3 +1,4 @@
+import { getLoginCandidates } from "./loginCandidates.service";
 
 // Settings Controller (Enhanced v2)
 // SUPER_ADMIN: apni profile update kar sake
@@ -218,10 +219,53 @@ export const getUserById = async (req: any, res: Response) => {
 // ➕ CREATE USER (Tenant Admin — role-wise)
 // ============================================================
 
+// 👥 Teachers / Staff / Principal without a login (Create User dropdown)
+export const getLoginCandidatesHandler = async (req: any, res: Response) => {
+  try {
+    const tenantId = req.tenantId || req.user?.tenantId;
+    if (!tenantId) return res.status(401).json({ success: false, message: "Unauthorized" });
+    const data = await getLoginCandidates(String(tenantId));
+    return res.json({ success: true, data });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || "Failed to load people" });
+  }
+};
+
+// 👥 BULK: create logins for all Teachers / Staff / Principal without one
+// body: { types?: ["TEACHER","STAFF","PRINCIPAL"] }  (empty = all)
+export const bulkCreateLoginsHandler = async (req: any, res: Response) => {
+  try {
+    const tenantId = req.tenantId || req.user?.tenantId;
+    if (!tenantId) return res.status(401).json({ success: false, message: "Unauthorized" });
+    const types: string[] = Array.isArray(req.body?.types) ? req.body.types.map((t: any) => String(t).toUpperCase()) : [];
+    const wanted = (c: any) => !types.length
+      || (types.includes("TEACHER") && c.type === "TEACHER")
+      || (types.includes("PRINCIPAL") && c.type === "STAFF" && c.role === "PRINCIPAL")
+      || (types.includes("STAFF") && c.type === "STAFF" && c.role !== "PRINCIPAL");
+    const list = (await getLoginCandidates(String(tenantId))).filter(wanted);
+    const results: any[] = [];
+    for (const c of list) {
+      try {
+        const r = await createUserService(String(tenantId), { name: c.name, email: c.email, phone: c.phone || undefined, role: c.role });
+        if (c.type === "STAFF" && c.emailGenerated) {
+          await prisma.staff.update({ where: { id: c.id }, data: { email: c.email } }).catch(() => null);
+        }
+        results.push({ name: c.name, type: c.type, role: c.role, employeeId: c.employeeId, email: c.email, password: r.generatedPassword || "", status: "CREATED" });
+      } catch (e: any) {
+        results.push({ name: c.name, type: c.type, role: c.role, employeeId: c.employeeId, email: c.email, password: "", status: `ERROR: ${e?.message || e}` });
+      }
+    }
+    const created = results.filter((r) => r.status === "CREATED").length;
+    return res.json({ success: true, data: { total: list.length, created, failed: list.length - created, results } });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, message: error?.message || "Bulk login failed" });
+  }
+};
+
 export const createUser = async (req: any, res: Response) => {
   try {
     const tenantId = req.tenantId;
-    const { name, email, phone, role, password } = req.body;
+    const { name, email, phone, role, password, staffId } = req.body;
     console.log("=== CREATE USER ===");
     console.log("tenantId:", req.tenantId);
     console.log("body:", JSON.stringify(req.body));
@@ -243,6 +287,14 @@ export const createUser = async (req: any, res: Response) => {
     }
 
     const result = await createUserService(tenantId, { name, email, phone, role, password });
+
+    // Staff picked from dropdown without own email -> keep login email on the Staff record
+    if (staffId) {
+      try {
+        const st = await prisma.staff.findFirst({ where: { id: String(staffId), tenantId } });
+        if (st && !st.email) await prisma.staff.update({ where: { id: st.id }, data: { email: String(email).toLowerCase().trim() } });
+      } catch (e) { console.error("Staff email link failed:", e); }
+    }
 
     res.status(201).json({
       success: true,

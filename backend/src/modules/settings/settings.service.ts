@@ -302,6 +302,14 @@ export const getUserByIdService = async (id: string, tenantId: string) => {
 // ============================================================
 
 export const createUserService = async (tenantId: string, data: any) => {
+  // TEACHER login must use the exact email of an existing Teacher profile
+  // (firstname+lastname+year@rms.com), otherwise teacher portal / class
+  // teacher / exam scope cannot link the login to the profile.
+  if (String(data.role || "").toUpperCase() === "TEACHER") {
+    data.email = String(data.email || "").toLowerCase().trim();
+    const profile = await prisma.teacher.findFirst({ where: { tenantId, email: data.email } });
+    if (!profile) throw new Error("No teacher profile found with this email. Copy the teacher's login ID from the Teachers list (format: firstname+lastname+year@rms.com).");
+  }
   // Duplicate email check — same tenant mein
   const existing = await prisma.user.findFirst({
     where: { email: data.email, tenantId },

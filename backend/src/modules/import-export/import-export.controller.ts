@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { Request, Response } from "express";
 import prisma from "../../utils/prisma";
+import { academicStartYear, generateUniqueTeacherEmail } from "../../utils/teacherEmail";
 import * as XLSX from "xlsx";
 import path from "path";
 import fs from "fs";
@@ -556,20 +557,18 @@ async function processTeacherRow(mapped: Record<string, any>, tenantId: string, 
   if (!existing && realEmail) existing = await prisma.teacher.findFirst({ where: { ...base, email: realEmail } });
   if (!existing && phone && !/^(\d)\1+$/.test(phone)) existing = await prisma.teacher.findFirst({ where: { ...base, name: { equals: name, mode: "insensitive" }, phone } });
   if (!existing) existing = await prisma.teacher.findFirst({ where: { ...base, name: { equals: name, mode: "insensitive" }, ...(employeeId ? {} : { employeeId: null }) } });
-  if (realEmail) {
-    const emailOwner = await prisma.teacher.findFirst({ where: { email: realEmail } });
-    if (emailOwner && emailOwner.id !== existing?.id) throw new Error(`Email "${realEmail}" is already used by another teacher`);
-  }
+  // Sheet email is used only to MATCH an existing teacher. It is never
+  // saved: teacher email = login ID = firstname+lastname+year@rms.com.
   const data: any = { firstName, lastName, name, phone, gender: normalizeGender(mapped.gender), dob: parseFlexibleDate(mapped.dob), employeeId, departmentId, designationId };
   if (existing) {
-    if (realEmail) data.email = realEmail;
+    // email (login ID) is never overwritten by import
     if (!phone) delete data.phone;
     for (const k of ["gender", "dob", "employeeId", "departmentId", "designationId"]) if (data[k] == null) delete data[k];
     await prisma.teacher.update({ where: { id: existing.id }, data });
     return "updated";
   }
-  const slug = (employeeId || name).toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "") || "teacher";
-  data.email = realEmail || `${slug}.${String(tenantId).slice(-6)}.${Date.now().toString(36)}${rowNum}@noemail.local`;
+  const ay = await prisma.academicYear.findFirst({ where: { id: yearId, tenantId } });
+  data.email = await generateUniqueTeacherEmail(prisma, { firstName, lastName, year: academicStartYear(ay) });
   await prisma.teacher.create({ data: { ...data, tenantId, academicYearId: yearId } });
   return "created";
 }

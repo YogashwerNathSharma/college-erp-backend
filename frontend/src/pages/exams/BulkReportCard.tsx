@@ -8,7 +8,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { Printer, Loader2, Download } from "lucide-react";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
-import { useLogoSize, LogoSizeControl } from "./LogoSizeControl";
+import { useLogoSize, usePhotoSize, useWatermarkOpacity, useNameOffset, useLogoOffset, usePhotoOffset, useSaved, stickyParam, ReportCardAppearanceControls, ToolboxPanel, ToolGroup, ToolRow, PHOTO_BOX_H } from "./LogoSizeControl";
 
 interface SubjectResult {
   subjectName: string;
@@ -38,7 +38,7 @@ const BulkReportCard: React.FC = () => {
   const studentIds = searchParams.get("students")?.split(",") || [];
   const customTemplateId = searchParams.get("customTemplate");
   // Template toggle — hide grade columns when template contains "no-grade"
-  const template = searchParams.get("template") || "annual-grade";
+  const template = stickyParam(searchParams, "template", "regular") || "annual-grade";
   const showGrade = !template.includes("no-grade");
   const token = localStorage.getItem("token");
   const headers = { Authorization: `Bearer ${token}` };
@@ -47,6 +47,19 @@ const BulkReportCard: React.FC = () => {
   const [customTemplate, setCustomTemplate] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [logoSize, setLogoSize] = useLogoSize();
+  const [photoW, photoH, setPhotoW] = usePhotoSize();
+  const [wmPct, wmOpacity, setWmPct] = useWatermarkOpacity();
+  const [nameX, setNameX] = useNameOffset();
+  const [photoX, setPhotoX] = usePhotoOffset();
+  const [logoX, setLogoX] = useLogoOffset();
+  // Screen-only fit: the A4 page is a fixed 794px box — shrink it to the phone width (print not affected).
+  const calcScreenScale = () => Math.min(1, Math.max(0.3, (window.innerWidth - 16) / 794));
+  const [screenScale, setScreenScale] = useState(calcScreenScale);
+  useEffect(() => {
+    const onResize = () => setScreenScale(calcScreenScale());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const [progress, setProgress] = useState(0);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [isMobile] = useState(() =>
@@ -249,30 +262,35 @@ const BulkReportCard: React.FC = () => {
 
   // Render a single student with built-in template
   const renderBuiltInTemplate = (data: StudentReportData, idx: number) => (
-    <div key={idx} className="page-break bg-white shadow print:shadow-none" style={{ width: 794, minHeight: 1123, margin: "0 auto", marginBottom: 40, pageBreakAfter: "always", breakAfter: "page", padding: "40px 50px", fontFamily: "'Times New Roman', Times, serif", position: "relative" }}>
+    <div key={idx} className="page-break bulk-rc-page bg-white shadow print:shadow-none" style={{ ["--screen-zoom" as any]: screenScale, width: 794, minHeight: 1123, margin: "0 auto", marginBottom: 40, pageBreakAfter: "always", breakAfter: "page", padding: "40px 50px", fontFamily: "'Times New Roman', Times, serif", position: "relative" }}>
+      {/* Watermark - School Logo (darkness from Watermark control) */}
+      {data.school.logo && wmPct > 0 && (
+        <img src={getFullUrl(data.school.logo)} alt="" aria-hidden="true" style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", width: 350, height: 350, maxWidth: "none", objectFit: "contain", opacity: wmOpacity, pointerEvents: "none", zIndex: 0 }} />
+      )}
       {/* Header */}
       <div style={{ display: "flex", alignItems: "center", marginBottom: 8, position: "relative" }}>
-        <div style={{ width: Math.max(85, logoSize + 5), flexShrink: 0 }}>
-          {data.school.logo && <img src={getFullUrl(data.school.logo)} alt="Logo" style={{ width: logoSize, height: logoSize, objectFit: "contain" }} />}
+        <div style={{ width: 105, alignSelf: "stretch", flexShrink: 0, position: "relative", transform: `translateX(${logoX}px)` }}>
+          {data.school.logo && <img src={getFullUrl(data.school.logo)} alt="Logo" style={{ position: "absolute", left: 0, top: 0, width: "auto", height: logoSize, maxWidth: "none", maxHeight: "none", objectFit: "contain", zIndex: 2 }} />}
         </div>
-        <div style={{ flex: 1, textAlign: "center" }}>
+        <div style={{ flex: 1, textAlign: "center", transform: `translateX(${nameX}px)` }}>
           <h1 style={{ fontSize: 26, fontWeight: "bold", textTransform: "uppercase", letterSpacing: 2, margin: 0 }}>{data.school.name}</h1>
           <p style={{ fontSize: 13, margin: "2px 0", color: "#333" }}>{data.school.address}</p>
           {data.school.phone && <p style={{ fontSize: 13, margin: 0, color: "#333" }}>Phone No: {data.school.phone}</p>}
           {data.school.affiliationNo && <p style={{ fontSize: 13, margin: 0, color: "#333" }}>Affiliation No: {data.school.affiliationNo}</p>}
         </div>
-        <div style={{ width: 105, flexShrink: 0, textAlign: "right" }}>
+        <div style={{ width: 105, alignSelf: "stretch", flexShrink: 0, position: "relative", transform: `translateX(${photoX}px)` }}>
           {data.student.photo && getFullUrl(data.student.photo) ? (
             <img
               src={getFullUrl(data.student.photo)}
               alt="Student"
-              style={{ width: 72, height: 86, objectFit: "cover", border: "1.5px solid #444", display: "inline-block" }}
+              style={{ position: "absolute", top: 0, right: 0, zIndex: 2, maxWidth: "none", width: photoW, height: photoH, maxHeight: "none", objectFit: "cover", border: "1.5px solid #444" }}
             />
           ) : (
             <div
               style={{
-                width: 72,
-                height: 86,
+                position: "absolute", top: 0, right: 0,
+                width: photoW,
+                height: photoH, maxHeight: "none",
                 border: "1.5px solid #444",
                 display: "flex",
                 alignItems: "center",
@@ -382,29 +400,35 @@ const BulkReportCard: React.FC = () => {
   return (
     <div className="min-h-screen bg-gray-100 print:bg-white">
       {/* Action Bar */}
-      <div className="print:hidden bg-white shadow-sm border-b sticky top-0 z-50 px-6 py-3 flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gray-900">
+      <div className="print:hidden bg-white shadow-sm border-b border-gray-200 sticky top-0 z-[100] px-3 md:px-6 py-2 flex items-center justify-between gap-2">
+        <h1 className="text-base md:text-lg font-semibold text-gray-900 truncate min-w-0">
           Bulk Print — {studentsData.length} Report Cards
         </h1>
-        <span className="text-xs text-gray-500 mr-3">⚠️ Enable "Background graphics" in Print settings</span>
-        <div className="flex items-center gap-2">
+        <span className="hidden lg:inline text-xs text-gray-500 mr-3">⚠️ Enable "Background graphics" in Print settings</span>
+        <div className="flex items-center gap-2 shrink-0">
           {isMobile && (
             <button
               onClick={handleDownloadPdf}
               disabled={downloadingPdf}
-              className="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 shadow-sm disabled:opacity-50"
+              className="inline-flex items-center px-3 md:px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 shadow-sm disabled:opacity-50"
             >
               {downloadingPdf ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
-              {downloadingPdf ? "Generating..." : "Download PDF"}
+              {downloadingPdf ? "..." : "PDF"}
             </button>
           )}
-          <LogoSizeControl value={logoSize} onChange={setLogoSize} />
-          <button onClick={handlePrint} className="inline-flex items-center px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 shadow-sm">
+          <button onClick={handlePrint} className="inline-flex items-center px-3 md:px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 shadow-sm">
             <Printer className="w-4 h-4 mr-2" />
             {isMobile ? "Print" : "Print All"}
           </button>
         </div>
       </div>
+
+      {/* ====== TOOLBOX — only for the built-in layout (custom templates set their own sizes) ====== */}
+      {!customTemplate && (
+        <ToolboxPanel>
+          <ReportCardAppearanceControls logoSize={logoSize} setLogoSize={setLogoSize} photoW={photoW} setPhotoW={setPhotoW} wmPct={wmPct} setWmPct={setWmPct} nameX={nameX} setNameX={setNameX} photoX={photoX} setPhotoX={setPhotoX} logoX={logoX} setLogoX={setLogoX} />
+        </ToolboxPanel>
+      )}
 
       {/* Report Cards */}
       <div id="bulk-report-print" className="py-6 print:py-0">
@@ -415,6 +439,7 @@ const BulkReportCard: React.FC = () => {
 
       {/* Print CSS */}
       <style>{`
+        @media screen { .bulk-rc-page { zoom: var(--screen-zoom, 1); } }
         * {
           -webkit-print-color-adjust: exact !important;
           -webkit-print-color-adjust: exact !important;

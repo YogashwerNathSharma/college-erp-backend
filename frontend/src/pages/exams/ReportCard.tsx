@@ -12,7 +12,7 @@ import PrintSignature from "../../components/PrintSignature";
 import ScaleToFit from "../../components/ScaleToFit";
 import StudentNavBar, { NavStudent } from "../../components/common/StudentNavBar";
 import { useSmartBack } from "../../hooks/useUrlFilters";
-import { useLogoSize, LogoSizeControl } from "./LogoSizeControl";
+import { useLogoSize, usePhotoSize, useWatermarkOpacity, useNameOffset, useLogoOffset, usePhotoOffset, useSaved, stickyParam, ReportCardAppearanceControls, ToolboxPanel, ToolGroup, ToolRow, PHOTO_BOX_H } from "./LogoSizeControl";
 
 interface SubjectResult {
   subjectName: string;
@@ -73,7 +73,7 @@ const ReportCard: React.FC = () => {
 
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const template = searchParams.get("template") || "annual-grade";
+  const template = stickyParam(searchParams, "template", "regular") || "annual-grade";
   const showGrade = !template.includes("no-grade");
   const templateTitle = template.startsWith("half-yearly") ? "Half Yearly Examination" : template.startsWith("consolidated") ? "Consolidated Report" : "Annual Examination";
   const { examId, studentId } = useParams<{
@@ -86,6 +86,11 @@ const ReportCard: React.FC = () => {
   const [data, setData] = useState<ReportCardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [logoSize, setLogoSize] = useLogoSize();
+  const [photoW, photoH, setPhotoW] = usePhotoSize();
+  const [wmPct, wmOpacity, setWmPct] = useWatermarkOpacity();
+  const [nameX, setNameX] = useNameOffset();
+  const [photoX, setPhotoX] = usePhotoOffset();
+  const [logoX, setLogoX] = useLogoOffset();
   const [customTemplate, setCustomTemplate] = useState<any>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [isMobile] = useState(() =>
@@ -381,26 +386,25 @@ const ReportCard: React.FC = () => {
       <div className="min-h-screen bg-gray-100 print:bg-white print:min-h-0">
         {/* Action Bar */}
         <div className="print:hidden bg-white shadow-sm border-b border-gray-200 sticky top-0 z-50">
-          <div className="max-w-[850px] mx-auto px-6 py-3 flex items-center justify-between">
-            <div className="flex items-center">
-              <button onClick={goBack} className="mr-4 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg">
+          <div className="max-w-[850px] mx-auto px-3 md:px-6 py-2 flex items-center justify-between gap-2">
+            <div className="flex items-center min-w-0">
+              <button onClick={goBack} className="mr-2 md:mr-4 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg">
                 <ArrowLeft className="w-5 h-5" />
               </button>
-              <h1 className="text-lg font-semibold text-gray-900">Report Card - {customTemplate.name}</h1>
+              <h1 className="text-base md:text-lg font-semibold text-gray-900 truncate">Report Card - {customTemplate.name}</h1>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               {isMobile && (
                 <button
                   onClick={handleDownloadPdf}
                   disabled={downloadingPdf}
-                  className="inline-flex items-center px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 shadow-sm disabled:opacity-50"
+                  className="inline-flex items-center px-3 md:px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 shadow-sm disabled:opacity-50"
                 >
                   {downloadingPdf ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
-                  {downloadingPdf ? "Generating..." : "Download PDF"}
+                  {downloadingPdf ? "..." : "PDF"}
                 </button>
               )}
-              <LogoSizeControl value={logoSize} onChange={setLogoSize} />
-              <button onClick={handlePrint} className="inline-flex items-center px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 shadow-sm">
+              <button onClick={handlePrint} className="inline-flex items-center px-3 md:px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 shadow-sm">
                 <Printer className="w-4 h-4 mr-2" />
                 {isMobile ? "Print" : "Print Report"}
               </button>
@@ -513,31 +517,30 @@ const ReportCard: React.FC = () => {
     <div className="min-h-screen bg-gray-100 print:bg-white print:min-h-0">
       {/* Action Bar - Hidden on print */}
       <div className="print:hidden bg-white shadow-sm border-b border-gray-200 sticky top-0 z-[100]">
-        <div className="max-w-[850px] mx-auto px-3 md:px-6 py-3 flex items-center justify-between">
-          <div className="flex items-center">
+        <div className="max-w-[850px] mx-auto px-3 md:px-6 py-2 flex items-center justify-between gap-2">
+          <div className="flex items-center min-w-0">
             <button
               onClick={goBack}
-              className="mr-4 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+              className="mr-2 md:mr-4 p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
-            <h1 className="text-lg font-semibold text-gray-900">Report Card</h1>
+            <h1 className="text-base md:text-lg font-semibold text-gray-900 truncate">Report Card</h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {isMobile && (
               <button
                 onClick={handleDownloadPdf}
                 disabled={downloadingPdf}
-                className="inline-flex items-center px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors shadow-sm disabled:opacity-50"
+                className="inline-flex items-center px-3 md:px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors shadow-sm disabled:opacity-50"
               >
                 {downloadingPdf ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
-                {downloadingPdf ? "Generating..." : "Download PDF"}
+                {downloadingPdf ? "..." : "PDF"}
               </button>
             )}
-            <LogoSizeControl value={logoSize} onChange={setLogoSize} />
             <button
               onClick={handlePrint}
-              className="inline-flex items-center px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 transition-colors shadow-sm"
+              className="inline-flex items-center px-3 md:px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 transition-colors shadow-sm"
             >
               <Printer className="w-4 h-4 mr-2" />
               {isMobile ? "Print" : "Print Report Card"}
@@ -547,31 +550,35 @@ const ReportCard: React.FC = () => {
           {studentNav}
       </div>
 
-      {/* Template Selector - Hidden on print */}
-      <div className="print:hidden max-w-[850px] mx-auto px-6 pt-4">
-        {data?.summary?.resultsOutdated && (
-          <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-800">
+      {/* ====== TOOLBOX — category boxes, mobile friendly ====== */}
+      {data?.summary?.resultsOutdated && (
+        <div className="print:hidden max-w-[850px] mx-auto px-3 md:px-6 pt-3">
+          <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-800">
             ⚠️ Marks changed after results were generated — Rank/CGPA may be out of date. Please Regenerate Results.
           </div>
-        )}
-        <div className="mb-4 flex items-center gap-3">
-          <label className="text-sm font-medium text-gray-700">Template:</label>
-          <select
-            value={template}
-            onChange={(e) => {
-              setSearchParams({ template: e.target.value });
-            }}
-            className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-          >
-            <option value="half-yearly-grade">Half Yearly (With Grade)</option>
-            <option value="half-yearly-no-grade">Half Yearly (Without Grade)</option>
-            <option value="annual-grade">Annual (With Grade)</option>
-            <option value="annual-no-grade">Annual (Without Grade)</option>
-            <option value="consolidated-grade">Consolidated (With Grade)</option>
-            <option value="consolidated-no-grade">Consolidated (Without Grade)</option>
-          </select>
         </div>
-      </div>
+      )}
+      <ToolboxPanel>
+        <ToolGroup title="📄 Content" wide>
+          <ToolRow label="Template">
+            <select
+              value={template}
+              onChange={(e) => {
+                setSearchParams({ template: e.target.value });
+              }}
+              className="w-full sm:w-auto border border-gray-400 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+            >
+              <option value="half-yearly-grade">Half Yearly (With Grade)</option>
+              <option value="half-yearly-no-grade">Half Yearly (Without Grade)</option>
+              <option value="annual-grade">Annual (With Grade)</option>
+              <option value="annual-no-grade">Annual (Without Grade)</option>
+              <option value="consolidated-grade">Consolidated (With Grade)</option>
+              <option value="consolidated-no-grade">Consolidated (Without Grade)</option>
+            </select>
+          </ToolRow>
+        </ToolGroup>
+        <ReportCardAppearanceControls logoSize={logoSize} setLogoSize={setLogoSize} photoW={photoW} setPhotoW={setPhotoW} wmPct={wmPct} setWmPct={setWmPct} nameX={nameX} setNameX={setNameX} photoX={photoX} setPhotoX={setPhotoX} logoX={logoX} setLogoX={setLogoX} />
+      </ToolboxPanel>
 
       {/* Report Card Content */}
       <div className="mx-auto p-2 md:p-6 print:p-0 print:max-w-none print:mx-0" style={{ maxWidth: '850px' }}>
@@ -604,7 +611,7 @@ const ReportCard: React.FC = () => {
                 src={logoUrl}
                 alt=""
                 loading="lazy"
-                style={{ opacity: 0.05, width: "350px", height: "350px", objectFit: "contain" }}
+                style={{ opacity: wmOpacity, width: "350px", height: "350px", maxWidth: "none", objectFit: "contain" }}
               />
             </div>
           )}
@@ -615,19 +622,19 @@ const ReportCard: React.FC = () => {
             {/* ====== HEADER ====== */}
             <div style={{ display: "flex", alignItems: "center", marginBottom: "4px" }}>
               {/* Logo Left */}
-              <div style={{ width: `${Math.max(85, logoSize + 5)}px`, flexShrink: 0 }}>
+              <div style={{ width: "105px", alignSelf: "stretch", flexShrink: 0, position: "relative", transform: `translateX(${logoX}px)` }}>
                 {logoUrl && (
                   <img
                     src={logoUrl}
                     alt="School Logo"
                     loading="lazy"
-                    style={{ width: `${logoSize}px`, height: `${logoSize}px`, objectFit: "contain" }}
+                    style={{ position: "absolute", left: 0, top: 0, width: "auto", height: `${logoSize}px`, maxWidth: "none", maxHeight: "none", objectFit: "contain", zIndex: 2 }}
                   />
                 )}
               </div>
 
               {/* School Name Center */}
-              <div style={{ flex: 1, textAlign: "center" }}>
+              <div style={{ flex: 1, textAlign: "center", transform: `translateX(${nameX}px)` }}>
                 <h1 style={{ fontSize: "26px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "2px", margin: 0, fontFamily: "'Times New Roman', Times, serif" }}>
                   {data.school?.name || "School Name"}
                 </h1>
@@ -742,15 +749,16 @@ const ReportCard: React.FC = () => {
               </div>
 
               {/* Right: Student Photo */}
-              <div style={{ width: "80px", marginLeft: "16px", flexShrink: 0 }}>
+              <div style={{ width: "80px", height: `${PHOTO_BOX_H}px`, marginLeft: "16px", flexShrink: 0, position: "relative", transform: `translateX(${photoX}px)` }}>
                 {studentPhotoUrl ? (
                   <img
                     src={studentPhotoUrl}
                     alt="Student"
                     loading="lazy"
                     style={{
-                      width: "72px",
-                      height: "86px",
+                      position: "absolute", top: 0, right: 0, zIndex: 2, maxWidth: "none",
+                      width: `${photoW}px`,
+                      height: `${photoH}px`,
                       objectFit: "cover",
                       border: "1.5px solid #444",
                     }}
@@ -758,8 +766,9 @@ const ReportCard: React.FC = () => {
                 ) : (
                   <div
                     style={{
-                      width: "72px",
-                      height: "86px",
+                      position: "absolute", top: 0, right: 0, zIndex: 2, maxWidth: "none",
+                      width: `${photoW}px`,
+                      height: `${photoH}px`,
                       border: "1.5px solid #444",
                       display: "flex",
                       alignItems: "center",

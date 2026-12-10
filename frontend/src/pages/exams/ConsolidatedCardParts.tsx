@@ -3,6 +3,54 @@
 // ConsolidatedBulkReportCard.tsx (bulk print). Markup and styles are exactly
 // the old ones, so the printed card looks the same; now a change is made once.
 import React from "react";
+import { ToolRow } from "./LogoSizeControl";
+
+// Toolbox rows (category boxes): Terms row (Content box) and Fit/Watermark rows (Print box)
+export function ConsolidatedTermsRow({ scope, onScopeChange }: { scope: string; onScopeChange: (scope: string) => void }) {
+  return (
+    <ToolRow label="Terms">
+      <select
+        value={scope}
+        onChange={(e) => onScopeChange(e.target.value)}
+        className="w-full sm:w-auto border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+        title="Half Yearly shows FA1, FA2 and SA1 only. Full Year shows every term."
+      >
+        <option value="half-yearly">Half Yearly (FA1, FA2, SA1)</option>
+        <option value="full">Full Year (All Terms)</option>
+      </select>
+    </ToolRow>
+  );
+}
+
+export function ConsolidatedPrintLayoutRows({ printScale, setPrintScale, showWatermark, setShowWatermark }: {
+  printScale: string; setPrintScale: (v: string) => void;
+  showWatermark: boolean; setShowWatermark: (v: boolean) => void;
+}) {
+  return (
+    <>
+      <ToolRow label="Fit to Page">
+        <select
+          value={printScale}
+          onChange={(e) => setPrintScale(e.target.value)}
+          className="w-full sm:w-auto border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+          title="Shrinks the printed report so it stays on one A4 page"
+        >
+          <option value="1">100% (original size)</option>
+          <option value="0.95">95%</option>
+          <option value="0.9">90%</option>
+          <option value="0.85">85% (fits one A4 page)</option>
+          <option value="0.8">80%</option>
+        </select>
+      </ToolRow>
+      <ToolRow label="Watermark">
+        <label className="flex items-center gap-2 text-sm text-gray-900 cursor-pointer">
+          <input type="checkbox" checked={showWatermark} onChange={(e) => setShowWatermark(e.target.checked)} className="w-4 h-4 accent-primary-600" />
+          Watermark dikhao
+        </label>
+      </ToolRow>
+    </>
+  );
+}
 
 // Toolbar: Terms (Half Yearly / Full), Fit to Page, Watermark
 export function ConsolidatedPrintOptions({ scope, onScopeChange, printScale, setPrintScale, showWatermark, setShowWatermark }: {

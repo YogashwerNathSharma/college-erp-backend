@@ -1,12 +1,12 @@
 
 import { getFullUrl } from "../../utils/url";
-import { ConsolidatedPrintOptions, StudentInfoBlock, ResultStrip, SideTables, RemarkTable } from "./ConsolidatedCardParts";
+import { ConsolidatedPrintOptions, StudentInfoBlock, ResultStrip, SideTables, RemarkTable, ConsolidatedTermsRow, ConsolidatedPrintLayoutRows } from "./ConsolidatedCardParts";
 import React, { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import { API_BASE_URL as CENTRAL_API_URL } from "../../config/api";
 import PrintSignature from "../../components/PrintSignature";
-import { useLogoSize, LogoSizeControl } from "./LogoSizeControl";
+import { useLogoSize, usePhotoSize, useWatermarkOpacity, useNameOffset, useLogoOffset, usePhotoOffset, useWatermarkSize, WatermarkZone, useSaved, stickyParam, ReportCardAppearanceControls, ToolboxPanel, ToolGroup, ToolRow, PHOTO_BOX_H } from "./LogoSizeControl";
 
 // ============================================================
 // Bulk version of ConsolidatedReportCard — SAME report format (Half
@@ -49,21 +49,27 @@ const ConsolidatedBulkReportCard: React.FC = () => {
   const studentIds = (searchParams.get("students") || "").split(",").map((s) => s.trim()).filter(Boolean);
   const academicYearId = searchParams.get("academicYearId") || "";
   const classId = searchParams.get("classId") || "";
-  const scope = searchParams.get("scope") === "half-yearly" ? "half-yearly" : "full";
-  const template = searchParams.get("template") || "consolidated-grade";
+  const scope = stickyParam(searchParams, "scope", "consolidated") === "half-yearly" ? "half-yearly" : "full";
+  const template = stickyParam(searchParams, "template", "consolidated") || "consolidated-grade";
   const showGrade = !template.includes("no-grade");
 
   const [reportList, setReportList] = useState<ReportData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showWatermark, setShowWatermark] = useState(true);
-  const [schoolNameColor, setSchoolNameColor] = useState("#167d3f");
+  const [showWatermark, setShowWatermark] = useSaved<boolean>("consolidatedShowWatermark", true);
+  const [schoolNameColor, setSchoolNameColor] = useSaved<string>("schoolNameColor", "#167d3f");
   const [logoSize, setLogoSize] = useLogoSize();
+  const [photoW, photoH, setPhotoW] = usePhotoSize();
+  const [wmPct, wmOpacity, setWmPct] = useWatermarkOpacity();
+  const [nameX, setNameX] = useNameOffset();
+  const [photoX, setPhotoX] = usePhotoOffset();
+  const [logoX, setLogoX] = useLogoOffset();
+  const [wmW, setWmW, wmH, setWmH] = useWatermarkSize();
   // Default to the same 85% the user verified gives a perfect single-page
   // print on the single-student Consolidated report (same "Fit to Page"
   // control, same CSS zoom mechanism) — so Bulk Print starts already
   // matching that proven-good result for every student, not 100%.
-  const [printScale, setPrintScale] = useState("0.85");
+  const [printScale, setPrintScale] = useSaved<string>("consolidatedBulkPrintScale", "0.85");
   const [isMobile] = useState(() => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth < 768);
   // Screen-only fit: the report is a fixed 850px A4 box, so on a phone it
   // overflowed and got cut off on the right. Shrink it to the screen width
@@ -82,7 +88,7 @@ const ConsolidatedBulkReportCard: React.FC = () => {
   // from the first loaded report once data arrives.
   const examsForToolbar = reportList[0]?.exams || [];
   const allGradeKeys = [...examsForToolbar.map((e) => e.id), "final"];
-  const gradeForRaw = searchParams.get("gradeFor");
+  const gradeForRaw = stickyParam(searchParams, "gradeFor", `consolidated:${searchParams.get("academicYearId") || ""}`);
   const selectedGradeKeys = gradeForRaw !== null ? gradeForRaw.split(",").filter(Boolean) : allGradeKeys;
   const isGradeOn = (key: string) => showGrade && selectedGradeKeys.includes(key);
   const toggleGradeKey = (key: string) => {
@@ -172,68 +178,59 @@ const ConsolidatedBulkReportCard: React.FC = () => {
   return (
     <>
       {/* Action bar */}
-      <div className="print:hidden bg-white shadow-sm border-b sticky top-0 z-50 px-6 py-3 flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-gray-900">Bulk Print — {reportList.length} Report Cards</h1>
-        <button onClick={handlePrint} disabled={preparingPrint} className="inline-flex items-center px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 shadow-sm">
+      <div className="print:hidden bg-white shadow-sm border-b border-gray-200 sticky top-0 z-[100] px-3 md:px-6 py-2 flex items-center justify-between gap-2">
+        <h1 className="text-base md:text-lg font-semibold text-gray-900 truncate min-w-0">Bulk Print — {reportList.length} Report Cards</h1>
+        <button onClick={handlePrint} disabled={preparingPrint} className="shrink-0 inline-flex items-center px-3 md:px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 shadow-sm">
           {isMobile ? "Print" : "Print All"}
         </button>
       </div>
 
-      {/* Shared toolbar — same options as the single-student Consolidated
-          page, applied to every printed copy at once. */}
-      <div className="print:hidden max-w-[850px] mx-auto px-6 pt-4">
-        <div className="mb-2 flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
-            <label className="text-sm font-medium text-gray-700">Template:</label>
+      {/* ====== TOOLBOX — category boxes, mobile friendly ====== */}
+      <ToolboxPanel>
+        <ToolGroup title="📄 Content">
+          <ToolRow label="Template">
             <select
               value={template}
               onChange={(e) => { const next = new URLSearchParams(searchParams); next.set("template", e.target.value); setSearchParams(next); }}
-              className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+              className="w-full sm:w-auto border border-gray-400 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
             >
               <option value="consolidated-grade">Consolidated (With Grade)</option>
               <option value="consolidated-no-grade">Consolidated (Without Grade)</option>
             </select>
-          </div>
-
-          {/* Shown only when "With Grade" is selected — lets the user pick
-              exactly which exam's Grade column (and the Grand Total's
-              Final grade) prints, same control as the single-student page. */}
-          {showGrade && (
-            <>
-              <div className="h-6 w-px bg-gray-200" />
-              <div className="flex items-center gap-2 flex-wrap">
-                <label className="text-sm font-medium text-gray-700">Show grade for:</label>
-                {examsForToolbar.map((exam) => (
-                  <label key={exam.id} className="flex items-center gap-1 text-sm text-gray-700 cursor-pointer">
-                    <input type="checkbox" checked={isGradeOn(exam.id)} onChange={() => toggleGradeKey(exam.id)} className="w-4 h-4 accent-primary-600" />
-                    {exam.name}
-                  </label>
-                ))}
-                <label className="flex items-center gap-1 text-sm text-gray-700 cursor-pointer font-semibold">
-                  <input type="checkbox" checked={isGradeOn("final")} onChange={() => toggleGradeKey("final")} className="w-4 h-4 accent-primary-600" />
-                  Final
-                </label>
-              </div>
-            </>
-          )}
-
-          <div className="h-6 w-px bg-gray-200" />
-
-          <ConsolidatedPrintOptions
+          </ToolRow>
+          <ConsolidatedTermsRow
             scope={scope}
             onScopeChange={(v) => { const next = new URLSearchParams(searchParams); next.set("scope", v); setSearchParams(next); }}
+          />
+          {showGrade && (
+            <ToolRow label="Show grade for">
+              {examsForToolbar.map((exam) => (
+                <label key={exam.id} className="flex items-center gap-1 text-sm text-gray-900 cursor-pointer">
+                  <input type="checkbox" checked={isGradeOn(exam.id)} onChange={() => toggleGradeKey(exam.id)} className="w-4 h-4 accent-primary-600" />
+                  {exam.name}
+                </label>
+              ))}
+              <label className="flex items-center gap-1 text-sm text-gray-900 cursor-pointer font-semibold">
+                <input type="checkbox" checked={isGradeOn("final")} onChange={() => toggleGradeKey("final")} className="w-4 h-4 accent-primary-600" />
+                Final
+              </label>
+            </ToolRow>
+          )}
+        </ToolGroup>
+
+        <ToolGroup title="🖨️ Print Layout">
+          <ConsolidatedPrintLayoutRows
             printScale={printScale} setPrintScale={setPrintScale}
             showWatermark={showWatermark} setShowWatermark={setShowWatermark}
           />
+        </ToolGroup>
 
-          <label className="flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
-            School Name Color:
-            <input type="color" value={schoolNameColor} onChange={(e) => setSchoolNameColor(e.target.value)} className="w-8 h-8 p-0 border border-gray-300 rounded cursor-pointer" title="Pick school name color" />
-          </label>
-
-          <LogoSizeControl value={logoSize} onChange={setLogoSize} />
-        </div>
-      </div>
+        <ReportCardAppearanceControls logoSize={logoSize} setLogoSize={setLogoSize} photoW={photoW} setPhotoW={setPhotoW} wmPct={wmPct} setWmPct={setWmPct} nameX={nameX} setNameX={setNameX} photoX={photoX} setPhotoX={setPhotoX} logoX={logoX} setLogoX={setLogoX} wmW={wmW} setWmW={setWmW} wmH={wmH} setWmH={setWmH}>
+          <ToolRow label="School Name Color">
+            <input type="color" value={schoolNameColor} onChange={(e) => setSchoolNameColor(e.target.value)} className="w-10 h-8 p-0 border border-gray-300 rounded cursor-pointer" title="Pick school name color" />
+          </ToolRow>
+        </ReportCardAppearanceControls>
+      </ToolboxPanel>
 
       {/* One printed report per student, each on its own page */}
       <div className="report-print-wrap" style={{ padding: "20px 0 30px" }}>
@@ -299,19 +296,11 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                   color: "#111",
                 }}
               >
-                {logoUrl && showWatermark && (
-                  <img
-                    className="report-watermark"
-                    src={logoUrl}
-                    alt=""
-                    style={{ position: "absolute", top: "26%", left: "50%", transform: "translateX(-50%)", width: "auto", height: "auto", maxWidth: "70%", maxHeight: "60%", opacity: 0.08, objectFit: "contain", pointerEvents: "none", zIndex: 5 }}
-                  />
-                )}
-
+                
                 <div style={{ position: "relative", zIndex: 1 }}>
                   {/* HEADER */}
                   <div style={{ display: "flex", alignItems: "flex-start" }}>
-                    <div style={{ width: `${Math.max(95, logoSize + 5)}px`, flexShrink: 0, paddingTop: "0px" }}>
+                    <div style={{ width: "105px", alignSelf: "stretch", flexShrink: 0, position: "relative", transform: `translateX(${logoX}px)` }}>
                       {/* No "loading=lazy" here (unlike the single-student
                           page, where it's harmless with only one image on
                           screen): with 81 copies, most logo/photo images
@@ -324,9 +313,9 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                           eagerly, as soon as the page mounts, spreads that
                           same network cost across the page's normal load
                           time instead of dumping it all at print time. */}
-                      {logoUrl && <img src={logoUrl} alt="School Logo" loading="eager" decoding="async" style={{ width: `${logoSize}px`, height: `${logoSize}px`, objectFit: "contain" }} />}
+                      {logoUrl && <img src={logoUrl} alt="School Logo" loading="eager" decoding="async" style={{ position: "absolute", left: 0, top: 0, width: "auto", height: `${logoSize}px`, maxWidth: "none", maxHeight: "none", objectFit: "contain", zIndex: 2 }} />}
                     </div>
-                    <div style={{ flex: 1, textAlign: "center" }}>
+                    <div className="rc-header-text" style={{ flex: 1, textAlign: "center", transform: `translateX(${nameX}px)` }}>
                       <h1 className="school-name-title" style={{ fontSize: "54px", fontWeight: "bold", textTransform: "uppercase", letterSpacing: "6px", margin: 0, ["--school-color" as any]: schoolNameColor, color: schoolNameColor, lineHeight: 1.05 }}>
                         {tenant.name}
                       </h1>
@@ -344,11 +333,11 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                         </p>
                       )}
                     </div>
-                    <div style={{ width: "105px", flexShrink: 0, textAlign: "right" }}>
+                    <div style={{ width: "105px", alignSelf: "stretch", flexShrink: 0, position: "relative", transform: `translateX(${photoX}px)` }}>
                       {studentPhotoUrl ? (
-                        <img src={studentPhotoUrl} alt="Student" loading="eager" decoding="async" style={{ width: "72px", height: "86px", minWidth: "72px", maxWidth: "72px", objectFit: "cover", objectPosition: "center 20%", backgroundColor: "#fff", border: "1px solid #444", boxSizing: "border-box", display: "inline-block", flexShrink: 0 }} />
+                        <img src={studentPhotoUrl} alt="Student" loading="eager" decoding="async" className="rc-photo" style={{ position: "absolute", top: 0, right: 0, zIndex: 2, width: `${photoW}px`, height: `${photoH}px`, maxHeight: "none", minWidth: `${photoW}px`, maxWidth: "none", objectFit: "cover", objectPosition: "center 20%", backgroundColor: "#fff", border: "1px solid #444", boxSizing: "border-box", display: "inline-block", flexShrink: 0 }} />
                       ) : (
-                        <div style={{ width: "72px", height: "86px", border: "1px solid #444", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "9px", color: "#999", backgroundColor: "#f9f9f9" }}>Photo</div>
+                        <div className="rc-photo" style={{ position: "absolute", top: 0, right: 0, width: `${photoW}px`, height: `${photoH}px`, maxHeight: "none", border: "1px solid #444", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: "9px", color: "#999", backgroundColor: "#f9f9f9" }}>Photo</div>
                       )}
                     </div>
                   </div>
@@ -356,105 +345,107 @@ const ConsolidatedBulkReportCard: React.FC = () => {
                   {/* STUDENT INFO */}
                   <StudentInfoBlock student={student} />
 
-                  <p className="academic-heading" style={{ fontSize: "15px", fontWeight: "bold", margin: "8px 0 6px 0", color: "#1d3b8b", textTransform: "uppercase", letterSpacing: "0.5px" }}>
-                    Academic Achievements
-                  </p>
+                  <WatermarkZone src={logoUrl || undefined} show={!!logoUrl && showWatermark} opacity={wmOpacity} width={wmW} height={wmH}>
+                    <p className="academic-heading" style={{ fontSize: "15px", fontWeight: "bold", margin: "8px 0 6px 0", color: "#1d3b8b", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                      Academic Achievements
+                    </p>
 
-                  {/* MARKS TABLE */}
-                  <div style={{ overflowX: "auto" }}>
-                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "14px", fontWeight: 600, border: "1px solid #333", fontFamily: "'Times New Roman', Times, serif" }}>
-                      <thead>
-                        <tr>
-                          <th rowSpan={2} style={{ border: "1px solid #333", padding: "7px 8px", textAlign: "left", fontWeight: "bold", fontSize: "12px", verticalAlign: "middle", width: "110px" }}>SUBJECT</th>
-                          {exams.map((exam) => (
-                            <th key={exam.id} colSpan={isGradeOn(exam.id) ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold", fontSize: "12px" }}>{exam.name}</th>
-                          ))}
-                          <th colSpan={isGradeOn("final") ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold", fontSize: "12px" }}>Grand Total</th>
-                        </tr>
-                        <tr>
-                          {exams.map((exam) => {
-                            const first = subjects[0]?.examMarks.find((em) => em.examId === exam.id);
-                            const examMax = first?.maxMarks ?? exam.totalMaxMarks ?? 0;
-                            return (
-                            <React.Fragment key={`mo-${exam.id}`}>
-                              <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>Marks Obtained<br />({examMax})</th>
-                              {isGradeOn(exam.id) && <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>Grade</th>}
-                            </React.Fragment>
-                            );
-                          })}
-                          <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "80px" }}>Maximum Marks</th>
-                          <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "80px" }}>Marks Obtained</th>
-                          {isGradeOn("final") && <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "60px" }}>Grade</th>}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {subjects.map((subject, sIdx) => (
-                          <tr key={sIdx}>
-                            <td style={{ border: "1px solid #333", padding: "7px 8px", fontWeight: "700", fontSize: "15px", textTransform: "uppercase" }}>{subject.subjectName}</td>
+                    {/* MARKS TABLE */}
+                    <div style={{ overflowX: "auto" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "14px", fontWeight: 600, border: "1px solid #333", fontFamily: "'Times New Roman', Times, serif" }}>
+                        <thead>
+                          <tr>
+                            <th rowSpan={2} style={{ border: "1px solid #333", padding: "7px 8px", textAlign: "left", fontWeight: "bold", fontSize: "12px", verticalAlign: "middle", width: "110px" }}>SUBJECT</th>
+                            {exams.map((exam) => (
+                              <th key={exam.id} colSpan={isGradeOn(exam.id) ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold", fontSize: "12px" }}>{exam.name}</th>
+                            ))}
+                            <th colSpan={isGradeOn("final") ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold", fontSize: "12px" }}>Grand Total</th>
+                          </tr>
+                          <tr>
                             {exams.map((exam) => {
-                              const em = subject.examMarks.find((x) => x.examId === exam.id);
+                              const first = subjects[0]?.examMarks.find((em) => em.examId === exam.id);
+                              const examMax = first?.maxMarks ?? exam.totalMaxMarks ?? 0;
                               return (
-                                <React.Fragment key={exam.id}>
-                                  <td style={{ border: "1px solid #333", padding: "7px 4px", textAlign: "center" }}>
-                                    {em?.isAbsent ? <span style={{ color: "#b91c1c", fontWeight: "600" }}>{(em?.attendanceStatus === "MEDICAL" ? "ML" : em?.attendanceStatus === "LEAVE" ? "L" : "AB")}</span> : <span style={{ fontWeight: "700", fontSize: "16px" }}>{em?.marks ?? "-"}</span>}
-                                  </td>
-                                  {isGradeOn(exam.id) && (
-                                    <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "600" }}>{em?.isAbsent ? (em?.attendanceStatus === "MEDICAL" ? "ML" : em?.attendanceStatus === "LEAVE" ? "L" : "AB") : (em?.grade || "—")}</td>
-                                  )}
+                              <React.Fragment key={`mo-${exam.id}`}>
+                                <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>Marks Obtained<br />({examMax})</th>
+                                {isGradeOn(exam.id) && <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "12px", fontWeight: "bold" }}>Grade</th>}
+                              </React.Fragment>
+                              );
+                            })}
+                            <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "80px" }}>Maximum Marks</th>
+                            <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "80px" }}>Marks Obtained</th>
+                            {isGradeOn("final") && <th style={{ border: "1px solid #333", padding: "5px", textAlign: "center", fontSize: "13px", fontWeight: "bold", width: "60px" }}>Grade</th>}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {subjects.map((subject, sIdx) => (
+                            <tr key={sIdx}>
+                              <td style={{ border: "1px solid #333", padding: "7px 8px", fontWeight: "700", fontSize: "15px", textTransform: "uppercase" }}>{subject.subjectName}</td>
+                              {exams.map((exam) => {
+                                const em = subject.examMarks.find((x) => x.examId === exam.id);
+                                return (
+                                  <React.Fragment key={exam.id}>
+                                    <td style={{ border: "1px solid #333", padding: "7px 4px", textAlign: "center" }}>
+                                      {em?.isAbsent ? <span style={{ color: "#b91c1c", fontWeight: "600" }}>{(em?.attendanceStatus === "MEDICAL" ? "ML" : em?.attendanceStatus === "LEAVE" ? "L" : "AB")}</span> : <span style={{ fontWeight: "700", fontSize: "16px" }}>{em?.marks ?? "-"}</span>}
+                                    </td>
+                                    {isGradeOn(exam.id) && (
+                                      <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "600" }}>{em?.isAbsent ? (em?.attendanceStatus === "MEDICAL" ? "ML" : em?.attendanceStatus === "LEAVE" ? "L" : "AB") : (em?.grade || "—")}</td>
+                                    )}
+                                  </React.Fragment>
+                                );
+                              })}
+                              <td style={{ border: "1px solid #333", padding: "7px 4px", textAlign: "center", fontSize: "15px" }}>{subject.totalMaxMarks}</td>
+                              <td style={{ border: "1px solid #333", padding: "7px 4px", textAlign: "center", fontWeight: "bold", fontSize: "16px" }}>{subject.totalMarks}</td>
+                              {isGradeOn("final") && <td style={{ border: "1px solid #333", padding: "7px 4px", textAlign: "center", fontWeight: "600", fontSize: "15px" }}>{subject.finalGrade || "—"}</td>}
+                            </tr>
+                          ))}
+
+                          <tr style={{ fontWeight: "bold" }}>
+                            <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "bold", textAlign: "center", textTransform: "uppercase" }}>Total</td>
+                            {exams.map((exam) => {
+                              let examTotal = 0;
+                              subjects.forEach((subject) => {
+                                const mark = subject.examMarks.find((em) => em.examId === exam.id);
+                                if (mark && !mark.isAbsent && mark.marks !== null) examTotal += mark.marks;
+                              });
+                              return (
+                                <React.Fragment key={`total-${exam.id}`}>
+                                  <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{examTotal}</td>
+                                  {isGradeOn(exam.id) && <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>{exam.grade || "—"}</td>}
                                 </React.Fragment>
                               );
                             })}
-                            <td style={{ border: "1px solid #333", padding: "7px 4px", textAlign: "center", fontSize: "15px" }}>{subject.totalMaxMarks}</td>
-                            <td style={{ border: "1px solid #333", padding: "7px 4px", textAlign: "center", fontWeight: "bold", fontSize: "16px" }}>{subject.totalMarks}</td>
-                            {isGradeOn("final") && <td style={{ border: "1px solid #333", padding: "7px 4px", textAlign: "center", fontWeight: "600", fontSize: "15px" }}>{subject.finalGrade || "—"}</td>}
+                            <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{grandTotal.totalMaxMarks}</td>
+                            <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{grandTotal.totalMarks}</td>
+                            {isGradeOn("final") && <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>{grandTotal.grade || "—"}</td>}
                           </tr>
-                        ))}
 
-                        <tr style={{ fontWeight: "bold" }}>
-                          <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "bold", textAlign: "center", textTransform: "uppercase" }}>Total</td>
-                          {exams.map((exam) => {
-                            let examTotal = 0;
-                            subjects.forEach((subject) => {
-                              const mark = subject.examMarks.find((em) => em.examId === exam.id);
-                              if (mark && !mark.isAbsent && mark.marks !== null) examTotal += mark.marks;
-                            });
-                            return (
-                              <React.Fragment key={`total-${exam.id}`}>
-                                <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{examTotal}</td>
-                                {isGradeOn(exam.id) && <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>{exam.grade || "—"}</td>}
-                              </React.Fragment>
-                            );
-                          })}
-                          <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{grandTotal.totalMaxMarks}</td>
-                          <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{grandTotal.totalMarks}</td>
-                          {isGradeOn("final") && <td style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>{grandTotal.grade || "—"}</td>}
-                        </tr>
+                          <tr style={{ fontWeight: "bold" }}>
+                            <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "bold", textAlign: "center", textTransform: "uppercase" }}>Percentage</td>
+                            {exams.map((exam) => {
+                              let examTotal = 0;
+                              let examMax = 0;
+                              subjects.forEach((subject) => {
+                                const mark = subject.examMarks.find((em) => em.examId === exam.id);
+                                if (mark) { examMax += mark.maxMarks; if (!mark.isAbsent && mark.marks !== null) examTotal += mark.marks; }
+                              });
+                              const p = examMax > 0 ? ((examTotal / examMax) * 100).toFixed(2) : "0";
+                              return <td key={`pct-${exam.id}`} colSpan={isGradeOn(exam.id) ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{p}%</td>;
+                            })}
+                            <td colSpan={isGradeOn("final") ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>{grandTotal.percentage}%</td>
+                          </tr>
 
-                        <tr style={{ fontWeight: "bold" }}>
-                          <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "bold", textAlign: "center", textTransform: "uppercase" }}>Percentage</td>
-                          {exams.map((exam) => {
-                            let examTotal = 0;
-                            let examMax = 0;
-                            subjects.forEach((subject) => {
-                              const mark = subject.examMarks.find((em) => em.examId === exam.id);
-                              if (mark) { examMax += mark.maxMarks; if (!mark.isAbsent && mark.marks !== null) examTotal += mark.marks; }
-                            });
-                            const p = examMax > 0 ? ((examTotal / examMax) * 100).toFixed(2) : "0";
-                            return <td key={`pct-${exam.id}`} colSpan={isGradeOn(exam.id) ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{p}%</td>;
-                          })}
-                          <td colSpan={isGradeOn("final") ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center", fontWeight: "bold" }}>{grandTotal.percentage}%</td>
-                        </tr>
-
-                        <tr style={{ fontWeight: "bold" }}>
-                          <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "bold", textAlign: "center", textTransform: "uppercase" }}>Division</td>
-                          {exams.map((exam) => (
-                            <td key={`div-${exam.id}`} colSpan={isGradeOn(exam.id) ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{examDivisionLabel(exam)}</td>
-                          ))}
-                          <td colSpan={isGradeOn("final") ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{divisionLabel}</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
+                          <tr style={{ fontWeight: "bold" }}>
+                            <td style={{ border: "1px solid #333", padding: "6px 8px", fontWeight: "bold", textAlign: "center", textTransform: "uppercase" }}>Division</td>
+                            {exams.map((exam) => (
+                              <td key={`div-${exam.id}`} colSpan={isGradeOn(exam.id) ? 2 : 1} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{examDivisionLabel(exam)}</td>
+                            ))}
+                            <td colSpan={isGradeOn("final") ? 3 : 2} style={{ border: "1px solid #333", padding: "6px 4px", textAlign: "center" }}>{divisionLabel}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </WatermarkZone>
 
                   {/* RESULT STRIP */}
                   <ResultStrip grandTotal={grandTotal} resultLabel={resultLabel} isGradeOn={isGradeOn} />
@@ -584,10 +575,16 @@ const ConsolidatedBulkReportCard: React.FC = () => {
           .bulk-consolidated-page h1.school-name-title { font-size: 54px !important; letter-spacing: 6px !important; line-height: 1.05 !important; }
           .bulk-consolidated-page table, .bulk-consolidated-page table td, .bulk-consolidated-page table th { border: 1.5px solid #000 !important; }
           .bulk-consolidated-page div[style*="1px solid #333"], .bulk-consolidated-page div[style*="1px solid #444"] { border-color: #000 !important; }
-          .bulk-consolidated-page img[alt="School Logo"] { width: ${logoSize}px !important; height: ${logoSize}px !important; }
-          .bulk-consolidated-page img[alt="Student"], .bulk-consolidated-page div[style*="86px"] { width: 72px !important; height: 86px !important; min-width: 72px !important; max-width: 72px !important; }
+          .bulk-consolidated-page img[alt="School Logo"] { width: auto !important; height: ${logoSize}px !important; max-height: none !important; }
+          .bulk-consolidated-page .rc-photo { width: ${photoW}px !important; height: ${photoH}px !important; max-height: none !important; min-width: ${photoW}px !important; max-width: none !important; }
           .bulk-consolidated-page img[alt="Student"] { object-fit: cover !important; object-position: center 20% !important; background: #fff !important; }
           .bulk-consolidated-page p { font-size: inherit; margin-top: 3px !important; margin-bottom: 3px !important; }
+          /* Header lines (address / title / affiliation) keep their ON-SCREEN spacing in print,
+             so logo + photo line up with the school name block exactly like on screen. */
+          .bulk-consolidated-page .rc-header-text p { margin-bottom: 0 !important; line-height: 1.2 !important; }
+          .bulk-consolidated-page .rc-header-text p:nth-of-type(1) { margin-top: 0 !important; }
+          .bulk-consolidated-page .rc-header-text p:nth-of-type(n+2) { margin-top: 1px !important; }
+
           .bulk-consolidated-page .academic-heading + div { margin-top: 4px !important; }
           .bulk-consolidated-page .print-signatures { margin-top: 24px !important; }
           .bulk-consolidated-page .student-info-block { font-size: 15px !important; line-height: 1.5 !important; padding: 6px 12px !important; margin-top: 5px !important; margin-bottom: 5px !important; }
@@ -599,9 +596,13 @@ const ConsolidatedBulkReportCard: React.FC = () => {
           .bulk-consolidated-page .academic-heading { margin: 6px 0 4px 0 !important; font-size: 14px !important; }
 
           .report-watermark {
-            position: absolute !important; top: 26% !important; left: 50% !important;
-            transform: translateX(-50%) !important; width: auto !important; height: auto !important;
-            max-width: 60% !important; max-height: 50% !important; opacity: 0.08 !important;
+            position: absolute !important; left: 50% !important; transform: translateX(-50%) !important;
+            max-width: none !important; max-height: none !important; object-fit: fill !important; opacity: ${wmOpacity} !important;
+            -webkit-print-color-adjust: exact; print-color-adjust: exact;
+          }px !important; height: ${wmH}px !important;
+            max-width: none !important; max-height: none !important; object-fit: fill !important; opacity: ${wmOpacity} !important;
+            -webkit-print-color-adjust: exact; print-color-adjust: exact;
+          } !important;
             -webkit-print-color-adjust: exact; print-color-adjust: exact;
           }
         }

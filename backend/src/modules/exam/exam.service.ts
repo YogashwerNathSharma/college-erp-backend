@@ -1624,28 +1624,28 @@ export const getBulkConsolidatedReportsService = async (
   // is removed. bg() keeps an early throw above from leaving an unhandled rejection.
   const t0 = Date.now();
   const bg = function <T>(p: Promise<T>): Promise<T> { p.catch(() => {}); return p; };
-  const pMarkingSchemes = bg(prisma.markingScheme.findMany({ where: { tenantId, isActive: true } }));
-  const pScaleRows = bg(prisma.gradeSetting.findMany({
+  const pMarkingSchemes = bg<any[]>(prisma.markingScheme.findMany({ where: { tenantId, isActive: true } }));
+  const pScaleRows = bg<any[]>(prisma.gradeSetting.findMany({
     where: { tenantId, isDeleted: false },
     orderBy: { minPercent: "desc" },
   }));
-  const pEnrollments = bg(prisma.enrollment.findMany({
+  const pEnrollments = bg<any[]>(prisma.enrollment.findMany({
     where: { classId, academicYearId, tenantId, status: "active", isDeleted: false },
     select: { studentId: true, sectionId: true },
   }));
-  const pStudents = bg(prisma.student.findMany({
+  const pStudents = bg<any[]>(prisma.student.findMany({
     where: { tenantId, id: { in: studentIds }, isDeleted: false },
     select: {
       id: true, firstName: true, lastName: true, admissionNo: true,
       fatherName: true, motherName: true, dob: true, rollNumber: true, photoUrl: true, houseId: true,
     },
   }));
-  const pHouseNames = bg(resolveHouseNames(tenantId, studentIds));
-  const pTermNames = bg(resolveReportCardTermNames(tenantId, academicYearId));
-  const pLifeSkills = bg(prisma.reportCardLifeSkill.findMany({
+  const pHouseNames = bg<any>(resolveHouseNames(tenantId, studentIds));
+  const pTermNames = bg<any>(resolveReportCardTermNames(tenantId, academicYearId));
+  const pLifeSkills = bg<any[]>(prisma.reportCardLifeSkill.findMany({
     where: { tenantId, studentId: { in: studentIds }, academicYearId },
   }));
-  const pHealth = bg(prisma.reportCardHealth.findMany({
+  const pHealth = bg<any[]>(prisma.reportCardHealth.findMany({
     where: { tenantId, studentId: { in: studentIds }, academicYearId },
   }));
 
@@ -1664,8 +1664,8 @@ export const getBulkConsolidatedReportsService = async (
   });
   const printExamId: string = pickPrintTemplateExamId(exams, templateRows.map((r: any) => r.examId));
   // Print-extras lookups depend only on printExamId — start them now, in parallel.
-  const pExamForExtras = bg(prisma.exam.findFirst({ where: { id: printExamId, tenantId, isDeleted: false } }));
-  const pExtrasTemplate = bg(prisma.reportCardTemplate.findFirst({
+  const pExamForExtras = bg<any>(prisma.exam.findFirst({ where: { id: printExamId, tenantId, isDeleted: false } }));
+  const pExtrasTemplate = bg<any>(prisma.reportCardTemplate.findFirst({
     where: { tenantId, examId: printExamId },
     include: { skills: { orderBy: { sortOrder: "asc" } } },
   }));

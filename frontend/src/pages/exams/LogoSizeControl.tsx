@@ -316,19 +316,35 @@ export const WatermarkZone: React.FC<{
 }> = ({ src, show, opacity, top = 98, width, height, children }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [zoneH, setZoneH] = useState(0);
+  // true from "beforeprint" until "afterprint": the print layout (smaller rows, zoom)
+  // must NEVER be measured, otherwise the watermark loses the height set on screen.
+  const printingRef = useRef(false);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const isPrinting = () =>
+      printingRef.current || (window.matchMedia ? window.matchMedia("print").matches : false);
     const measure = () => {
-      // Never re-measure while the print layout is active — keep the screen size.
-      if (window.matchMedia && window.matchMedia("print").matches) return;
+      if (isPrinting()) return;
       const h = el.offsetHeight;
-      if (h > 0) setZoneH(h);
+      if (h > 0) setZoneH((prev) => (Math.abs(prev - h) > 0.5 ? h : prev));
     };
+    const onBefore = () => { printingRef.current = true; };
+    const onAfter = () => { printingRef.current = false; requestAnimationFrame(measure); };
+    window.addEventListener("beforeprint", onBefore);
+    window.addEventListener("afterprint", onAfter);
+    const mq = window.matchMedia ? window.matchMedia("print") : null;
+    const onMq = (e: MediaQueryListEvent) => { printingRef.current = e.matches; if (!e.matches) requestAnimationFrame(measure); };
+    mq?.addEventListener?.("change", onMq);
     measure();
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
     ro?.observe(el);
-    return () => ro?.disconnect();
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("beforeprint", onBefore);
+      window.removeEventListener("afterprint", onAfter);
+      mq?.removeEventListener?.("change", onMq);
+    };
   }, []);
   const topCss = zoneH ? `${(top / zoneH) * 100}%` : `${top}px`;
   const hCss = zoneH ? `${(height / zoneH) * 100}%` : `${height}px`;

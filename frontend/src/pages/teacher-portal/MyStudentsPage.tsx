@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useDeferredValue } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { getFullUrl } from "../../utils/url";
@@ -29,7 +29,7 @@ function Spinner() {
 function StudentAvatar({ student }: { student: Student }) {
   const url = getFullUrl(student.photoUrl || undefined);
   if (url) {
-    return <img src={url} alt={student.firstName} className="w-7 h-7 rounded-full object-cover border border-gray-200" />;
+    return <img src={url} alt={student.firstName} loading="lazy" decoding="async" className="w-7 h-7 rounded-full object-cover border border-gray-200" />;
   }
   return (
     <div className="w-7 h-7 bg-indigo-100 rounded-full flex items-center justify-center text-xs font-bold text-indigo-600">
@@ -77,13 +77,15 @@ export default function MyStudentsPage() {
       .finally(() => setLoading(false));
   }, [selectedClass]);
 
+  // Deferred: typing stays smooth on phones, the list filters right after.
+  const deferredSearch = useDeferredValue(searchTerm);
   const filteredStudents = useMemo(() => {
-    if (!searchTerm) return students;
-    const lower = searchTerm.toLowerCase();
+    if (!deferredSearch) return students;
+    const lower = deferredSearch.toLowerCase();
     return students.filter((s) =>
       s.firstName?.toLowerCase().includes(lower) || s.lastName?.toLowerCase().includes(lower) || s.rollNumber?.toLowerCase().includes(lower)
     );
-  }, [students, searchTerm]);
+  }, [students, deferredSearch]);
 
   function openEdit(student: Student) {
     setEditingStudent(student);

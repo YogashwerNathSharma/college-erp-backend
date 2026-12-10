@@ -21,7 +21,23 @@ export async function performLogout(redirect: boolean = true) {
   } catch {
     // ignore — logout must always succeed locally
   } finally {
-    localStorage.clear();
+    clearStorageKeepSettings();
     if (redirect) window.location.href = "/";
   }
+}
+
+/**
+ * Clear login/session data but KEEP the user's report-card toolbox settings
+ * (logo/photo size, watermark, name position, template, terms, colors...).
+ * Those must survive logout so every print looks the same.
+ */
+export function clearStorageKeepSettings() {
+  const KEEP = (k: string) => k.startsWith("reportCard");
+  const saved: [string, string][] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && KEEP(k)) saved.push([k, localStorage.getItem(k) || ""]);
+  }
+  localStorage.clear();
+  saved.forEach(([k, v]) => localStorage.setItem(k, v));
 }

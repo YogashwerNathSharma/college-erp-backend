@@ -67,6 +67,13 @@ function lazyWithRetry(importFn: () => Promise<any>) {
   );
 }
 
+// Report card print pages — lazy, so the heavy PDF library (jspdf + html2canvas)
+// loads only when a report card is opened, not on login / teacher portal start.
+const ReportCard = lazyWithRetry(() => import("./pages/exams/ReportCard"));
+const BulkReportCard = lazyWithRetry(() => import("./pages/exams/BulkReportCard"));
+const ConsolidatedReportCard = lazyWithRetry(() => import("./pages/exams/ConsolidatedReportCard"));
+const ConsolidatedBulkReportCard = lazyWithRetry(() => import("./pages/exams/ConsolidatedBulkReportCard"));
+
 // Auth
 const LoginPage = lazyWithRetry(() => import("./pages/login/LoginPages"));
 const ForgotPassword = lazyWithRetry(() => import("./pages/login/ForgotPassword"));
@@ -255,10 +262,6 @@ const LifeSkillsBulkEntry = lazyWithRetry(() => import("./pages/exams/LifeSkills
 const Results = lazyWithRetry(() => import("./pages/exams/Results"));
 
 // ═══ NOT lazy-loaded — these are print pages that must load immediately on mobile ═══
-import ReportCard from "./pages/exams/ReportCard";
-import BulkReportCard from "./pages/exams/BulkReportCard";
-import ConsolidatedReportCard from "./pages/exams/ConsolidatedReportCard";
-import ConsolidatedBulkReportCard from "./pages/exams/ConsolidatedBulkReportCard";
 
 import { getFullUrl } from "./utils/url";
 import MaintenancePage from "./pages/MaintenancePage";

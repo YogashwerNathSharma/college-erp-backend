@@ -8,6 +8,8 @@ import {
   getStudentFeesByAdmissionNo,
   searchStudents,
   collectPayment,
+  collectAutoSplitPayment,
+  getCombinedReceipt,
   applyDiscount,
   getDefaulters,
   getDailyCollection,
@@ -291,5 +293,41 @@ export const getAllPaymentsController = async (req: any, res: any) => {
   } catch (error: any) {
     console.error("All payments error:", error);
     return res.status(500).json({ error: error.message });
+  }
+};
+
+
+// POST /collect-auto — pay any amount; split over oldest unpaid installments.
+// body: { enrollmentId, amount, method, reference?, remarks?, dryRun? }
+export const collectAutoSplitPaymentController = async (req: any, res: any) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    const userId = req.user?.userId;
+    const { enrollmentId, amount, method, reference, remarks, dryRun } = req.body || {};
+    if (!enrollmentId) return res.status(400).json({ error: "enrollmentId is required" });
+    if (!dryRun && !method) return res.status(400).json({ error: "method is required" });
+    const parsed = parseFloat(amount) || 0;
+    if (parsed <= 0) return res.status(400).json({ error: "Amount must be greater than zero" });
+    const result = await collectAutoSplitPayment({
+      enrollmentId, amount: parsed, method: method || "CASH", reference, remarks,
+      collectedBy: userId, tenantId, dryRun: !!dryRun,
+    });
+    return res.status(dryRun ? 200 : 201).json(result);
+  } catch (error: any) {
+    return res.status(400).json({ error: error.message || "Payment failed" });
+  }
+};
+
+
+// GET /combined-receipt?receiptNo=RCP/2026/00012 — one receipt for a whole auto-split payment
+export const getCombinedReceiptController = async (req: any, res: any) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    const receiptNo = String(req.query.receiptNo || "");
+    if (!receiptNo) return res.status(400).json({ error: "receiptNo is required" });
+    const data = await getCombinedReceipt(receiptNo, tenantId);
+    return res.json({ success: true, data });
+  } catch (error: any) {
+    return res.status(404).json({ error: error.message || "Receipt not found" });
   }
 };

@@ -1158,6 +1158,334 @@ export const collectPayment = async (data: {
 };
 
 // ═══════════════════════════════════════════════════════════════════════
+// AUTO-SPLIT PAYMENT — pay ANY amount, ERP splits it over installments
+// ═══════════════════════════════════════════════════════════════════════
+/**
+ * Parent brings e.g. ₹5000 while the monthly installment is ₹500:
+ * the amount is applied to the OLDEST unpaid installments first
+ * (as per the Admin's fee structure), month by month, until it runs out.
+ * The last installment touched may be PARTIAL.
+ *
+ * - Uses the same StudentFee / Payment records as collectPayment
+ *   (one Payment per installment touched, all in ONE transaction),
+ *   so dues, reports, defaulters and old receipts keep working.
+ * - Receipt numbers: first row gets the normal number (e.g. RCP/2026/00012),
+ *   the other rows of the same receipt get RCP/2026/00012-2, -3 ...
+ * - dryRun = true → only returns the split (preview), writes nothing.
+ * - Discount / fine are NOT applied here (use the normal single-installment collect).
+ */
+export const collectAutoSplitPayment = async (data: {
+  enrollmentId: string;
+  amount: number;
+  method: string;
+  reference?: string;
+  remarks?: string;
+  collectedBy?: string;
+  tenantId: string;
+  dryRun?: boolean;
+}) => {
+  const { enrollmentId, method, reference, remarks, collectedBy, tenantId, dryRun } = data;
+  const amount = Math.round((Number(data.amount) || 0) * 100) / 100;
+  if (!enrollmentId) throw new Error("enrollmentId is required");
+  if (!(amount > 0)) throw new Error("Payment amount must be greater than zero");
+
+  const loadFees = (db: any) =>
+    db.studentFee.findMany({
+      where: { enrollmentId, tenantId, isDeleted: false },
+      include: {
+        feeStructure: { include: { academicYear: { select: { startDate: true } } } },
+        items: { include: { feeHead: true } },
+      },
+      orderBy: [{ dueDate: "asc" }, { installmentNo: "asc" }],
+    });
+
+  // Same order the money is applied in: oldest due date first.
+  const buildPlan = (fees: any[]) => {
+    const open = fees.filter((f: any) => f.status !== "PAID" && (f.balanceAmount || 0) > 0.009);
+    const totalDue = open.reduce((s: number, f: any) => s + f.balanceAmount, 0);
+    let left = amount;
+    const rows: any[] = [];
+    for (const f of open) {
+      if (left <= 0.009) break;
+      const pay = Math.round(Math.min(left, f.balanceAmount) * 100) / 100;
+      left = Math.round((left - pay) * 100) / 100;
+      const fs = f.feeStructure || {};
+      const month = fs.academicYear?.startDate
+        ? getMonthForInstallment(new Date(fs.academicYear.startDate), f.installmentNo, fs.installmentType || "MONTHLY", fs.totalInstallments || 12)
+        : `Installment #${f.installmentNo}`;
+      const balanceAfter = Math.round((f.balanceAmount - pay) * 100) / 100;
+      rows.push({
+        studentFeeId: f.id,
+        installmentNo: f.installmentNo,
+        month,
+        feeName: fs.name || "Fee",
+        installmentAmount: f.netAmount,
+        alreadyPaid: f.paidAmount,
+        balanceBefore: f.balanceAmount,
+        paidNow: pay,
+        balanceAfter: Math.max(0, balanceAfter),
+        status: balanceAfter <= 0.009 ? "PAID" : "PARTIAL",
+      });
+    }
+    return { rows, totalDue: Math.round(totalDue * 100) / 100 };
+  };
+
+  const summarize = (rows: any[]) => {
+    const full = rows.filter((r) => r.status === "PAID");
+    const partial = rows.find((r) => r.status === "PARTIAL") || null;
+    return {
+      fullFrom: full[0]?.month || null,
+      fullTo: full[full.length - 1]?.month || null,
+      fullCount: full.length,
+      partialMonth: partial?.month || null,
+      partialPaid: partial?.paidNow || 0,
+      partialBalance: partial?.balanceAfter || 0,
+    };
+  };
+
+  const feesNow = await loadFees(prisma);
+  if (!feesNow.length) throw new Error("No fees assigned to this student");
+  const pre = buildPlan(feesNow);
+  if (pre.totalDue <= 0.009) throw new Error("All fees are already fully paid");
+  if (amount > pre.totalDue + 0.01) {
+    throw new Error(`Amount (${amount}) is more than total pending fees (${pre.totalDue}). Maximum allowed: ${pre.totalDue}`);
+  }
+
+  if (dryRun) {
+    return { dryRun: true, totalDue: pre.totalDue, allocation: pre.rows, allocationSummary: summarize(pre.rows) };
+  }
+
+  const baseReceipt = await generateReceiptNo(tenantId);
+  const tag = `[Auto-split receipt ${baseReceipt}]`;
+
+  // Plan is built OUTSIDE the transaction (heavy read with includes). Inside it we
+  // only re-check the touched rows (light read) — keeps the transaction short
+  // on a remote database (default Prisma limit is 5 s).
+  const plan = pre;
+  const result = await prisma.$transaction(async (tx: any) => {
+    const fresh = await tx.studentFee.findMany({
+      where: { id: { in: plan.rows.map((r: any) => r.studentFeeId) }, tenantId, isDeleted: false },
+      select: { id: true, totalAmount: true, discountAmount: true, fineAmount: true, paidAmount: true, balanceAmount: true },
+    });
+    for (const r of plan.rows) {
+      const f = fresh.find((x: any) => x.id === r.studentFeeId);
+      if (!f || Math.abs(f.balanceAmount - r.balanceBefore) > 0.01) {
+        throw new Error("Fees changed meanwhile (someone else collected?) — please refresh and try again");
+      }
+    }
+    const fees = fresh;
+    const created: any[] = [];
+    for (let i = 0; i < plan.rows.length; i++) {
+      const r = plan.rows[i];
+      const f = fees.find((x: any) => x.id === r.studentFeeId);
+      const payment = await tx.payment.create({
+        data: {
+          tenantId,
+          studentFeeId: r.studentFeeId,
+          amount: r.paidNow,
+          method: method as any,
+          reference: reference || null,
+          remarks: `${remarks ? remarks + " " : ""}${tag} ${r.month}`.trim(),
+          receiptNo: i === 0 ? baseReceipt : `${baseReceipt}-${i + 1}`,
+          collectedBy: collectedBy || null,
+          paymentDate: new Date(),
+        },
+      });
+      // Same formula as collectPayment
+      const netAmount = f.totalAmount - f.discountAmount + f.fineAmount;
+      const paidAmount = f.paidAmount + r.paidNow;
+      const bal = netAmount - paidAmount;
+      await tx.studentFee.update({
+        where: { id: r.studentFeeId },
+        data: {
+          netAmount,
+          paidAmount,
+          balanceAmount: Math.max(0, bal),
+          status: bal <= 0.009 ? "PAID" : paidAmount > 0 ? "PARTIAL" : "PENDING",
+        },
+      });
+      created.push(payment);
+    }
+    return { plan, created };
+  }, { maxWait: 15000, timeout: 60000 });
+
+  const rows = result.plan.rows;
+  const first = result.created[0];
+  const enr = await prisma.enrollment.findFirst({
+    where: { id: enrollmentId, tenantId },
+    include: {
+      student: { select: { firstName: true, lastName: true, admissionNo: true, fatherName: true } },
+      class: { select: { name: true } },
+      section: { select: { name: true } },
+      academicYear: { select: { name: true } },
+    },
+  });
+  const monthCoverage = await calculateMonthsCovered(enrollmentId, tenantId);
+  const allFees = await prisma.studentFee.findMany({
+    where: { enrollmentId, tenantId, isDeleted: false },
+    select: { balanceAmount: true, totalAmount: true, paidAmount: true },
+  });
+  const summary = summarize(rows);
+  const last = rows[rows.length - 1];
+
+  return {
+    receiptNo: baseReceipt,
+    receiptNos: result.created.map((p: any) => p.receiptNo),
+    autoSplit: true,
+    payment: {
+      id: first.id,
+      amount,
+      method: first.method,
+      reference: first.reference,
+      paymentDate: first.paymentDate,
+      discountAmount: 0,
+      discountName: null,
+      discountType: null,
+      discountValue: null,
+    },
+    studentInfo: enr
+      ? {
+          name: [enr.student.firstName, enr.student.lastName].filter(Boolean).join(" "),
+          admissionNo: enr.student.admissionNo,
+          fatherName: enr.student.fatherName,
+          class: enr.class?.name || "",
+          section: enr.section?.name || "",
+          session: (enr as any).academicYear?.name || "",
+        }
+      : null,
+    feeInfo: {
+      feeHead: [...new Set(rows.map((r: any) => r.feeName))].join(", "),
+      feeItems: rows.map((r: any) => ({ name: `${r.month} - ${r.feeName}${r.status === "PARTIAL" ? " (Partial)" : ""}`, amount: r.paidNow })),
+      installmentNo: last?.installmentNo,
+      totalAmount: amount,
+      discountAmount: 0,
+      netAmount: amount,
+      paidAmount: amount,
+      balanceAmount: summary.partialBalance,
+      status: last?.status,
+    },
+    allocation: rows,
+    allocationSummary: summary,
+    monthsCovered: getMonthsCoveredShort(monthCoverage),
+    remainingBalance: allFees.reduce((s: number, f: any) => s + f.balanceAmount, 0),
+    totalAnnualFee: allFees.reduce((s: number, f: any) => s + f.totalAmount, 0),
+    totalPaidTillDate: allFees.reduce((s: number, f: any) => s + f.paidAmount, 0),
+    nextDueMonth: monthCoverage.pendingFromMonth,
+    monthCoverageDetails: monthCoverage,
+  };
+};
+
+// ═══════════════════════════════════════════════════════════════════════
+// COMBINED RECEIPT (reprint) — one receipt for one auto-split payment
+// ═══════════════════════════════════════════════════════════════════════
+/**
+ * An auto-split payment is stored as one Payment per month:
+ *   RCP/2026/00012, RCP/2026/00012-2, RCP/2026/00012-3 ...
+ * This rebuilds the ONE combined receipt (e.g. the full Rs 5000) from those
+ * rows, any time later. Pass any of the numbers — the "-N" suffix is ignored.
+ * Read-only: nothing is changed.
+ */
+export const getCombinedReceipt = async (receiptNo: string, tenantId: string) => {
+  const base = String(receiptNo || "").trim().replace(/-\d+$/, "");
+  if (!base) throw new Error("receiptNo is required");
+  const payments = await prisma.payment.findMany({
+    where: {
+      tenantId,
+      isDeleted: false,
+      OR: [{ receiptNo: base }, { receiptNo: { startsWith: `${base}-` } }],
+    },
+    include: {
+      studentFee: {
+        include: {
+          feeStructure: { include: { academicYear: { select: { startDate: true } } } },
+          enrollment: {
+            include: {
+              student: { select: { firstName: true, lastName: true, admissionNo: true, fatherName: true, rollNumber: true } },
+              class: { select: { name: true } },
+              section: { select: { name: true } },
+              academicYear: { select: { name: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  // keep only exact parts of THIS receipt (RCP/2026/00012 and RCP/2026/00012-N)
+  const mine = payments.filter((p: any) => p.receiptNo === base || (p.receiptNo.startsWith(`${base}-`) && /^\d+$/.test(p.receiptNo.slice(base.length + 1))));
+  if (!mine.length) throw new Error("Receipt not found");
+  const partNo = (r: string) => (r === base ? 1 : Number(r.split("-").pop()) || 1);
+  mine.sort((a: any, b: any) => partNo(a.receiptNo) - partNo(b.receiptNo));
+
+  // Was the month fully paid right after this receipt? (sum of payments on that installment up to this one)
+  const feeIds = [...new Set(mine.map((p: any) => p.studentFeeId))];
+  const allPays = await prisma.payment.findMany({
+    where: { tenantId, isDeleted: false, studentFeeId: { in: feeIds } },
+    select: { studentFeeId: true, amount: true, createdAt: true },
+  });
+
+  const rows = mine.map((p: any) => {
+    const f = p.studentFee;
+    const fs = f.feeStructure || {};
+    const month = fs.academicYear?.startDate
+      ? getMonthForInstallment(new Date(fs.academicYear.startDate), f.installmentNo, fs.installmentType || "MONTHLY", fs.totalInstallments || 12)
+      : `Installment #${f.installmentNo}`;
+    const paidUpToNow = allPays
+      .filter((x: any) => x.studentFeeId === f.id && new Date(x.createdAt).getTime() <= new Date(p.createdAt).getTime())
+      .reduce((s2: number, x: any) => s2 + x.amount, 0);
+    const net = f.totalAmount - f.discountAmount + f.fineAmount;
+    const dueAfter = Math.max(0, Math.round((net - paidUpToNow) * 100) / 100);
+    return {
+      receiptNo: p.receiptNo,
+      installmentNo: f.installmentNo,
+      month,
+      feeName: fs.name || "Fee",
+      paidNow: p.amount,
+      balanceAfter: dueAfter,
+      status: dueAfter <= 0.009 ? "PAID" : "PARTIAL",
+    };
+  });
+
+  const full = rows.filter((r: any) => r.status === "PAID");
+  const partial = rows.find((r: any) => r.status === "PARTIAL") || null;
+  const parts: string[] = [];
+  if (full.length) parts.push(full.length === 1 ? `${full[0].month} (Full)` : `${full[0].month} to ${full[full.length - 1].month} (Full)`);
+  if (partial) parts.push(`${partial.month} Partial - Paid Rs ${partial.paidNow.toLocaleString("en-IN")}, Due Rs ${partial.balanceAfter.toLocaleString("en-IN")}`);
+
+  const first = mine[0];
+  const enr = first.studentFee.enrollment;
+  const enrollmentFees = await prisma.studentFee.findMany({
+    where: { enrollmentId: first.studentFee.enrollmentId, tenantId, isDeleted: false },
+    select: { totalAmount: true, discountAmount: true, paidAmount: true, balanceAmount: true },
+  });
+  const total = rows.reduce((s2: number, r: any) => s2 + r.paidNow, 0);
+  return {
+    receiptNo: base,
+    receiptNos: mine.map((p: any) => p.receiptNo),
+    paymentDate: first.paymentDate,
+    method: first.method,
+    reference: first.reference,
+    amount: Math.round(total * 100) / 100,
+    studentName: [enr?.student?.firstName, enr?.student?.lastName].filter(Boolean).join(" "),
+    admissionNo: enr?.student?.admissionNo || "",
+    fatherName: enr?.student?.fatherName || "",
+    rollNumber: enr?.student?.rollNumber || "",
+    className: enr?.class?.name || "",
+    section: enr?.section?.name || "",
+    session: enr?.academicYear?.name || "",
+    feeHead: [...new Set(rows.map((r: any) => r.feeName))].join(", "),
+    feeItems: rows.map((r: any) => ({ name: `${r.month} - ${r.feeName}${r.status === "PARTIAL" ? " (Partial)" : ""}`, amount: r.paidNow })),
+    feePeriod: parts.join(" | "),
+    allocation: rows,
+    balance: partial ? partial.balanceAfter : 0,
+    // Annual figures are as of TODAY (current balance), not as of the payment date
+    annualFee: enrollmentFees.reduce((s2: number, f: any) => s2 + f.totalAmount, 0),
+    annualDiscount: enrollmentFees.reduce((s2: number, f: any) => s2 + (f.discountAmount || 0), 0),
+    totalPaidTillDate: enrollmentFees.reduce((s2: number, f: any) => s2 + f.paidAmount, 0),
+    annualBalance: enrollmentFees.reduce((s2: number, f: any) => s2 + f.balanceAmount, 0),
+  };
+};
+
+// ═══════════════════════════════════════════════════════════════════════
 // APPLY DISCOUNT (standalone — without payment)
 // ═══════════════════════════════════════════════════════════════════════
 

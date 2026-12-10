@@ -1032,7 +1032,7 @@ const FeeCollectionPage: React.FC = () => {
 
 
 
-      if (res.data.success) setSections(res.data.data || []);
+      if (res.data.success) setSections((res.data.data || []).filter((s: any) => s.isActive !== false));
 
 
 
@@ -2325,6 +2325,15 @@ const FeeCollectionPage: React.FC = () => {
 
 
 
+      // More than this installment's balance, no discount/fine → split it over
+      // the following months automatically (same as "Any Amount Pay").
+      if (discount <= 0 && !(parseFloat(paymentForm.fineAmount) > 0)) {
+        setPaymentModal(null);
+        setAutoPay({ amount: String(amount), method: paymentForm.method || "CASH", reference: paymentForm.reference || "", remarks: paymentForm.remarks || "" });
+        setAutoPreview(null); setAutoPreviewErr("");
+        toast("Amount is installment se zyada hai — agle mahino me apne aap baant raha hoon. Preview check karke Collect dabaiye.", { icon: "💰" });
+        return;
+      }
       toast.error("Amount + Discount cannot exceed balance");
 
 
@@ -2553,6 +2562,75 @@ const FeeCollectionPage: React.FC = () => {
 
 
 
+  // ═══ AUTO-SPLIT PAYMENT: any amount → oldest unpaid months first ═══
+  const [autoPay, setAutoPay] = useState<{ amount: string; method: string; reference: string; remarks: string } | null>(null);
+  const [autoPreview, setAutoPreview] = useState<any>(null);
+  const [autoPreviewErr, setAutoPreviewErr] = useState("");
+  const [autoSaving, setAutoSaving] = useState(false);
+  useEffect(() => {
+    if (!autoPay || !student?.enrollmentId) return;
+    const amt = parseFloat(autoPay.amount) || 0;
+    if (amt <= 0) { setAutoPreview(null); setAutoPreviewErr(""); return; }
+    const t = setTimeout(() => {
+      axios.post(`${API}/fees/collection/collect-auto`, { enrollmentId: student.enrollmentId, amount: amt, dryRun: true })
+        .then((r) => { setAutoPreview(r.data); setAutoPreviewErr(""); })
+        .catch((e) => { setAutoPreview(null); setAutoPreviewErr(e?.response?.data?.error || "Preview failed"); });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [autoPay?.amount, student?.enrollmentId]);
+
+  const handleAutoPay = async () => {
+    if (!autoPay || !student?.enrollmentId) return;
+    const amt = parseFloat(autoPay.amount) || 0;
+    if (amt <= 0) { toast.error("Enter a valid amount"); return; }
+    if ((autoPay.method === "CHEQUE" || autoPay.method === "UPI" || autoPay.method === "BANK_TRANSFER" || autoPay.method === "ONLINE") && !autoPay.reference.trim()) {
+      toast.error("Reference / Transaction no. is required for this payment mode"); return;
+    }
+    setAutoSaving(true);
+    try {
+      const res = await axios.post(`${API}/fees/collection/collect-auto`, {
+        enrollmentId: student.enrollmentId, amount: amt, method: autoPay.method,
+        reference: autoPay.reference || undefined, remarks: autoPay.remarks || undefined,
+      });
+      const d = res.data;
+      const sm = d.allocationSummary || {};
+      const parts: string[] = [];
+      if (sm.fullCount > 0) parts.push(sm.fullFrom === sm.fullTo ? `${sm.fullFrom} (Full)` : `${sm.fullFrom} to ${sm.fullTo} (Full)`);
+      if (sm.partialMonth) parts.push(`${sm.partialMonth} Partial - Paid Rs ${Number(sm.partialPaid).toLocaleString("en-IN")}, Due Rs ${Number(sm.partialBalance).toLocaleString("en-IN")}`);
+      setLastReceipt({ ...d, _selectedFeeItems: d.feeInfo?.feeItems || [], _feePeriod: parts.join(" | ") });
+      toast.success(`Payment collected! Receipt: ${d.receiptNo}`);
+      setAutoPay(null); setAutoPreview(null);
+      handleSearchByEnrollment(student.enrollmentId);
+    } catch (e: any) {
+      toast.error(e?.response?.data?.error || "Payment failed");
+    } finally {
+      setAutoSaving(false);
+    }
+  };
+
+  // Reprint ONE combined receipt for an auto-split payment (e.g. Rs 5000 spread over months)
+  const printCombinedReceipt = async (receiptNo: string) => {
+    try {
+      const res = await axios.get(`${API}/fees/collection/combined-receipt`, { params: { receiptNo } });
+      const d = res.data?.data;
+      if (!d) { toast.error("Receipt not found"); return; }
+      printDocument("fee_receipt", {
+        receiptNo: d.receiptNo, paymentDate: d.paymentDate,
+        studentName: d.studentName, admissionNo: d.admissionNo, fatherName: d.fatherName,
+        className: d.className, section: d.section, rollNumber: d.rollNumber, session: d.session,
+        feeHead: d.feeHead, feeItems: d.feeItems, amount: d.amount, method: d.method,
+        installmentNet: d.amount, balance: d.balance,
+        annualFee: d.annualFee, annualDiscount: d.annualDiscount,
+        totalPaidTillDate: d.totalPaidTillDate, annualBalance: d.annualBalance,
+        feePeriod: d.feePeriod,
+      });
+    } catch (e: any) {
+      toast.error(e?.response?.data?.error || "Could not load combined receipt");
+    }
+  };
+  const isSplitReceipt = (p: any) =>
+    /-\d+$/.test(p?.receiptNo || "") || String(p?.remarks || "").includes("[Auto-split receipt");
+
   const handlePrintReceipt = async () => {
 
 
@@ -2720,7 +2798,7 @@ const FeeCollectionPage: React.FC = () => {
       installmentNet: lastReceipt.feeInfo.netAmount || 0,
       annualFee: lastReceipt.totalAnnualFee || summary?.totalAmount || 0,
       annualDiscount: summary?.totalDiscount || 0,
-      feePeriod: lastReceipt.monthsCovered?.from && lastReceipt.monthsCovered?.to
+      feePeriod: lastReceipt._feePeriod ? lastReceipt._feePeriod : lastReceipt.monthsCovered?.from && lastReceipt.monthsCovered?.to
         ? `${lastReceipt.monthsCovered.from} to ${lastReceipt.monthsCovered.to}`
         : "",
       session: lastReceipt.studentInfo?.session || "",
@@ -3859,6 +3937,22 @@ const FeeCollectionPage: React.FC = () => {
 
 
 
+      {/* Auto-split: pay any amount (e.g. Rs 5000 against Rs 500/month) */}
+      {fees.length > 0 && student && (summary?.totalBalance || 0) > 0 && (
+        <div className="mb-3 flex flex-col sm:flex-row sm:items-center gap-2 justify-between rounded-xl border border-indigo-200 bg-indigo-50 dark:bg-indigo-950/30 dark:border-indigo-900 px-4 py-3">
+          <p className="text-sm text-indigo-900 dark:text-indigo-200">
+            <strong>Koi bhi amount jama karein</strong> — ERP use apne aap purane mahino se installment me baant dega.
+          </p>
+          <button
+            type="button"
+            onClick={() => { setAutoPay({ amount: "", method: "CASH", reference: "", remarks: "" }); setAutoPreview(null); setAutoPreviewErr(""); }}
+            className="shrink-0 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-lg shadow-sm"
+          >
+            💰 Any Amount Pay
+          </button>
+        </div>
+      )}
+
       {fees.length > 0 && (
 
 
@@ -4426,6 +4520,9 @@ const FeeCollectionPage: React.FC = () => {
 
 
                       }} className="text-primary-600 hover:text-primary-800 font-bold text-sm">🖨️</button>
+                      {isSplitReceipt(p) && (
+                        <button onClick={() => printCombinedReceipt(p.receiptNo)} title="Ek saath jama poori payment ki ek receipt" className="ml-2 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold">Poori Receipt</button>
+                      )}
 
 
 
@@ -4484,6 +4581,80 @@ const FeeCollectionPage: React.FC = () => {
 
 
 
+
+      {autoPay && (
+        <div className="fixed inset-0 z-[1100] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => !autoSaving && setAutoPay(null)}>
+          <div className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-white dark:bg-slate-800 rounded-t-2xl sm:rounded-2xl shadow-xl p-4 sm:p-5" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-base font-bold text-gray-900 dark:text-white">💰 Any Amount Pay — {student?.name}</h3>
+              <button type="button" onClick={() => !autoSaving && setAutoPay(null)} className="text-gray-500 text-xl leading-none px-2">×</button>
+            </div>
+            <p className="text-xs text-gray-600 dark:text-gray-300 mb-3">
+              Kul baki: <strong>{formatCurrency(summary?.totalBalance || 0)}</strong>. Amount sabse purane baki mahine se shuru hokar aage ke mahino me lagega. Discount / fine ke liye normal "Collect" button use karein.
+            </p>
+            <label className="block text-sm font-semibold text-gray-800 dark:text-gray-200 mb-1">Amount (Rs)</label>
+            <input
+              type="number" min={1} max={summary?.totalBalance || undefined} autoFocus
+              value={autoPay.amount}
+              onChange={(e) => setAutoPay({ ...autoPay, amount: e.target.value })}
+              className="w-full border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-lg font-bold mb-3"
+              placeholder="e.g. 5000"
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+              <div>
+                <label className="block text-sm font-semibold text-gray-800 dark:text-gray-200 mb-1">Mode</label>
+                <select value={autoPay.method} onChange={(e) => setAutoPay({ ...autoPay, method: e.target.value })} className="w-full border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm">
+                  <option value="CASH">Cash</option>
+                  <option value="UPI">UPI</option>
+                  <option value="ONLINE">Online</option>
+                  <option value="CHEQUE">Cheque</option>
+                  <option value="BANK_TRANSFER">Bank Transfer</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-800 dark:text-gray-200 mb-1">Reference / Txn No.</label>
+                <input value={autoPay.reference} onChange={(e) => setAutoPay({ ...autoPay, reference: e.target.value })} className="w-full border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm" placeholder={autoPay.method === "CASH" ? "Optional" : "Required"} />
+              </div>
+            </div>
+            <input value={autoPay.remarks} onChange={(e) => setAutoPay({ ...autoPay, remarks: e.target.value })} className="w-full border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm mb-3" placeholder="Remarks (optional)" />
+
+            {autoPreviewErr && <p className="text-sm text-red-600 mb-3">{autoPreviewErr}</p>}
+            {autoPreview?.allocation?.length > 0 && (
+              <div className="mb-3 rounded-lg border border-gray-200 dark:border-slate-700 overflow-hidden">
+                <div className="px-3 py-2 bg-gray-50 dark:bg-slate-700 text-xs font-bold text-gray-800 dark:text-gray-100">
+                  {autoPreview.allocationSummary?.fullCount > 0 && (
+                    <span className="text-green-700 dark:text-green-400">✅ Full: {autoPreview.allocationSummary.fullFrom}{autoPreview.allocationSummary.fullTo !== autoPreview.allocationSummary.fullFrom ? ` → ${autoPreview.allocationSummary.fullTo}` : ""} ({autoPreview.allocationSummary.fullCount}) </span>
+                  )}
+                  {autoPreview.allocationSummary?.partialMonth && (
+                    <span className="text-amber-700 dark:text-amber-400"> ⚠️ Partial: {autoPreview.allocationSummary.partialMonth} (baki {formatCurrency(autoPreview.allocationSummary.partialBalance)})</span>
+                  )}
+                </div>
+                <div className="max-h-56 overflow-y-auto">
+                  <table className="w-full text-xs">
+                    <thead><tr className="text-gray-600 dark:text-gray-300"><th className="text-left px-3 py-1.5">Month</th><th className="text-right px-2 py-1.5">Baki tha</th><th className="text-right px-2 py-1.5">Ab jama</th><th className="text-right px-3 py-1.5">Status</th></tr></thead>
+                    <tbody>
+                      {autoPreview.allocation.map((r: any) => (
+                        <tr key={r.studentFeeId} className="border-t border-gray-100 dark:border-slate-700 text-gray-900 dark:text-gray-100">
+                          <td className="px-3 py-1.5">{r.month}<span className="block text-[10px] text-gray-500">{r.feeName}</span></td>
+                          <td className="text-right px-2 py-1.5">{formatCurrency(r.balanceBefore)}</td>
+                          <td className="text-right px-2 py-1.5 font-bold">{formatCurrency(r.paidNow)}</td>
+                          <td className={`text-right px-3 py-1.5 font-bold ${r.status === "PAID" ? "text-green-600" : "text-amber-600"}`}>{r.status === "PAID" ? "Full" : "Partial"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setAutoPay(null)} disabled={autoSaving} className="flex-1 px-4 py-2.5 rounded-lg border border-gray-300 dark:border-slate-600 text-sm font-semibold text-gray-800 dark:text-gray-100">Cancel</button>
+              <button type="button" onClick={handleAutoPay} disabled={autoSaving || !autoPreview?.allocation?.length} className="flex-1 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-bold">
+                {autoSaving ? "Saving..." : `Collect ${formatCurrency(parseFloat(autoPay.amount) || 0)}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Success Banner */}
 

@@ -6,6 +6,8 @@ import {
   getStudentFeesController,
   searchStudentFeesController,
   collectPaymentController,
+  collectAutoSplitPaymentController,
+  getCombinedReceiptController,
   applyDiscountController,
   getDefaultersController,
   getDailyCollectionController,
@@ -22,6 +24,7 @@ router.use(authMiddleware);
 router.post("/assign/student", assignFeesToStudentController);
 router.post("/assign/class", assignFeesToClassController);
 router.post("/collect", collectPaymentController);
+router.post("/collect-auto", collectAutoSplitPaymentController);
 router.post("/discount", applyDiscountController);
 
 // GET static routes (BEFORE dynamic /:id)
@@ -29,6 +32,7 @@ router.get("/search", searchStudentFeesController);
 router.get("/defaulters", getDefaultersController);
 router.get("/daily-collection", getDailyCollectionController);
 router.get("/all-payments", getAllPaymentsController);
+router.get("/combined-receipt", getCombinedReceiptController);
 
 // GET dynamic routes
 router.get("/student/:enrollmentId", getStudentFeesController);

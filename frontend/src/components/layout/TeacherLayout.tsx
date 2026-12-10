@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo, Suspense } from "react";
+import { useState, useEffect, useMemo, useRef, Suspense } from "react";
+import TeacherBottomNav from "./TeacherBottomNav";
 import { performLogout } from "../../utils/logout";
 import { Outlet, NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -140,6 +141,9 @@ function TeacherSidebar({
     if (cached) {
       try { setDevProfile(JSON.parse(cached)); } catch {}
     }
+    // Refresh from server at most once a day (one less request on every portal open)
+    const last = Number(localStorage.getItem("devProfileAt") || 0);
+    if (cached && Date.now() - last < 24 * 60 * 60 * 1000) return;
     axios
       .get(getFullUrl("/api/developer-profile"))
       .then((res) => {
@@ -147,6 +151,7 @@ function TeacherSidebar({
         if (data) {
           setDevProfile(data);
           localStorage.setItem("devProfile", JSON.stringify(data));
+          localStorage.setItem("devProfileAt", String(Date.now()));
         } else {
           setDevProfile(null);
         }
@@ -189,7 +194,7 @@ function TeacherSidebar({
         }`}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-5 border-b border-gray-100">
+        <div className="flex items-center justify-between px-3 py-2.5 border-b border-gray-100">
           <div className="flex items-center gap-2">
             {tenantLogo ? (
               <img
@@ -213,8 +218,8 @@ function TeacherSidebar({
         </div>
 
         {/* User info */}
-        <div className="px-4 py-3 border-b border-gray-100">
-          <div className="flex items-center gap-3">
+        <div className="px-3 py-2 border-b border-gray-100">
+          <div className="flex items-center gap-2.5">
             {myPhotoSrc ? (
               <img src={myPhotoSrc} alt={user?.name || "Teacher"} className="w-9 h-9 rounded-full object-cover border border-gray-200 shrink-0" />
             ) : (
@@ -230,11 +235,21 @@ function TeacherSidebar({
                 {isPrincipal ? "Principal" : "Teacher"}
               </p>
             </div>
+            {/* Logout at the top too — reachable without scrolling */}
+            <button
+              type="button"
+              onClick={() => performLogout()}
+              title="Logout"
+              className="shrink-0 flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold text-red-600 border border-red-200 hover:bg-red-50"
+            >
+              <FiLogOut className="text-sm" />
+              Logout
+            </button>
           </div>
         </div>
 
         {/* Nav items */}
-        <nav className="flex-1 px-3 py-4 space-y-1">
+        <nav className="flex-1 px-2 py-1.5 space-y-0.5">
           {filteredItems.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname === item.path;
@@ -246,13 +261,13 @@ function TeacherSidebar({
                 onMouseEnter={() => prefetchTeacherPage(item.path)}
                 onFocus={() => prefetchTeacherPage(item.path)}
                 onTouchStart={() => prefetchTeacherPage(item.path)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-[13px] leading-5 font-medium transition-all ${
                   isActive
                     ? "bg-indigo-50 text-indigo-700 border border-indigo-100"
                     : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
                 }`}
               >
-                <Icon className={`text-lg ${isActive ? "text-indigo-600" : "text-gray-400"}`} />
+                <Icon className={`text-base shrink-0 ${isActive ? "text-indigo-600" : "text-gray-400"}`} />
                 {item.label}
               </NavLink>
             );
@@ -260,10 +275,10 @@ function TeacherSidebar({
         </nav>
 
         {/* Logout Button */}
-        <div className="px-3 py-4 border-t border-gray-200">
+        <div className="px-2 py-1.5 border-t border-gray-200">
           <button
             onClick={() => performLogout()}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 transition-all"
+            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-[13px] font-medium text-red-600 hover:bg-red-50 transition-all"
           >
             <FiLogOut className="text-lg" />
             Logout
@@ -271,10 +286,10 @@ function TeacherSidebar({
         </div>
 
         {/* Developer details: separate section below Logout */}
-        <div className="px-3 pb-4">
-          <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+        <div className="px-2 pb-2">
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-2">
             <div className="flex items-center gap-3">
-              <img src={devLogo} alt={devName} className="w-9 h-9 rounded-lg object-contain bg-white border border-gray-100 shrink-0" />
+              <img src={devLogo} alt={devName} loading="lazy" className="w-9 h-9 rounded-lg object-contain bg-white border border-gray-100 shrink-0" />
               <div className="min-w-0">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400 leading-tight">Developed by</p>
                 <p className="text-sm font-semibold text-gray-800 truncate">{devName}</p>
@@ -295,6 +310,7 @@ function TeacherSidebar({
 
 export default function TeacherLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
   const { darkMode, toggleDarkMode } = useThemeContext();
@@ -376,7 +392,7 @@ export default function TeacherLayout() {
       />
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col min-h-0 min-w-0 overflow-y-auto">
+      <main ref={mainRef} className="flex-1 flex flex-col min-h-0 min-w-0 overflow-y-auto">
         {/* Top bar */}
         <header className="sticky top-0 z-30 bg-white border-b border-gray-200 px-3 sm:px-6 py-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -442,7 +458,7 @@ export default function TeacherLayout() {
         </header>
 
         {/* Content area — renders child routes */}
-        <div className="flex-1 p-3 sm:p-6 lg:p-8">
+        <div className="flex-1 p-3 pb-20 sm:p-6 sm:pb-20 md:pb-6 lg:p-8">
           <TeacherSectionProvider>
             <Suspense fallback={<PageSpinner />}>
               <Outlet />
@@ -450,6 +466,9 @@ export default function TeacherLayout() {
           </TeacherSectionProvider>
         </div>
       </main>
+
+      {/* Mobile bottom bar: Dashboard / Students / Fees / Attendance / More (hides on scroll down) */}
+      <TeacherBottomNav scrollRef={mainRef} onMore={() => setSidebarOpen(true)} onPrefetch={prefetchTeacherPage} />
     </div>
   );
 }

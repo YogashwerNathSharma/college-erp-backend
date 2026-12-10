@@ -1618,6 +1618,37 @@ export const getBulkConsolidatedReportsService = async (
   if (!tenant) throw new Error("Tenant not found");
   if (!academicYear) throw new Error("Academic year not found");
 
+  // ── Speed: queries that do NOT depend on the exam list start right now and
+  // run IN PARALLEL (before, each one waited for the previous one — ~15 DB
+  // round trips back to back). Same queries, same results; only the waiting
+  // is removed. bg() keeps an early throw above from leaving an unhandled rejection.
+  const t0 = Date.now();
+  const bg = function <T>(p: Promise<T>): Promise<T> { p.catch(() => {}); return p; };
+  const pMarkingSchemes = bg(prisma.markingScheme.findMany({ where: { tenantId, isActive: true } }));
+  const pScaleRows = bg(prisma.gradeSetting.findMany({
+    where: { tenantId, isDeleted: false },
+    orderBy: { minPercent: "desc" },
+  }));
+  const pEnrollments = bg(prisma.enrollment.findMany({
+    where: { classId, academicYearId, tenantId, status: "active", isDeleted: false },
+    select: { studentId: true, sectionId: true },
+  }));
+  const pStudents = bg(prisma.student.findMany({
+    where: { tenantId, id: { in: studentIds }, isDeleted: false },
+    select: {
+      id: true, firstName: true, lastName: true, admissionNo: true,
+      fatherName: true, motherName: true, dob: true, rollNumber: true, photoUrl: true, houseId: true,
+    },
+  }));
+  const pHouseNames = bg(resolveHouseNames(tenantId, studentIds));
+  const pTermNames = bg(resolveReportCardTermNames(tenantId, academicYearId));
+  const pLifeSkills = bg(prisma.reportCardLifeSkill.findMany({
+    where: { tenantId, studentId: { in: studentIds }, academicYearId },
+  }));
+  const pHealth = bg(prisma.reportCardHealth.findMany({
+    where: { tenantId, studentId: { in: studentIds }, academicYearId },
+  }));
+
   if (scope === "half-yearly") {
     // Shared rule — see selectHalfYearlyExams (FA exams before SA1 + SA1).
     exams = selectHalfYearlyExams(exams);
@@ -1632,6 +1663,19 @@ export const getBulkConsolidatedReportsService = async (
     select: { examId: true },
   });
   const printExamId: string = pickPrintTemplateExamId(exams, templateRows.map((r: any) => r.examId));
+  // Print-extras lookups depend only on printExamId — start them now, in parallel.
+  const pExamForExtras = bg(prisma.exam.findFirst({ where: { id: printExamId, tenantId, isDeleted: false } }));
+  const pExtrasTemplate = bg(prisma.reportCardTemplate.findFirst({
+    where: { tenantId, examId: printExamId },
+    include: { skills: { orderBy: { sortOrder: "asc" } } },
+  }));
+  const pSchoolReopen = bg<any>(pExamForExtras.then((ex: any) =>
+    ex
+      ? prisma.schoolReopenMaster.findFirst({
+          where: { tenantId, academicYearId: ex.academicYearId, classId: ex.classId, isActive: true },
+        })
+      : null
+  ));
 
   const examOrderKey = (name?: string | null): number => {
     const n = (name || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -1644,7 +1688,7 @@ export const getBulkConsolidatedReportsService = async (
     return examOrderKey(a.name) - examOrderKey(b.name);
   });
 
-  const markingSchemes = await prisma.markingScheme.findMany({ where: { tenantId, isActive: true } });
+  const markingSchemes = await pMarkingSchemes;
   const normalizeName = (v?: string | null) => (v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const schemeMaxForExam = (examName?: string | null): number => {
     const key = normalizeName(examName);
@@ -1655,10 +1699,7 @@ export const getBulkConsolidatedReportsService = async (
   };
 
   // Same scale resolution as Marks Entry / single report card.
-  const allScaleRows = await prisma.gradeSetting.findMany({
-    where: { tenantId, isDeleted: false },
-    orderBy: { minPercent: "desc" },
-  });
+  const allScaleRows = await pScaleRows;
   const anyConfiguredScale = pickEffectiveScale(allScaleRows as any[], null);
   const scaleCache = new Map<string, typeof anyConfiguredScale>();
   const scaleForExam = (eId: string) => {
@@ -1711,10 +1752,14 @@ export const getBulkConsolidatedReportsService = async (
   }
 
   // ── 2. Rank-related, class-wide data — fetched ONCE ──────────────────
-  const enrollments = await prisma.enrollment.findMany({
-    where: { classId, academicYearId, tenantId, status: "active", isDeleted: false },
-    select: { studentId: true, sectionId: true },
-  });
+  const enrollments = await pEnrollments;
+  // Sections depend only on enrollments — fetch in parallel with the marks query below.
+  const enrollSectionIds = [...new Set<any>(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
+  const pSections = bg<any[]>(
+    (enrollSectionIds.length
+      ? prisma.section.findMany({ where: { tenantId, id: { in: enrollSectionIds } } })
+      : Promise.resolve([])) as Promise<any[]>
+  );
   const classStudentIds = enrollments.map((e: any) => e.studentId);
   const enrollmentByStudent = new Map<any, any>(enrollments.map((e: any) => [e.studentId, e]));
   // A requested student whose enrollment is not "active" (e.g. left/TC) —
@@ -1758,35 +1803,26 @@ export const getBulkConsolidatedReportsService = async (
   );
 
   // ── 3. Per-target-student data — each batched into ONE query ─────────
-  const students = await prisma.student.findMany({
-    where: { tenantId, id: { in: studentIds }, isDeleted: false },
-    select: {
-      id: true, firstName: true, lastName: true, admissionNo: true,
-      fatherName: true, motherName: true, dob: true, rollNumber: true, photoUrl: true, houseId: true,
-    },
-  });
+  const students = await pStudents;
   // House names, fetched once for the whole batch (see resolveHouseNames).
-  const houseNameByStudent = await resolveHouseNames(tenantId, studentIds);
+  const houseNameByStudent = await pHouseNames;
   const studentById = new Map<any, any>(students.map((s: any) => [s.id, s]));
 
   const sectionIds = [...new Set<any>(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
-  const sections = sectionIds.length ? await prisma.section.findMany({ where: { tenantId, id: { in: sectionIds } } }) : [];
+  const sections: any[] = await pSections;
   const sectionById = new Map<any, any>(sections.map((s: any) => [s.id, s]));
 
   // Life Skills + Health print extras — same resolution as
   // getReportCardPrintExtrasService, but the exam/template/skill-master/
   // school-reopen lookups (identical for every student) run ONCE, and the
   // per-student rows (life skills, health) are fetched in one batched query.
-  const examForExtras = await prisma.exam.findFirst({ where: { id: printExamId, tenantId, isDeleted: false } });
+  const examForExtras = await pExamForExtras;
 
   // Class Teacher Evaluation's two term columns use the SAME shared
   // resolution as the single-student page and the printed report card —
   // fetched ONCE here and reused for every student in the batch.
-  const bulkTermNames = await resolveReportCardTermNames(tenantId, academicYearId);
-  const extrasTemplate = await prisma.reportCardTemplate.findFirst({
-    where: { tenantId, examId: printExamId },
-    include: { skills: { orderBy: { sortOrder: "asc" } } },
-  });
+  const bulkTermNames = await pTermNames;
+  const extrasTemplate = await pExtrasTemplate;
   let skillNames: string[] = [];
   if (extrasTemplate?.skills?.length) {
     const masters = await prisma.reportCardSkillMaster.findMany({
@@ -1802,25 +1838,18 @@ export const getBulkConsolidatedReportsService = async (
     skillNames = masters.map((m: any) => m.name);
   }
 
-  const savedLifeSkills = await prisma.reportCardLifeSkill.findMany({
-    where: { tenantId, studentId: { in: studentIds }, academicYearId },
-  });
+  const savedLifeSkills = await pLifeSkills;
   const lifeSkillsByStudent = new Map<string, typeof savedLifeSkills>();
   savedLifeSkills.forEach((v: any) => {
     if (!lifeSkillsByStudent.has(v.studentId)) lifeSkillsByStudent.set(v.studentId, []);
     lifeSkillsByStudent.get(v.studentId)!.push(v);
   });
 
-  const healthRowsAll = await prisma.reportCardHealth.findMany({
-    where: { tenantId, studentId: { in: studentIds }, academicYearId },
-  });
+  const healthRowsAll = await pHealth;
   const healthByStudent = new Map<any, any>(healthRowsAll.map((h: any) => [h.studentId, h]));
 
-  const schoolReopenMaster = examForExtras
-    ? await prisma.schoolReopenMaster.findFirst({
-        where: { tenantId, academicYearId: examForExtras.academicYearId, classId: examForExtras.classId, isActive: true },
-      })
-    : null;
+  const schoolReopenMaster = await pSchoolReopen;
+  console.log(`[REPORT-CARD] data for ${studentIds.length} student(s) loaded in ${Date.now() - t0} ms`);
 
   // ── 4. Build each student's report in memory — zero DB calls here ────
   const results: any[] = [];

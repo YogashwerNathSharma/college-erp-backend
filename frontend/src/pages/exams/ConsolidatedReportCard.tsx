@@ -151,7 +151,7 @@ const ConsolidatedReportCard: React.FC = () => {
   const [wmW, setWmW, wmH, setWmH] = useWatermarkSize();
   // Print scale — shrinks the whole report (via CSS zoom) ONLY when printing,
   // so a long report (many subjects/skills) can still be forced onto one A4 page.
-  const [printScale, setPrintScale] = useSaved<string>("consolidatedPrintScale", "1");
+  const [printScale, setPrintScale] = useSaved<string>("consolidatedPrintScale", "0.85");
   const printRef = useRef<HTMLDivElement>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [isMobile] = useState(() =>
@@ -373,7 +373,8 @@ const ConsolidatedReportCard: React.FC = () => {
           ref={printRef}
           id="print-area"
           style={{
-            ["--print-zoom" as any]: printScale,
+            // 850px card must fit A4 width (~763px) → zoom never above 0.89, else name wraps / table cuts off
+                  ["--print-zoom" as any]: Math.min(Number(printScale) || 1, 0.89),
             fontFamily: "'Times New Roman', Times, serif",
             width: "850px",
             backgroundColor: "#fff",

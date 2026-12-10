@@ -285,7 +285,8 @@ const ConsolidatedBulkReportCard: React.FC = () => {
               <div
                 id={`print-area-${idx}`}
                 style={{
-                  ["--print-zoom" as any]: printScale,
+                  // 850px card must fit A4 width (~763px) → zoom never above 0.89, else name wraps / table cuts off
+                  ["--print-zoom" as any]: Math.min(Number(printScale) || 1, 0.89),
                   fontFamily: "'Times New Roman', Times, serif",
                   width: "850px",
                   backgroundColor: "#fff",

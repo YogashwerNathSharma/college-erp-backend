@@ -1,6 +1,7 @@
 
 
 import { useEffect, useState } from "react";
+import { clearStorageKeepSettings } from "../../utils/logout";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, CreditCard, CheckCircle, Clock, Crown, Ban } from "lucide-react";
@@ -277,7 +278,7 @@ export default function SubscriptionExpired() {
   };
 
   const handleLogout = () => {
-    localStorage.clear();
+    clearStorageKeepSettings();
     navigate("/");
   };
 

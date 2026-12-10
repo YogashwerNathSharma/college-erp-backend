@@ -220,6 +220,51 @@ const FeeReceiptsPage: React.FC = () => {
     }
   };
 
+  // ─── Combined receipt for an auto-split payment (RCP/.../00012, -2, -3 ...) ───
+  const baseNo = (no: string) => (no || "").replace(/-\d+$/, "");
+  const splitCount = useMemo(() => {
+    const m: Record<string, number> = {};
+    receipts.forEach((r) => { const b = baseNo(r.receiptNo); m[b] = (m[b] || 0) + 1; });
+    return m;
+  }, [receipts]);
+  const isSplit = (r: ReceiptRecord) => /-\d+$/.test(r.receiptNo) || (splitCount[baseNo(r.receiptNo)] || 0) > 1;
+
+  const printCombined = async (receiptNo: string) => {
+    try {
+      const token = localStorage.getItem("token");
+      const res = await axios.get(`${API}/fees/collection/combined-receipt`, {
+        headers: { Authorization: `Bearer ${token}` },
+        params: { receiptNo },
+      });
+      const d = res.data?.data;
+      if (!d) { toast.error("Receipt not found"); return; }
+      printDocument("fee_receipt", {
+        receiptNo: d.receiptNo,
+        paymentDate: d.paymentDate,
+        studentName: d.studentName,
+        admissionNo: d.admissionNo,
+        fatherName: d.fatherName,
+        className: d.className,
+        section: d.section,
+        rollNumber: d.rollNumber,
+        session: d.session,
+        feeHead: d.feeHead,
+        feeItems: d.feeItems,
+        amount: d.amount,
+        method: d.method,
+        installmentNet: d.amount,
+        balance: d.balance,
+        annualFee: d.annualFee,
+        annualDiscount: d.annualDiscount,
+        totalPaidTillDate: d.totalPaidTillDate,
+        annualBalance: d.annualBalance,
+        feePeriod: d.feePeriod,
+      });
+    } catch (e: any) {
+      toast.error(e?.response?.data?.error || "Could not load combined receipt");
+    }
+  };
+
   const printSingle = (r: ReceiptRecord) => {
     printDocument("fee_receipt", {
       receiptNo: r.receiptNo,
@@ -486,6 +531,11 @@ const FeeReceiptsPage: React.FC = () => {
                       <button onClick={() => printSingle(r)} className="px-2.5 py-1 bg-indigo-600 text-white text-[10px] font-medium rounded-md hover:bg-indigo-700 inline-flex items-center gap-1">
                         <Printer size={10} /> Print
                       </button>
+                      {isSplit(r) && (
+                        <button onClick={() => printCombined(r.receiptNo)} title="Ek saath jama poori payment ki ek receipt" className="ml-1 px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-medium rounded-md hover:bg-emerald-700 inline-flex items-center gap-1">
+                          <Printer size={10} /> Poori Receipt
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -563,6 +613,11 @@ const FeeReceiptsPage: React.FC = () => {
                               <button onClick={() => printSingle(r)} className="px-2.5 py-1 bg-indigo-600 text-white text-[10px] font-medium rounded-md hover:bg-indigo-700 inline-flex items-center gap-1">
                                 <Printer size={10} /> Print
                               </button>
+                              {isSplit(r) && (
+                                <button onClick={() => printCombined(r.receiptNo)} title="Ek saath jama poori payment ki ek receipt" className="ml-1 px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-medium rounded-md hover:bg-emerald-700 inline-flex items-center gap-1">
+                                  <Printer size={10} /> Poori Receipt
+                                </button>
+                              )}
                             </td>
                           </tr>
                         ))}

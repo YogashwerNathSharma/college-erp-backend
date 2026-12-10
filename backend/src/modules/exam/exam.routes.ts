@@ -62,6 +62,7 @@ import {
   saveBulkLifeSkills,
 } from "./report-card-bulk.controller";
 import { saveStudentMarks } from "./marks-student.controller";
+import { getReportCardAppearance, saveReportCardAppearance } from "./report-card-appearance.controller";
 import {
   generateInterleavedSeating,
   generateWholeExamSeating,
@@ -136,6 +137,10 @@ router.put("/report-card-template/:templateId/skills", allowRoles("ADMIN", "SUPE
 // Bulk life-skill entry for a whole exam (class-wide, Marks Entry style)
 router.get("/report-card-bulk/:examId", requirePermission("marks.view"), teacherExamGuard, getBulkLifeSkills);
 router.post("/report-card-bulk/:examId", requirePermission("marks.entry"), teacherExamGuard, saveBulkLifeSkills);
+
+// School-wide report card toolbox settings — everyone reads, only Admin saves.
+router.get("/report-card-appearance", getReportCardAppearance);
+router.put("/report-card-appearance", allowRoles("ADMIN", "SUPER_ADMIN", "TENANT_ADMIN"), saveReportCardAppearance);
 
 // Save marks for ONE student only (other students are not touched)
 router.post("/:id/marks/student", requirePermission("marks.entry"), teacherExamGuard, saveStudentMarks);

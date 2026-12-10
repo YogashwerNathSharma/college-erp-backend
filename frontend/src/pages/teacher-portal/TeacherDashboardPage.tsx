@@ -375,7 +375,7 @@ export default function TeacherDashboardPage() {
         </>
       )}
 
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+      <div className="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2 sm:gap-3">
         {CARDS.map((c) => {
           return (
             <Link

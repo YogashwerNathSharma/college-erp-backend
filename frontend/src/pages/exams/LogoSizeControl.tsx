@@ -1,4 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import axios from "axios";
+import { getFullUrl } from "../../utils/url";
 
 /**
  * Shared report-card toolbox + appearance settings used by EVERY report card page
@@ -16,18 +18,139 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
  * never moves or re-wraps the student info / marks tables.
  */
 
+// ============================================================
+// SCHOOL-WIDE SETTINGS (server)
+// Admin sets the look once → saved on the server for the whole school →
+// every user / browser / phone loads the same values. Only Admin can change.
+// localStorage is kept only as a fast cache (and offline fallback).
+// ============================================================
+const APPEARANCE_URL = "/api/exam/report-card-appearance";
+const SYNC_EVENT = "reportcard-appearance-sync";
+const ADMIN_ROLES = ["ADMIN", "SUPER_ADMIN", "TENANT_ADMIN"];
+const NUMBER_KEYS = [
+  "reportCardLogoSize", "reportCardPhotoWidth", "reportCardWatermarkOpacity",
+  "reportCardWatermarkWidth", "reportCardWatermarkHeight", "reportCardNameOffset",
+  "reportCardPhotoOffset", "reportCardLogoOffset",
+];
+/** Keys shared school-wide. Toolbox open/closed stays per browser. */
+const isSyncedKey = (k: string) =>
+  NUMBER_KEYS.includes(k) || (k.startsWith("reportCardSetting:") && k !== "reportCardSetting:toolboxOpen");
+
+const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem("token") || ""}` });
+const roleIsAdmin = () => {
+  try { return ADMIN_ROLES.includes(String(JSON.parse(localStorage.getItem("user") || "null")?.role || "").toUpperCase()); }
+  catch { return false; }
+};
+let canEditFromServer: boolean | null = null;
+export const canEditAppearance = () => (canEditFromServer ?? roleIsAdmin());
+
+function collectLocal(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && isSyncedKey(k)) out[k] = localStorage.getItem(k) || "";
+  }
+  return out;
+}
+
+function pushNow(settings: Record<string, string>, keepalive = false) {
+  if (!Object.keys(settings).length) return;
+  if (keepalive && typeof fetch !== "undefined") {
+    fetch(getFullUrl(APPEARANCE_URL), {
+      method: "PUT", keepalive: true,
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      body: JSON.stringify({ settings }),
+    }).catch(() => {});
+    return;
+  }
+  axios.put(getFullUrl(APPEARANCE_URL), { settings }, { headers: authHeaders() }).catch(() => {});
+}
+
+let pendingSave: Record<string, string> = {};
+let saveTimer: any = null;
+function queueSave(key: string, value: string) {
+  if (!canEditAppearance() || !isSyncedKey(key)) return;
+  pendingSave[key] = value;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { const body = pendingSave; pendingSave = {}; pushNow(body); }, 700);
+}
+if (typeof window !== "undefined") {
+  // Don't lose the last slider change if the tab is closed right away.
+  window.addEventListener("pagehide", () => {
+    if (Object.keys(pendingSave).length) { clearTimeout(saveTimer); const body = pendingSave; pendingSave = {}; pushNow(body, true); }
+  });
+}
+
+let loadPromise: Promise<void> | null = null;
+/** Load the school's settings once per page load, then tell every control to re-read. */
+export function loadAppearanceFromServer(): Promise<void> {
+  if (loadPromise) return loadPromise;
+  if (!localStorage.getItem("token")) return Promise.resolve();
+  loadPromise = axios
+    .get(getFullUrl(APPEARANCE_URL), { headers: authHeaders() })
+    .then((res) => {
+      const data: Record<string, any> = res.data?.data || {};
+      canEditFromServer = !!res.data?.canEdit;
+      const serverKeys = Object.keys(data).filter(isSyncedKey);
+      if (!serverKeys.length) {
+        // Nothing saved for this school yet: Admin's current values become the school default.
+        if (canEditFromServer) pushNow(collectLocal());
+      } else {
+        // Server wins: same values for everyone. Keys the admin never set → default.
+        const local = collectLocal();
+        const missing: Record<string, string> = {};
+        Object.keys(local).forEach((k) => {
+          if (k in data) return;
+          if (canEditFromServer) missing[k] = local[k];   // Admin: add own value to school settings
+          else localStorage.removeItem(k);                 // others: use default, same as everyone
+        });
+        if (canEditFromServer) pushNow(missing);
+        serverKeys.forEach((k) => localStorage.setItem(k, String(data[k])));
+      }
+      window.dispatchEvent(new Event(SYNC_EVENT));
+    })
+    .catch(() => { loadPromise = null; /* offline / error → keep cached values */ });
+  return loadPromise;
+}
+
+/** Re-render when school settings arrive from the server. */
+function useOnSync(fn: () => void) {
+  const ref = useRef(fn);
+  ref.current = fn;
+  useEffect(() => {
+    const h = () => ref.current();
+    window.addEventListener(SYNC_EVENT, h);
+    loadAppearanceFromServer();
+    return () => window.removeEventListener(SYNC_EVENT, h);
+  }, []);
+}
+
+/** true when this user may change the school-wide look (Admin). */
+export function useCanEditAppearance() {
+  const [can, setCan] = useState<boolean>(canEditAppearance());
+  useOnSync(() => setCan(canEditAppearance()));
+  return can;
+}
+
 // ---------- generic persisted number ----------
 function usePersistedNumber(key: string, def: number, min: number, max: number) {
   const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
-  const [value, setValue] = useState<number>(() => {
+  const read = () => {
     const raw = localStorage.getItem(key);
     const saved = raw === null ? NaN : Number(raw);
     return Number.isFinite(saved) ? clamp(saved) : def;
-  });
+  };
+  const [value, setValue] = useState<number>(read);
+  useOnSync(() => setValue(read()));
   useEffect(() => {
     localStorage.setItem(key, String(value));
   }, [key, value]);
-  const update = (n: number) => setValue(clamp(n));
+  const update = (n: number) => {
+    if (!canEditAppearance()) return; // only Admin changes the school look
+    const v = clamp(n);
+    setValue(v);
+    queueSave(key, String(v));
+  };
   return [value, update] as const;
 }
 
@@ -109,17 +232,28 @@ export function usePhotoOffset() {
 // ---------- Remember ANY toolbox value (string / boolean) until the user changes it ----------
 export function useSaved<T extends string | boolean>(key: string, def: T) {
   const storageKey = `reportCardSetting:${key}`;
-  const [value, setValue] = useState<T>(() => {
+  const read = (): T => {
     try {
       const raw = localStorage.getItem(storageKey);
       if (raw === null) return def;
       return (typeof def === "boolean" ? raw === "true" : raw) as T;
     } catch { return def; }
-  });
+  };
+  const [value, setValue] = useState<T>(read);
+  useOnSync(() => setValue(read()));
   useEffect(() => {
     try { localStorage.setItem(storageKey, String(value)); } catch { /* ignore */ }
   }, [storageKey, value]);
-  return [value, setValue] as const;
+  const synced = isSyncedKey(storageKey);
+  const update = (v: T | ((prev: T) => T)) => {
+    if (synced && !canEditAppearance()) return; // school-wide value: Admin only
+    setValue((prev) => {
+      const next = typeof v === "function" ? (v as (p: T) => T)(prev) : v;
+      if (synced) queueSave(storageKey, String(next));
+      return next;
+    });
+  };
+  return [value, update] as const;
 }
 
 /**
@@ -145,6 +279,7 @@ export function stickyParam(sp: URLSearchParams, key: string, group: string): st
 export const ToolboxPanel: React.FC<{ title?: string; children: React.ReactNode }> = ({ title = "Report Card Tools", children }) => {
   // Open / closed state is remembered too (default: open on desktop, closed on mobile)
   const [open, setOpen] = useSaved<boolean>("toolboxOpen", typeof window === "undefined" ? true : window.innerWidth >= 768);
+  const canEdit = useCanEditAppearance();
   return (
     <div className="print:hidden max-w-[850px] mx-auto px-3 md:px-6 pt-3 md:pt-4">
       <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -156,7 +291,14 @@ export const ToolboxPanel: React.FC<{ title?: string; children: React.ReactNode 
           <span>🛠️ {title}</span>
           <span className="text-xs font-medium text-gray-700">{open ? "▲ Chhupao" : "▼ Dikhao"}</span>
         </button>
-        {open && <div className="border-t border-gray-200 p-3 grid grid-cols-1 md:grid-cols-2 gap-3">{children}</div>}
+        {open && (
+          <div className={`px-3 pt-2 text-xs font-medium ${canEdit ? "text-green-700" : "text-amber-800"}`}>
+            {canEdit
+              ? "✅ Aap Admin hain — yahan ki Design settings poore school ke liye save hoti hain (har user, har computer par same)."
+              : "🔒 Design settings Admin ne set ki hain — sirf Admin badal sakta hai. (Template / Terms aap chun sakte hain.)"}
+          </div>
+        )}
+        {open && <div className="border-t-0 p-3 grid grid-cols-1 md:grid-cols-2 gap-3">{children}</div>}
       </div>
     </div>
   );
@@ -192,29 +334,31 @@ interface SizeControlProps {
 }
 
 export const SizeControl: React.FC<SizeControlProps> = ({ label, value, onChange, min, max, step, def, unit = "px" }) => {
+  const canEdit = useCanEditAppearance();
   const btn = "w-8 h-8 shrink-0 flex items-center justify-center rounded border border-gray-400 bg-white text-gray-900 text-base font-bold hover:bg-gray-100 disabled:opacity-40";
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm print:hidden min-w-0">
       <span className="w-full sm:w-32 shrink-0 font-semibold text-gray-900">{label}</span>
       <div className="flex flex-1 items-center gap-2 min-w-0">
-        <button type="button" className={btn} onClick={() => onChange(value - step)} disabled={value <= min} title={`${label} kam karo`}>−</button>
+        <button type="button" className={btn} onClick={() => onChange(value - step)} disabled={!canEdit || value <= min} title={`${label} kam karo`}>−</button>
         <input
           type="range"
           min={min}
           max={max}
           step={step}
           value={value}
+          disabled={!canEdit}
           onChange={(e) => onChange(Number(e.target.value))}
           className="flex-1 min-w-[60px] w-full cursor-pointer accent-primary-600"
           title={label}
         />
-        <button type="button" className={btn} onClick={() => onChange(value + step)} disabled={value >= max} title={`${label} badhao`}>+</button>
+        <button type="button" className={btn} onClick={() => onChange(value + step)} disabled={!canEdit || value >= max} title={`${label} badhao`}>+</button>
         {/* Value with its own Reset right below it — stays inside the box */}
         <div className="w-12 shrink-0 flex flex-col items-end leading-tight">
           <span className="tabular-nums text-gray-900">{value}{unit}</span>
           <button
             type="button"
-            className={`text-[11px] text-primary-600 underline ${value === def ? "invisible" : ""}`}
+            className={`text-[11px] text-primary-600 underline ${value === def || !canEdit ? "invisible" : ""}`}
             onClick={() => onChange(def)}
             title={`Default (${def}${unit})`}
           >

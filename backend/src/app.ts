@@ -146,6 +146,10 @@ import parentRoutes from "./modules/parent/parent.routes";
 
 const app = express();
 
+// Behind Render / Nginx proxy: use X-Forwarded-For so req.ip is the real client IP
+// (otherwise every user shares the proxy IP for rate limiting).
+app.set("trust proxy", 1);
+
 //////////////////////////////////////////////////////
 // ⚡ P6: REQUEST TIMING (must be first — measures total response time)
 //////////////////////////////////////////////////////
@@ -212,7 +216,9 @@ app.use(
 //////////////////////////////////////////////////////
 app.use("/api", healthRoutes);
 app.use("/api", siteRoutes);
-app.use("/api/auth", authLimiter, authRoutes);
+// Strict limiter only on credential endpoints (not portal-config / refresh / logout)
+app.use(["/api/auth/login", "/api/auth/forgot-password", "/api/auth/reset-password"], authLimiter);
+app.use("/api/auth", authRoutes);
 app.use("/api/tenant", tenantRoutes);
 app.use("/api/super-admin", authMiddleware, allowRoles("SUPER_ADMIN"), verifySuperAdmin, superAdminIpAllowlist, superAdminAudit, superAdminRoutes);
 app.use("/api/reports", authMiddleware, allowRoles("SUPER_ADMIN"), verifySuperAdmin, superAdminIpAllowlist, superAdminAudit, superadminreportsRoutes);

@@ -7,6 +7,7 @@ import {
   getStudentFees,
   getStudentFeesByAdmissionNo,
   searchStudents,
+  searchStudentsAdvanced,
   collectPayment,
   collectAutoSplitPayment,
   getCombinedReceipt,
@@ -329,5 +330,18 @@ export const getCombinedReceiptController = async (req: any, res: any) => {
     return res.json({ success: true, data });
   } catch (error: any) {
     return res.status(404).json({ error: error.message || "Receipt not found" });
+  }
+};
+
+// POST /search-advanced  { name?, srNo?, fatherName?, classId?, sectionId?, academicYearId? }
+export const searchStudentsAdvancedController = async (req: any, res: any) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    const { name, srNo, fatherName, classId, sectionId, limit } = req.body || {};
+    const academicYearId = req.body?.academicYearId || (req as any).academicYearId || undefined;
+    const result = await searchStudentsAdvanced(tenantId, { name, srNo, fatherName, classId, sectionId, academicYearId, limit });
+    res.json(result);
+  } catch (error: any) {
+    res.status(400).json({ error: error.message });
   }
 };

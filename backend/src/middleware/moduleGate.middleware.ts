@@ -29,7 +29,13 @@ export const moduleGate = (moduleSlug: string) => {
         return next();
       }
 
+      // ⚡ Same request passes through several mounts of the same module
+      // (e.g. /api/teacher is mounted 13 times) — check only once per request.
+      const passed: Set<string> = ((req as any)._moduleGatePassed ||= new Set<string>());
+      if (passed.has(moduleSlug)) return next();
+
       const allowed = await isTenantModuleAllowed(tenantId, moduleSlug);
+      if (allowed) passed.add(moduleSlug);
 
       if (!allowed) {
         return res.status(403).json({

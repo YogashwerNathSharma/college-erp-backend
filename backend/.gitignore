@@ -5,3 +5,7 @@ build
 uploads
 tests/exam-tester/config.local.json
 tests/exam-tester/reports/
+
+# Load test — real credentials & reports (never commit)
+scripts/load-test-users.csv
+scripts/output/load-test-*.json

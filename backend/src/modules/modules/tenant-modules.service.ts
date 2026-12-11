@@ -28,10 +28,20 @@ const PERMITTED_TTL_MS = 2 * 60 * 1000; // 2 minutes
 export const invalidatePermittedModulesCache = (tenantId?: string) => {
   if (tenantId) {
     _permittedCache.delete(tenantId);
+    for (const k of _moduleAllowedCache.keys()) if (k.startsWith(`${tenantId}:`)) _moduleAllowedCache.delete(k);
   } else {
     _permittedCache.clear();
+    _moduleAllowedCache.clear();
   }
 };
+
+// ⚡ Perf: moduleGate runs on EVERY gated API request (and once per router
+// mount, e.g. 5+ times for /api/teacher/*). Cache the boolean per tenant+module
+// for 60s, and share one in-flight DB lookup between concurrent requests.
+// Cleared together with the permitted-modules cache on module reassignment.
+const _moduleAllowedCache = new Map<string, { allowed: boolean; expires: number }>();
+const _moduleAllowedInflight = new Map<string, Promise<boolean>>();
+const MODULE_ALLOWED_TTL_MS = 60 * 1000;
 
 /**
  * Get all permitted module slugs for a tenant.
@@ -111,6 +121,25 @@ export const getTenantPermittedModules = async (tenantId: string) => {
 export const isTenantModuleAllowed = async (tenantId: string, moduleSlug: string): Promise<boolean> => {
   // Core modules always allowed
   if (CORE_MODULE_SLUGS.includes(moduleSlug)) return true;
+
+  const key = `${tenantId}:${moduleSlug}`;
+  const hit = _moduleAllowedCache.get(key);
+  if (hit && hit.expires > Date.now()) return hit.allowed;
+
+  let pending = _moduleAllowedInflight.get(key);
+  if (!pending) {
+    pending = checkTenantModuleAllowedDb(tenantId, moduleSlug)
+      .then((allowed) => {
+        _moduleAllowedCache.set(key, { allowed, expires: Date.now() + MODULE_ALLOWED_TTL_MS });
+        return allowed;
+      })
+      .finally(() => _moduleAllowedInflight.delete(key));
+    _moduleAllowedInflight.set(key, pending);
+  }
+  return pending;
+};
+
+const checkTenantModuleAllowedDb = async (tenantId: string, moduleSlug: string): Promise<boolean> => {
 
   // Check if tenant has ANY module assignments
   const assignmentCount = await prisma.tenantModule.count({ where: { tenantId } });

@@ -25,6 +25,10 @@ export const CACHE_TTL = {
  *     CACHE_TTL.DASHBOARD
  *   );
  */
+// ⚡ Perf: concurrent cache misses for the same key share one fetch
+// (prevents 40 teachers opening the dashboard together = 40x heavy queries).
+const inflight = new Map<string, Promise<any>>();
+
 export const cacheAside = async <T>(
   key: string,
   fetcher: () => Promise<T>,
@@ -37,9 +41,14 @@ export const cacheAside = async <T>(
     return cached;
   }
 
+  const pending = inflight.get(key);
+  if (pending) return pending as Promise<T>;
+
   // Cache miss — fetch from DB
   logger.debug("Cache MISS", { key });
-  const data = await fetcher();
+  const p = fetcher().finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  const data = await p;
 
   // Store in cache (non-blocking)
   cacheSetJSON(key, data, ttlSeconds).catch((err) => {

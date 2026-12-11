@@ -897,7 +897,7 @@ const FeeCollectionPage: React.FC = () => {
 
 
 
-        document.getElementById("fee-search-btn")?.click();
+        document.getElementById("fee-search-btn")?.click(); // → handleAdvancedSearch → handleSearch(q)
 
 
 
@@ -966,7 +966,7 @@ const FeeCollectionPage: React.FC = () => {
   useEffect(() => {
     const enr = urlFilters.enr;
     (async () => {
-      if (urlFilters.classId) await handleFilterSearch();
+      if (urlFilters.classId) await handleAdvancedSearch(); // same fee-module endpoint as the Search button
       if (enr) await handleSearchByEnrollment(enr);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1352,67 +1352,7 @@ const FeeCollectionPage: React.FC = () => {
 
 
 
-  useEffect(() => {
-
-
-
-
-
-    const timer = setTimeout(() => {
-
-
-
-
-
-      if (searchQuery.trim().length >= 3) {
-
-
-
-
-
-        handleSearch();
-
-
-
-
-
-      }
-
-
-
-
-
-      if (searchQuery.trim().length === 0) {
-
-
-
-
-
-        setSearchResults([]);
-
-
-
-
-
-      }
-
-
-
-
-
-    }, 500);
-
-
-
-
-
-    return () => clearTimeout(timer);
-
-
-
-
-
-  }, [searchQuery]);
+  // (free-text debounce search removed — search now runs from the filter form)
 
 
 
@@ -2825,6 +2765,231 @@ const FeeCollectionPage: React.FC = () => {
 
 
 
+  // ═══ NEW UI: multi-field search (Name / Sr No / Father Name / Class / Section) ═══
+  const [filters, setFilters] = useState({ name: "", srNo: "", fatherName: "" });
+  const [resultFilter, setResultFilter] = useState("");
+  const [selectedFeeIds, setSelectedFeeIds] = useState<string[]>([]);
+  const [expandedFeeId, setExpandedFeeId] = useState<string | null>(null);
+  const [payAmount, setPayAmount] = useState("");
+
+  // New student / refreshed fees → clear month selection, open first unpaid installment
+  useEffect(() => {
+    setSelectedFeeIds([]);
+    setPayAmount("");
+    const firstDue = fees.find((f) => f.balanceAmount > 0);
+    setExpandedFeeId(firstDue ? firstDue.id : null);
+  }, [fees]);
+
+  const handleAdvancedSearch = async () => {
+    const name = filters.name.trim();
+    const srNo = filters.srNo.trim();
+    const fatherName = filters.fatherName.trim();
+    if (!name && !srNo && !fatherName && !selectedClass) {
+      if (searchQuery.trim()) { handleSearch(); return; }
+      toast.error("Name, Sr No, Father Name ya Class me se kam se kam ek bharein");
+      return;
+    }
+    fromFilterRef.current = true;
+    setSearchQuery("");
+    setLoading(true);
+    setStudent(null);
+    setFees([]);
+    setSummary(null);
+    setSearchResults([]);
+    setResultFilter("");
+    setCurrentEnr("");
+    setUrlFilter("enr", "");
+    try {
+      const res = await axios.post(`${API}/fees/collection/search-advanced`, {
+        name: name || undefined,
+        srNo: srNo || undefined,
+        fatherName: fatherName || undefined,
+        classId: selectedClass || undefined,
+        sectionId: selectedSection || undefined,
+        academicYearId: academicYearId || undefined,
+        limit: 500,
+      });
+      const mapped: any[] = res.data?.results || [];
+      if (mapped.length === 1) {
+        setClassStudents([]);
+        await handleSearchByEnrollment(mapped[0].enrollmentId);
+      } else if (mapped.length > 1) {
+        setSearchResults(mapped);
+      } else {
+        toast.error("Is filter se koi student nahi mila");
+      }
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || error.response?.data?.error || "Search failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resetFilters = () => {
+    setFilters({ name: "", srNo: "", fatherName: "" });
+    setSelectedClass("");
+    setSelectedSection("");
+    setSearchQuery("");
+    setSearchResults([]);
+    setResultFilter("");
+  };
+
+  const closeStudent = () => {
+    setStudent(null);
+    setFees([]);
+    setSummary(null);
+    setCurrentEnr("");
+    setUrlFilter("enr", "");
+    if (classStudents.length > 0) setSearchResults(classStudents);
+  };
+
+  const getFeeItems = (fee: FeeRecord): { name: string; amount: number }[] => {
+    if (fee.items && fee.items.length > 0) return fee.items.map((i) => ({ name: i.name || "Fee", amount: i.amount || 0 }));
+    if (fee.feeStructure?.items && fee.feeStructure.items.length > 0)
+      return fee.feeStructure.items.map((i) => ({ name: i.feeHead?.name || "Fee", amount: i.amount || 0 }));
+    return [];
+  };
+
+  // Unpaid installments, oldest first (same order the auto-split uses)
+  const dueOrdered = [...fees]
+    .filter((f) => f.balanceAmount > 0)
+    .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime() || a.installmentNo - b.installmentNo);
+
+  // Tick a month → all older unpaid months get ticked too (fee is always cleared oldest-first)
+  const toggleFeeSelect = (fee: FeeRecord) => {
+    const idx = dueOrdered.findIndex((f) => f.id === fee.id);
+    if (idx < 0) return;
+    const isLastSelected = selectedFeeIds.length === idx + 1 && selectedFeeIds.includes(fee.id);
+    const next = dueOrdered.slice(0, isLastSelected ? idx : idx + 1);
+    setSelectedFeeIds(next.map((f) => f.id));
+    setPayAmount(next.length ? String(next.reduce((s, f) => s + f.balanceAmount, 0)) : "");
+  };
+
+  const selectedTotal = fees.filter((f) => selectedFeeIds.includes(f.id)).reduce((s, f) => s + f.balanceAmount, 0);
+
+  // Live allocation preview: amount -> oldest unpaid months first (same rule as backend auto-split)
+  const monthLabel = (d: string) => new Date(d).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+  const payAmt = Math.max(0, parseFloat(payAmount) || 0);
+  const allocation: Record<string, { paidNow: number; after: number; full: boolean }> = {};
+  let allocRemaining = payAmt;
+  for (const f of dueOrdered) {
+    if (allocRemaining <= 0.001) break;
+    const p = Math.min(allocRemaining, f.balanceAmount);
+    allocation[f.id] = { paidNow: p, after: Math.max(0, f.balanceAmount - p), full: p >= f.balanceAmount - 0.001 };
+    allocRemaining -= p;
+  }
+  const allocIds = dueOrdered.filter((f) => allocation[f.id]).map((f) => f.id);
+  const lastAllocId = allocIds[allocIds.length - 1] || null;
+  const lastAllocFee = lastAllocId ? fees.find((f) => f.id === lastAllocId) || null : null;
+  const fullAlloc = dueOrdered.filter((f) => allocation[f.id]?.full);
+  const partialAlloc = dueOrdered.find((f) => allocation[f.id] && !allocation[f.id].full) || null;
+  const excessAmount = allocRemaining > 0.001 ? allocRemaining : 0;
+
+  // Final payment breakup: fee-head wise total of all selected months
+  const headBreakdown: { name: string; count: number; amount: number }[] = [];
+  const extraLines: { label: string; amount: number }[] = [];
+  let sumFine = 0;
+  let sumDiscount = 0;
+  for (const f of dueOrdered) {
+    const a = allocation[f.id];
+    if (!a) continue;
+    const its = getFeeItems(f);
+    const itsSum = its.reduce((s, i) => s + i.amount, 0);
+    const clean = a.full && f.paidAmount <= 0 && its.length > 0 &&
+      Math.abs(itsSum + (f.fineAmount || 0) - (f.discountAmount || 0) - f.balanceAmount) < 0.01;
+    if (clean) {
+      its.forEach((i) => {
+        const h = headBreakdown.find((x) => x.name === i.name);
+        if (h) { h.count += 1; h.amount += i.amount; } else headBreakdown.push({ name: i.name, count: 1, amount: i.amount });
+      });
+      sumFine += f.fineAmount || 0;
+      sumDiscount += f.discountAmount || 0;
+    } else {
+      extraLines.push({ label: `${monthLabel(f.dueDate)} ${a.full ? "(baki amount)" : "(Partial)"}`, amount: a.paidNow });
+    }
+  }
+  const firstAllocFee = allocIds.length ? fees.find((f) => f.id === allocIds[0]) || null : null;
+
+  const onPayAmountChange = (v: string) => {
+    setPayAmount(v);
+    let r = Math.max(0, parseFloat(v) || 0);
+    const ids: string[] = [];
+    for (const f of dueOrdered) { if (r <= 0.001) break; ids.push(f.id); r -= f.balanceAmount; }
+    setSelectedFeeIds(ids);
+  };
+
+  // Scroll the Fee Structure so the "payment yahan tak" row is visible
+  useEffect(() => {
+    if (!lastAllocId) return;
+    document.getElementById(`fs-row-${lastAllocId}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [lastAllocId]);
+
+  const paySelected = () => {
+    if (payAmt <= 0 || allocIds.length === 0) { toast.error("Mahine select karein ya amount daalein"); return; }
+    if (excessAmount > 0) { toast.error(`Amount kul baki se ${formatCurrency(excessAmount)} zyada hai`); return; }
+    if (allocIds.length === 1 && allocation[allocIds[0]].full) {
+      const fee = fees.find((f) => f.id === allocIds[0]);
+      if (fee) { openPaymentModal(fee); return; }
+    }
+    setAutoPay({ amount: String(payAmt), method: "CASH", reference: "", remarks: "" });
+    setAutoPreview(null);
+    setAutoPreviewErr("");
+  };
+
+  const endOfToday = new Date();
+  endOfToday.setHours(23, 59, 59, 999);
+  const currentDue = fees
+    .filter((f) => f.balanceAmount > 0 && new Date(f.dueDate) <= endOfToday)
+    .reduce((s, f) => s + f.balanceAmount, 0);
+
+  const filteredResults = searchResults.filter((s: any) => {
+    const q = resultFilter.trim().toLowerCase();
+    if (!q) return true;
+    return [s.name, s.admissionNo, s.fatherName, s.className, s.sectionName].some((v) => String(v || "").toLowerCase().includes(q));
+  });
+
+  const allPayments = fees
+    .flatMap((f) => f.payments || [])
+    .sort((a, b) => new Date(b.paymentDate).getTime() - new Date(a.paymentDate).getTime());
+
+  const reprintPayment = (p: Payment) => {
+    const parentFee = fees.find((f: any) => f.payments?.some((pay: any) => pay.id === p.id)) || fees[0];
+    const receiptItems = parentFee ? getFeeItems(parentFee) : [];
+    setLastReceipt({
+      receiptNo: p.receiptNo,
+      payment: { ...p, discountAmount: 0 },
+      feeInfo: {
+        feeHead: parentFee?.feeStructure?.name || "Fee",
+        feeItems: receiptItems,
+        installmentNo: parentFee?.installmentNo || 1,
+        totalAmount: parentFee?.totalAmount || 0,
+        discountAmount: 0,
+        netAmount: parentFee?.netAmount || 0,
+        paidAmount: parentFee?.paidAmount || 0,
+        balanceAmount: parentFee?.balanceAmount || 0,
+      },
+      _selectedFeeItems: receiptItems,
+      monthsCovered: null,
+      totalAnnualFee: summary?.totalAmount || 0,
+      totalPaidTillDate: summary?.totalPaid || 0,
+      remainingBalance: summary?.totalBalance || 0,
+      studentInfo: { session: "" },
+      nextDueMonth: null,
+    });
+    setTimeout(() => document.getElementById("print-receipt-btn")?.click(), 100);
+  };
+
+  const inputCls = "w-full px-2.5 py-1.5 border border-gray-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-700 text-sm text-gray-900 dark:text-white focus:ring-2 focus:ring-sky-500 focus:border-sky-500 outline-none disabled:opacity-50";
+  const labelCls = "block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-0.5";
+  const panelCls = "bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700 shadow-sm min-w-0";
+  const panelHead = "flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-700/50 rounded-t-lg";
+  const rowTone: Record<string, string> = {
+    PAID: "bg-green-50 dark:bg-green-950/20",
+    PARTIAL: "bg-amber-50 dark:bg-amber-950/20",
+    OVERDUE: "bg-red-50 dark:bg-red-950/20",
+    PENDING: "",
+  };
+
   const formatDate = (date: string) =>
 
 
@@ -2862,1725 +3027,608 @@ const FeeCollectionPage: React.FC = () => {
 
 
   return (
-
-
-
-
-
-    <div className="p-3 md:p-6 max-w-7xl mx-auto box-border overflow-x-hidden">
-
-
-
-
-
-      {/* Header */}
-
-
-
-
-
-      <div className="mb-6">
-
-
-
-
-
-        <h1 className="text-xl md:text-2xl font-bold text-gray-900 dark:text-white">Fee Collection</h1>
-
-
-
-
-
-        <p className="text-xs md:text-sm text-gray-600 dark:text-gray-400 mt-1">Search by student name, admission number, or class</p>
-
-
-
-
-
+    <div className="p-2 md:p-4 max-w-[1500px] mx-auto box-border overflow-x-hidden">
+      {/* Title bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-sky-700 text-white rounded-lg px-4 py-2.5 mb-3 shadow-sm">
+        <h1 className="text-base md:text-lg font-bold">Fee Management <span className="font-normal text-sky-100 text-sm">/ Fee Collection</span></h1>
+        {student && summary && (
+          <span className="text-xs md:text-sm text-sky-50">
+            {student.name} &middot; Sr No {student.admissionNo} &middot; Balance <strong>{formatCurrency(summary.totalBalance)}</strong>
+          </span>
+        )}
       </div>
 
-
-
-
-
-
-
-
-
-
-
-      {/* Search Bar / Filters */}
-
-
-
-
-
-      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 p-4 mb-6">
-
-
-
-
-
-        {/* Row 1: Text Search */}
-
-
-
-
-
-        <div className="flex flex-col sm:flex-row gap-3 mb-4">
-
-
-
-
-
-          <input
-
-
-
-
-
-            type="text"
-
-
-
-
-
-            value={searchQuery}
-
-
-
-
-
-            onChange={(e) => setSearchQuery(e.target.value)}
-
-
-
-
-
-            onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-
-
-
-
-
-            placeholder="Search by Name, Admission No..."
-
-
-
-
-
-            className="flex-1 px-4 py-2.5 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 outline-none"
-
-
-
-
-
-          />
-
-
-
-
-
-          <button
-
-
-
-
-
-            id="fee-search-btn"
-
-
-
-
-
-            onClick={handleSearch}
-
-
-
-
-
-            disabled={loading}
-
-
-
-
-
-            className="w-full sm:w-auto px-6 py-2.5 bg-primary-600 text-white rounded-xl hover:bg-primary-700 disabled:opacity-50 font-semibold text-sm transition-all shadow-sm"
-
-
-
-
-
-          >
-
-
-
-
-
-            {loading ? "Searching..." : "Search"}
-
-
-
-
-
-          </button>
-
-
-
-
-
+      {/* Student search */}
+      <div className={`${panelCls} mb-3`}>
+        <div className={panelHead}>
+          <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100">Student Search</h2>
+          <span className="text-[11px] text-gray-500 dark:text-gray-400">Name, Sr No, Father Name, Class, Section me se kisi bhi filter se search karein</span>
         </div>
-
-
-
-
-
-
-
-
-
-
-
-        {/* Row 2: Dropdown Filters */}
-
-
-
-
-
-        <div className="flex flex-col md:flex-row gap-3 items-start md:items-center pt-4 border-t border-gray-100 dark:border-slate-700">
-
-
-
-
-
-          <span className="text-xs text-gray-500 dark:text-gray-400 font-semibold uppercase tracking-wider whitespace-nowrap">Or filter by:</span>
-
-
-
-
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full md:flex-1">
-
-
-
-
-
-            <select
-
-
-
-
-
-              value={selectedClass}
-
-
-
-
-
-              onChange={(e) => { setSelectedClass(e.target.value); setSelectedSection(""); }}
-
-
-
-
-
-              className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-700 text-sm text-gray-800 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none"
-
-
-
-
-
-            >
-
-
-
-
-
-              <option value="">Select Class</option>
-
-
-
-
-
+        <form
+          onSubmit={(e) => { e.preventDefault(); handleAdvancedSearch(); }}
+          className="p-3 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 items-end"
+        >
+          <div>
+            <label className={labelCls}>Student Name</label>
+            <input className={inputCls} value={filters.name} onChange={(e) => setFilters({ ...filters, name: e.target.value })} placeholder="e.g. Rahul" />
+          </div>
+          <div>
+            <label className={labelCls}>Sr No / Adm No</label>
+            <input className={inputCls} value={filters.srNo} onChange={(e) => setFilters({ ...filters, srNo: e.target.value })} placeholder="e.g. 2045" />
+          </div>
+          <div>
+            <label className={labelCls}>Father Name</label>
+            <input className={inputCls} value={filters.fatherName} onChange={(e) => setFilters({ ...filters, fatherName: e.target.value })} placeholder="e.g. Ramesh" />
+          </div>
+          <div>
+            <label className={labelCls}>Class</label>
+            <select className={inputCls} value={selectedClass} onChange={(e) => { setSelectedClass(e.target.value); setSelectedSection(""); }}>
+              <option value="">All Classes</option>
               {classes.map((c) => (
-
-
-
-
-
                 <option key={c.id} value={c.id}>{c.name}</option>
-
-
-
-
-
               ))}
-
-
-
-
-
             </select>
-
-
-
-
-
-            <select
-
-
-
-
-
-              value={selectedSection}
-
-
-
-
-
-              onChange={(e) => setSelectedSection(e.target.value)}
-
-
-
-
-
-              disabled={!selectedClass}
-
-
-
-
-
-              className="w-full px-3 py-2 border border-gray-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-700 text-sm text-gray-800 dark:text-white focus:ring-2 focus:ring-primary-500 outline-none disabled:opacity-50"
-
-
-
-
-
-            >
-
-
-
-
-
-              <option value="">All Sections</option>
-
-
-
-
-
-              {sections.map((s) => (
-
-
-
-
-
-                <option key={s.id} value={s.id}>{s.name}</option>
-
-
-
-
-
-              ))}
-
-
-
-
-
-            </select>
-
-
-
-
-
           </div>
-
-
-
-
-
-          <button
-
-
-
-
-
-            onClick={handleFilterSearch}
-
-
-
-
-
-            disabled={loading || !selectedClass}
-
-
-
-
-
-            className="w-full md:w-auto px-6 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 disabled:opacity-50 text-sm font-semibold transition-all shadow-sm"
-
-
-
-
-
-          >
-
-
-
-
-
-            {loading ? "..." : "Go"}
-
-
-
-
-
-          </button>
-
-
-
-
-
-        </div>
-
-
-
-
-
+          <div>
+            <label className={labelCls}>Section</label>
+            <select className={inputCls} value={selectedSection} onChange={(e) => setSelectedSection(e.target.value)} disabled={!selectedClass}>
+              <option value="">All Sections</option>
+              {sections.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-2">
+            <button
+              id="fee-search-btn"
+              type="submit"
+              disabled={loading}
+              className="flex-1 px-4 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-md text-sm font-semibold disabled:opacity-50"
+            >
+              {loading ? "Searching..." : "Search"}
+            </button>
+            <button type="button" onClick={resetFilters} className="px-3 py-1.5 border border-gray-300 dark:border-slate-600 rounded-md text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-700">
+              Reset
+            </button>
+          </div>
+        </form>
       </div>
 
-
-
-
-
-
-
-
-
-
-
-      {!loading && searchQuery.trim().length >= 3 && !student && searchResults.length === 0 && (
-
-
-
-
-
-        <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 rounded-xl p-3 text-center mb-6">
-
-
-
-
-
-          <p className="text-red-600 dark:text-red-400 text-sm font-medium">❌ Student not found</p>
-
-
-
-
-
-        </div>
-
-
-
-
-
-      )}
-
-
-
-
-
-
-
-
-
-
-
-      {/* Multiple Results Found */}
-
-
-
-
-
+      {/* Search results */}
       {searchResults.length > 0 && !student && (
-
-
-
-
-
-        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 p-4 mb-6">
-
-
-
-
-
-          <h3 className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-3">
-
-
-
-
-
-            Found {searchResults.length} students — select one:
-
-
-
-
-
-          </h3>
-
-
-
-
-
-          <div className="w-full overflow-x-auto scrollbar-thin">
-
-
-
-
-
-            <table className="w-full min-w-[600px] text-sm">
-
-
-
-
-
-              <thead>
-
-
-
-
-
-                <tr className="bg-gray-50 dark:bg-slate-700 text-gray-600 dark:text-gray-300 font-semibold text-left">
-
-
-
-
-
-                  <th className="px-3 py-2">Adm No</th>
-
-
-
-
-
-                  <th className="px-3 py-2">Student Name</th>
-
-
-
-
-
-                  <th className="px-3 py-2">Father Name</th>
-
-
-
-
-
-                  <th className="px-3 py-2">Class</th>
-
-
-
-
-
-                  <th className="px-3 py-2">Section</th>
-
-
-
-
-
-                  <th className="px-3 py-2 text-center">Action</th>
-
-
-
-
-
-                </tr>
-
-
-
-
-
-              </thead>
-
-
-
-
-
-              <tbody className="divide-y divide-gray-100 dark:divide-slate-700">
-
-
-
-
-
-                {searchResults.map((s: any) => (
-
-
-
-
-
-                  <tr key={s.enrollmentId} className="hover:bg-primary-50 dark:hover:bg-slate-700/50">
-
-
-
-
-
-                    <td className="px-3 py-2 font-mono text-xs dark:text-white">{s.admissionNo}</td>
-
-
-
-
-
-                    <td className="px-3 py-2 font-semibold dark:text-white">{s.name}</td>
-
-
-
-
-
-                    <td className="px-3 py-2 text-gray-600 dark:text-gray-400">{s.fatherName}</td>
-
-
-
-
-
-                    <td className="px-3 py-2 dark:text-gray-400">{s.className}</td>
-
-
-
-
-
-                    <td className="px-3 py-2 dark:text-gray-400">{s.sectionName}</td>
-
-
-
-
-
-                    <td className="px-3 py-2 text-center">
-
-
-
-
-
-                      <button
-
-
-
-
-
-                        onClick={() => { setSearchResults([]); handleSearchByEnrollment(s.enrollmentId); }}
-
-
-
-
-
-                        className="px-3 py-1 bg-primary-600 text-white text-xs font-bold rounded-lg hover:bg-primary-700"
-
-
-
-
-
-                      >
-
-
-
-
-
-                        View
-
-
-
-
-
-                      </button>
-
-
-
-
-
-                    </td>
-
-
-
-
-
-                  </tr>
-
-
-
-
-
-                ))}
-
-
-
-
-
-              </tbody>
-
-
-
-
-
-            </table>
-
-
-
-
-
+        <div className={`${panelCls} mb-3`}>
+          <div className={panelHead}>
+            <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100">
+              {filteredResults.length === searchResults.length
+                ? `${searchResults.length} students mile — ek chunein`
+                : `${filteredResults.length} / ${searchResults.length} students`}
+            </h3>
+            <input
+              value={resultFilter}
+              onChange={(e) => setResultFilter(e.target.value)}
+              placeholder="In results me filter karein..."
+              className={`${inputCls} sm:w-64`}
+            />
           </div>
-
-
-
-
-
+          <div className="max-h-[440px] overflow-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead className="sticky top-0 bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 text-xs text-left">
+                <tr>
+                  <th className="px-3 py-2">Sr No</th>
+                  <th className="px-3 py-2">Student Name</th>
+                  <th className="px-3 py-2">Father Name</th>
+                  <th className="px-3 py-2">Class</th>
+                  <th className="px-3 py-2">Section</th>
+                  <th className="px-3 py-2 text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-slate-700">
+                {filteredResults.map((s: any) => (
+                  <tr
+                    key={s.enrollmentId}
+                    onClick={() => { setSearchResults([]); handleSearchByEnrollment(s.enrollmentId); }}
+                    className="cursor-pointer hover:bg-sky-50 dark:hover:bg-slate-700/50"
+                  >
+                    <td className="px-3 py-2 font-mono text-xs text-gray-800 dark:text-gray-200">{s.admissionNo}</td>
+                    <td className="px-3 py-2 font-semibold text-gray-900 dark:text-white">{s.name}</td>
+                    <td className="px-3 py-2 text-gray-600 dark:text-gray-400">{s.fatherName}</td>
+                    <td className="px-3 py-2 text-gray-600 dark:text-gray-400">{s.className}</td>
+                    <td className="px-3 py-2 text-gray-600 dark:text-gray-400">{s.sectionName}</td>
+                    <td className="px-3 py-2 text-center">
+                      <span className="px-3 py-1 bg-sky-600 text-white text-xs font-bold rounded">Open</span>
+                    </td>
+                  </tr>
+                ))}
+                {filteredResults.length === 0 && (
+                  <tr><td colSpan={6} className="px-3 py-6 text-center text-gray-500">Koi match nahi</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
-
-
-
-
-
       )}
-
-
-
-
-
-
-
-
-
-
 
       {student && currentEnr && classStudents.length > 1 && (
-            <StudentNavBar
-              className="mb-4"
-              students={classStudents.map((s: any) => ({ id: s.enrollmentId, name: s.name, hint: s.admissionNo || undefined }))}
-              currentId={currentEnr}
-              onChange={(enr) => handleSearchByEnrollment(enr)}
-            />
-          )}
-          {/* Student Info Card */}
+        <StudentNavBar
+          className="mb-3"
+          students={classStudents.map((s: any) => ({ id: s.enrollmentId, name: s.name, hint: s.admissionNo || undefined }))}
+          currentId={currentEnr}
+          onChange={(enr) => handleSearchByEnrollment(enr)}
+        />
+      )}
 
+      {/* Success banner */}
+      {lastReceipt && (
+        <div className="bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-900 rounded-lg px-4 py-2.5 mb-3 flex flex-col sm:flex-row gap-2 items-start sm:items-center justify-between">
+          <div>
+            <p className="text-green-800 dark:text-green-300 font-bold text-sm">Payment Successful &middot; Receipt No: {lastReceipt.receiptNo}</p>
+            <p className="text-green-700 dark:text-green-400 text-xs">Amount: {formatCurrency(lastReceipt.payment.amount)} via {lastReceipt.payment.method}</p>
+          </div>
+          <div className="flex gap-2">
+            <button id="print-receipt-btn" onClick={handlePrintReceipt} className="px-4 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-md text-xs font-bold">
+              Print Receipt
+            </button>
+            <button onClick={() => setLastReceipt(null)} className="px-3 py-1.5 border border-green-300 text-green-800 dark:text-green-300 rounded-md text-xs">Close</button>
+          </div>
+        </div>
+      )}
 
-
-
+      {!student && searchResults.length === 0 && !loading && (
+        <div className="text-center text-sm text-gray-500 dark:text-gray-400 py-10 border border-dashed border-gray-300 dark:border-slate-600 rounded-lg">
+          Upar filter bhar kar student search karein. Ek hi student mila to uski fee seedha khul jayegi.
+        </div>
+      )}
+      {loading && !student && (
+        <div className="text-center text-sm text-gray-500 py-10">Loading...</div>
+      )}
 
       {student && (
-
-
-
-
-
-        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 p-4 md:p-5 mb-6">
-
-
-
-
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-
-
-
-
-
-            <div>
-
-
-
-
-
-              <p className="text-xs text-gray-400 uppercase font-semibold tracking-wider">Student Name</p>
-
-
-
-
-
-              <p className="font-bold text-gray-900 dark:text-white mt-0.5 text-sm md:text-base">{student.name}</p>
-
-
-
-
-
-            </div>
-
-
-
-
-
-            <div>
-
-
-
-
-
-              <p className="text-xs text-gray-400 uppercase font-semibold tracking-wider">Admission No</p>
-
-
-
-
-
-              <p className="font-bold text-gray-900 dark:text-white mt-0.5 text-sm md:text-base font-mono">{student.admissionNo}</p>
-
-
-
-
-
-            </div>
-
-
-
-
-
-            <div>
-
-
-
-
-
-              <p className="text-xs text-gray-400 uppercase font-semibold tracking-wider">Class & Section</p>
-
-
-
-
-
-              <p className="font-bold text-gray-900 dark:text-white mt-0.5 text-sm md:text-base">{student.class} - {student.section}</p>
-
-
-
-
-
-            </div>
-
-
-
-
-
-            <div>
-
-
-
-
-
-              <p className="text-xs text-gray-400 uppercase font-semibold tracking-wider">Father's Name</p>
-
-
-
-
-
-              <p className="font-bold text-gray-900 dark:text-white mt-0.5 text-sm md:text-base">{student.fatherName}</p>
-
-
-
-
-
-            </div>
-
-
-
-
-
-          </div>
-
-
-
-
-
-
-
-
-
-
-
-          {summary && (
-
-
-
-
-
-            <div className="mt-5 pt-4 border-t border-gray-100 dark:border-slate-700 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-
-
-
-
-
-              <div className="text-center p-2.5 bg-gray-50 dark:bg-slate-700/40 rounded-xl">
-
-
-
-
-
-                <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400">Total</p>
-
-
-
-
-
-                <p className="font-bold text-sm md:text-base text-gray-900 dark:text-white mt-0.5">{formatCurrency(summary.totalAmount)}</p>
-
-
-
-
-
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 mb-3">
+          {/* ═════ LEFT: Fee Payment + Details ═════ */}
+          <div className="lg:col-span-5 space-y-3 min-w-0">
+            <div className={panelCls}>
+              <div className={panelHead}>
+                <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100">Fee Payment</h2>
+                <div className="flex gap-2">
+                  {fees.length > 0 && (summary?.totalBalance || 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => { setAutoPay({ amount: "", method: "CASH", reference: "", remarks: "" }); setAutoPreview(null); setAutoPreviewErr(""); }}
+                      className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded"
+                      title="Koi bhi amount — purane mahino se apne aap baant dega"
+                    >
+                      Any Amount Pay
+                    </button>
+                  )}
+                  <button type="button" onClick={closeStudent} className="px-3 py-1 border border-gray-300 dark:border-slate-600 text-xs rounded text-gray-700 dark:text-gray-200">
+                    Close
+                  </button>
+                </div>
               </div>
-
-
-
-
-
-              <div className="text-center p-2.5 bg-gray-50 dark:bg-slate-700/40 rounded-xl">
-
-
-
-
-
-                <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400">Discount</p>
-
-
-
-
-
-                <p className="font-bold text-sm md:text-base text-purple-600 dark:text-purple-400 mt-0.5">{formatCurrency(summary.totalDiscount)}</p>
-
-
-
-
-
-              </div>
-
-
-
-
-
-              <div className="text-center p-2.5 bg-gray-50 dark:bg-slate-700/40 rounded-xl">
-
-
-
-
-
-                <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400">Fine</p>
-
-
-
-
-
-                <p className="font-bold text-sm md:text-base text-red-600 dark:text-red-400 mt-0.5">{formatCurrency(summary.totalFine)}</p>
-
-
-
-
-
-              </div>
-
-
-
-
-
-              <div className="text-center p-2.5 bg-gray-50 dark:bg-slate-700/40 rounded-xl">
-
-
-
-
-
-                <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400">Net</p>
-
-
-
-
-
-                <p className="font-bold text-sm md:text-base text-gray-900 dark:text-white mt-0.5">{formatCurrency(summary.totalNet)}</p>
-
-
-
-
-
-              </div>
-
-
-
-
-
-              <div className="text-center p-2.5 bg-green-50 dark:bg-green-950/20 rounded-xl border border-green-100 dark:border-green-900/40">
-
-
-
-
-
-                <p className="text-[11px] font-semibold text-green-600 dark:text-green-400">Paid</p>
-
-
-
-
-
-                <p className="font-bold text-sm md:text-base text-green-700 dark:text-green-400 mt-0.5">{formatCurrency(summary.totalPaid)}</p>
-
-
-
-
-
-              </div>
-
-
-
-
-
-              <div className="text-center p-2.5 bg-red-50 dark:bg-red-950/20 rounded-xl border border-red-100 dark:border-red-900/40">
-
-
-
-
-
-                <p className="text-[11px] font-semibold text-red-600 dark:text-red-400">Balance</p>
-
-
-
-
-
-                <p className="font-bold text-sm md:text-base text-red-700 dark:text-red-400 mt-0.5">{formatCurrency(summary.totalBalance)}</p>
-
-
-
-
-
-              </div>
-
-
-
-
-
-            </div>
-
-
-
-
-
-          )}
-
-
-
-
-
-        </div>
-
-
-
-
-
-      )}
-
-
-
-
-
-
-
-
-
-
-
-      {/* Assign Fees Empty Block */}
-
-
-
-
-
-      {student && fees.length === 0 && !loading && (
-
-
-
-
-
-        <div className="bg-yellow-50 dark:bg-yellow-950/20 border border-yellow-200 dark:border-yellow-900/60 rounded-xl p-6 text-center mb-6">
-
-
-
-
-
-          <p className="text-yellow-800 dark:text-yellow-400 mb-3 font-medium">No fees assigned for this student yet.</p>
-
-
-
-
-
-          <button onClick={handleAssignFees} disabled={assigning} className="px-6 py-2.5 bg-yellow-600 text-white rounded-xl hover:bg-yellow-700 disabled:opacity-50 font-bold text-sm">
-
-
-
-
-
-            {assigning ? "Assigning..." : "Assign Fees"}
-
-
-
-
-
-          </button>
-
-
-
-
-
-        </div>
-
-
-
-
-
-      )}
-
-
-
-
-
-
-
-
-
-
-
-      {/* Fee Layout Table */}
-
-
-
-
-
-      {/* Auto-split: pay any amount (e.g. Rs 5000 against Rs 500/month) */}
-      {fees.length > 0 && student && (summary?.totalBalance || 0) > 0 && (
-        <div className="mb-3 flex flex-col sm:flex-row sm:items-center gap-2 justify-between rounded-xl border border-indigo-200 bg-indigo-50 dark:bg-indigo-950/30 dark:border-indigo-900 px-4 py-3">
-          <p className="text-sm text-indigo-900 dark:text-indigo-200">
-            <strong>Koi bhi amount jama karein</strong> — ERP use apne aap purane mahino se installment me baant dega.
-          </p>
-          <button
-            type="button"
-            onClick={() => { setAutoPay({ amount: "", method: "CASH", reference: "", remarks: "" }); setAutoPreview(null); setAutoPreviewErr(""); }}
-            className="shrink-0 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-lg shadow-sm"
-          >
-            💰 Any Amount Pay
-          </button>
-        </div>
-      )}
-
-      {fees.length > 0 && (
-
-
-
-
-
-        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 overflow-hidden mb-6">
-
-
-
-
-
-          <div className="w-full overflow-x-auto scrollbar-thin">
-
-
-
-
-
-            <table className="min-w-[1000px] w-full divide-y divide-gray-200 dark:divide-slate-700">
-
-
-
-
-
-              <thead className="bg-gray-50 dark:bg-slate-700">
-
-
-
-
-
-                <tr className="text-gray-500 dark:text-gray-300 text-xs font-semibold uppercase tracking-wider text-left">
-
-
-
-
-
-                  <th className="px-4 py-3 w-[5%]">#</th>
-
-
-
-
-
-                  <th className="px-4 py-3 w-[25%]">Fee Head</th>
-
-
-
-
-
-                  <th className="px-4 py-3 w-[12%]">Due Date</th>
-
-
-
-
-
-                  <th className="px-4 py-3 text-right w-[10%]">Total</th>
-
-
-
-
-
-                  <th className="px-4 py-3 text-right w-[10%]">Discount</th>
-
-
-
-
-
-                  <th className="px-4 py-3 text-right w-[8%]">Fine</th>
-
-
-
-
-
-                  <th className="px-4 py-3 text-right w-[10%]">Net</th>
-
-
-
-
-
-                  <th className="px-4 py-3 text-right w-[10%]">Paid</th>
-
-
-
-
-
-                  <th className="px-4 py-3 text-right w-[10%]">Balance</th>
-
-
-
-
-
-                  <th className="px-4 py-3 text-center w-[10%]">Status</th>
-
-
-
-
-
-                  <th className="px-4 py-3 text-center w-[10%]">Action</th>
-
-
-
-
-
-                </tr>
-
-
-
-
-
-              </thead>
-
-
-
-
-
-              <tbody className="divide-y divide-gray-200 dark:divide-slate-700">
-
-
-
-
-
-                {fees.map((fee) => (
-
-
-
-
-
-                  <tr key={fee.id} className="hover:bg-gray-50/80 dark:hover:bg-slate-700/40 text-sm text-gray-900 dark:text-white">
-
-
-
-
-
-                    <td className="px-4 py-3.5 font-medium">{fee.installmentNo}</td>
-
-
-
-
-
-                    <td className="px-4 py-3.5">
-
-
-
-
-
-                      <div>
-
-
-
-
-
-                        <span className="font-bold">{fee.feeStructure?.name || `Installment #${fee.installmentNo}`}</span>
-
-
-
-
-
-                        {fee.items && fee.items.length > 0 && (
-
-
-
-
-
-                          <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-0.5 font-medium">
-
-
-
-
-
-                            {fee.items.map((i) => i.name).join(" • ")}
-
-
-
-
-
-                          </p>
-
-
-
-
-
-                        )}
-
-
-
-
-
+              <div className="p-3">
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs mb-3">
+                  <div><span className="text-gray-500">Name: </span><span className="font-bold text-gray-900 dark:text-white">{student.name}</span></div>
+                  <div><span className="text-gray-500">Sr No: </span><span className="font-bold font-mono text-gray-900 dark:text-white">{student.admissionNo}</span></div>
+                  <div><span className="text-gray-500">Father: </span><span className="font-semibold text-gray-900 dark:text-white">{student.fatherName}</span></div>
+                  <div><span className="text-gray-500">Class: </span><span className="font-semibold text-gray-900 dark:text-white">{student.class}{student.section ? ` - ${student.section}` : ""}</span></div>
+                  {student.rollNumber && <div><span className="text-gray-500">Roll No: </span><span className="font-semibold text-gray-900 dark:text-white">{student.rollNumber}</span></div>}
+                  {student.phone && <div><span className="text-gray-500">Phone: </span><span className="font-semibold text-gray-900 dark:text-white">{student.phone}</span></div>}
+                </div>
+                {summary && (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { label: "Total Fees", value: summary.totalNet, cls: "bg-green-600" },
+                      { label: "Paid", value: summary.totalPaid, cls: "bg-teal-600" },
+                      { label: "Current Due", value: currentDue, cls: "bg-sky-600" },
+                      { label: "Discount", value: summary.totalDiscount, cls: "bg-purple-600" },
+                      { label: "Fine", value: summary.totalFine, cls: "bg-orange-500" },
+                      { label: "Total Balance", value: summary.totalBalance, cls: "bg-red-600" },
+                    ].map((c) => (
+                      <div key={c.label} className={`${c.cls} text-white rounded px-2 py-1.5`}>
+                        <p className="text-[10px] opacity-90 leading-tight">{c.label}</p>
+                        <p className="text-sm font-bold leading-tight">{formatCurrency(c.value)}</p>
                       </div>
-
-
-
-
-
-                    </td>
-
-
-
-
-
-                    <td className="px-4 py-3.5 text-gray-600 dark:text-gray-400 font-medium">{formatDate(fee.dueDate)}</td>
-
-
-
-
-
-                    <td className="px-4 py-3.5 text-right font-semibold">{formatCurrency(fee.totalAmount)}</td>
-
-
-
-
-
-                    <td className="px-4 py-3.5 text-right font-semibold text-purple-600 dark:text-purple-400">
-
-
-
-
-
-                      {fee.discountAmount > 0 ? formatCurrency(fee.discountAmount) : "-"}
-
-
-
-
-
-                    </td>
-
-
-
-
-
-                    <td className="px-4 py-3.5 text-right font-semibold text-red-600 dark:text-red-400">
-
-
-
-
-
-                      {fee.fineAmount > 0 ? formatCurrency(fee.fineAmount) : "-"}
-
-
-
-
-
-                    </td>
-
-
-
-
-
-                    <td className="px-4 py-3.5 text-right font-bold">{formatCurrency(fee.netAmount)}</td>
-
-
-
-
-
-                    <td className="px-4 py-3.5 text-right font-semibold text-green-600 dark:text-green-400">{formatCurrency(fee.paidAmount)}</td>
-
-
-
-
-
-                    <td className="px-4 py-3.5 text-right font-bold text-red-600 dark:text-red-400">{formatCurrency(fee.balanceAmount)}</td>
-
-
-
-
-
-                    <td className="px-4 py-3.5 text-center">
-
-
-
-
-
-                      <span className={`inline-flex px-2 py-0.5 text-xs font-bold rounded-full ${statusColors[fee.status]}`}>
-
-
-
-
-
-                        {fee.status}
-
-
-
-
-
-                      </span>
-
-
-
-
-
-                    </td>
-
-
-
-
-
-                    <td className="px-4 py-3.5 text-center">
-
-
-
-
-
-                      {(fee.status === "PENDING" || fee.status === "PARTIAL" || fee.status === "OVERDUE") && (
-
-
-
-
-
-                        <button onClick={() => openPaymentModal(fee)} className="px-4 py-1 bg-primary-600 text-white text-xs font-bold rounded-lg hover:bg-primary-700 shadow-sm">
-
-
-
-
-
-                          Pay
-
-
-
-
-
-                        </button>
-
-
-
-
-
-                      )}
-
-
-
-
-
-                    </td>
-
-
-
-
-
-                  </tr>
-
-
-
-
-
-                ))}
-
-
-
-
-
-              </tbody>
-
-
-
-
-
-            </table>
-
-
-
-
-
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {fees.length > 0 && (
+              <div className={panelCls}>
+                <div className={panelHead}>
+                  <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100">
+                    Details <span className="ml-1 text-[11px] font-normal text-gray-500">{dueOrdered.length} baki installment</span>
+                  </h2>
+                  <div className="flex items-center gap-2">
+                    {(selectedFeeIds.length > 0 || payAmount) && (
+                      <button type="button" onClick={() => { setSelectedFeeIds([]); setPayAmount(""); }} className="text-xs text-gray-500 hover:underline">Clear</button>
+                    )}
+                    <div className="flex items-center border border-gray-300 dark:border-slate-600 rounded overflow-hidden">
+                      <span className="px-1.5 py-1 text-xs text-gray-500 bg-gray-50 dark:bg-slate-700">Rs</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={payAmount}
+                        onChange={(e) => onPayAmountChange(e.target.value)}
+                        placeholder="Amount"
+                        className="w-24 px-1.5 py-1 text-xs font-bold bg-white dark:bg-slate-800 text-gray-900 dark:text-white outline-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={paySelected}
+                      disabled={payAmt <= 0 || allocIds.length === 0 || excessAmount > 0}
+                      className="px-3 py-1 bg-orange-500 hover:bg-orange-600 disabled:opacity-40 text-white text-xs font-bold rounded"
+                    >
+                      Pay {payAmt > 0 ? formatCurrency(payAmt) : "Selected"}
+                    </button>
+                  </div>
+                </div>
+                <p className="px-3 pt-2 text-[11px] text-gray-500 dark:text-gray-400">
+                  Mahine par tick karein ya amount daalein — sabse purane baki mahine se jama hoga.
+                </p>
+                {payAmt > 0 && allocIds.length > 0 && (
+                  <div className="mx-3 mt-2 rounded border border-orange-200 bg-orange-50 dark:bg-orange-950/20 dark:border-orange-900 px-3 py-2 text-xs text-gray-800 dark:text-gray-100 space-y-0.5">
+                    {fullAlloc.length > 0 && (
+                      <p>
+                        <span className="font-bold text-green-700 dark:text-green-400">Full paid: </span>
+                        {monthLabel(fullAlloc[0].dueDate)}{fullAlloc.length > 1 ? ` se ${monthLabel(fullAlloc[fullAlloc.length - 1].dueDate)}` : ""} ({fullAlloc.length} mahine)
+                      </p>
+                    )}
+                    {partialAlloc && (
+                      <p>
+                        <span className="font-bold text-amber-700 dark:text-amber-400">Partial: </span>
+                        {monthLabel(partialAlloc.dueDate)} — {formatCurrency(allocation[partialAlloc.id].paidNow)} jama, {formatCurrency(allocation[partialAlloc.id].after)} baki rahega
+                      </p>
+                    )}
+                    {lastAllocFee && (
+                      <p className="text-gray-600 dark:text-gray-300">
+                        Payment yahan tak: <strong>{monthLabel(lastAllocFee.dueDate)}</strong> &middot; Iske baad kul baki {formatCurrency(Math.max(0, (summary?.totalBalance || 0) - payAmt))}
+                      </p>
+                    )}
+                    {excessAmount > 0 && <p className="text-red-600 font-semibold">Amount kul baki se {formatCurrency(excessAmount)} zyada hai</p>}
+                  </div>
+                )}
+                <div className="max-h-[460px] overflow-auto p-2">
+                  <table className="w-full text-xs">
+                    <thead className="sticky top-0 bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 text-left">
+                      <tr>
+                        <th className="px-2 py-1.5 w-8"></th>
+                        <th className="px-2 py-1.5 w-8">#</th>
+                        <th className="px-2 py-1.5">Title</th>
+                        <th className="px-2 py-1.5">Details</th>
+                        <th className="px-2 py-1.5 text-center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {fees.map((fee) => {
+                        const payable = fee.balanceAmount > 0;
+                        const alloc = allocation[fee.id];
+                        const checked = !!alloc;
+                        return (
+                          <tr
+                            key={fee.id}
+                            className={`border-b border-gray-100 dark:border-slate-700 text-gray-900 dark:text-gray-100 ${rowTone[fee.status] || ""} ${alloc ? (alloc.full ? "ring-1 ring-inset ring-green-500" : "ring-2 ring-inset ring-amber-500") : ""}`}
+                          >
+                            <td className="px-2 py-1.5">
+                              <input
+                                type="checkbox"
+                                disabled={!payable}
+                                checked={checked || fee.status === "PAID"}
+                                onChange={() => toggleFeeSelect(fee)}
+                                className="w-3.5 h-3.5 accent-orange-500"
+                              />
+                            </td>
+                            <td className="px-2 py-1.5 text-gray-500">{fee.installmentNo}</td>
+                            <td className="px-2 py-1.5">
+                              <button type="button" onClick={() => setExpandedFeeId(fee.id)} className="font-semibold text-left hover:underline">
+                                {fee.feeStructure?.name || `Installment #${fee.installmentNo}`}
+                              </button>
+                              <span className="block text-[10px] text-gray-500">{formatDate(fee.dueDate)}</span>
+                            </td>
+                            <td className="px-2 py-1.5 whitespace-nowrap">
+                              Payable = {fee.netAmount}
+                              {fee.paidAmount > 0 && <>, Paid = <span className="text-green-700 dark:text-green-400 font-semibold">{fee.paidAmount}</span></>}
+                              {fee.balanceAmount > 0 && <>, Due = <span className="text-red-600 dark:text-red-400 font-semibold">{fee.balanceAmount}</span></>}
+                              {alloc && (
+                                <span className={`block mt-0.5 text-[10px] font-bold ${alloc.full ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400"}`}>
+                                  {alloc.full ? `FULL — ${alloc.paidNow} jama` : `PARTIAL — ${alloc.paidNow} jama, ${alloc.after} baki`}
+                                  {fee.id === lastAllocId ? " · yahan tak" : ""}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-2 py-1.5 text-center">
+                              <span className={`inline-flex px-1.5 py-0.5 text-[10px] font-bold rounded ${statusColors[fee.status]}`}>{fee.status}</span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
 
-
-
-
-
-        </div>
-
-
-
-
-
-      )}
-
-
-
-
-
-
-
-
-
-
-
-      {/* Payment History Log */}
-
-
-
-
-
-      {student && fees.some(f => f.payments?.length > 0) && (
-
-
-
-
-
-        <div className="bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 p-4 mb-6">
-
-
-
-
-
-          <h3 className="text-sm font-bold text-gray-800 dark:text-white mb-3">📋 Payment History</h3>
-
-
-
-
-
-          <div className="w-full overflow-x-auto scrollbar-thin">
-
-
-
-
-
-            <table className="w-full min-w-[500px] text-xs">
-
-
-
-
-
-              <thead>
-
-
-
-
-
-                <tr className="bg-gray-50 dark:bg-slate-700 text-gray-600 dark:text-gray-300 font-semibold text-left">
-
-
-
-
-
-                  <th className="px-3 py-2">#</th>
-
-
-
-
-
-                  <th className="px-3 py-2">Receipt No</th>
-
-
-
-
-
-                  <th className="px-3 py-2">Date</th>
-
-
-
-
-
-                  <th className="px-3 py-2 text-right">Amount</th>
-
-
-
-
-
-                  <th className="px-3 py-2">Method</th>
-
-
-
-
-
-                  <th className="px-3 py-2 text-center">Print</th>
-
-
-
-
-
-                </tr>
-
-
-
-
-
-              </thead>
-
-
-
-
-
-              <tbody className="divide-y divide-gray-100 dark:divide-slate-700">
-
-
-
-
-
-                {fees.flatMap(f => f.payments || []).sort((a, b) => new Date(b.paymentDate).getTime() - new Date(a.paymentDate).getTime()).map((p, idx) => (
-
-
-
-
-
-                  <tr key={p.id} className="hover:bg-gray-50/50 dark:hover:bg-slate-700/30">
-
-
-
-
-
-                    <td className="px-3 py-2 text-gray-500">{idx + 1}</td>
-
-
-
-
-
-                    <td className="px-3 py-2 font-bold dark:text-white">{p.receiptNo}</td>
-
-
-
-
-
-                    <td className="px-3 py-2 text-gray-600 dark:text-gray-400">{new Date(p.paymentDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</td>
-
-
-
-
-
-                    <td className="px-3 py-2 text-right font-bold text-green-600 dark:text-green-400">{formatCurrency(p.amount)}</td>
-
-
-
-
-
-                    <td className="px-3 py-2 text-gray-600 dark:text-gray-400 font-medium">{p.method}</td>
-
-
-
-
-
-                    <td className="px-3 py-2 text-center">
-
-
-
-
-
-                      <button onClick={() => {
-                        // Find the specific installment this payment belongs to
-                        const parentFee = fees.find((f: any) => f.payments?.some((pay: any) => pay.id === p.id)) || fees[0];
-                        const receiptItems = parentFee?.items?.map((i: any) => ({ name: i.name, amount: i.amount }))
-                          || parentFee?.feeStructure?.items?.map((i: any) => ({ name: i.feeHead?.name || "Fee", amount: i.amount || 0 }))
-                          || [];
-                        setLastReceipt({
-                          receiptNo: p.receiptNo,
-                          payment: { ...p, discountAmount: 0 },
-                          feeInfo: {
-                            feeHead: parentFee?.feeStructure?.name || "Fee",
-                            feeItems: receiptItems,
-                            installmentNo: parentFee?.installmentNo || 1,
-                            totalAmount: parentFee?.totalAmount || 0,
-                            discountAmount: 0,
-                            netAmount: parentFee?.netAmount || 0,
-                            paidAmount: parentFee?.paidAmount || 0,
-                            balanceAmount: parentFee?.balanceAmount || 0,
-                          },
-                          _selectedFeeItems: receiptItems,
-                          monthsCovered: null,
-                          totalAnnualFee: summary?.totalAmount || 0,
-                          totalPaidTillDate: summary?.totalPaid || 0,
-                          remainingBalance: summary?.totalBalance || 0,
-                          studentInfo: { session: "" },
-                          nextDueMonth: null,
-                        });
-                        setTimeout(() => document.getElementById("print-receipt-btn")?.click(), 100);
-
-
-
-
-                      }} className="text-primary-600 hover:text-primary-800 font-bold text-sm">🖨️</button>
-                      {isSplitReceipt(p) && (
-                        <button onClick={() => printCombinedReceipt(p.receiptNo)} title="Ek saath jama poori payment ki ek receipt" className="ml-2 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold">Poori Receipt</button>
+          {/* ═════ RIGHT: Fee Structure + History ═════ */}
+          <div className="lg:col-span-7 space-y-3 min-w-0">
+            {payAmt > 0 && allocIds.length > 0 && (
+              <div className="bg-white dark:bg-slate-800 rounded-lg border-2 border-orange-400 shadow-sm min-w-0 lg:sticky lg:top-2 z-10">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-orange-500 text-white rounded-t-md">
+                  <h2 className="text-sm font-bold">Payment Summary</h2>
+                  <span className="text-xs">
+                    {allocIds.length} mahine &middot; {firstAllocFee ? monthLabel(firstAllocFee.dueDate) : ""}
+                    {lastAllocFee && lastAllocFee.id !== firstAllocFee?.id ? ` se ${monthLabel(lastAllocFee.dueDate)}` : ""}
+                  </span>
+                </div>
+                <div className="p-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="max-h-56 overflow-auto border border-gray-200 dark:border-slate-700 rounded">
+                    <table className="w-full text-xs">
+                      <thead className="sticky top-0 bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300">
+                        <tr>
+                          <th className="text-left px-2 py-1">Month</th>
+                          <th className="text-right px-2 py-1">Baki tha</th>
+                          <th className="text-right px-2 py-1">Ab jama</th>
+                          <th className="text-right px-2 py-1">Baad me</th>
+                        </tr>
+                      </thead>
+                      <tbody className="text-gray-900 dark:text-gray-100">
+                        {dueOrdered.filter((f) => allocation[f.id]).map((f) => {
+                          const a = allocation[f.id];
+                          return (
+                            <tr key={f.id} className={`border-t border-gray-100 dark:border-slate-700 ${a.full ? "" : "bg-amber-50 dark:bg-amber-950/20"}`}>
+                              <td className="px-2 py-1">
+                                {monthLabel(f.dueDate)}
+                                <span className={`ml-1 text-[9px] font-bold ${a.full ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400"}`}>{a.full ? "FULL" : "PARTIAL"}</span>
+                              </td>
+                              <td className="px-2 py-1 text-right">{formatCurrency(f.balanceAmount)}</td>
+                              <td className="px-2 py-1 text-right font-bold">{formatCurrency(a.paidNow)}</td>
+                              <td className="px-2 py-1 text-right">{formatCurrency(a.after)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="text-xs text-gray-800 dark:text-gray-100">
+                    <div className="space-y-1">
+                      {headBreakdown.map((h) => (
+                        <div key={h.name} className="flex justify-between">
+                          <span>{h.name} <span className="text-gray-500">({formatCurrency(h.amount / h.count)} &times; {h.count})</span></span>
+                          <span className="font-semibold">{formatCurrency(h.amount)}</span>
+                        </div>
+                      ))}
+                      {extraLines.map((l, i) => (
+                        <div key={i} className="flex justify-between">
+                          <span>{l.label}</span>
+                          <span className="font-semibold">{formatCurrency(l.amount)}</span>
+                        </div>
+                      ))}
+                      {sumFine > 0 && (
+                        <div className="flex justify-between text-orange-600"><span>Late Fine</span><span>+ {formatCurrency(sumFine)}</span></div>
                       )}
+                      {sumDiscount > 0 && (
+                        <div className="flex justify-between text-purple-600"><span>Concession / Discount</span><span>- {formatCurrency(sumDiscount)}</span></div>
+                      )}
+                    </div>
+                    <div className="mt-2 pt-2 border-t-2 border-gray-300 dark:border-slate-600 flex justify-between items-baseline">
+                      <span className="text-sm font-bold">Final Payable</span>
+                      <span className="text-xl font-black text-orange-600">{formatCurrency(payAmt)}</span>
+                    </div>
+                    <div className="mt-1 flex justify-between text-gray-600 dark:text-gray-300">
+                      <span>Kul baki (abhi)</span><span>{formatCurrency(summary?.totalBalance || 0)}</span>
+                    </div>
+                    <div className="flex justify-between text-gray-600 dark:text-gray-300">
+                      <span>Payment ke baad baki</span>
+                      <span className="font-semibold text-red-600 dark:text-red-400">{formatCurrency(Math.max(0, (summary?.totalBalance || 0) - payAmt))}</span>
+                    </div>
+                    {excessAmount > 0 && <p className="mt-1 text-red-600 font-semibold">Amount kul baki se {formatCurrency(excessAmount)} zyada hai</p>}
+                    <div className="mt-3 flex gap-2">
+                      <button type="button" onClick={() => { setSelectedFeeIds([]); setPayAmount(""); }} className="px-3 py-1.5 border border-gray-300 dark:border-slate-600 rounded text-xs">Clear</button>
+                      <button
+                        type="button"
+                        onClick={paySelected}
+                        disabled={excessAmount > 0}
+                        className="flex-1 px-3 py-1.5 bg-orange-500 hover:bg-orange-600 disabled:opacity-40 text-white rounded text-sm font-bold"
+                      >
+                        Collect {formatCurrency(payAmt)}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+            {fees.length === 0 && !loading && (
+              <div className="bg-yellow-50 dark:bg-yellow-950/20 border border-yellow-200 dark:border-yellow-900/60 rounded-lg p-6 text-center">
+                <p className="text-yellow-800 dark:text-yellow-400 mb-3 font-medium">Is student ko abhi koi fee assign nahi hai.</p>
+                <button onClick={handleAssignFees} disabled={assigning} className="px-6 py-2 bg-yellow-600 hover:bg-yellow-700 text-white rounded-md disabled:opacity-50 font-bold text-sm">
+                  {assigning ? "Assigning..." : "Assign Fees"}
+                </button>
+              </div>
+            )}
 
+            {fees.length > 0 && (
+              <div className={panelCls}>
+                <div className={panelHead}>
+                  <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100">Fee Structure</h2>
+                  <span className="text-[11px] text-gray-500">+ dabakar fee ki details dekhein</span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-xs">
+                    <thead className="bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 text-left">
+                      <tr>
+                        <th className="px-2 py-1.5 w-8"></th>
+                        <th className="px-2 py-1.5">Title</th>
+                        <th className="px-2 py-1.5 text-right">Payable</th>
+                        <th className="px-2 py-1.5 text-right">Paid</th>
+                        <th className="px-2 py-1.5 text-right">Due</th>
+                        <th className="px-2 py-1.5 text-center">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {fees.map((fee) => {
+                        const open = expandedFeeId === fee.id;
+                        const items = getFeeItems(fee);
+                        const fsAlloc = allocation[fee.id];
+                        return (
+                          <React.Fragment key={fee.id}>
+                            <tr id={`fs-row-${fee.id}`} className={`border-b border-gray-100 dark:border-slate-700 text-gray-900 dark:text-gray-100 ${fsAlloc ? (fsAlloc.full ? "bg-green-50 dark:bg-green-950/20" : "bg-amber-50 dark:bg-amber-950/20") : open ? "bg-sky-50/60 dark:bg-slate-700/40" : ""}`}>
+                              <td className="px-2 py-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedFeeId(open ? null : fee.id)}
+                                  className={`w-6 h-6 rounded text-white font-bold leading-none ${open ? "bg-red-500" : "bg-green-600"}`}
+                                  aria-label={open ? "Details band karein" : "Details dekhein"}
+                                >
+                                  {open ? "−" : "+"}
+                                </button>
+                              </td>
+                              <td className="px-2 py-1.5">
+                                <span className="font-semibold">{fee.feeStructure?.name || `Installment #${fee.installmentNo}`}</span>
+                                <span className={`ml-2 inline-flex px-1.5 py-0.5 text-[10px] font-bold rounded ${statusColors[fee.status]}`}>{fee.status}</span>
+                                {fsAlloc && (
+                                  <span className={`ml-1 inline-flex px-1.5 py-0.5 text-[10px] font-bold rounded text-white ${fsAlloc.full ? "bg-green-600" : "bg-amber-500"}`}>
+                                    {fsAlloc.full ? "FULL" : "PARTIAL"}
+                                  </span>
+                                )}
+                                <span className="block text-[10px] text-gray-500">Due date: {formatDate(fee.dueDate)}</span>
+                              </td>
+                              <td className="px-2 py-1.5 text-right font-semibold">{formatCurrency(fee.netAmount)}</td>
+                              <td className="px-2 py-1.5 text-right text-green-700 dark:text-green-400">{formatCurrency(fee.paidAmount)}{fsAlloc && <span className="block text-[10px] font-bold">+{formatCurrency(fsAlloc.paidNow)} ab</span>}</td>
+                              <td className="px-2 py-1.5 text-right font-bold text-red-600 dark:text-red-400">{formatCurrency(fee.balanceAmount)}{fsAlloc && <span className={`block text-[10px] ${fsAlloc.full ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400"}`}>{fsAlloc.full ? "0 baki" : `${formatCurrency(fsAlloc.after)} baki`}</span>}</td>
+                              <td className="px-2 py-1.5 text-center">
+                                {(fee.status === "PENDING" || fee.status === "PARTIAL" || fee.status === "OVERDUE") ? (
+                                  <button onClick={() => openPaymentModal(fee)} className="px-3 py-1 bg-green-600 hover:bg-green-700 text-white text-[11px] font-bold rounded">
+                                    Pay
+                                  </button>
+                                ) : (
+                                  <span className="text-[11px] text-green-700 dark:text-green-400 font-semibold">Paid</span>
+                                )}
+                              </td>
+                            </tr>
+                            {open && (
+                              <tr className="bg-gray-50 dark:bg-slate-900/40">
+                                <td></td>
+                                <td colSpan={5} className="px-2 py-2">
+                                  <table className="w-full text-xs border border-gray-200 dark:border-slate-700 rounded">
+                                    <thead className="bg-white dark:bg-slate-800 text-gray-500">
+                                      <tr>
+                                        <th className="text-left px-2 py-1">Fee Type</th>
+                                        <th className="text-right px-2 py-1">Amount</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="text-gray-800 dark:text-gray-200">
+                                      {items.length > 0 ? items.map((it, i) => (
+                                        <tr key={i} className="border-t border-gray-100 dark:border-slate-700">
+                                          <td className="px-2 py-1">{it.name}</td>
+                                          <td className="px-2 py-1 text-right">{formatCurrency(it.amount)}</td>
+                                        </tr>
+                                      )) : (
+                                        <tr className="border-t border-gray-100 dark:border-slate-700">
+                                          <td className="px-2 py-1">{fee.feeStructure?.name || "Fee"}</td>
+                                          <td className="px-2 py-1 text-right">{formatCurrency(fee.totalAmount)}</td>
+                                        </tr>
+                                      )}
+                                      <tr className="border-t border-gray-200 dark:border-slate-600">
+                                        <td className="px-2 py-1 text-gray-500">Total</td>
+                                        <td className="px-2 py-1 text-right font-semibold">{formatCurrency(fee.totalAmount)}</td>
+                                      </tr>
+                                      {fee.discountAmount > 0 && (
+                                        <tr><td className="px-2 py-1 text-purple-600">Concession / Discount</td><td className="px-2 py-1 text-right text-purple-600">- {formatCurrency(fee.discountAmount)}</td></tr>
+                                      )}
+                                      {fee.fineAmount > 0 && (
+                                        <tr><td className="px-2 py-1 text-orange-600">Late Fine</td><td className="px-2 py-1 text-right text-orange-600">+ {formatCurrency(fee.fineAmount)}</td></tr>
+                                      )}
+                                      <tr className="border-t border-gray-200 dark:border-slate-600 font-bold">
+                                        <td className="px-2 py-1">Net Payable</td>
+                                        <td className="px-2 py-1 text-right">{formatCurrency(fee.netAmount)}</td>
+                                      </tr>
+                                    </tbody>
+                                  </table>
+                                </td>
+                              </tr>
+                            )}
+                            {fee.id === lastAllocId && (
+                              <tr>
+                                <td colSpan={6} className="px-2 py-1 bg-orange-500 text-white text-[11px] font-bold text-center">
+                                  Payment yahan tak — {monthLabel(fee.dueDate)} {fsAlloc && !fsAlloc.full ? `(Partial, ${formatCurrency(fsAlloc.after)} baki rahega)` : "(Full)"}
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                    {summary && (
+                      <tfoot className="bg-gray-100 dark:bg-slate-700 font-bold text-gray-900 dark:text-white">
+                        <tr>
+                          <td></td>
+                          <td className="px-2 py-1.5">Total</td>
+                          <td className="px-2 py-1.5 text-right">{formatCurrency(summary.totalNet)}</td>
+                          <td className="px-2 py-1.5 text-right text-green-700 dark:text-green-400">{formatCurrency(summary.totalPaid)}</td>
+                          <td className="px-2 py-1.5 text-right text-red-600 dark:text-red-400">{formatCurrency(summary.totalBalance)}</td>
+                          <td></td>
+                        </tr>
+                        {payAmt > 0 && (
+                          <tr className="bg-orange-100 dark:bg-orange-950/30 text-orange-800 dark:text-orange-300">
+                            <td></td>
+                            <td className="px-2 py-1.5">Ab jama ({allocIds.length} mahine)</td>
+                            <td></td>
+                            <td className="px-2 py-1.5 text-right">+{formatCurrency(payAmt)}</td>
+                            <td className="px-2 py-1.5 text-right">{formatCurrency(Math.max(0, summary.totalBalance - payAmt))} baki</td>
+                            <td></td>
+                          </tr>
+                        )}
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+              </div>
+            )}
 
-
-
-
-                    </td>
-
-
-
-
-
-                  </tr>
-
-
-
-
-
-                ))}
-
-
-
-
-
-              </tbody>
-
-
-
-
-
-            </table>
-
-
-
-
-
+            {allPayments.length > 0 && (
+              <div className={panelCls}>
+                <div className={panelHead}>
+                  <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100">Payment History</h2>
+                  <span className="text-[11px] text-gray-500">{allPayments.length} receipts</span>
+                </div>
+                <div className="max-h-[300px] overflow-auto">
+                  <table className="w-full min-w-[480px] text-xs">
+                    <thead className="sticky top-0 bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 text-left">
+                      <tr>
+                        <th className="px-2 py-1.5">#</th>
+                        <th className="px-2 py-1.5">Receipt No</th>
+                        <th className="px-2 py-1.5">Date</th>
+                        <th className="px-2 py-1.5 text-right">Amount</th>
+                        <th className="px-2 py-1.5">Mode</th>
+                        <th className="px-2 py-1.5 text-center">Print</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-slate-700 text-gray-900 dark:text-gray-100">
+                      {allPayments.map((p, idx) => (
+                        <tr key={p.id} className="hover:bg-gray-50 dark:hover:bg-slate-700/30">
+                          <td className="px-2 py-1.5 text-gray-500">{idx + 1}</td>
+                          <td className="px-2 py-1.5 font-semibold">{p.receiptNo}</td>
+                          <td className="px-2 py-1.5">{formatDate(p.paymentDate)}</td>
+                          <td className="px-2 py-1.5 text-right font-bold text-green-700 dark:text-green-400">{formatCurrency(p.amount)}</td>
+                          <td className="px-2 py-1.5">{p.method}</td>
+                          <td className="px-2 py-1.5 text-center whitespace-nowrap">
+                            <button onClick={() => reprintPayment(p)} className="px-2 py-0.5 rounded border border-sky-300 text-sky-700 dark:text-sky-300 text-[10px] font-bold hover:bg-sky-50">Print</button>
+                            {isSplitReceipt(p) && (
+                              <button onClick={() => printCombinedReceipt(p.receiptNo)} title="Ek saath jama poori payment ki ek receipt" className="ml-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold">Poori Receipt</button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
-
-
-
-
-
         </div>
-
-
-
-
-
       )}
-
-
-
-
-
-
-
-
-
-
 
       {autoPay && (
         <div className="fixed inset-0 z-[1100] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => !autoSaving && setAutoPay(null)}>

@@ -42,6 +42,11 @@ export const authMiddleware = (
 /////////////////////////
 // SUBSCRIPTION CHECK MIDDLEWARE
 /////////////////////////
+// ⚡ Perf: only a confirmed ACTIVE subscription is cached (60s, per tenant).
+// endDate is still compared on every request, so expiry is never missed;
+// expired / missing subscriptions are never cached (always hit the DB).
+const activeSubCache = new Map<string, { endDate: number; expires: number }>();
+const ACTIVE_SUB_TTL_MS = 60 * 1000;
 export const subscriptionCheckMiddleware = async (
   req: Request,
   res: Response,
@@ -89,6 +94,11 @@ export const subscriptionCheckMiddleware = async (
       return next();
     }
 
+    const subHit = activeSubCache.get(user.tenantId);
+    if (subHit && subHit.expires > Date.now() && subHit.endDate >= Date.now()) {
+      return next();
+    }
+
     const activeSubscription = await prisma.tenantSubscription.findFirst({
       where: {
         tenantId: user.tenantId,
@@ -96,6 +106,15 @@ export const subscriptionCheckMiddleware = async (
         status: "ACTIVE",
       },
     });
+
+    if (activeSubscription && new Date(activeSubscription.endDate) >= new Date()) {
+      activeSubCache.set(user.tenantId, {
+        endDate: new Date(activeSubscription.endDate).getTime(),
+        expires: Date.now() + ACTIVE_SUB_TTL_MS,
+      });
+    } else {
+      activeSubCache.delete(user.tenantId);
+    }
 
     if (!activeSubscription || new Date(activeSubscription.endDate) < new Date()) {
       // Check 7-day grace period

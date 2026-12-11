@@ -1781,3 +1781,75 @@ export const getDailyCollection = async (tenantId: string, date: string) => {
     totalReceipts: payments.length,
   };
 };
+
+// ═══════════════════════════════════════════════════════════════════════
+// ADVANCED SEARCH for Fee Collection — Name / Sr No / Father Name / Class / Section
+// Enrollment-based, so results are always openable via /student/:enrollmentId
+// ═══════════════════════════════════════════════════════════════════════
+export const searchStudentsAdvanced = async (
+  tenantId: string,
+  filters: { name?: string; srNo?: string; fatherName?: string; classId?: string; sectionId?: string; academicYearId?: string; limit?: number }
+) => {
+  const name = (filters.name || "").trim();
+  const srNo = (filters.srNo || "").trim();
+  const fatherName = (filters.fatherName || "").trim();
+  const { classId, sectionId, academicYearId } = filters;
+
+  if (!name && !srNo && !fatherName && !classId) {
+    throw new Error("Name, Sr No, Father Name ya Class me se kam se kam ek filter dein");
+  }
+
+  const studentWhere: any = { isDeleted: false };
+  const AND: any[] = [];
+  if (name) {
+    AND.push({
+      OR: [
+        { firstName: { contains: name, mode: "insensitive" } },
+        { lastName: { contains: name, mode: "insensitive" } },
+        { fullName: { contains: name, mode: "insensitive" } },
+      ],
+    });
+  }
+  if (srNo) AND.push({ admissionNo: { contains: srNo, mode: "insensitive" } });
+  if (fatherName) AND.push({ fatherName: { contains: fatherName, mode: "insensitive" } });
+  if (AND.length) studentWhere.AND = AND;
+
+  const limit = Math.min(Math.max(Number(filters.limit) || 500, 1), 1000);
+
+  const enrollments = await prisma.enrollment.findMany({
+    where: {
+      tenantId,
+      isDeleted: false,
+      ...(academicYearId ? { academicYearId } : {}),
+      ...(classId ? { classId } : {}),
+      ...(sectionId ? { sectionId } : {}),
+      student: studentWhere,
+    },
+    include: {
+      student: { select: { firstName: true, lastName: true, admissionNo: true, fatherName: true, phone: true } },
+      class: { select: { name: true } },
+      section: { select: { name: true } },
+    },
+    take: limit,
+    orderBy: { student: { firstName: "asc" } },
+  });
+
+  return {
+    success: true,
+    total: enrollments.length,
+    results: enrollments.map((e: any) => {
+      const fn = e.student?.firstName ?? "";
+      const ln = e.student?.lastName ?? "";
+      return {
+        enrollmentId: e.id,
+        name: fn.toLowerCase() === ln.toLowerCase() ? fn : `${fn} ${ln}`.trim(),
+        admissionNo: e.student?.admissionNo || "",
+        fatherName: e.student?.fatherName || "",
+        phone: e.student?.phone || "",
+        rollNumber: e.rollNumber || "",
+        className: e.class?.name || "",
+        sectionName: e.section?.name || "",
+      };
+    }),
+  };
+};

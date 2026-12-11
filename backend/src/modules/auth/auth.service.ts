@@ -99,6 +99,17 @@ export const loginService = async (email: string, password: string) => {
     .update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
     .catch((e) => console.error("lastLoginAt update failed:", e.message));
 
+  // ⚡ Perf: tenant lookup runs in parallel with the subscription check
+  const tenantPromise = user.tenantId
+    ? Promise.resolve(
+        prisma.tenant.findUnique({
+          where: { id: user.tenantId },
+          select: { id: true, name: true, type: true, logoUrl: true, backgroundUrl: true, address: true, phone: true, email: true, affiliationNo: true, primaryColor: true },
+        })
+      )
+    : Promise.resolve(null);
+  tenantPromise.catch(() => {}); // avoid unhandled rejection; awaited below
+
   if (user.role !== "SUPER_ADMIN") {
     const activeSubscription = await prisma.tenantSubscription.findFirst({
       where: { tenantId: user.tenantId!, isActive: true, status: "ACTIVE" },
@@ -112,10 +123,8 @@ export const loginService = async (email: string, password: string) => {
         });
       }
 
-      const tenant = await prisma.tenant.findUnique({
-        where: { id: user.tenantId as string },
-        select: { id: true, name: true },
-      });
+      const fullTenant = await tenantPromise;
+      const tenant = fullTenant ? { id: fullTenant.id, name: fullTenant.name } : null;
 
       const token = generateToken({ userId: user.id, tenantId: user.tenantId, role: user.role });
       return {
@@ -150,13 +159,7 @@ export const loginService = async (email: string, password: string) => {
 
   const { password: _, ...safeUser } = user;
 
-  let tenant = null;
-  if (user.tenantId) {
-    tenant = await prisma.tenant.findUnique({
-      where: { id: user.tenantId },
-      select: { id: true, name: true, type: true, logoUrl: true, backgroundUrl: true, address: true, phone: true, email: true, affiliationNo: true, primaryColor: true },
-    });
-  }
+  const tenant = await tenantPromise;
 
   // Get portal config for the user's role
   const portal = getPortalConfig(user.role);

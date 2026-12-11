@@ -5,6 +5,7 @@ import {
   assignFeesToClassController,
   getStudentFeesController,
   searchStudentFeesController,
+  searchStudentsAdvancedController,
   collectPaymentController,
   collectAutoSplitPaymentController,
   getCombinedReceiptController,
@@ -26,6 +27,7 @@ router.post("/assign/class", assignFeesToClassController);
 router.post("/collect", collectPaymentController);
 router.post("/collect-auto", collectAutoSplitPaymentController);
 router.post("/discount", applyDiscountController);
+router.post("/search-advanced", searchStudentsAdvancedController);
 
 // GET static routes (BEFORE dynamic /:id)
 router.get("/search", searchStudentFeesController);

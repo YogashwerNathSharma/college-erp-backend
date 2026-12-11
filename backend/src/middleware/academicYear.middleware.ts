@@ -39,6 +39,8 @@ export const invalidateAcademicYearCache = (tenantId: string): void => {
 /**
  * Main middleware: resolves and validates academicYearId.
  */
+const currentYearInflight = new Map<string, Promise<{ id: string } | null>>();
+
 export const resolveAcademicYear = async (
   req: Request,
   res: Response,
@@ -103,14 +105,22 @@ export const resolveAcademicYear = async (
     }
 
     // Cache miss — query DB
-    const currentYear = await prisma.academicYear.findFirst({
-      where: {
-        tenantId,
-        isCurrent: true,
-        isDeleted: false,
-      },
-      select: { id: true },
-    });
+    // ⚡ Perf: concurrent misses for the same tenant share ONE query
+    let pendingYear = currentYearInflight.get(tenantId);
+    if (!pendingYear) {
+      pendingYear = Promise.resolve(
+        prisma.academicYear.findFirst({
+          where: {
+            tenantId,
+            isCurrent: true,
+            isDeleted: false,
+          },
+          select: { id: true },
+        })
+      ).finally(() => currentYearInflight.delete(tenantId));
+      currentYearInflight.set(tenantId, pendingYear);
+    }
+    const currentYear = await pendingYear;
 
     if (currentYear) {
       // Cache it

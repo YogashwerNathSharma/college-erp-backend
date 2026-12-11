@@ -23,7 +23,7 @@ curl -s -o nul -w "  Health: HTTP %%{http_code} in %%{time_total}s\n" --max-time
 echo.
 
 if /i "%1"=="ramp" (
-  node scripts/load-test-login.js --base %BACKEND% --users scripts/load-test-users.csv --dashboard --warmup --ramp 300
+  node scripts/load-test-login.js --base %BACKEND% --users scripts/load-test-users.csv --warmup --ramp 300
 ) else (
-  node scripts/load-test-login.js --base %BACKEND% --users scripts/load-test-users.csv --dashboard --warmup
+  node scripts/load-test-login.js --base %BACKEND% --users scripts/load-test-users.csv --warmup
 )

@@ -5,6 +5,61 @@ import { generateToken, generateRefreshToken } from "../../utils/jwt";
 import { z } from "zod";
 import { getPortalConfig } from "./portal.service";
 
+// ⚡ Perf: during a login burst every user of a tenant asks for the SAME
+// tenant row and the SAME subscription. Cache 60s + share in-flight lookups.
+// Subscription: only an ACTIVE, not-yet-ended one is cached; endDate is
+// re-checked on every login, so expiry is never missed.
+const _loginTenantCache = new Map<string, { data: any; expires: number }>();
+const _loginTenantInflight = new Map<string, Promise<any>>();
+const _loginSubCache = new Map<string, { data: any; expires: number }>();
+const _loginSubInflight = new Map<string, Promise<any>>();
+const LOGIN_CACHE_TTL_MS = 60 * 1000;
+
+const loadLoginTenant = (tenantId: string): Promise<any> => {
+  const hit = _loginTenantCache.get(tenantId);
+  if (hit && hit.expires > Date.now()) return Promise.resolve(hit.data);
+  let p = _loginTenantInflight.get(tenantId);
+  if (!p) {
+    p = Promise.resolve(
+      prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { id: true, name: true, type: true, logoUrl: true, backgroundUrl: true, address: true, phone: true, email: true, affiliationNo: true, primaryColor: true },
+      })
+    )
+      .then((data) => {
+        if (data) _loginTenantCache.set(tenantId, { data, expires: Date.now() + LOGIN_CACHE_TTL_MS });
+        return data;
+      })
+      .finally(() => _loginTenantInflight.delete(tenantId));
+    _loginTenantInflight.set(tenantId, p);
+  }
+  return p;
+};
+
+const loadLoginSubscription = (tenantId: string): Promise<any> => {
+  const hit = _loginSubCache.get(tenantId);
+  if (hit && hit.expires > Date.now() && new Date(hit.data.endDate) >= new Date()) return Promise.resolve(hit.data);
+  let p = _loginSubInflight.get(tenantId);
+  if (!p) {
+    p = Promise.resolve(
+      prisma.tenantSubscription.findFirst({
+        where: { tenantId, isActive: true, status: "ACTIVE" },
+      })
+    )
+      .then((sub: any) => {
+        if (sub && new Date(sub.endDate) >= new Date()) {
+          _loginSubCache.set(tenantId, { data: sub, expires: Date.now() + LOGIN_CACHE_TTL_MS });
+        } else {
+          _loginSubCache.delete(tenantId);
+        }
+        return sub;
+      })
+      .finally(() => _loginSubInflight.delete(tenantId));
+    _loginSubInflight.set(tenantId, p);
+  }
+  return p;
+};
+
 // bcrypt cost for login re-hash (10 = OWASP minimum, ~4x faster than 12)
 const LOGIN_HASH_ROUNDS = 10;
 
@@ -118,23 +173,15 @@ export const loginService = async (email: string, password: string) => {
     .catch((e) => console.error("lastLoginAt update failed:", e.message));
 
   // ⚡ Perf: tenant lookup runs in parallel with the subscription check
-  const tenantPromise = user.tenantId
-    ? Promise.resolve(
-        prisma.tenant.findUnique({
-          where: { id: user.tenantId },
-          select: { id: true, name: true, type: true, logoUrl: true, backgroundUrl: true, address: true, phone: true, email: true, affiliationNo: true, primaryColor: true },
-        })
-      )
-    : Promise.resolve(null);
+  const tenantPromise = user.tenantId ? loadLoginTenant(user.tenantId) : Promise.resolve(null);
   tenantPromise.catch(() => {}); // avoid unhandled rejection; awaited below
 
   if (user.role !== "SUPER_ADMIN") {
-    const activeSubscription = await prisma.tenantSubscription.findFirst({
-      where: { tenantId: user.tenantId!, isActive: true, status: "ACTIVE" },
-    });
+    const activeSubscription = await loadLoginSubscription(user.tenantId!);
 
     if (!activeSubscription || new Date(activeSubscription.endDate) < new Date()) {
       if (activeSubscription) {
+        _loginSubCache.delete(user.tenantId!);
         await prisma.tenantSubscription.update({
           where: { id: activeSubscription.id },
           data: { isActive: false, status: "EXPIRED" },

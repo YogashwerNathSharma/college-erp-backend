@@ -178,17 +178,9 @@ async function getEffectivePermissions(userId: string, tenantId: string, role: s
     }
 
     // 3. Override with granular Permission codes (if any set for this tenant)
-    const tenantPermissions = await prisma.permission.findMany({
-      where: { tenantId, isActive: true },
-      select: { code: true },
-    });
-
-    // If tenant has custom permission codes, they define what's available
-    if (tenantPermissions.length > 0) {
-      const customCodes = new Set(tenantPermissions.map((p) => p.code));
-      // Only keep permissions that exist in tenant's permission set
-      // (This allows tenants to customize their permission structure)
-    }
+    // ⚡ Perf: the tenant Permission-code query that used to run here had
+    // its result discarded (no effect on permissions), so it was removed
+    // to save one DB round-trip per uncached permission check.
   } catch (error) {
     console.warn("Permission fetch error, using defaults:", error);
   }

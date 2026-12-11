@@ -5,6 +5,7 @@
 // ══════════════════════════════════════════════════════════════════════
 
 import { Request, Response, NextFunction } from "express";
+import { requestContext } from "../utils/requestContext";
 
 // Threshold for "slow" request warning (ms)
 const SLOW_THRESHOLD_MS = 500;
@@ -38,6 +39,11 @@ export function timingMiddleware(req: Request, res: Response, next: NextFunction
       const end = process.hrtime.bigint();
       const ms = Math.round(Number(end - start) / 1_000_000);
       res.setHeader("X-Response-Time", `${ms}ms`);
+      const m = requestContext.getStore();
+      if (m) {
+        res.setHeader("X-DB-Count", String(m.dbCount));
+        res.setHeader("X-DB-Ms", String(m.dbMs));
+      }
     }
   };
 
@@ -51,7 +57,7 @@ export function timingMiddleware(req: Request, res: Response, next: NextFunction
     return originalSend(body);
   } as any;
 
-  next();
+  requestContext.run({ dbCount: 0, dbMs: 0 }, () => next());
 }
 
 export default timingMiddleware;

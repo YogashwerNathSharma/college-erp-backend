@@ -1,3 +1,4 @@
+import { requestContext } from "./requestContext";
 import { PrismaClient } from "@prisma/client";
 
 // ⚡ P6: Enable query event logging in development for slow query detection
@@ -210,5 +211,24 @@ if (process.env.NODE_ENV === "development") {
 
 // Export as any to bypass strict Prisma type checking for models  
 // that exist in DB but may have been renamed/merged in schema
-const prisma: any = prismaBase;
+// ⚡ Diagnostics: count DB queries + DB time per HTTP request (sent as
+// X-DB-Count / X-DB-Ms headers by timing middleware). Pure measurement —
+// the query itself runs unchanged.
+const prisma: any = (prismaBase as any).$extends({
+  query: {
+    $allModels: {
+      async $allOperations({ args, query }: any) {
+        const m = requestContext.getStore();
+        if (!m) return query(args);
+        const t0 = Date.now();
+        try {
+          return await query(args);
+        } finally {
+          m.dbCount += 1;
+          m.dbMs += Date.now() - t0;
+        }
+      },
+    },
+  },
+});
 export default prisma;

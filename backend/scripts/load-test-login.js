@@ -119,6 +119,9 @@ const timedFetch = async (method, url, { token, body } = {}) => {
       status: res.status,
       ms: performance.now() - start,
       json,
+      serverMs: parseInt(res.headers.get("x-response-time") || "", 10) || null,
+      dbCount: res.headers.get("x-db-count") != null ? parseInt(res.headers.get("x-db-count"), 10) : null,
+      dbMs: res.headers.get("x-db-ms") != null ? parseInt(res.headers.get("x-db-ms"), 10) : null,
       rateLimit: res.headers.get("ratelimit-limit") || res.headers.get("ratelimit") || null,
       rateRemaining: res.headers.get("ratelimit-remaining"),
     };
@@ -183,6 +186,8 @@ const pick = (r) => ({
   status: r.status,
   ok: r.ok,
   ms: Math.round(r.ms),
+  ...(r.serverMs != null ? { serverMs: r.serverMs } : {}),
+  ...(r.dbCount != null ? { dbCount: r.dbCount, dbMs: r.dbMs } : {}),
   ...(r.rateLimit ? { rateLimit: r.rateLimit, rateRemaining: r.rateRemaining } : {}),
   ...(r.error ? { error: r.error } : {}),
   ...(!r.ok && r.json && r.json.message ? { message: r.json.message } : {}),
@@ -204,8 +209,10 @@ const summarize = (results) => {
   const byStep = {};
   for (const r of results) {
     for (const s of r.steps) {
-      byStep[s.step] = byStep[s.step] || { times: [], statuses: {} };
+      byStep[s.step] = byStep[s.step] || { times: [], server: [], dbc: [], dbm: [], statuses: {} };
       byStep[s.step].times.push(s.ms);
+      if (s.serverMs != null) byStep[s.step].server.push(s.serverMs);
+      if (s.dbCount != null) { byStep[s.step].dbc.push(s.dbCount); byStep[s.step].dbm.push(s.dbMs); }
       byStep[s.step].statuses[s.status] = (byStep[s.step].statuses[s.status] || 0) + 1;
     }
   }
@@ -248,15 +255,15 @@ const summarize = (results) => {
 
   // ── Per-step table ──
   const byStep = summarize(results);
-  console.log(" Step               |  min  |  p50  |  p95  |  max  | statuses");
-  console.log(" -------------------+-------+-------+-------+-------+----------------");
+  console.log(" Step               |  min  |  p50  |  p95  |  max  | server p50 | db queries | db ms p50 | statuses");
+  console.log(" -------------------+-------+-------+-------+-------+------------+------------+-----------+----------------");
   for (const [name, s] of Object.entries(byStep)) {
     const t = s.times;
     console.log(
-      ` ${name.padEnd(18)} | ${String(Math.min(...t)).padStart(5)} | ${String(pct(t, 50)).padStart(5)} | ${String(pct(t, 95)).padStart(5)} | ${String(Math.max(...t)).padStart(5)} | ${JSON.stringify(s.statuses)}`
+      ` ${name.padEnd(18)} | ${String(Math.min(...t)).padStart(5)} | ${String(pct(t, 50)).padStart(5)} | ${String(pct(t, 95)).padStart(5)} | ${String(Math.max(...t)).padStart(5)} | ${String(s.server.length ? pct(s.server, 50) : "-").padStart(10)} | ${String(s.dbc.length ? pct(s.dbc, 50) : "-").padStart(10)} | ${String(s.dbm.length ? pct(s.dbm, 50) : "-").padStart(9)} | ${JSON.stringify(s.statuses)}`
     );
   }
-  console.log("   (times in ms)\n");
+  console.log("   (times in ms; 'server p50' = time spent inside Express, from X-Response-Time)\n");
 
   // ── Verdict ──
   const loginOk = results.filter((r) => r.loginOk).length;

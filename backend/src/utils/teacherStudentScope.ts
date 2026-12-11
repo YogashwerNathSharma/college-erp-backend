@@ -15,7 +15,7 @@ export type TeacherStudentScope = {
   sectionClassIds: string[];
 };
 
-export const getTeacherStudentScope = async (
+const computeTeacherStudentScope = async (
   user: { userId?: string; role?: string; tenantId?: string } | undefined,
   academicYearId: string | undefined
 ): Promise<TeacherStudentScope | null> => {
@@ -57,3 +57,46 @@ export const getTeacherStudentScope = async (
     sectionClassIds: Array.from(new Set(sections.map((s) => s.classId))),
   };
 };
+
+// ⚡ Perf: my-class / student lists call this on every request (4 DB queries
+// in sequence). Cache per teacher + academic year for 60s and share one
+// in-flight lookup between concurrent requests. Class-teacher reassignment
+// shows up within 60s at most.
+const _scopeCache = new Map<string, { data: TeacherStudentScope; expires: number }>();
+const _scopeInflight = new Map<string, Promise<TeacherStudentScope>>();
+const SCOPE_TTL_MS = 60 * 1000;
+
+const copyScope = (s: TeacherStudentScope): TeacherStudentScope => ({
+  ...s,
+  classIds: [...s.classIds],
+  sectionIds: [...s.sectionIds],
+  sectionClassIds: [...s.sectionClassIds],
+});
+
+export const getTeacherStudentScope = async (
+  user: { userId?: string; role?: string; tenantId?: string } | undefined,
+  academicYearId: string | undefined
+): Promise<TeacherStudentScope | null> => {
+  if (!user || user.role !== "TEACHER") return null;
+  if (!user.userId || !user.tenantId || !academicYearId) return computeTeacherStudentScope(user, academicYearId);
+
+  const key = `${user.tenantId}:${user.userId}:${academicYearId}`;
+  const hit = _scopeCache.get(key);
+  if (hit && hit.expires > Date.now()) return copyScope(hit.data);
+
+  let pending = _scopeInflight.get(key);
+  if (!pending) {
+    pending = computeTeacherStudentScope(user, academicYearId)
+      .then((data) => {
+        if (data) _scopeCache.set(key, { data, expires: Date.now() + SCOPE_TTL_MS });
+        return data as TeacherStudentScope;
+      })
+      .finally(() => _scopeInflight.delete(key));
+    _scopeInflight.set(key, pending);
+  }
+  const data = await pending;
+  return data ? copyScope(data) : data;
+};
+
+/** Clear cached teacher scopes (call after class-teacher / teacher-class changes). */
+export const clearTeacherStudentScopeCache = () => _scopeCache.clear();

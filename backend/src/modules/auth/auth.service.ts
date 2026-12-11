@@ -5,6 +5,9 @@ import { generateToken, generateRefreshToken } from "../../utils/jwt";
 import { z } from "zod";
 import { getPortalConfig } from "./portal.service";
 
+// bcrypt cost for login re-hash (10 = OWASP minimum, ~4x faster than 12)
+const LOGIN_HASH_ROUNDS = 10;
+
 /////////////////////////
 // PASSWORD STRENGTH VALIDATION
 /////////////////////////
@@ -93,6 +96,21 @@ export const loginService = async (email: string, password: string) => {
   if (!user) throw new Error("Invalid credentials");
   const isMatch = await bcrypt.compare(cleanPassword, user.password);
   if (!isMatch) throw new Error("Invalid credentials");
+
+  // ⚡ Perf (free-tier CPU): old hashes use cost 12 (~4x slower to verify).
+  // After a successful login, silently re-hash the SAME password at cost 10.
+  // Password does not change; next login of this user is ~4x cheaper on CPU.
+  try {
+    if (bcrypt.getRounds(user.password) > LOGIN_HASH_ROUNDS) {
+      const uid = user.id;
+      bcrypt
+        .hash(cleanPassword, LOGIN_HASH_ROUNDS)
+        .then((h) => prisma.user.update({ where: { id: uid }, data: { password: h } }))
+        .catch((e) => console.error("password rehash failed:", e.message));
+    }
+  } catch {
+    /* not a bcrypt hash — leave untouched */
+  }
 
   // Record last login time (fire-and-forget; must not block login).
   prisma.user

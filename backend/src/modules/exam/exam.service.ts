@@ -2638,208 +2638,276 @@ export const removeInvigilatorService = async (
 
 // ─────────────────────────────────────────────────────
 // 29. EXAM DASHBOARD STATS
+// One call → everything the Exam Dashboard shows, scoped to tenant +
+// academic year (+ optional class).
+// A student's result is:
+//   FAIL    → failed at least one entered subject
+//   PASS    → passed every subject of the exam
+//   PENDING → marks not complete yet (NOT counted as fail)
 // ─────────────────────────────────────────────────────
 export const getExamDashboardService = async (
   tenantId: string,
   academicYearId?: string,
   classId?: string
 ) => {
+  const now = new Date();
+  const DAY = 86400000;
   const examWhere: any = { tenantId, isDeleted: false };
   if (academicYearId) examWhere.academicYearId = academicYearId;
   if (classId) examWhere.classId = classId;
+  const enrWhere: any = { tenantId, isDeleted: false, status: "active" };
+  if (academicYearId) enrWhere.academicYearId = academicYearId;
+  if (classId) enrWhere.classId = classId;
 
-  const [totalExams, totalStudents, totalSubjects, publishedResults] = await Promise.all([
-    prisma.exam.count({ where: examWhere }),
-    prisma.student.count({ where: { tenantId, isDeleted: false } }),
+  const [exams, enrollGroups, totalSubjects] = await Promise.all([
+    prisma.exam.findMany({
+      where: examWhere,
+      select: { id: true, name: true, type: true, classId: true, sectionId: true, startDate: true, endDate: true, isPublished: true, createdAt: true },
+      orderBy: [{ startDate: "asc" }, { createdAt: "asc" }],
+    }),
+    (prisma.enrollment as any).groupBy({ by: ["classId", "sectionId"], where: enrWhere, _count: { _all: true } }) as Promise<any[]>,
     prisma.subject.count({ where: { tenantId, isDeleted: false } }),
-    prisma.exam.count({ where: { ...examWhere, isPublished: true } }),
   ]);
 
-  // Upcoming exams
-  const upcomingExams = await prisma.exam.findMany({
-    where: { ...examWhere, startDate: { gte: new Date() } },
-    orderBy: { startDate: "asc" },
-    take: 5,
-  });
+  const examIds: string[] = exams.map((e: any) => e.id);
+  const classIds: string[] = [...new Set<string>(exams.map((e: any) => e.classId))];
+  const sectionIds: string[] = [...new Set<string>(exams.map((e: any) => e.sectionId).filter(Boolean))];
 
-  const classIds = [...new Set<any>(upcomingExams.map((e) => e.classId))];
-  const classes = await prisma.class.findMany({ where: { tenantId, id: { in: classIds } } });
+  const [classRows, sectionRows, summaries, markPairs, gradeRows] = await Promise.all([
+    classIds.length ? prisma.class.findMany({ where: { tenantId, id: { in: classIds } }, select: { id: true, name: true } }) : Promise.resolve([] as any[]),
+    sectionIds.length ? prisma.section.findMany({ where: { tenantId, id: { in: sectionIds } }, select: { id: true, name: true } }) : Promise.resolve([] as any[]),
+    examIds.length
+      ? prisma.resultSummary.findMany({
+          where: { tenantId, isDeleted: false, examId: { in: examIds } },
+          select: { examId: true, studentId: true, percentage: true, totalMarks: true, grade: true, totalSubjects: true, passedSubjects: true, failedSubjects: true },
+        })
+      : Promise.resolve([] as any[]),
+    examIds.length
+      ? ((prisma.marksEntry as any).groupBy({ by: ["examId", "studentId"], where: { tenantId, isDeleted: false, examId: { in: examIds } } }) as Promise<any[]>)
+      : Promise.resolve([] as any[]),
+    prisma.gradeSetting.findMany({ where: { tenantId, isDeleted: false }, select: { grade: true, minPercent: true } }),
+  ]);
 
-  const enrichedUpcoming = upcomingExams.map((exam) => {
-    const cls = findBy(classes, "id", exam.classId);
-    return { ...exam, className: cls?.name || "N/A" };
-  });
+  const className = new Map<string, string>(classRows.map((c: any) => [c.id, c.name] as [string, string]));
+  const sectionName = new Map<string, string>(sectionRows.map((c: any) => [c.id, c.name] as [string, string]));
 
-  // ── Real results data (from ResultSummary / ExamResult / GradeSetting) ──
-  const resultWhere: any = { tenantId, isDeleted: false, exam: { ...examWhere } };
-  // Summaries for exams in scope
-  const summaries = await prisma.resultSummary.findMany({
-    where: { tenantId, isDeleted: false, exam: { is: examWhere } },
-    select: { examId: true, percentage: true, grade: true, status: true, passedSubjects: true, failedSubjects: true, totalSubjects: true },
-  });
-
-  const examIdsInScope = [...new Set<any>(summaries.map((s) => s.examId))];
-  const examsInScope = examIdsInScope.length
-    ? await prisma.exam.findMany({
-        where: { id: { in: examIdsInScope }, tenantId, isDeleted: false },
-        select: { id: true, name: true, classId: true, isPublished: true },
-      })
-    : [];
-  const classNamesInScope = await prisma.class.findMany({
-    where: { tenantId, id: { in: [...new Set<any>(examsInScope.map((e) => e.classId))] } },
-    select: { id: true, name: true },
-  });
-  const classNameById = new Map(classNamesInScope.map((c) => [c.id, c.name]));
-
-  // Pass vs fail per exam
-  const examResults = examsInScope.map((exam) => {
-    const rows = filterBy(summaries, "examId", exam.id);
-    const pass = rows.filter((r) => r.status === "PASS").length;
-    const fail = rows.length - pass;
-    const total = rows.length || 1;
-    const className = classNameById.get(exam.classId);
-    return {
-      name: className ? `${exam.name} · ${className}` : exam.name,
-      pass: Math.round((pass / total) * 100),
-      fail: Math.round((fail / total) * 100),
-    };
-  });
-
-  // Grade distribution
-  const gradeCount = new Map<string, number>();
-  summaries.forEach((s) => {
-    const g = s.grade || "N/A";
-    gradeCount.set(g, (gradeCount.get(g) || 0) + 1);
-  });
-  const gradeDistribution = [...gradeCount.entries()].map(([name, value]) => ({
-    name,
-    value,
-    color: "#6366f1",
-  }));
-
-  // Average percentage per exam (used as subject-like bars)
-  const subjectPerformance = examsInScope.map((exam) => {
-    const rows = filterBy(summaries, "examId", exam.id);
-    const avg = rows.length ? rows.reduce((sum, r) => sum + r.percentage, 0) / rows.length : 0;
-    return { subject: exam.name, avgScore: Math.round(avg), fullMark: 100 };
-  });
-
-  // Average pass % across all in-scope summaries
-  const averagePassPercent = summaries.length
-    ? Math.round((summaries.filter((s) => s.status === "PASS").length / summaries.length) * 100)
-    : 0;
-
-  // Recent results (latest published exams in scope)
-  const recentResults = examsInScope
-    .filter((e) => e.isPublished)
-    .slice(0, 5)
-    .map((exam) => {
-      const rows = filterBy(summaries, "examId", exam.id);
-      const pass = rows.filter((r) => r.status === "PASS").length;
-      const avgMarks = rows.length ? rows.reduce((sum, r) => sum + r.percentage, 0) / rows.length : 0;
-      return {
-        id: exam.id,
-        examName: exam.name,
-        className: classNameById.get(exam.classId) || "N/A",
-        passPercent: rows.length ? Math.round((pass / rows.length) * 100) : 0,
-        topScorer: "",
-        avgMarks: Math.round(avgMarks),
-      };
-    });
-
-  const completedExams = examsInScope.filter((e) => e.isPublished).length;
-
-  // Top scorer across the WHOLE school for this academic year (all classes).
-  // Only students whose every subject has a mark count, so a partly-filled
-  // result cannot show a misleading 100%.
-  const schoolSummaries = await prisma.resultSummary.findMany({
-    where: {
-      tenantId,
-      isDeleted: false,
-      exam: { is: { tenantId, isDeleted: false, ...(academicYearId && { academicYearId }) } },
-    },
-    select: {
-      studentId: true,
-      percentage: true,
-      totalMarks: true,
-      totalSubjects: true,
-      passedSubjects: true,
-      failedSubjects: true,
-      exam: { select: { classId: true } },
-    },
-  });
-  const completeSummaries = schoolSummaries.filter(
-    (r) => r.totalSubjects > 0 && r.passedSubjects + r.failedSubjects === r.totalSubjects
-  );
-  let topScorer: { name: string; className: string; percentage: number } | null = null;
-  if (completeSummaries.length > 0) {
-    const best = completeSummaries.reduce((a, b) =>
-      b.percentage > a.percentage || (b.percentage === a.percentage && b.totalMarks > a.totalMarks) ? b : a
-    );
-    const student = await prisma.student.findFirst({
-      where: { tenantId, id: best.studentId },
-      select: { firstName: true, lastName: true },
-    });
-    const cls = await prisma.class.findFirst({
-      where: { tenantId, id: best.exam.classId },
-      select: { name: true },
-    });
-    topScorer = {
-      name: student ? `${student.firstName} ${student.lastName}`.trim() : "—",
-      className: cls?.name || "",
-      percentage: Math.round(best.percentage * 100) / 100,
-    };
+  // Active students per class / section (this year)
+  const studentsInClass = new Map<string, number>();
+  const studentsInSection = new Map<string, number>();
+  let totalStudents = 0;
+  for (const g of enrollGroups) {
+    const n = Number(g?._count?._all || 0);
+    totalStudents += n;
+    studentsInClass.set(g.classId, (studentsInClass.get(g.classId) || 0) + n);
+    studentsInSection.set(g.sectionId, (studentsInSection.get(g.sectionId) || 0) + n);
   }
 
-  // Topper of EACH class (best complete result per class, for the same year)
-  const classToppers: { className: string; name: string; percentage: number }[] = [];
-  {
-    const byClass = new Map<string, typeof completeSummaries>();
-    completeSummaries.forEach((r) => {
-      const cid = r.exam.classId;
-      if (!byClass.has(cid)) byClass.set(cid, []);
-      byClass.get(cid)!.push(r);
-    });
-    // Speed: was 2 queries PER CLASS; now 2 queries total.
-    const tops = [...byClass.entries()].map(([cid, rows]) => ({
-      cid,
-      top: rows.reduce((a, b) =>
-        b.percentage > a.percentage || (b.percentage === a.percentage && b.totalMarks > a.totalMarks) ? b : a
-      ),
-    }));
-    const [topStudents, topClasses] = await Promise.all([
-      prisma.student.findMany({ where: { tenantId, id: { in: tops.map((x) => x.top.studentId) } }, select: { id: true, firstName: true, lastName: true } }),
-      prisma.class.findMany({ where: { tenantId, id: { in: tops.map((x) => x.cid) } }, select: { id: true, name: true } }),
-    ]);
-    const stById = new Map<any, any>(topStudents.map((x: any) => [x.id, x]));
-    const clById = new Map<any, any>(topClasses.map((x: any) => [x.id, x]));
-    for (const { cid, top } of tops) {
-      const st: any = stById.get(top.studentId);
-      const cl: any = clById.get(cid);
-      classToppers.push({
-        className: cl?.name || "—",
-        name: st ? `${st.firstName} ${st.lastName || ""}`.trim() : "—",
-        percentage: Math.round(top.percentage * 100) / 100,
-      });
+  // Students with at least one mark entered, per exam
+  const marksStudents = new Map<string, number>();
+  for (const p of markPairs) marksStudents.set(p.examId, (marksStudents.get(p.examId) || 0) + 1);
+
+  const outcome = (r: any): "PASS" | "FAIL" | "PENDING" => {
+    if ((r.failedSubjects || 0) > 0) return "FAIL";
+    if ((r.totalSubjects || 0) > 0 && (r.passedSubjects || 0) >= r.totalSubjects) return "PASS";
+    return "PENDING";
+  };
+  const isComplete = (r: any) => r.totalSubjects > 0 && r.passedSubjects + r.failedSubjects === r.totalSubjects;
+
+  const rowsByExam = new Map<string, any[]>();
+  for (const r of summaries) {
+    if (!rowsByExam.has(r.examId)) rowsByExam.set(r.examId, []);
+    rowsByExam.get(r.examId)!.push(r);
+  }
+  const better = (a: any, b: any) =>
+    b.percentage > a.percentage || (b.percentage === a.percentage && b.totalMarks > a.totalMarks) ? b : a;
+  const round1 = (n: number) => Math.round(n * 10) / 10;
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+
+  // ── Per-exam status ──
+  const examRows = exams.map((e: any) => {
+    const rows = rowsByExam.get(e.id) || [];
+    let pass = 0, fail = 0, pending = 0, pctSum = 0;
+    for (const r of rows) {
+      const o = outcome(r);
+      if (o === "PASS") pass++;
+      else if (o === "FAIL") fail++;
+      else pending++;
+      if (o !== "PENDING") pctSum += r.percentage || 0;
     }
+    const decided = pass + fail;
+    const students = e.sectionId ? studentsInSection.get(e.sectionId) || 0 : studentsInClass.get(e.classId) || 0;
+    const marksEntered = marksStudents.get(e.id) || 0;
+    const start = e.startDate ? new Date(e.startDate) : null;
+    const end = e.endDate ? new Date(e.endDate) : start;
+    const endOfEnd = end ? new Date(end.getTime() + DAY - 1) : null;
+
+    let status: string;
+    if (e.isPublished) status = "PUBLISHED";
+    else if (start && start > now) status = "UPCOMING";
+    else if (start && endOfEnd && endOfEnd >= now) status = "ONGOING";
+    else if (rows.length > 0) status = pending > 0 ? "MARKS_INCOMPLETE" : "READY_TO_PUBLISH";
+    else if (marksEntered > 0) status = "RESULT_PENDING";
+    else if (!start) status = "NOT_SCHEDULED";
+    else status = "MARKS_PENDING";
+
+    const best = rows.filter(isComplete).reduce((a: any, b: any) => (a ? better(a, b) : b), null as any);
+    return {
+      id: e.id,
+      name: e.name,
+      type: e.type || "",
+      classId: e.classId,
+      className: className.get(e.classId) || "—",
+      sectionName: e.sectionId ? sectionName.get(e.sectionId) || "" : "",
+      startDate: e.startDate,
+      endDate: e.endDate,
+      isPublished: !!e.isPublished,
+      status,
+      daysLeft: start ? Math.ceil((start.getTime() - now.getTime()) / DAY) : null,
+      students,
+      marksEntered,
+      resultCount: rows.length,
+      pass,
+      fail,
+      pending,
+      passPercent: decided ? Math.round((pass / decided) * 100) : null,
+      avgPercent: decided ? round1(pctSum / decided) : null,
+      _best: best,
+    };
+  });
+
+  // ── Student names for toppers (one query) ──
+  const complete = summaries.filter(isComplete);
+  const examClass = new Map<string, string>(exams.map((e: any) => [e.id, e.classId] as [string, string]));
+  const topOverall = complete.reduce((a: any, b: any) => (a ? better(a, b) : b), null as any);
+  const bestByClass = new Map<string, any>();
+  for (const r of complete) {
+    const cid = examClass.get(r.examId);
+    if (!cid) continue;
+    const cur = bestByClass.get(cid);
+    bestByClass.set(cid, cur ? better(cur, r) : r);
   }
+  const nameIds = new Set<string>();
+  if (topOverall) nameIds.add(topOverall.studentId);
+  bestByClass.forEach((r) => nameIds.add(r.studentId));
+  examRows.forEach((x: any) => x._best && nameIds.add(x._best.studentId));
+  const people = nameIds.size
+    ? await prisma.student.findMany({ where: { tenantId, id: { in: [...nameIds] } }, select: { id: true, firstName: true, lastName: true } })
+    : [];
+  const nameOf = new Map<string, string>(people.map((s: any) => [s.id, `${s.firstName || ""} ${s.lastName || ""}`.trim()] as [string, string]));
+  const examName = new Map<string, string>(exams.map((e: any) => [e.id, e.name] as [string, string]));
+
+  const topScorer = topOverall
+    ? {
+        name: nameOf.get(topOverall.studentId) || "—",
+        className: className.get(examClass.get(topOverall.examId) || "") || "",
+        examName: examName.get(topOverall.examId) || "",
+        percentage: round2(topOverall.percentage),
+      }
+    : null;
+  const classToppers = [...bestByClass.entries()]
+    .map(([cid, r]) => ({
+      className: className.get(cid) || "—",
+      name: nameOf.get(r.studentId) || "—",
+      examName: examName.get(r.examId) || "",
+      percentage: round2(r.percentage),
+    }))
+    .sort((a, b) => a.className.localeCompare(b.className, undefined, { numeric: true }));
+
+  const exams_ = examRows.map(({ _best, ...x }: any) => ({ ...x, topScorer: _best ? nameOf.get(_best.studentId) || "" : "" }));
+
+  // ── KPIs ──
+  const count = (st: string) => exams_.filter((x: any) => x.status === st).length;
+  let allPass = 0, allFail = 0, allPending = 0;
+  exams_.forEach((x: any) => { allPass += x.pass; allFail += x.fail; allPending += x.pending; });
+  const averagePassPercent = allPass + allFail ? Math.round((allPass / (allPass + allFail)) * 100) : null;
+  const publishedCount = count("PUBLISHED");
+
+  // ── Charts ──
+  const examResults = exams_
+    .filter((x: any) => x.pass + x.fail > 0)
+    .slice(-12)
+    .map((x: any) => ({
+      id: x.id,
+      name: `${x.name} · ${x.className}`,
+      pass: x.passPercent ?? 0,
+      fail: 100 - (x.passPercent ?? 0),
+      passCount: x.pass,
+      failCount: x.fail,
+      pending: x.pending,
+    }));
+
+  const gradeOrder = new Map<string, number>();
+  for (const g of gradeRows) {
+    const k = String(g.grade || "").trim();
+    if (k) gradeOrder.set(k, Math.max(gradeOrder.get(k) ?? -1, Number(g.minPercent) || 0));
+  }
+  const PALETTE = ["#16a34a", "#22c55e", "#84cc16", "#0ea5e9", "#6366f1", "#a855f7", "#f59e0b", "#f97316", "#ef4444", "#64748b"];
+  const gradeCount = new Map<string, number>();
+  for (const r of complete) {
+    const g = String(r.grade || "").trim() || "No grade";
+    gradeCount.set(g, (gradeCount.get(g) || 0) + 1);
+  }
+  const gradeTotal = complete.length || 1;
+  const gradeDistribution = [...gradeCount.entries()]
+    .sort((a, b) => (gradeOrder.get(b[0]) ?? -1) - (gradeOrder.get(a[0]) ?? -1) || a[0].localeCompare(b[0]))
+    .map(([name, value], i) => ({
+      name,
+      value,
+      percent: Math.round((value / gradeTotal) * 100),
+      color: name === "No grade" ? "#94a3b8" : PALETTE[i % PALETTE.length],
+    }));
+
+  // ── Lists ──
+  const upcomingExams = exams_
+    .filter((x: any) => x.status === "UPCOMING" || x.status === "ONGOING")
+    .sort((a: any, b: any) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime())
+    .slice(0, 8);
+
+  const PRIORITY: Record<string, number> = { MARKS_PENDING: 1, RESULT_PENDING: 2, MARKS_INCOMPLETE: 3, READY_TO_PUBLISH: 4, NOT_SCHEDULED: 5 };
+  const actionItems = exams_
+    .filter((x: any) => PRIORITY[x.status])
+    .sort((a: any, b: any) => PRIORITY[a.status] - PRIORITY[b.status] || new Date(a.startDate || 0).getTime() - new Date(b.startDate || 0).getTime())
+    .slice(0, 20);
+
+  const recentResults = exams_
+    .filter((x: any) => x.isPublished)
+    .sort((a: any, b: any) => new Date(b.endDate || b.startDate || 0).getTime() - new Date(a.endDate || a.startDate || 0).getTime())
+    .slice(0, 6)
+    .map((x: any) => ({
+      id: x.id,
+      examName: x.name,
+      className: x.className,
+      passPercent: x.passPercent ?? 0,
+      topScorer: x.topScorer,
+      avgMarks: x.avgPercent ?? 0,
+    }));
 
   return {
     stats: {
-      totalExams,
+      totalExams: exams_.length,
       totalStudents,
       totalSubjects,
-      publishedResults,
-      completedExams,
+      upcomingExams: count("UPCOMING"),
+      ongoingExams: count("ONGOING"),
+      marksPending: count("MARKS_PENDING") + count("RESULT_PENDING") + count("MARKS_INCOMPLETE"),
+      readyToPublish: count("READY_TO_PUBLISH"),
+      notScheduled: count("NOT_SCHEDULED"),
+      publishedResults: publishedCount,
+      completedExams: publishedCount,
       averagePassPercent,
+      passCount: allPass,
+      failCount: allFail,
+      pendingCount: allPending,
       topScorer,
       classToppers,
     },
-    upcomingExams: enrichedUpcoming,
+    exams: exams_,
+    upcomingExams,
+    actionItems,
     examResults,
     gradeDistribution,
-    subjectPerformance,
     recentResults,
+    generatedAt: now.toISOString(),
   };
 };
 

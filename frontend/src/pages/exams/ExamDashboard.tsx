@@ -1,504 +1,528 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
-import { useUrlFilters, useSmartBack } from "../../hooks/useUrlFilters";
-import { API_BASE_URL } from "../../config/api";
 import {
-  FileText,
-  Calendar,
-  CheckCircle,
-  TrendingUp,
-  TrendingDown,
-  Award,
-  BarChart3,
-  ArrowRight,
-  RefreshCw,
-  ChevronRight,
-  Grid3X3,
-  CreditCard,
-  Target,
-  LayoutDashboard,
-  ClipboardCheck,
+  FileText, CalendarClock, CheckCircle2, AlertCircle, Award, BarChart3, ChevronRight, RefreshCw, Grid3X3, IdCard,
+  ClipboardCheck, PencilLine, Plus, Send, Printer, Trophy, Search, GraduationCap,
 } from "lucide-react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-} from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
+import { API_BASE_URL } from "../../config/api";
+import { useAcademicYear } from "../../context/AcademicYearContext";
+import { useUrlFilters } from "../../hooks/useUrlFilters";
+import { getMenuIndex } from "../../utils/menuIndex";
+
+//////////////////////////////////////////////////////
+// EXAM DASHBOARD — same look as Today Dashboard
+// Data: GET /api/exam/dashboard (tenant + session from header, ?classId optional)
+//////////////////////////////////////////////////////
 
 const API = `${API_BASE_URL}/api`;
+const getHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
 
-// ─────────────────────────────────────────────────
-// TYPES
-// ─────────────────────────────────────────────────
+type Tone = "orange" | "green" | "blue" | "red" | "purple" | "amber" | "teal" | "pink" | "indigo" | "cyan" | "gray";
+const tone: Record<Tone, { icon: string; text: string; badge: string; bar: string }> = {
+  orange: { icon: "text-orange-600 dark:text-orange-400", text: "text-orange-700 dark:text-orange-300", badge: "bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300", bar: "bg-orange-500" },
+  green: { icon: "text-green-600 dark:text-green-400", text: "text-green-700 dark:text-green-300", badge: "bg-green-100 text-green-800 dark:bg-green-500/15 dark:text-green-300", bar: "bg-green-500" },
+  blue: { icon: "text-blue-600 dark:text-blue-400", text: "text-blue-700 dark:text-blue-300", badge: "bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300", bar: "bg-blue-500" },
+  red: { icon: "text-red-600 dark:text-red-400", text: "text-red-700 dark:text-red-300", badge: "bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300", bar: "bg-red-500" },
+  purple: { icon: "text-violet-600 dark:text-violet-400", text: "text-violet-700 dark:text-violet-300", badge: "bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300", bar: "bg-violet-500" },
+  amber: { icon: "text-amber-600 dark:text-amber-400", text: "text-amber-700 dark:text-amber-300", badge: "bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300", bar: "bg-amber-500" },
+  teal: { icon: "text-teal-600 dark:text-teal-400", text: "text-teal-700 dark:text-teal-300", badge: "bg-teal-100 text-teal-800 dark:bg-teal-500/15 dark:text-teal-300", bar: "bg-teal-500" },
+  pink: { icon: "text-pink-600 dark:text-pink-400", text: "text-pink-700 dark:text-pink-300", badge: "bg-pink-100 text-pink-800 dark:bg-pink-500/15 dark:text-pink-300", bar: "bg-pink-500" },
+  indigo: { icon: "text-indigo-600 dark:text-indigo-400", text: "text-indigo-700 dark:text-indigo-300", badge: "bg-indigo-100 text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-300", bar: "bg-indigo-500" },
+  cyan: { icon: "text-cyan-600 dark:text-cyan-400", text: "text-cyan-700 dark:text-cyan-300", badge: "bg-cyan-100 text-cyan-800 dark:bg-cyan-500/15 dark:text-cyan-300", bar: "bg-cyan-500" },
+  gray: { icon: "text-gray-500 dark:text-gray-400", text: "text-gray-700 dark:text-gray-300", badge: "bg-gray-100 text-gray-700 dark:bg-slate-700 dark:text-gray-300", bar: "bg-gray-400" },
+};
+const kpiTint: Partial<Record<Tone, string>> = {
+  blue: "from-sky-50 via-white to-white border-sky-200 hover:border-sky-300 dark:from-sky-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-sky-500/30",
+  amber: "from-amber-50 via-white to-white border-amber-200 hover:border-amber-300 dark:from-amber-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-amber-500/30",
+  red: "from-rose-50 via-white to-white border-rose-200 hover:border-rose-300 dark:from-rose-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-rose-500/30",
+  indigo: "from-indigo-50 via-white to-white border-indigo-200 hover:border-indigo-300 dark:from-indigo-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-indigo-500/30",
+  green: "from-emerald-50 via-white to-white border-emerald-200 hover:border-emerald-300 dark:from-emerald-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-emerald-500/30",
+  purple: "from-violet-50 via-white to-white border-violet-200 hover:border-violet-300 dark:from-violet-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-violet-500/30",
+};
+const kpiBar: Partial<Record<Tone, string>> = { blue: "bg-blue-600", amber: "bg-amber-500", red: "bg-red-600", indigo: "bg-indigo-600", green: "bg-green-600", purple: "bg-violet-600" };
+const tileStyle: Partial<Record<Tone, { card: string; chip: string }>> = {
+  blue: { card: "bg-gradient-to-br from-sky-100 via-blue-50 to-indigo-50 border-blue-200 hover:border-blue-400 dark:from-blue-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-blue-500/40", chip: "bg-gradient-to-br from-sky-500 to-blue-600 shadow-blue-500/40" },
+  green: { card: "bg-gradient-to-br from-emerald-100 via-emerald-50 to-lime-50 border-emerald-200 hover:border-emerald-400 dark:from-emerald-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-emerald-500/40", chip: "bg-gradient-to-br from-emerald-500 to-green-600 shadow-emerald-500/40" },
+  purple: { card: "bg-gradient-to-br from-violet-100 via-purple-50 to-fuchsia-50 border-violet-200 hover:border-violet-400 dark:from-violet-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-violet-500/40", chip: "bg-gradient-to-br from-violet-500 to-purple-600 shadow-violet-500/40" },
+  orange: { card: "bg-gradient-to-br from-orange-100 via-orange-50 to-amber-50 border-orange-200 hover:border-orange-400 dark:from-orange-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-orange-500/40", chip: "bg-gradient-to-br from-orange-500 to-amber-500 shadow-orange-500/40" },
+  teal: { card: "bg-gradient-to-br from-teal-100 via-teal-50 to-cyan-50 border-teal-200 hover:border-teal-400 dark:from-teal-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-teal-500/40", chip: "bg-gradient-to-br from-teal-500 to-emerald-600 shadow-teal-500/40" },
+  indigo: { card: "bg-gradient-to-br from-indigo-100 via-indigo-50 to-violet-50 border-indigo-200 hover:border-indigo-400 dark:from-indigo-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-indigo-500/40", chip: "bg-gradient-to-br from-indigo-500 to-violet-600 shadow-indigo-500/40" },
+  pink: { card: "bg-gradient-to-br from-pink-100 via-pink-50 to-rose-50 border-pink-200 hover:border-pink-400 dark:from-pink-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-pink-500/40", chip: "bg-gradient-to-br from-pink-500 to-fuchsia-600 shadow-pink-500/40" },
+  amber: { card: "bg-gradient-to-br from-amber-100 via-yellow-50 to-orange-50 border-amber-200 hover:border-amber-400 dark:from-amber-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-amber-500/40", chip: "bg-gradient-to-br from-amber-400 to-orange-500 shadow-amber-500/40" },
+};
 
-interface DashboardStats {
-  totalExams: number;
-  upcomingExams: number;
-  completedExams: number;
-  averagePassPercent: number;
-  totalStudents: number;
-  resultsPublished: number;
-  topScorer?: { name: string; className: string; percentage: number } | null;
-  classToppers?: { className: string; name: string; percentage: number }[];
-}
+// Exam status → label, colour, next step
+const STATUS: Record<string, { label: string; t: Tone; hint: string; action: string; to: (id: string) => string }> = {
+  UPCOMING: { label: "Upcoming", t: "blue", hint: "Exam abhi shuru nahi hua", action: "Schedule", to: (id) => `/exam-schedule/${id}` },
+  ONGOING: { label: "Chal raha hai", t: "purple", hint: "Exam chal raha hai", action: "Enter marks", to: (id) => `/exams/${id}/marks` },
+  MARKS_PENDING: { label: "Marks pending", t: "red", hint: "Exam ho gaya, marks nahi bhare", action: "Enter marks", to: (id) => `/exams/${id}/marks` },
+  RESULT_PENDING: { label: "Result banana hai", t: "orange", hint: "Marks bhare hain, result generate karein", action: "Generate result", to: (id) => `/exams/${id}/results` },
+  MARKS_INCOMPLETE: { label: "Marks adhure", t: "amber", hint: "Kuch students/subjects ke marks baaki", action: "Complete marks", to: (id) => `/exams/${id}/marks` },
+  READY_TO_PUBLISH: { label: "Publish karein", t: "teal", hint: "Result taiyaar hai, publish nahi hua", action: "Publish", to: (id) => `/exams/${id}/results` },
+  NOT_SCHEDULED: { label: "Date nahi", t: "gray", hint: "Exam ki date set nahi hai", action: "Set date", to: (id) => `/exams/edit/${id}` },
+  PUBLISHED: { label: "Published", t: "green", hint: "Result publish ho gaya", action: "View result", to: (id) => `/exams/${id}/results` },
+};
+const stOf = (s: string) => STATUS[s] || STATUS.NOT_SCHEDULED;
 
-interface UpcomingExam {
-  id: string;
-  name: string;
-  className: string;
-  startDate: string;
-  subjects: number;
-  status: string;
-}
+const ACTIONS: { label: string; hint: string; icon: any; t: Tone; to: string }[] = [
+  { label: "All Exams", hint: "List & manage", icon: FileText, t: "blue", to: "/exams" },
+  { label: "Create Exam", hint: "Naya exam", icon: Plus, t: "green", to: "/exams/create" },
+  { label: "Enter Marks", hint: "Exam chuniye", icon: PencilLine, t: "purple", to: "/exams" },
+  { label: "Report Card", hint: "Print / view", icon: GraduationCap, t: "orange", to: "/report-card-select" },
+  { label: "Exam Reports", hint: "Analysis", icon: BarChart3, t: "indigo", to: "/exam-reports" },
+  { label: "Grade Settings", hint: "Grade scale", icon: ClipboardCheck, t: "teal", to: "/grade-settings" },
+  { label: "Admit Card", hint: "Print cards", icon: IdCard, t: "pink", to: "/exam-admit-card" },
+  { label: "Seating Plan", hint: "Rooms & seats", icon: Grid3X3, t: "amber", to: "/exam-seating-plan" },
+  { label: "Date Sheet", hint: "Print schedule", icon: Printer, t: "blue", to: "/exam-schedule-print" },
+];
+const canOpen = (to: string) => {
+  let role = "";
+  try { role = String(JSON.parse(localStorage.getItem("user") || "{}")?.role || "").toUpperCase(); } catch {}
+  if (role === "ADMIN" || role === "SUPER_ADMIN") return true;
+  const menu = getMenuIndex().map((m: any) => m.path);
+  if (!menu.length) return true;
+  const seg = (x: string) => x.split("/")[1] || "";
+  return menu.includes(to) || menu.some((m: string) => seg(m) === seg(to));
+};
 
-interface RecentResult {
-  id: string;
-  examName: string;
-  className: string;
-  passPercent: number;
-  topScorer: string;
-  avgMarks: number;
-}
+const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0";
+const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : "—");
+const dateRange = (a?: string | null, b?: string | null) => (!a ? "Date set nahi" : !b || fmtDate(a) === fmtDate(b) ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`);
+const whenText = (days: number | null) => (days === null ? "" : days <= 0 ? "Aaj / chal raha" : days === 1 ? "Kal" : `${days} din baad`);
+const classLabel = (x: any) => `${x.className}${x.sectionName ? " - " + x.sectionName : ""}`;
 
-interface ExamResultData {
-  name: string;
-  pass: number;
-  fail: number;
-}
-
-interface GradeData {
-  name: string;
-  value: number;
-  color: string;
-}
-
-interface SubjectPerformance {
-  subject: string;
-  avgScore: number;
-  fullMark: number;
-}
-
-interface ClassItem {
-  id: string;
-  name: string;
-}
-
-interface AcademicYear {
-  id: string;
-  name: string;
-  isCurrent?: boolean;
-}
-
-// ─────────────────────────────────────────────────
-// HELPERS
-// ─────────────────────────────────────────────────
-
-const getToken = () => localStorage.getItem("token");
-const getHeaders = () => ({ Authorization: `Bearer ${getToken()}` });
-
-const GRADE_COLORS = ["#6366f1", "#8b5cf6", "#06b6d4", "#10b981", "#f59e0b", "#ef4444"];
-
-// ─────────────────────────────────────────────────
-// STAT CARD COMPONENT
-// ─────────────────────────────────────────────────
-
-interface StatCardProps {
-  title: string;
-  value: string | number;
-  subtitle?: string;
-  icon: React.ReactNode;
-  iconBg: string;
-  trend?: { value: number; isPositive: boolean };
-  onClick?: () => void;
-  delay?: number;
-}
-
-const StatCard = ({ title, value, subtitle, icon, iconBg, trend, onClick, delay = 0 }: StatCardProps) => (
-  <div
-    className={`bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-slate-700 hover:shadow-md transition-all duration-300 animate-fade-in-up ${onClick ? "cursor-pointer" : ""}`}
-    style={{ animationDelay: `${delay}ms` }}
-    onClick={onClick}
-  >
-    <div className="flex items-center justify-between">
-      <div className="flex-1">
-        <p className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</p>
-        <p className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{value}</p>
-        {subtitle && (
-          <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{subtitle}</p>
-        )}
-        {trend && (
-          <div className={`flex items-center gap-1 mt-2 text-xs font-medium ${trend.isPositive ? "text-green-600" : "text-red-500"}`}>
-            {trend.isPositive ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
-            <span>{trend.isPositive ? "+" : ""}{trend.value}% vs last term</span>
-          </div>
-        )}
-      </div>
-      <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${iconBg}`}>
-        {icon}
-      </div>
-    </div>
-  </div>
-);
-
-// ─────────────────────────────────────────────────
-// MAIN COMPONENT
-// ─────────────────────────────────────────────────
-
-const ExamDashboard: React.FC = () => {
-  const navigate = useNavigate();
-  const [loading, setLoading] = useState(true);
-  const [classes, setClasses] = useState<ClassItem[]>([]);
-  const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
-  // Class + Year live in the URL (audit 1.8) — Back from any exam page keeps them.
-  const [urlFilters, setUrlFilter] = useUrlFilters({ classId: "", yearId: "" });
-  const selectedClass = urlFilters.classId;
-  const selectedYear = urlFilters.yearId;
-  const setSelectedClass = (v: string) => setUrlFilter("classId", v);
-  const setSelectedYear = (v: string) => setUrlFilter("yearId", v);
-  const goBack = useSmartBack("/exams");
-
-  const [stats, setStats] = useState<DashboardStats>({
-    totalExams: 0,
-    upcomingExams: 0,
-    completedExams: 0,
-    averagePassPercent: 0,
-    totalStudents: 0,
-    resultsPublished: 0,
-  });
-
-  const [upcomingExams, setUpcomingExams] = useState<UpcomingExam[]>([]);
-  const [recentResults, setRecentResults] = useState<RecentResult[]>([]);
-  const [examResults, setExamResults] = useState<ExamResultData[]>([]);
-  const [gradeDistribution, setGradeDistribution] = useState<GradeData[]>([]);
-  const [subjectPerformance, setSubjectPerformance] = useState<SubjectPerformance[]>([]);
-  const [classToppers, setClassToppers] = useState<{ className: string; name: string; percentage: number }[]>([]);
-
-  useEffect(() => {
-    fetchDropdowns();
-  }, []);
-
-  useEffect(() => {
-    fetchDashboard();
-  }, [selectedClass, selectedYear]);
-
-  const fetchDropdowns = async () => {
-    try {
-      const [classRes, yearRes] = await Promise.all([
-        axios.get(`${API}/class`, { headers: getHeaders() }),
-        axios.get(`${API}/academic`, { headers: getHeaders() }),
-      ]);
-      const classList = classRes.data.data || classRes.data || [];
-      const yearList = yearRes.data.data || yearRes.data || [];
-      setClasses(classList);
-      setAcademicYears(yearList);
-      const current = yearList.find((y: AcademicYear) => y.isCurrent);
-      // Default to the current year only when the URL has no year yet.
-      if (current && !new URLSearchParams(window.location.search).get("yearId")) setSelectedYear(current.id);
-    } catch (err) {
-      console.error("Error fetching dropdowns:", err);
-    }
-  };
-
-  const fetchDashboard = async () => {
-    setLoading(true);
-    try {
-      const params: any = {};
-      if (selectedClass) params.classId = selectedClass;
-      if (selectedYear) params.academicYearId = selectedYear;
-
-      const res = await axios.get(`${API}/exam/dashboard`, {
-        params,
-        headers: getHeaders(),
-      });
-
-      const data = res.data.data || res.data;
-      setStats({
-        totalExams: data.totalExams || data.stats?.totalExams || 0,
-        upcomingExams: data.upcomingExams?.length || data.stats?.upcomingExams || 0,
-        completedExams: data.completedExams || data.stats?.completedExams || 0,
-        averagePassPercent: data.averagePassPercent || data.stats?.averagePassPercent || 0,
-        totalStudents: data.totalStudents || data.stats?.totalStudents || 0,
-        resultsPublished: data.resultsPublished || data.stats?.resultsPublished || 0,
-        topScorer: data.stats?.topScorer ?? null,
-      });
-      setClassToppers(data.stats?.classToppers ?? []);
-
-      setUpcomingExams(data.upcomingExams || []);
-      setRecentResults(data.recentResults || []);
-      setExamResults(data.examResults || []);
-      setGradeDistribution(data.gradeDistribution || []);
-      setSubjectPerformance(data.subjectPerformance || []);
-    } catch (err) {
-      console.error("Error fetching dashboard:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-96">
-        <div className="text-center">
-          <div className="relative w-16 h-16 mx-auto">
-            <div className="w-16 h-16 rounded-full border-4 border-gray-200 dark:border-slate-700" />
-            <div className="absolute inset-0 w-16 h-16 rounded-full border-4 border-transparent border-t-indigo-500 animate-spin" />
-          </div>
-          <p className="mt-4 text-sm text-gray-500 dark:text-gray-400">Loading exam data...</p>
-        </div>
-      </div>
-    );
-  }
-
+function PanelHead({ title, count, action, onAction, icon: Icon, t }: { title: string; count?: number | string; action?: string; onAction?: () => void; icon: any; t: Tone }) {
   return (
-    <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
-      {/* CSS Animation */}
-      <style>{`
-        @keyframes fadeInUp {
-          from { opacity: 0; transform: translateY(16px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .animate-fade-in-up {
-          animation: fadeInUp 0.5s ease-out forwards;
-          opacity: 0;
-        }
-      `}</style>
-
-      {/* ─── HEADER ─── */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 mb-1">
-            <span>Dashboard</span>
-            <ChevronRight size={14} />
-            <span className="text-gray-700 dark:text-gray-200">Examinations</span>
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-            Exam Dashboard
-          </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Overview of examination performance and schedules
-          </p>
-        </div>
-        <div className="flex items-center gap-3 flex-wrap">
-          <select
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(e.target.value)}
-            className="px-3 py-2 text-sm border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-700 dark:text-gray-200 focus:ring-2 focus:ring-indigo-500"
-          >
-            <option value="">All Years</option>
-            {academicYears.map((y) => (
-              <option key={y.id} value={y.id}>{y.name}</option>
-            ))}
-          </select>
-          <select
-            value={selectedClass}
-            onChange={(e) => setSelectedClass(e.target.value)}
-            className="px-3 py-2 text-sm border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-gray-700 dark:text-gray-200 focus:ring-2 focus:ring-indigo-500"
-          >
-            <option value="">All Classes</option>
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-          <button
-            onClick={fetchDashboard}
-            className="p-2 rounded-lg border border-gray-200 dark:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors"
-            title="Refresh"
-          >
-            <RefreshCw size={18} className="text-gray-500 dark:text-gray-400" />
-          </button>
-        </div>
+    <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-gray-200 dark:border-slate-700">
+      <h2 className="flex items-center gap-2 text-[15px] font-bold text-gray-900 dark:text-white min-w-0">
+        <Icon className={`w-4 h-4 flex-none ${tone[t].icon}`} />
+        <span className="truncate">{title}</span>
+        {count !== undefined && <span className="text-[13px] font-semibold px-1.5 rounded-full bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300">{count}</span>}
+      </h2>
+      {action && (
+        <button onClick={onAction} className="flex items-center gap-0.5 text-[13px] font-semibold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap">
+          {action} <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+function Empty({ text, ok }: { text: string; ok?: boolean }) {
+  return (
+    <div className="h-full min-h-[90px] flex flex-col items-center justify-center gap-1 text-[15px] text-gray-500 dark:text-gray-400 p-3 text-center">
+      {ok && <CheckCircle2 className="w-6 h-6 text-green-500" />}
+      {text}
+    </div>
+  );
+}
+function Badge({ status }: { status: string }) {
+  const s = stOf(status);
+  return <span className={`inline-block text-[12px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${tone[s.t].badge}`} title={s.hint}>{s.label}</span>;
+}
+function Progress({ done, total }: { done: number; total: number }) {
+  const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  return (
+    <div className="min-w-[90px]" title={`${done} / ${total} students ke marks bhare`}>
+      <div className="h-1.5 rounded-full bg-gray-200 dark:bg-slate-700 overflow-hidden">
+        <div className={`h-full ${pct >= 100 ? "bg-green-500" : pct > 0 ? "bg-amber-500" : "bg-gray-300"}`} style={{ width: `${pct}%` }} />
       </div>
-
-      {/* ─── STAT CARDS ─── */}
-
-      {/* ━━━━ Quick Actions ━━━━ */}
-      <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-6 gap-1.5 sm:gap-2">
-        {[
-          { label: "Dashboard", icon: LayoutDashboard, route: "/exam-dashboard", color: "bg-teal-500", lightBg: "bg-teal-50 dark:bg-teal-950/50" },
-          { label: "All Exams", icon: FileText, route: "/exams", color: "bg-blue-500", lightBg: "bg-blue-50 dark:bg-blue-950/50" },
-          { label: "Grade Settings", icon: ClipboardCheck, route: "/grade-settings", color: "bg-green-500", lightBg: "bg-green-50 dark:bg-green-950/50" },
-          { label: "Exam Reports", icon: BarChart3, route: "/exam-reports", color: "bg-indigo-500", lightBg: "bg-indigo-50 dark:bg-indigo-950/50" },
-          { label: "Seating Plan", icon: Grid3X3, route: "/exam-seating-plan", color: "bg-purple-500", lightBg: "bg-purple-50 dark:bg-purple-950/50" },
-          { label: "Admit Card", icon: CreditCard, route: "/exam-admit-card", color: "bg-orange-500", lightBg: "bg-orange-50 dark:bg-orange-950/50" },
-        ].map((action) => (
-          <button
-            key={action.label}
-            onClick={() => navigate(action.route)}
-            className={`flex flex-col items-center gap-1 py-2 sm:py-2.5 px-1 rounded-lg ${action.lightBg} hover:scale-105 transition-all duration-200 active:scale-95`}
-          >
-            <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-md ${action.color} flex items-center justify-center`}>
-              <action.icon size={14} className="text-white" />
-            </div>
-            <span className="text-[9px] sm:text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate w-full text-center">{action.label}</span>
-          </button>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard
-          title="Total Exams"
-          value={stats.totalExams}
-          subtitle="This academic year"
-          icon={<FileText size={22} className="text-indigo-600" />}
-          iconBg="bg-indigo-50 dark:bg-indigo-950"
-          delay={0}
-        />
-        <StatCard
-          title="Upcoming"
-          value={stats.upcomingExams}
-          subtitle="Scheduled exams"
-          icon={<Calendar size={22} className="text-amber-600" />}
-          iconBg="bg-amber-50 dark:bg-amber-950"
-          onClick={goBack}
-          delay={50}
-        />
-        <StatCard
-          title="Completed"
-          value={stats.completedExams}
-          subtitle="Results published"
-          icon={<CheckCircle size={22} className="text-green-600" />}
-          iconBg="bg-green-50 dark:bg-green-950"
-          delay={100}
-        />
-        <StatCard
-          title="Avg. Pass %"
-          value={`${stats.averagePassPercent}%`}
-          subtitle="Overall performance"
-          icon={<Target size={22} className="text-cyan-600" />}
-          iconBg="bg-cyan-50 dark:bg-cyan-950"
-          trend={{ value: 4.2, isPositive: stats.averagePassPercent >= 70 }}
-          delay={150}
-        />
-        <StatCard
-          title="Top Scorer"
-          value={stats.topScorer ? `${stats.topScorer.percentage}%` : "—"}
-          subtitle={stats.topScorer ? `${stats.topScorer.name}${stats.topScorer.className ? " · " + stats.topScorer.className : ""}` : "No complete results yet"}
-          icon={<Award size={22} className="text-purple-600" />}
-          iconBg="bg-purple-50 dark:bg-purple-950"
-          delay={200}
-        />
-      </div>
-
-      {/* ─── CHARTS ROW 1 ─── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Exam Results Bar Chart */}
-        <div className="lg:col-span-2 bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm border border-gray-100 dark:border-slate-700">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-base font-semibold text-gray-900 dark:text-white">Exam Results Overview</h3>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Pass vs Fail percentage per exam</p>
-            </div>
-            <button
-              onClick={() => navigate("/exam-reports")}
-              className="text-xs text-indigo-600 dark:text-indigo-400 font-medium hover:underline flex items-center gap-1"
-            >
-              Detailed Report <ArrowRight size={12} />
-            </button>
-          </div>
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={examResults} barGap={4}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
-              <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#6b7280" }} />
-              <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#6b7280" }} domain={[0, 100]} />
-              <Tooltip
-                contentStyle={{ borderRadius: "12px", border: "1px solid #e5e7eb", boxShadow: "0 4px 6px -1px rgba(0,0,0,0.1)" }}
-                formatter={(value: any, name: any) => [`${value}%`, String(name).toLowerCase() === "pass" ? "Pass" : "Fail"]}
-              />
-              <Legend
-                wrapperStyle={{ paddingTop: 12 }}
-                formatter={(value) => <span className="text-xs text-gray-600 capitalize">{value}</span>}
-              />
-              <Bar dataKey="pass" name="Pass" fill="#10b981" radius={[4, 4, 0, 0]} barSize={28} />
-              <Bar dataKey="fail" name="Fail" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={28} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Grade Distribution Donut */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm border border-gray-100 dark:border-slate-700">
-          <div className="mb-4">
-            <h3 className="text-base font-semibold text-gray-900 dark:text-white">Grade Distribution</h3>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Overall grade breakdown</p>
-          </div>
-          <ResponsiveContainer width="100%" height={200}>
-            <PieChart>
-              <Pie
-                data={gradeDistribution}
-                cx="50%"
-                cy="50%"
-                innerRadius={55}
-                outerRadius={80}
-                paddingAngle={3}
-                dataKey="value"
-              >
-                {gradeDistribution.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip
-                contentStyle={{ borderRadius: "12px", border: "1px solid #e5e7eb" }}
-                formatter={(value: any, name: any) => [`${value}%`, name]}
-              />
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="grid grid-cols-3 gap-2 mt-2">
-            {gradeDistribution.map((g, i) => (
-              <div key={i} className="flex items-center gap-1.5">
-                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: g.color }} />
-                <span className="text-[10px] text-gray-600 dark:text-gray-300">{g.name}: {g.value}%</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-
-      {/* ─── CLASS TOPPERS ─── */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl p-6 shadow-sm border border-gray-100 dark:border-slate-700">
-        <div className="mb-4">
-          <h3 className="text-base font-semibold text-gray-900 dark:text-white">Class Toppers</h3>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Best student percentage in each class</p>
-        </div>
-        {classToppers.length === 0 ? (
-          <p className="text-sm text-gray-500 dark:text-gray-400 py-8 text-center">No complete results yet</p>
-        ) : (
-          <>
-            <ResponsiveContainer width="100%" height={240}>
-              <BarChart data={classToppers.map((c) => ({ name: c.className, percentage: c.percentage, student: c.name }))} barGap={4}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#6b7280" }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#6b7280" }} domain={[0, 100]} />
-                <Tooltip
-                  contentStyle={{ borderRadius: "12px", border: "1px solid #e5e7eb" }}
-                  formatter={(value: any, _name: any, item: any) => [`${value}% — ${item?.payload?.student || ""}`, "Topper"]}
-                />
-                <Bar dataKey="percentage" name="Topper %" fill="#6366f1" radius={[4, 4, 0, 0]} barSize={32} />
-              </BarChart>
-            </ResponsiveContainer>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 mt-4">
-              {classToppers.map((c, i) => (
-                <div key={i} className="rounded-lg border border-gray-100 dark:border-slate-700 p-2">
-                  <p className="text-[11px] text-gray-500 dark:text-gray-400">{c.className}</p>
-                  <p className="text-xs font-semibold text-gray-900 dark:text-white truncate">{c.name}</p>
-                  <p className="text-xs text-indigo-600 dark:text-indigo-400">{c.percentage}%</p>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
-
+      <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5">{done}/{total} students</p>
     </div>
   );
 }
 
-export default ExamDashboard;
+const FILTERS: { id: string; label: string; match: (s: string) => boolean }[] = [
+  { id: "all", label: "All", match: () => true },
+  { id: "todo", label: "Kaam baaki", match: (s) => ["MARKS_PENDING", "RESULT_PENDING", "MARKS_INCOMPLETE", "READY_TO_PUBLISH", "NOT_SCHEDULED"].includes(s) },
+  { id: "upcoming", label: "Upcoming", match: (s) => s === "UPCOMING" || s === "ONGOING" },
+  { id: "published", label: "Published", match: (s) => s === "PUBLISHED" },
+];
+const PER_PAGE = 10;
+
+export default function ExamDashboard() {
+  const navigate = useNavigate();
+  const { selectedAcademicYearId, selectedAcademicYear, academicYears, setSelectedAcademicYear } = useAcademicYear() as any;
+  const [urlFilters, setUrlFilter] = useUrlFilters({ classId: "" });
+  const classId = urlFilters.classId;
+
+  const [classes, setClasses] = useState<{ id: string; name: string }[]>([]);
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [filter, setFilter] = useState("all");
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(0);
+
+  // Classes of the selected session
+  useEffect(() => {
+    let alive = true;
+    axios.get(`${API}/class`, { headers: getHeaders() })
+      .then((r) => { if (alive) { const l = r.data?.data || r.data || []; setClasses(Array.isArray(l) ? l : []); } })
+      .catch(() => alive && setClasses([]));
+    return () => { alive = false; };
+  }, [selectedAcademicYearId]);
+
+  const reqId = useRef(0);
+  const load = useCallback(async (silent = false, fresh = false) => {
+    const id = ++reqId.current;
+    if (!silent) setLoading(true);
+    try {
+      const params: any = {};
+      if (classId) params.classId = classId;
+      if (selectedAcademicYearId) params.academicYearId = selectedAcademicYearId;
+      if (fresh) params.fresh = 1;
+      const res = await axios.get(`${API}/exam/dashboard`, { params, headers: getHeaders(), timeout: 30000 });
+      if (id !== reqId.current) return;
+      if (res.data?.success === false) throw { response: { data: res.data } };
+      setData(res.data?.data || null);
+      setError("");
+      setUpdatedAt(new Date());
+    } catch (e: any) {
+      if (id !== reqId.current) return;
+      setError(e?.response?.data?.message || (e?.code === "ECONNABORTED" ? "Server is taking too long" : e?.message) || "Could not load exam dashboard");
+    } finally {
+      if (id === reqId.current) setLoading(false);
+    }
+  }, [classId, selectedAcademicYearId]);
+
+  useEffect(() => { setData(null); setPage(0); load(); }, [load]);
+  useEffect(() => { setPage(0); }, [filter, q]);
+  // Refresh when user comes back to this tab
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") load(true); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [load]);
+
+  const st = data?.stats || {};
+  const exams: any[] = data?.exams || [];
+  const actionItems: any[] = data?.actionItems || [];
+  const upcoming: any[] = data?.upcomingExams || [];
+  const recent: any[] = data?.recentResults || [];
+  const examResults: any[] = data?.examResults || [];
+  const grades: any[] = data?.gradeDistribution || [];
+  const toppers: any[] = st.classToppers || [];
+  const tiles = ACTIONS.filter((a) => canOpen(a.to));
+
+  const filtered = useMemo(() => {
+    const f = FILTERS.find((x) => x.id === filter) || FILTERS[0];
+    const term = q.trim().toLowerCase();
+    return exams.filter((x) => f.match(x.status) && (!term || `${x.name} ${x.className} ${x.sectionName} ${x.type}`.toLowerCase().includes(term)));
+  }, [exams, filter, q]);
+  const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+  const pageRows = filtered.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
+
+  const next = upcoming[0];
+  const sk = <span className="inline-block w-20 h-6 rounded bg-gray-200 dark:bg-slate-700 animate-pulse" />;
+  const v = (x: any) => (loading && !data ? sk : x);
+  const kpis: { label: string; value: any; sub: string; t: Tone; link: string; onClick: () => void }[] = [
+    { label: "Total exams", value: v(st.totalExams ?? 0), sub: `${st.publishedResults ?? 0} published • ${st.upcomingExams ?? 0} upcoming`, t: "blue", link: "All exams", onClick: () => navigate("/exams") },
+    { label: "Upcoming / chal rahe", value: v((st.upcomingExams ?? 0) + (st.ongoingExams ?? 0)), sub: next ? `Next: ${next.name} · ${classLabel(next)} · ${whenText(next.daysLeft)}` : "Koi upcoming exam nahi", t: "indigo", link: "View", onClick: () => setFilter("upcoming") },
+    { label: "Marks / result pending", value: v(st.marksPending ?? 0), sub: (st.marksPending ?? 0) ? "Exam ho gaye, marks ya result baaki" : "Sab marks bhare hue hain", t: (st.marksPending ?? 0) ? "red" : "green", link: "Fix now", onClick: () => setFilter("todo") },
+    { label: "Publish karna baaki", value: v(st.readyToPublish ?? 0), sub: (st.readyToPublish ?? 0) ? "Result taiyaar — publish karein" : "Kuch pending nahi", t: "amber", link: "Review", onClick: () => setFilter("todo") },
+    { label: "Pass %", value: v(st.averagePassPercent === null || st.averagePassPercent === undefined ? "—" : `${st.averagePassPercent}%`), sub: st.passCount || st.failCount ? `${st.passCount} pass • ${st.failCount} fail${st.pendingCount ? ` • ${st.pendingCount} marks adhure (count nahi)` : ""}` : "Abhi koi complete result nahi", t: "green", link: "Reports", onClick: () => navigate("/exam-reports") },
+    { label: "Top scorer", value: v(st.topScorer ? `${st.topScorer.percentage}%` : "—"), sub: st.topScorer ? `${st.topScorer.name} · ${st.topScorer.className}${st.topScorer.examName ? " · " + st.topScorer.examName : ""}` : "Abhi koi complete result nahi", t: "purple", link: "Report card", onClick: () => navigate("/report-card-select") },
+  ];
+
+  return (
+    <div className="flex flex-col gap-3 text-gray-900 dark:text-gray-100 p-3 sm:p-4 max-w-[1600px] mx-auto">
+      {/* ═════ Header ═════ */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold text-gray-900 dark:text-white">Exam Dashboard</h1>
+          <p className="text-[13px] text-gray-500 dark:text-gray-400">
+            Exams, marks entry aur results — ek jagah{updatedAt ? ` • Updated ${updatedAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}` : ""}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <label className={`h-10 pl-3 pr-1 inline-flex items-center gap-2 rounded-lg border text-[15px] ${selectedAcademicYear && !selectedAcademicYear.isCurrent ? "border-amber-400 bg-amber-50 dark:bg-amber-500/10 dark:border-amber-500/50" : "border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800"}`}
+            title={selectedAcademicYear && !selectedAcademicYear.isCurrent ? "Yeh current session nahi hai" : "Academic session"}>
+            <span className="text-[13px] font-semibold text-gray-500 dark:text-gray-400">Session</span>
+            <select value={selectedAcademicYearId || ""} aria-label="Academic session"
+              onChange={(e) => { const y = (academicYears || []).find((a: any) => a.id === e.target.value); if (y) setSelectedAcademicYear(y); }}
+              className="h-9 rounded-md bg-transparent dark:bg-transparent border-0 font-bold text-gray-900 dark:text-white outline-none cursor-pointer pr-1">
+              {!selectedAcademicYearId && <option value="">—</option>}
+              {(academicYears || []).map((y: any) => <option key={y.id} value={y.id}>{y.name}</option>)}
+            </select>
+            {selectedAcademicYear?.isCurrent
+              ? <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-green-100 text-green-800 dark:bg-green-500/15 dark:text-green-300">CURRENT</span>
+              : selectedAcademicYear ? <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300">OLD/OTHER</span> : null}
+          </label>
+          <select value={classId} onChange={(e) => setUrlFilter("classId", e.target.value)} aria-label="Class"
+            className="h-10 px-3 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-[15px] font-semibold text-gray-800 dark:text-gray-100">
+            <option value="">All classes</option>
+            {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <button onClick={() => load(false, true)} title="Refresh"
+            className="h-10 px-3 inline-flex items-center gap-1.5 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-[15px] font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-700">
+            <span className={`w-2 h-2 rounded-full ${error ? "bg-red-500" : updatedAt ? "bg-green-500" : "bg-gray-400"}`} />
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /><span className="hidden sm:inline">Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ═════ Quick actions ═════ */}
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9 gap-2">
+        {tiles.map((a) => {
+          const ts = tileStyle[a.t] || tileStyle.blue!;
+          return (
+            <button key={a.label} onClick={() => navigate(a.to)} title={`${a.label} — ${a.hint}`}
+              className={`group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${ts.card}`}>
+              <div className="flex items-center gap-2 xl:flex-col xl:gap-1 xl:text-center">
+                <span className={`w-9 h-9 flex-none rounded-xl flex items-center justify-center shadow-md group-hover:scale-110 transition-transform ${ts.chip}`}><a.icon className="w-5 h-5 text-white" strokeWidth={2.3} /></span>
+                <div className="min-w-0 xl:w-full">
+                  <p className="text-[15px] xl:text-[13px] font-bold leading-tight truncate text-gray-900 dark:text-white">{a.label}</p>
+                  <p className="text-[13px] truncate text-gray-600 dark:text-gray-300">{a.hint}</p>
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </section>
+
+      {error && (
+        <div className="rounded-lg border border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 px-3 py-2 text-[15px] flex items-center justify-between gap-3">
+          <span className="min-w-0 truncate" title={error}>{data ? "Update nahi hua — purana data dikh raha hai. " : ""}{error}</span>
+          <button onClick={() => load(false, true)} className="font-bold underline flex-none">Try again</button>
+        </div>
+      )}
+
+      {/* ═════ KPIs ═════ */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2">
+        {kpis.map((k) => (
+          <button key={k.label} onClick={k.onClick} className={`relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t] || kpiTint.blue}`}>
+            <span className={`absolute left-0 top-0 bottom-0 w-1 ${kpiBar[k.t] || "bg-blue-600"}`} />
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate">{k.label}</p>
+              <span className={`text-[13px] font-bold flex items-center whitespace-nowrap ${tone[k.t].text}`}>{k.link}<ChevronRight className="w-3.5 h-3.5" /></span>
+            </div>
+            <p className={`text-2xl font-bold leading-tight ${k.t === "red" ? tone.red.text : "text-gray-900 dark:text-white"}`}>{k.value}</p>
+            <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate" title={k.sub}>{k.sub || "\u00A0"}</p>
+          </button>
+        ))}
+      </section>
+
+      {/* ═════ Work panels ═════ */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <div className={`${panel} flex flex-col`}>
+          <PanelHead title="Kaam baaki (Action needed)" count={actionItems.length} icon={AlertCircle} t="red" action={actionItems.length ? "Sab dekhein" : undefined} onAction={() => setFilter("todo")} />
+          <div className="p-2 space-y-1.5 overflow-auto max-h-[340px]">
+            {!actionItems.length ? <Empty ok text={loading && !data ? "Loading..." : "Sab kaam poora — koi exam pending nahi"} /> : actionItems.slice(0, 8).map((x) => {
+              const s = stOf(x.status);
+              return (
+                <div key={x.id} className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 border-gray-200 dark:border-slate-700`}>
+                  <span className={`w-1.5 self-stretch rounded-full ${tone[s.t].bar}`} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[15px] font-semibold truncate">{x.name} <span className="font-normal text-gray-500 dark:text-gray-400">· {classLabel(x)}</span></p>
+                    <p className={`text-[13px] truncate ${tone[s.t].text}`}>{s.hint}{x.status === "MARKS_INCOMPLETE" && x.pending ? ` (${x.pending} students)` : ""}</p>
+                  </div>
+                  <button onClick={() => navigate(s.to(x.id))} className="flex-none text-[13px] font-bold px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white whitespace-nowrap">{s.action}</button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className={`${panel} flex flex-col`}>
+          <PanelHead title="Upcoming exams" count={upcoming.length} icon={CalendarClock} t="blue" action="Date sheet" onAction={() => navigate("/exam-schedule-print")} />
+          <div className="p-2 space-y-1.5 overflow-auto max-h-[340px]">
+            {!upcoming.length ? <Empty text={loading && !data ? "Loading..." : "Koi upcoming exam nahi"} /> : upcoming.map((x) => (
+              <button key={x.id} onClick={() => navigate(`/exam-schedule/${x.id}`)} className="w-full flex items-center gap-3 rounded-lg border border-gray-200 dark:border-slate-700 px-2.5 py-2 text-left hover:bg-gray-50 dark:hover:bg-slate-700/50">
+                <div className="w-12 flex-none text-center rounded-lg bg-blue-50 dark:bg-blue-500/10 py-1">
+                  <p className="text-[11px] font-bold uppercase text-blue-700 dark:text-blue-300">{x.startDate ? new Date(x.startDate).toLocaleDateString("en-IN", { month: "short" }) : "—"}</p>
+                  <p className="text-lg font-bold leading-none text-blue-800 dark:text-blue-200">{x.startDate ? new Date(x.startDate).getDate() : "?"}</p>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[15px] font-semibold truncate">{x.name}</p>
+                  <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate">{classLabel(x)} • {dateRange(x.startDate, x.endDate)}</p>
+                </div>
+                <span className={`flex-none text-[12px] font-bold px-2 py-0.5 rounded-full ${x.status === "ONGOING" ? tone.purple.badge : tone.blue.badge}`}>{x.status === "ONGOING" ? "Chal raha" : whenText(x.daysLeft)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className={`${panel} flex flex-col`}>
+          <PanelHead title="Recent results" count={recent.length} icon={Send} t="green" action="Reports" onAction={() => navigate("/exam-reports")} />
+          <div className="p-2 space-y-1.5 overflow-auto max-h-[340px]">
+            {!recent.length ? <Empty text={loading && !data ? "Loading..." : "Abhi koi result publish nahi hua"} /> : recent.map((x) => (
+              <button key={x.id} onClick={() => navigate(`/exams/${x.id}/results`)} className="w-full flex items-center gap-3 rounded-lg border border-gray-200 dark:border-slate-700 px-2.5 py-2 text-left hover:bg-gray-50 dark:hover:bg-slate-700/50">
+                <div className="flex-1 min-w-0">
+                  <p className="text-[15px] font-semibold truncate">{x.examName} <span className="font-normal text-gray-500 dark:text-gray-400">· {x.className}</span></p>
+                  <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate">Avg {x.avgMarks}%{x.topScorer ? ` • Topper: ${x.topScorer}` : ""}</p>
+                </div>
+                <span className={`flex-none text-[13px] font-bold px-2 py-0.5 rounded-full ${x.passPercent >= 75 ? tone.green.badge : x.passPercent >= 50 ? tone.amber.badge : tone.red.badge}`}>{x.passPercent}% pass</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ═════ Charts ═════ */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <div className={`${panel} lg:col-span-2`}>
+          <PanelHead title="Pass vs Fail (exam-wise)" icon={BarChart3} t="indigo" action="Detailed report" onAction={() => navigate("/exam-reports")} />
+          <div className="p-3">
+            {!examResults.length ? <Empty text="Abhi kisi exam ka complete result nahi — marks bharne ke baad yahan dikhega" /> : (
+              <>
+                <ResponsiveContainer width="100%" height={260}>
+                  <BarChart data={examResults} margin={{ left: -18, right: 8 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
+                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#6b7280" }} interval={0} angle={examResults.length > 5 ? -20 : 0} textAnchor={examResults.length > 5 ? "end" : "middle"} height={examResults.length > 5 ? 60 : 30} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "#6b7280" }} domain={[0, 100]} unit="%" />
+                    <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #e5e7eb" }}
+                      formatter={(value: any, name: any, item: any) => {
+                        const p = item?.payload || {};
+                        return name === "Pass" ? [`${value}% (${p.passCount} students)`, "Pass"] : [`${value}% (${p.failCount} students)`, "Fail"];
+                      }} />
+                    <Bar dataKey="pass" name="Pass" stackId="r" fill="#10b981" barSize={30} />
+                    <Bar dataKey="fail" name="Fail" stackId="r" fill="#ef4444" radius={[4, 4, 0, 0]} barSize={30} />
+                  </BarChart>
+                </ResponsiveContainer>
+                <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-1">
+                  <span className="inline-block w-2.5 h-2.5 rounded-sm bg-emerald-500 mr-1 align-middle" />Pass
+                  <span className="inline-block w-2.5 h-2.5 rounded-sm bg-red-500 ml-3 mr-1 align-middle" />Fail
+                  <span className="ml-3">• Jin students ke marks adhure hain unhe fail nahi gina gaya</span>
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className={panel}>
+          <PanelHead title="Grade distribution" icon={Award} t="purple" action="Grade settings" onAction={() => navigate("/grade-settings")} />
+          <div className="p-3">
+            {!grades.length ? <Empty text="Abhi koi grade nahi — complete result ke baad dikhega" /> : (
+              <>
+                <ResponsiveContainer width="100%" height={180}>
+                  <PieChart>
+                    <Pie data={grades} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={78} paddingAngle={2}>
+                      {grades.map((g, i) => <Cell key={i} fill={g.color} />)}
+                    </Pie>
+                    <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #e5e7eb" }} formatter={(value: any, name: any, item: any) => [`${value} students (${item?.payload?.percent}%)`, `Grade ${name}`]} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 mt-2">
+                  {grades.map((g, i) => (
+                    <div key={i} className="flex items-center gap-1.5 text-[13px] min-w-0">
+                      <span className="w-2.5 h-2.5 rounded-full flex-none" style={{ backgroundColor: g.color }} />
+                      <span className="font-semibold truncate">{g.name}</span>
+                      <span className="text-gray-500 dark:text-gray-400 ml-auto">{g.value} ({g.percent}%)</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* ═════ Exam-wise status ═════ */}
+      <section className={panel}>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 px-3 py-2 border-b border-gray-200 dark:border-slate-700">
+          <h2 className="flex items-center gap-2 text-[15px] font-bold"><FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />Exam-wise status <span className="text-[13px] font-semibold px-1.5 rounded-full bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300">{filtered.length}</span></h2>
+          <div className="flex items-center gap-2 flex-wrap">
+            {FILTERS.map((f) => (
+              <button key={f.id} onClick={() => setFilter(f.id)}
+                className={`h-8 px-3 rounded-lg text-[13px] font-semibold border ${filter === f.id ? "bg-indigo-600 border-indigo-600 text-white" : "border-gray-300 dark:border-slate-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-700"}`}>
+                {f.label}{f.id !== "all" && exams.length ? ` (${exams.filter((x) => f.match(x.status)).length})` : ""}
+              </button>
+            ))}
+            <label className="h-8 px-2 inline-flex items-center gap-1.5 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900">
+              <Search className="w-4 h-4 text-gray-400" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Exam / class search" className="w-40 bg-transparent outline-none text-[13px]" />
+            </label>
+          </div>
+        </div>
+        {!exams.length && !loading ? (
+          <div className="p-6 flex flex-col items-center gap-2 text-[15px] text-gray-500 dark:text-gray-400">
+            Is session{classId ? " / class" : ""} me koi exam nahi bana
+            <button onClick={() => navigate("/exams/create")} className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">+ Create Exam</button>
+          </div>
+        ) : !filtered.length ? <Empty text={loading ? "Loading..." : "Is filter me koi exam nahi"} /> : (
+          <>
+            {/* Mobile: tappable cards */}
+            <div className="md:hidden p-2 space-y-1.5">
+              {pageRows.map((x) => {
+                const s = stOf(x.status);
+                return (
+                  <button key={x.id} onClick={() => navigate(s.to(x.id))} className="w-full text-left rounded-lg border border-gray-200 dark:border-slate-700 px-3 py-2.5 active:bg-gray-50 dark:active:bg-slate-700/50">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-[15px] font-semibold min-w-0 truncate">{x.name} <span className="font-normal text-gray-500 dark:text-gray-400">· {classLabel(x)}</span></p>
+                      <Badge status={x.status} />
+                    </div>
+                    <p className="text-[13px] text-gray-500 dark:text-gray-400 mt-0.5">{dateRange(x.startDate, x.endDate)}{x.pass + x.fail > 0 ? ` • ${x.passPercent}% pass (${x.pass}P / ${x.fail}F)` : ""}</p>
+                    <div className="flex items-center justify-between gap-2 mt-1.5">
+                      <Progress done={x.marksEntered} total={x.students} />
+                      <span className="text-[13px] font-bold text-indigo-600 dark:text-indigo-400 inline-flex items-center whitespace-nowrap">{s.action}<ChevronRight className="w-3.5 h-3.5" /></span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-[14px]">
+                <thead>
+                  <tr className="text-left text-[12px] uppercase tracking-wide text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-slate-900/40">
+                    <th className="px-3 py-2">Exam</th><th className="px-3 py-2">Class</th><th className="px-3 py-2">Date</th>
+                    <th className="px-3 py-2">Marks entry</th><th className="px-3 py-2">Result</th><th className="px-3 py-2">Status</th><th className="px-3 py-2 text-right">Next step</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.map((x) => {
+                    const s = stOf(x.status);
+                    return (
+                      <tr key={x.id} className="border-t border-gray-100 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-700/40">
+                        <td className="px-3 py-2"><p className="font-semibold">{x.name}</p>{x.type && <p className="text-[12px] text-gray-500 dark:text-gray-400">{x.type}</p>}</td>
+                        <td className="px-3 py-2 whitespace-nowrap">{classLabel(x)}</td>
+                        <td className="px-3 py-2 whitespace-nowrap">{dateRange(x.startDate, x.endDate)}</td>
+                        <td className="px-3 py-2"><Progress done={x.marksEntered} total={x.students} /></td>
+                        <td className="px-3 py-2 whitespace-nowrap">
+                          {x.pass + x.fail > 0
+                            ? <span><b className={x.passPercent >= 75 ? tone.green.text : x.passPercent >= 50 ? tone.amber.text : tone.red.text}>{x.passPercent}% pass</b><span className="text-[12px] text-gray-500 dark:text-gray-400"> · {x.pass}P / {x.fail}F{x.pending ? ` / ${x.pending} adhure` : ""}</span></span>
+                            : <span className="text-gray-400">—</span>}
+                        </td>
+                        <td className="px-3 py-2"><Badge status={x.status} /></td>
+                        <td className="px-3 py-2 text-right">
+                          <button onClick={() => navigate(s.to(x.id))} className="text-[13px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap inline-flex items-center">{s.action}<ChevronRight className="w-3.5 h-3.5" /></button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {pages > 1 && (
+              <div className="flex items-center justify-between px-3 py-2 border-t border-gray-200 dark:border-slate-700 text-[13px]">
+                <span className="text-gray-500 dark:text-gray-400">{page * PER_PAGE + 1}–{Math.min(filtered.length, (page + 1) * PER_PAGE)} of {filtered.length}</span>
+                <div className="flex gap-1">
+                  <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="px-2.5 py-1 rounded border border-gray-300 dark:border-slate-600 disabled:opacity-40">Prev</button>
+                  <button disabled={page >= pages - 1} onClick={() => setPage((p) => p + 1)} className="px-2.5 py-1 rounded border border-gray-300 dark:border-slate-600 disabled:opacity-40">Next</button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* ═════ Class toppers ═════ */}
+      <section className={panel}>
+        <PanelHead title="Class toppers" count={toppers.length} icon={Trophy} t="amber" action="Report cards" onAction={() => navigate("/report-card-select")} />
+        {!toppers.length ? <Empty text="Abhi koi complete result nahi" /> : (
+          <div className="p-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2">
+            {toppers.map((c, i) => (
+              <div key={i} className="rounded-lg border border-amber-200 dark:border-amber-500/30 bg-gradient-to-br from-amber-50 to-white dark:from-amber-500/10 dark:to-slate-800 px-2.5 py-2 min-w-0" title={c.examName}>
+                <p className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 truncate">{c.className}</p>
+                <p className="text-[14px] font-bold truncate">{c.name}</p>
+                <p className="text-[13px] font-bold text-amber-700 dark:text-amber-300">{c.percentage}%<span className="font-normal text-gray-500 dark:text-gray-400 truncate">{c.examName ? ` · ${c.examName}` : ""}</span></p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

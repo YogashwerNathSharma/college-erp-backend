@@ -32,7 +32,9 @@ export async function performLogout(redirect: boolean = true) {
  * Those must survive logout so every print looks the same.
  */
 export function clearStorageKeepSettings() {
-  const KEEP = (k: string) => k.startsWith("reportCard");
+  // Report-card print settings + each user's Dashboard "Customize" choice
+  // (todayDash:prefs:v1:<tenant>:<user> — already per tenant + per user, so safe to keep).
+  const KEEP = (k: string) => k.startsWith("reportCard") || k.startsWith("todayDash:prefs:");
   const saved: [string, string][] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);

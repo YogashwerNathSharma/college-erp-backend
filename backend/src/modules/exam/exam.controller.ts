@@ -664,9 +664,9 @@ export const getExamDashboard = async (req: any, res: Response) => {
     const academicYearId = req.academicYearId || req.query.academicYearId;
     const classId = req.query.classId;
     const cacheKey = `exam-dash:${tenantId}:${academicYearId || "all"}:${classId || "all"}`;
-    const result = await cached(cacheKey, 20000, () =>
-      getExamDashboardService(tenantId, academicYearId as string, classId as string)
-    );
+    const run = () => getExamDashboardService(tenantId, academicYearId as string, classId as string);
+    // ?fresh=1 (Refresh button) skips the 20s cache
+    const result = req.query.fresh ? await run() : await cached(cacheKey, 20000, run);
     return res.json({ success: true, data: result });
   } catch (error: any) {
     console.error("EXAM DASHBOARD ERROR:", error);

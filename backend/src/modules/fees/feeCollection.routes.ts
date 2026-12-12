@@ -10,6 +10,8 @@ import {
   collectAutoSplitPaymentController,
   getCombinedReceiptController,
   applyDiscountController,
+  setItemConcessionController,
+  setInstallmentTransportController,
   getDefaultersController,
   getDailyCollectionController,
   getAllPaymentsController,
@@ -27,6 +29,8 @@ router.post("/assign/class", assignFeesToClassController);
 router.post("/collect", collectPaymentController);
 router.post("/collect-auto", collectAutoSplitPaymentController);
 router.post("/discount", applyDiscountController);
+router.post("/item-concession", setItemConcessionController);
+router.post("/item-transport", setInstallmentTransportController);
 router.post("/search-advanced", searchStudentsAdvancedController);
 
 // GET static routes (BEFORE dynamic /:id)

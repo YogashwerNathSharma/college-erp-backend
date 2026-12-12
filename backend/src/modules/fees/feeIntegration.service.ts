@@ -381,3 +381,171 @@ export const addModuleFeeToStudent = async (
 
   return { success: true, message: `${feeHeadName} ₹${amount} added to ${added} installments`, added };
 };
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SYNC TRANSPORT FEE — month-range aware (Transport module ka main connector)
+// ═══════════════════════════════════════════════════════════════════════════
+/**
+ * Transport assignment ke hisaab se student ki fee installments ko sync karta hai:
+ *  • startDate se endDate (ya session end) tak ke har UNPAID mahine me
+ *    "Transport Fee (Route)" item jodta / amount update karta hai
+ *  • range ke bahar wale mahino (ya transport band hone par aage ke mahino) se hata deta hai
+ *  • PAID mahine kabhi nahi badalta; jama ho chuke amount se kam nahi karta (locked)
+ * Baar-baar chalane par safe hai (idempotent).
+ */
+const monthStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
+const monthEnd = (d: Date) => new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const feeStatusFor = (paid: number, balance: number, current: string) => {
+  if (balance <= 0.001 && paid > 0) return "PAID";
+  if (paid > 0) return "PARTIAL";
+  return current === "OVERDUE" ? "OVERDUE" : "PENDING";
+};
+
+const findTransportEnrollment = async (studentId: string, tenantId: string, academicYearId?: string | null) => {
+  if (academicYearId) {
+    const e = await prisma.enrollment.findFirst({ where: { studentId, tenantId, academicYearId, isDeleted: false } });
+    if (e) return e;
+  }
+  return prisma.enrollment.findFirst({ where: { studentId, tenantId, isDeleted: false, status: "active" } });
+};
+
+export const syncTransportFee = async (params: {
+  studentId: string;
+  tenantId: string;
+  academicYearId?: string | null;
+  monthlyFee: number;
+  routeName?: string | null;
+  startDate?: Date | string | null;
+  endDate?: Date | string | null;
+  active: boolean;
+}) => {
+  const { studentId, tenantId } = params;
+  const result = { success: true, enrollmentId: "" as string, added: 0, updated: 0, removed: 0, locked: 0, months: [] as string[], message: "" };
+
+  const enrollment = await findTransportEnrollment(studentId, tenantId, params.academicYearId);
+  if (!enrollment) {
+    return { ...result, success: false, message: "Student ka enrollment nahi mila — fee me transport nahi juda" };
+  }
+  result.enrollmentId = enrollment.id;
+
+  const head = await findOrCreateFeeHead(tenantId, "Transport Fee", { code: "TRN", category: "Transport", sourceModule: "Transport" });
+  const fees = await prisma.studentFee.findMany({
+    where: { enrollmentId: enrollment.id, tenantId, isDeleted: false },
+    include: { items: true },
+    orderBy: [{ dueDate: "asc" }, { installmentNo: "asc" }],
+  });
+
+  if (fees.length === 0) {
+    return { ...result, message: "Abhi fee assign nahi hai — fee assign karte hi transport apne aap jud jayega" };
+  }
+
+  const from = params.startDate ? monthStart(new Date(params.startDate)) : null;
+  const to = params.endDate ? monthEnd(new Date(params.endDate)) : null;
+  const amount = Math.max(0, Number(params.monthlyFee) || 0);
+  const itemName = params.routeName ? `Transport Fee (${params.routeName})` : "Transport Fee";
+  const isTransportItem = (it: any) => it.feeHeadId === head.id || /^transport fee/i.test(it.name || "");
+  const label = (d: Date) => d.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+
+  for (const fee of fees) {
+    const due = new Date(fee.dueDate);
+    const existing = (fee.items || []).filter(isTransportItem);
+    const currentAmt = existing.reduce((s: number, i: any) => s + (i.amount || 0), 0);
+    const inRange = params.active && amount > 0 && (!from || due >= from) && (!to || due <= to);
+    const target = inRange ? amount : 0;
+    const delta = r2(target - currentAmt);
+    // Transport item par diya concession: amount ghatne par utna hi rahe, hatane par khatam
+    const oldConc = existing.reduce((s: number, i: any) => s + (i.concession || 0), 0);
+    const newConc = target > 0 ? Math.min(oldConc, target) : 0;
+    const concDelta = r2(newConc - oldConc);
+    const netDelta = r2(delta - concDelta);
+
+    if (fee.status === "PAID") {
+      if (Math.abs(delta) >= 0.001) result.locked++;
+      else if (inRange) result.months.push(label(due));
+      continue;
+    }
+    if (target === 0 && existing.length === 0) continue;
+    if (target > 0 && existing.length === 1 && Math.abs(delta) < 0.001) {
+      if (existing[0].name !== itemName) {
+        await prisma.studentFeeItem.update({ where: { id: existing[0].id }, data: { name: itemName } });
+      }
+      result.months.push(label(due));
+      continue;
+    }
+    // Jama ho chuke paise se kam nahi kar sakte
+    if (netDelta < 0 && fee.balanceAmount + netDelta < -0.001) {
+      result.locked++;
+      continue;
+    }
+
+    if (target > 0) {
+      if (existing.length > 0) {
+        await prisma.studentFeeItem.update({ where: { id: existing[0].id }, data: { amount: target, name: itemName, feeHeadId: head.id, concession: newConc } as any });
+        for (const extra of existing.slice(1)) await prisma.studentFeeItem.delete({ where: { id: extra.id } });
+        result.updated++;
+      } else {
+        await prisma.studentFeeItem.create({
+          data: { studentFeeId: fee.id, feeHeadId: head.id, name: itemName, amount: target, frequency: "PER_INSTALLMENT" },
+        });
+        result.added++;
+      }
+      result.months.push(label(due));
+    } else {
+      for (const it of existing) await prisma.studentFeeItem.delete({ where: { id: it.id } });
+      result.removed++;
+    }
+
+    if (Math.abs(delta) >= 0.001 || Math.abs(concDelta) >= 0.001) {
+      const balanceAmount = r2(Math.max(0, fee.balanceAmount + netDelta));
+      await prisma.studentFee.update({
+        where: { id: fee.id },
+        data: {
+          totalAmount: r2(fee.totalAmount + delta),
+          discountAmount: r2(Math.max(0, (fee.discountAmount || 0) + concDelta)),
+          netAmount: r2(fee.netAmount + netDelta),
+          balanceAmount,
+          status: feeStatusFor(fee.paidAmount || 0, balanceAmount, fee.status) as any,
+        },
+      });
+    }
+  }
+
+  const parts: string[] = [];
+  if (result.added) parts.push(`${result.added} mahine me joda`);
+  if (result.updated) parts.push(`${result.updated} mahine update`);
+  if (result.removed) parts.push(`${result.removed} mahine se hataya`);
+  if (result.locked) parts.push(`${result.locked} paid/partial mahine nahi badle`);
+  result.message = parts.length
+    ? `Transport fee ₹${amount}/mahina: ${parts.join(", ")}`
+    : "Fee pehle se sahi hai — koi badlav nahi";
+  return result;
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TRANSPORT FEE STATUS — kis mahine me kitna transport fee juda hai
+// ═══════════════════════════════════════════════════════════════════════════
+export const getTransportFeeStatus = async (studentId: string, tenantId: string, academicYearId?: string | null) => {
+  const enrollment = await findTransportEnrollment(studentId, tenantId, academicYearId);
+  if (!enrollment) return { enrollmentId: null, months: [], totalTransport: 0 };
+  const fees = await prisma.studentFee.findMany({
+    where: { enrollmentId: enrollment.id, tenantId, isDeleted: false },
+    include: { items: true },
+    orderBy: [{ dueDate: "asc" }, { installmentNo: "asc" }],
+  });
+  const months = fees.map((f: any) => {
+    const t = (f.items || []).filter((i: any) => /^transport fee/i.test(i.name || "")).reduce((s: number, i: any) => s + (i.amount || 0), 0);
+    return {
+      studentFeeId: f.id,
+      month: new Date(f.dueDate).toLocaleDateString("en-IN", { month: "short", year: "numeric" }),
+      dueDate: f.dueDate,
+      transport: t,
+      netAmount: f.netAmount,
+      paidAmount: f.paidAmount,
+      balanceAmount: f.balanceAmount,
+      status: f.status,
+    };
+  });
+  return { enrollmentId: enrollment.id, months, totalTransport: months.reduce((s, m) => s + m.transport, 0) };
+};

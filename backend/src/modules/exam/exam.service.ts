@@ -1013,29 +1013,57 @@ export const getMarksService = async (
 
   if (!exam) throw new Error("Exam not found");
 
-  // Resolve class name + academic-year (session) for the marks register header.
-  // The raw exam only stores classId / academicYearId, so we look up the names.
-  const [examClass, examYear] = await Promise.all([
+  // ⚡ speed: every query below depends only on `exam`, so run them all in ONE
+  // parallel round instead of ~8 sequential round-trips. Same queries, same results.
+  const [examClass, examYear, examSubjectsRaw, markingSchemes, subjects, enrollments, sectionRows, existingMarks] = await Promise.all([
     exam.classId
       ? prisma.class.findFirst({ where: { tenantId, id: exam.classId }, select: { id: true, name: true } })
       : null,
     exam.academicYearId
       ? prisma.academicYear.findFirst({ where: { id: exam.academicYearId }, select: { id: true, name: true } })
       : null,
+    prisma.examSubject.findMany({
+      where: { examId, tenantId, isDeleted: false },
+    }),
+    // Marking Scheme (Masters) default max/passing for subjects without explicit config
+    prisma.markingScheme.findMany({
+      where: { tenantId, isActive: true },
+    }),
+    // ALL active subjects of the exam's class + year, in report-card order
+    prisma.subject.findMany({
+      where: {
+        classId: exam.classId,
+        academicYearId: exam.academicYearId,
+        tenantId,
+        isDeleted: false,
+        isActive: true,
+      },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    }),
+    // Enrolled students
+    prisma.enrollment.findMany({
+      where: {
+        classId: exam.classId,
+        ...(exam.sectionId && { sectionId: exam.sectionId }),
+        academicYearId: exam.academicYearId,
+        tenantId,
+        status: "active",
+        isDeleted: false,
+      },
+      select: { studentId: true, sectionId: true },
+    }),
+    // ALL sections of the class (so the Section filter always lists every section)
+    prisma.section.findMany({
+      where: { classId: exam.classId, tenantId, isActive: true, isDeleted: false },
+      select: { id: true, name: true },
+    }),
+    // Existing marks
+    prisma.marksEntry.findMany({
+      where: { examId, tenantId, isDeleted: false },
+    }),
   ]);
+  let examSubjects: any[] = examSubjectsRaw;
 
-  let examSubjects = await prisma.examSubject.findMany({
-    where: { examId, tenantId, isDeleted: false },
-  });
-
-  // Resolve a sensible default max/passing for subjects that have no explicit
-  // ExamSubject config, instead of a hardcoded 100/33. We match the exam to a
-  // Marking Scheme (Masters) by name — case/space-insensitive — so e.g. an
-  // exam named "FA 1" picks up the "Fa1" scheme (20 / 7). Falls back to the
-  // first active scheme, and only then to 100/33 if nothing is configured.
-  const markingSchemes = await prisma.markingScheme.findMany({
-    where: { tenantId, isActive: true },
-  });
   const normalizeName = (v?: string | null) =>
     (v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const examKey = normalizeName(exam.name);
@@ -1046,25 +1074,6 @@ export const getMarksService = async (
     ) ||
     null;
   const { max: defaultMax, pass: defaultPass } = defaultMaxPassForExam(markingSchemes, exam.name);
-
-  // Always show ALL subjects of the exam's class (+ academic year) in the
-  // marks register. Any subject explicitly configured on the exam keeps its
-  // custom max/passing marks; the rest default to 100/33. This way every
-  // class subject appears automatically, class & section wise. Inactive
-  // subjects (deactivated in Subjects master) are excluded — they should not
-  // show up for new marks entry, even if left configured on an older exam.
-  const subjects = await prisma.subject.findMany({
-    where: {
-      classId: exam.classId,
-      academicYearId: exam.academicYearId,
-      tenantId,
-      isDeleted: false,
-      isActive: true,
-    },
-    // Same order as every report card: Subject Master sortOrder, then
-    // creation order (older first). Was A→Z by name before.
-    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-  });
 
   // Map configured examSubject rows by subjectId for quick lookup of custom marks
   const configuredBySubject = new Map(
@@ -1077,13 +1086,20 @@ export const getMarksService = async (
   // with a different id). Without this, saved max/passing marks silently fall
   // back to the 100/33 defaults below.
   const configuredSubjectIds = examSubjects.map((es: any) => es.subjectId);
-  const configuredSubjectRows =
+  const studentIds = enrollments.map((e: any) => e.studentId);
+  const [configuredSubjectRows, students] = await Promise.all([
     configuredSubjectIds.length > 0
-      ? await prisma.subject.findMany({
+      ? prisma.subject.findMany({
           where: { id: { in: configuredSubjectIds } },
           select: { id: true, name: true },
         })
-      : [];
+      : Promise.resolve([] as any[]),
+    prisma.student.findMany({
+      where: { tenantId, id: { in: studentIds }, isDeleted: false },
+      select: { id: true, firstName: true, lastName: true, admissionNo: true }, // speed: only what the register needs
+      orderBy: { firstName: "asc" },
+    }),
+  ]);
   const configNameById = new Map(
     configuredSubjectRows.map((s: any) => [s.id, s.name])
   );
@@ -1106,24 +1122,6 @@ export const getMarksService = async (
     };
   }) as any;
 
-  // Get enrolled students
-  const enrollments = await prisma.enrollment.findMany({
-    where: {
-      classId: exam.classId,
-      ...(exam.sectionId && { sectionId: exam.sectionId }),
-      academicYearId: exam.academicYearId,
-      tenantId,
-      status: "active",
-      isDeleted: false,
-    },
-  });
-
-  const studentIds = enrollments.map((e) => e.studentId);
-  const students = await prisma.student.findMany({
-    where: { tenantId, id: { in: studentIds }, isDeleted: false },
-    select: { id: true, firstName: true, lastName: true, admissionNo: true }, // speed: only what the register needs
-    orderBy: { firstName: "asc" },
-  });
 
   // Map studentId -> sectionId (from enrollment) so the register can be
   // filtered section-wise on the client.
@@ -1133,19 +1131,11 @@ export const getMarksService = async (
   // ALL sections of this exam's class (Section master), not just the ones
   // that happen to have an enrolled student right now — so the register's
   // Section filter always offers every section of the class.
-  const sectionRows = await prisma.section.findMany({
-    where: { classId: exam.classId, tenantId, isActive: true, isDeleted: false },
-    select: { id: true, name: true },
-  });
   const sectionNameById = new Map<any, any>(sectionRows.map((s: any) => [s.id, s.name]));
   const sectionsList = sectionRows
     .map((s: any) => ({ id: s.id, name: s.name }))
     .sort((a: any, b: any) => a.name.localeCompare(b.name));
 
-  // Get existing marks
-  const existingMarks = await prisma.marksEntry.findMany({
-    where: { examId, tenantId, isDeleted: false },
-  });
 
   const markByKey = new Map<any, any>(existingMarks.map((m: any) => [`${m.studentId}|${m.subjectId}`, m]));
 

@@ -300,67 +300,46 @@ const ExamList: React.FC = () => {
                     <tr style={{ borderTop: "none" }}>
                       <td colSpan={5} className="px-4 pt-0 pb-4">
                         <div className="flex flex-row flex-wrap items-center gap-1.5">
-                          <button onClick={() => handleMoveExam(exam.id, "up")}
-                            disabled={!selectedClass || movingExamId === exam.id}
-                            className="p-1.5 sm:p-2 border border-green-300 dark:border-green-600 rounded-lg text-green-600 dark:text-green-400 hover:text-green-700 hover:border-green-500 hover:bg-green-500/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                            title={!selectedClass ? "Select a specific class first to reorder" : "Move up (changes column order on every report card)"}>
-                            <ArrowUp className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.5} />
-                          </button>
-                          <button onClick={() => handleMoveExam(exam.id, "down")}
-                            disabled={!selectedClass || movingExamId === exam.id}
-                            className="p-1.5 sm:p-2 border border-red-300 dark:border-red-600 rounded-lg text-red-600 dark:text-red-400 hover:text-red-700 hover:border-red-500 hover:bg-red-500/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                            title={!selectedClass ? "Select a specific class first to reorder" : "Move down (changes column order on every report card)"}>
-                            <ArrowDown className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.5} />
-                          </button>
-                          <button onClick={() => navigate(`/exams/edit/${exam.id}`)}
-                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-primary-400 hover:bg-primary-500/10 rounded-lg transition-colors" title="Edit Exam">
-                            <Edit className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
-                          </button>
-                          <button onClick={() => navigate(`/exams/${exam.id}/subjects`)}
-                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-primary-400 hover:bg-primary-500/10 rounded-lg transition-colors" title="Subjects">
-                            <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
-                          </button>
-                          <button onClick={() => navigate(`/exam-schedule/${exam.id}`)}
-                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-cyan-400 hover:bg-cyan-500/10 rounded-lg transition-colors" title="Schedule">
-                            <Calendar className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
-                          </button>
-                          <button onClick={() => navigate(`/exams/${exam.id}/marks`)}
-                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-green-400 hover:bg-green-500/10 rounded-lg transition-colors" title="Marks Entry">
-                            <ClipboardList className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
-                          </button>
-                          <button onClick={() => navigate(`/exams/${exam.id}/results`)}
-                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-purple-400 hover:bg-purple-500/10 rounded-lg transition-colors" title="Results">
-                            <BarChart3 className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
-                          </button>
-                          <button onClick={() => navigate(`/exams/${exam.id}/life-skills-bulk`)}
-                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-amber-400 hover:bg-amber-500/10 rounded-lg transition-colors" title="Life Skills">
-                            <Award className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
-                          </button>
-                          <button onClick={() => navigate(`/exams/${exam.id}/report-card-setup`)}
-                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-indigo-400 hover:bg-indigo-500/10 rounded-lg transition-colors" title="Report Card Setup">
-                            <Settings className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
-                          </button>
-                          <button onClick={() => navigate(`/exam-admit-card`)}
-                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-orange-400 hover:bg-orange-500/10 rounded-lg transition-colors" title="Admit Cards">
-                            <IdCard className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
-                          </button>
-                          <button onClick={() => navigate(`/exam-question-papers/${exam.id}`)}
-                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-teal-400 hover:bg-teal-500/10 rounded-lg transition-colors" title="Question Papers">
-                            <FileText className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
-                          </button>
-                          <button onClick={() => navigate(`/exam-seating/${exam.id}`)}
-                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors" title="Seating Arrangement">
-                            <Users className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
-                          </button>
-                          <button onClick={() => navigate(`/exam-invigilators/${exam.id}`)}
-                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-pink-400 hover:bg-pink-500/10 rounded-lg transition-colors" title="Invigilators">
-                            <UserCog className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />
-                          </button>
-                          <button onClick={() => handleDelete(exam.id)} disabled={deleting === exam.id}
-                            className="p-1.5 sm:p-2 text-gray-500 dark:text-gray-300 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors disabled:opacity-50" title="Delete Exam">
+                          {/* Order: up / down */}
+                          <div className="inline-flex rounded-lg border border-gray-300 dark:border-slate-600 overflow-hidden mr-1" title={!selectedClass ? "Pehle upar se ek class chuniye, tabhi order badal sakte hain" : "Report card par exam ka column order badlein"}>
+                            <button onClick={() => handleMoveExam(exam.id, "up")}
+                              disabled={!selectedClass || movingExamId === exam.id}
+                              className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-green-700 dark:text-green-400 bg-white dark:bg-slate-800 hover:bg-green-50 dark:hover:bg-green-500/10 disabled:opacity-40 disabled:cursor-not-allowed">
+                              <ArrowUp className="w-3.5 h-3.5" strokeWidth={2.5} /> Up
+                            </button>
+                            <button onClick={() => handleMoveExam(exam.id, "down")}
+                              disabled={!selectedClass || movingExamId === exam.id}
+                              className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-red-700 dark:text-red-400 bg-white dark:bg-slate-800 border-l border-gray-300 dark:border-slate-600 hover:bg-red-50 dark:hover:bg-red-500/10 disabled:opacity-40 disabled:cursor-not-allowed">
+                              <ArrowDown className="w-3.5 h-3.5" strokeWidth={2.5} /> Down
+                            </button>
+                          </div>
+
+                          {[
+                            { label: "Edit", hint: "Exam ka naam, date, type badlein", icon: Edit, to: `/exams/edit/${exam.id}`, c: "text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/40 hover:bg-blue-50 dark:hover:bg-blue-500/10" },
+                            { label: "Subjects", hint: "Is exam ke subjects aur max marks", icon: BookOpen, to: `/exams/${exam.id}/subjects`, c: "text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/40 hover:bg-indigo-50 dark:hover:bg-indigo-500/10" },
+                            { label: "Schedule", hint: "Date sheet / time table", icon: Calendar, to: `/exam-schedule/${exam.id}`, c: "text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-500/40 hover:bg-cyan-50 dark:hover:bg-cyan-500/10" },
+                            { label: "Marks Entry", hint: "Students ke marks bharein", icon: ClipboardList, to: `/exams/${exam.id}/marks`, c: "text-green-700 dark:text-green-300 border-green-200 dark:border-green-500/40 hover:bg-green-50 dark:hover:bg-green-500/10" },
+                            { label: "Results", hint: "Result dekhein / publish karein", icon: BarChart3, to: `/exams/${exam.id}/results`, c: "text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-500/40 hover:bg-purple-50 dark:hover:bg-purple-500/10" },
+                            { label: "Life Skills", hint: "Co-scholastic grades bharein", icon: Award, to: `/exams/${exam.id}/life-skills-bulk`, c: "text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/40 hover:bg-amber-50 dark:hover:bg-amber-500/10" },
+                            { label: "Report Card", hint: "Report card setup / design", icon: Settings, to: `/exams/${exam.id}/report-card-setup`, c: "text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-500/50 hover:bg-slate-50 dark:hover:bg-slate-500/10" },
+                            { label: "Admit Card", hint: "Admit card print karein", icon: IdCard, to: `/exam-admit-card`, c: "text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-500/40 hover:bg-orange-50 dark:hover:bg-orange-500/10" },
+                            { label: "Question Paper", hint: "Question papers upload / dekhein", icon: FileText, to: `/exam-question-papers/${exam.id}`, c: "text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-500/40 hover:bg-teal-50 dark:hover:bg-teal-500/10" },
+                            { label: "Seating", hint: "Seating arrangement (room / bench)", icon: Users, to: `/exam-seating/${exam.id}`, c: "text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/40 hover:bg-emerald-50 dark:hover:bg-emerald-500/10" },
+                            { label: "Invigilators", hint: "Duty par teachers lagayein", icon: UserCog, to: `/exam-invigilators/${exam.id}`, c: "text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-500/40 hover:bg-pink-50 dark:hover:bg-pink-500/10" },
+                          ].map((a) => (
+                            <button key={a.label} onClick={() => navigate(a.to)} title={a.hint} aria-label={a.label}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border bg-white dark:bg-slate-800 text-xs font-semibold whitespace-nowrap transition-colors ${a.c}`}>
+                              <a.icon className="w-3.5 h-3.5 flex-none" strokeWidth={2.2} />
+                              {a.label}
+                            </button>
+                          ))}
+
+                          <button onClick={() => handleDelete(exam.id)} disabled={deleting === exam.id} title="Exam delete karein" aria-label="Delete"
+                            className="ml-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-red-300 dark:border-red-500/50 bg-white dark:bg-slate-800 text-xs font-semibold text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors disabled:opacity-50">
                             {deleting === exam.id
-                              ? <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
-                              : <Trash2 className="w-4 h-4 sm:w-5 sm:h-5" strokeWidth={2.2} />}
+                              ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              : <Trash2 className="w-3.5 h-3.5" strokeWidth={2.2} />}
+                            Delete
                           </button>
                         </div>
                       </td>

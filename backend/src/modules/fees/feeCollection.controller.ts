@@ -12,6 +12,8 @@ import {
   collectAutoSplitPayment,
   getCombinedReceipt,
   applyDiscount,
+  setItemConcessions,
+  setInstallmentTransport,
   getDefaulters,
   getDailyCollection,
 } from "./feeCollection.service";
@@ -341,6 +343,30 @@ export const searchStudentsAdvancedController = async (req: any, res: any) => {
     const academicYearId = req.body?.academicYearId || (req as any).academicYearId || undefined;
     const result = await searchStudentsAdvanced(tenantId, { name, srNo, fatherName, classId, sectionId, academicYearId, limit });
     res.json(result);
+  } catch (error: any) {
+    res.status(400).json({ error: error.message });
+  }
+};
+
+// POST /item-concession — fee type wise concession
+export const setItemConcessionController = async (req: any, res: any) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    const { studentFeeId, items } = req.body;
+    const result = await setItemConcessions(studentFeeId, tenantId, items);
+    res.status(200).json(result);
+  } catch (error: any) {
+    res.status(400).json({ error: error.message });
+  }
+};
+
+// POST /item-transport — ek mahine me transport fee jodo / hatao
+export const setInstallmentTransportController = async (req: any, res: any) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    const { studentFeeId, action, amount, routeName } = req.body || {};
+    const result = await setInstallmentTransport(studentFeeId, tenantId, action, amount, routeName);
+    res.status(200).json(result);
   } catch (error: any) {
     res.status(400).json({ error: error.message });
   }

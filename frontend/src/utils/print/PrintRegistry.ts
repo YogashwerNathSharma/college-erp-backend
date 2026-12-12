@@ -210,7 +210,7 @@ const feeReceiptTemplate = (data: any): string => {
 // ═══════════════════════════════════════════════════════════════
 // MAIN PRINT FUNCTION — SINGLE ENTRY POINT
 // ═══════════════════════════════════════════════════════════════
-export const printDocument = (type: PrintDocumentType, data: any) => {
+export const printDocument = (type: PrintDocumentType, data: any, targetWindow?: Window | null) => {
   const config = getPrintConfig(type);
   const pageSize = PAGE_SIZES[config.pageSize] || PAGE_SIZES.A4;
 
@@ -227,8 +227,9 @@ export const printDocument = (type: PrintDocumentType, data: any) => {
       bodyHTML = `<p>Template not found for: ${type}</p>`;
   }
 
-  // Open print window
-  const printWindow = window.open("", "_blank", "width=900,height=700");
+  // Open print window (reuse a window opened on click, so popup blocker does not stop it)
+  const printWindow = targetWindow && !targetWindow.closed ? targetWindow : window.open("", "_blank", "width=900,height=700");
+  if (printWindow && printWindow === targetWindow) printWindow.document.open();
   if (!printWindow) { alert("Please allow popups to print"); return; }
 
   printWindow.document.write(`<!DOCTYPE html><html><head>

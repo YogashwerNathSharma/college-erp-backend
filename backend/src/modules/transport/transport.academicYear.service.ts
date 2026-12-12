@@ -12,26 +12,57 @@ const ensureContext = (academicYearId: string) => {
   if (!academicYearId) throw new Error("Academic year is required");
 };
 
+const syncFee = async (tenantId: string, academicYearId: string, a: any, active = true) => {
+  try {
+    const { syncTransportFee } = require("../fees/feeIntegration.service");
+    return await syncTransportFee({
+      studentId: a.studentId,
+      tenantId,
+      academicYearId: a.academicYearId || academicYearId,
+      monthlyFee: a.monthlyFee || 0,
+      routeName: a.route?.name || "",
+      startDate: a.startDate,
+      endDate: a.endDate,
+      active: active && a.status === "ACTIVE",
+    });
+  } catch (err: any) {
+    console.error("Transport fee sync failed (non-blocking):", err);
+    return { success: false, message: "Fee sync nahi ho paya: " + (err?.message || "error") };
+  }
+};
+
+// Purane records (academicYearId ke bina) bhi dikhen
+const yearWhere = (academicYearId: string) => ({
+  OR: [{ academicYearId }, { academicYearId: null }, { academicYearId: { isSet: false } }],
+});
+
 export const createAssignment = async (tenantId: string, academicYearId: string, data: any) => {
   ensureContext(academicYearId);
+  if (!data.studentId) throw new Error("Student chunein");
+  if (!data.routeId) throw new Error("Route chunein");
+  if (!data.vehicleId) throw new Error("Vehicle chunein");
   const studentIds = await enrollmentStudentIds(tenantId, academicYearId);
   if (!studentIds.includes(data.studentId)) {
     throw new Error("Student is not enrolled in the selected academic year");
   }
 
   const existing = await prisma.transportAssignment.findFirst({
-    where: { tenantId, academicYearId, studentId: data.studentId, isDeleted: false, status: "ACTIVE" },
+    where: { tenantId, studentId: data.studentId, isDeleted: false, status: "ACTIVE", ...yearWhere(academicYearId) } as any,
   });
-  if (existing) throw new Error("Student already has an active transport assignment in this academic year");
+  if (existing) throw new Error("Is student ko pehle se transport mila hua hai — usse Edit karein");
+
+  const route = await prisma.route.findFirst({ where: { id: data.routeId, tenantId, isDeleted: false } });
+  if (!route) throw new Error("Route nahi mila");
+  const fee = data.monthlyFee === undefined || data.monthlyFee === "" ? route.monthlyFee || 0 : parseFloat(data.monthlyFee) || 0;
 
   const assignment = await prisma.transportAssignment.create({
     data: {
       studentId: data.studentId,
-      studentName: data.studentName,
-      classInfo: data.classInfo,
-      assignmentType: data.assignmentType,
-      monthlyFee: parseFloat(data.monthlyFee) || 0,
-      startDate: new Date(data.startDate),
+      studentName: data.studentName || "",
+      classInfo: data.classInfo || "",
+      assignmentType: data.assignmentType || "BOTH",
+      monthlyFee: fee,
+      startDate: data.startDate ? new Date(data.startDate) : new Date(),
       endDate: data.endDate ? new Date(data.endDate) : null,
       status: "ACTIVE",
       academicYearId,
@@ -43,29 +74,22 @@ export const createAssignment = async (tenantId: string, academicYearId: string,
     include: { route: true, stop: true, vehicle: true },
   });
 
-  if (assignment.monthlyFee > 0) {
-    try {
-      const { addTransportFeeToStudent } = require("../fees/feeIntegration.service");
-      await addTransportFeeToStudent(data.studentId, tenantId, assignment.monthlyFee, assignment.route?.name || "");
-    } catch (err) {
-      console.error("Auto transport fee add failed (non-blocking):", err);
-    }
-  }
-
-  return assignment;
+  const feeSync = await syncFee(tenantId, academicYearId, assignment);
+  return { ...assignment, feeSync };
 };
 
 export const getAllAssignments = async (tenantId: string, academicYearId: string, query: any) => {
   ensureContext(academicYearId);
   const page = query.page || 1;
   const limit = query.limit || 10;
-  const where: any = { tenantId, academicYearId, isDeleted: false };
+  const where: any = { tenantId, isDeleted: false, AND: [yearWhere(academicYearId)] };
   if (query.search) {
-    where.OR = [
-      { studentName: { contains: query.search, mode: "insensitive" } },
-      { studentId: { contains: query.search, mode: "insensitive" } },
-      { classInfo: { contains: query.search, mode: "insensitive" } },
-    ];
+    where.AND.push({
+      OR: [
+        { studentName: { contains: query.search, mode: "insensitive" } },
+        { classInfo: { contains: query.search, mode: "insensitive" } },
+      ],
+    });
   }
   if (query.routeId) where.routeId = query.routeId;
   if (query.vehicleId) where.vehicleId = query.vehicleId;
@@ -89,7 +113,7 @@ export const getAllAssignments = async (tenantId: string, academicYearId: string
 export const getAssignmentById = async (tenantId: string, academicYearId: string, id: string) => {
   ensureContext(academicYearId);
   return prisma.transportAssignment.findFirst({
-    where: { id, tenantId, academicYearId, isDeleted: false },
+    where: { id, tenantId, isDeleted: false, ...yearWhere(academicYearId) } as any,
     include: { route: true, stop: true, vehicle: true },
   });
 };
@@ -98,29 +122,52 @@ export const updateAssignment = async (tenantId: string, academicYearId: string,
   ensureContext(academicYearId);
   const assignment = await getAssignmentById(tenantId, academicYearId, id);
   if (!assignment) return null;
-  const updateData: any = { ...data };
-  delete updateData.academicYearId;
-  delete updateData.tenantId;
+  const updateData: any = {};
+  if (data.studentName !== undefined) updateData.studentName = data.studentName;
+  if (data.classInfo !== undefined) updateData.classInfo = data.classInfo;
+  if (data.routeId) updateData.routeId = data.routeId;
+  if (data.vehicleId) updateData.vehicleId = data.vehicleId;
+  if (data.stopId !== undefined) updateData.stopId = data.stopId || null;
+  if (data.assignmentType) updateData.assignmentType = data.assignmentType;
+  if (data.monthlyFee !== undefined && data.monthlyFee !== "") updateData.monthlyFee = parseFloat(data.monthlyFee) || 0;
   if (data.startDate) updateData.startDate = new Date(data.startDate);
-  if (data.endDate) updateData.endDate = new Date(data.endDate);
-  return prisma.transportAssignment.update({ where: { id }, data: updateData, include: { route: true, stop: true, vehicle: true } });
+  if (data.endDate !== undefined) updateData.endDate = data.endDate ? new Date(data.endDate) : null;
+  if (data.status) updateData.status = data.status;
+  if (!(assignment as any).academicYearId) updateData.academicYearId = academicYearId;
+
+  const updated = await prisma.transportAssignment.update({ where: { id }, data: updateData, include: { route: true, stop: true, vehicle: true } });
+  const feeSync = await syncFee(tenantId, academicYearId, updated);
+  return { ...updated, feeSync };
 };
 
+// Transport band: aaj tak ki fee rahegi, aage ke unpaid mahino se transport hat jayega
 export const unassignStudent = async (tenantId: string, academicYearId: string, id: string) => {
   ensureContext(academicYearId);
   const assignment = await getAssignmentById(tenantId, academicYearId, id);
   if (!assignment) return null;
   const result = await prisma.transportAssignment.update({
     where: { id },
-    data: { status: "INACTIVE", endDate: new Date(), isDeleted: true },
+    data: { status: "INACTIVE", endDate: new Date() },
+    include: { route: true, stop: true, vehicle: true },
   });
-  try {
-    const { removeTransportFeeFromStudent } = require("../fees/feeIntegration.service");
-    await removeTransportFeeFromStudent(assignment.studentId, tenantId);
-  } catch (err) {
-    console.error("Auto transport fee remove failed (non-blocking):", err);
-  }
-  return result;
+  const feeSync = await syncFee(tenantId, academicYearId, { ...result, status: "ACTIVE" });
+  return { ...result, feeSync };
+};
+
+// Purane / galat records ko dobara fee se milana
+export const resyncAssignmentFee = async (tenantId: string, academicYearId: string, id: string) => {
+  ensureContext(academicYearId);
+  const a = await getAssignmentById(tenantId, academicYearId, id);
+  if (!a) return null;
+  return syncFee(tenantId, academicYearId, a.status === "ACTIVE" ? a : { ...a, status: "ACTIVE", endDate: a.endDate || a.updatedAt });
+};
+
+export const getAssignmentFeeStatus = async (tenantId: string, academicYearId: string, id: string) => {
+  ensureContext(academicYearId);
+  const a = await getAssignmentById(tenantId, academicYearId, id);
+  if (!a) return null;
+  const { getTransportFeeStatus } = require("../fees/feeIntegration.service");
+  return getTransportFeeStatus(a.studentId, tenantId, (a as any).academicYearId || academicYearId);
 };
 
 export const markAttendance = async (tenantId: string, academicYearId: string, data: any) => {

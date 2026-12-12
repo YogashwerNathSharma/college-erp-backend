@@ -1,0 +1,1006 @@
+{
+  "base": "https://ynsoftware-college-erp-api.onrender.com",
+  "runs": 3,
+  "users": 1,
+  "rows": [
+    {
+      "module": "dashboard",
+      "url": "/api/dashboard",
+      "statuses": "200",
+      "coldMs": 249,
+      "warmMs": 329,
+      "maxMs": 329,
+      "serverMs": 65,
+      "dbQueries": 1,
+      "dbMs": 64
+    },
+    {
+      "module": "dashboard",
+      "url": "/api/modules/permitted",
+      "statuses": "200",
+      "coldMs": 314,
+      "warmMs": 269,
+      "maxMs": 314,
+      "serverMs": 1,
+      "dbQueries": 0,
+      "dbMs": 0
+    },
+    {
+      "module": "dashboard",
+      "url": "/api/notification/unread-count",
+      "statuses": "200",
+      "coldMs": 297,
+      "warmMs": 362,
+      "maxMs": 362,
+      "serverMs": 134,
+      "dbQueries": 2,
+      "dbMs": 132
+    },
+    {
+      "module": "academic",
+      "url": "/api/academic",
+      "statuses": "200",
+      "coldMs": 293,
+      "warmMs": 249,
+      "maxMs": 293,
+      "serverMs": 75,
+      "dbQueries": 1,
+      "dbMs": 74
+    },
+    {
+      "module": "academic",
+      "url": "/api/class",
+      "statuses": "200",
+      "coldMs": 360,
+      "warmMs": 267,
+      "maxMs": 360,
+      "serverMs": 65,
+      "dbQueries": 1,
+      "dbMs": 65
+    },
+    {
+      "module": "academic",
+      "url": "/api/section",
+      "statuses": "200",
+      "coldMs": 421,
+      "warmMs": 352,
+      "maxMs": 421,
+      "serverMs": 65,
+      "dbQueries": 1,
+      "dbMs": 64
+    },
+    {
+      "module": "academic",
+      "url": "/api/subject",
+      "statuses": "200",
+      "coldMs": 434,
+      "warmMs": 784,
+      "maxMs": 784,
+      "serverMs": 66,
+      "dbQueries": 1,
+      "dbMs": 64
+    },
+    {
+      "module": "students",
+      "url": "/api/students/stats",
+      "statuses": "200",
+      "coldMs": 1406,
+      "warmMs": 325,
+      "maxMs": 1406,
+      "serverMs": 65,
+      "dbQueries": 1,
+      "dbMs": 64
+    },
+    {
+      "module": "students",
+      "url": "/api/students/class-strength",
+      "statuses": "200",
+      "coldMs": 1475,
+      "warmMs": 284,
+      "maxMs": 1475,
+      "serverMs": 65,
+      "dbQueries": 1,
+      "dbMs": 64
+    },
+    {
+      "module": "students",
+      "url": "/api/students/recent-admissions",
+      "statuses": "200",
+      "coldMs": 696,
+      "warmMs": 354,
+      "maxMs": 696,
+      "serverMs": 67,
+      "dbQueries": 1,
+      "dbMs": 66
+    },
+    {
+      "module": "students",
+      "url": "/api/students/full",
+      "statuses": "200",
+      "coldMs": 5277,
+      "warmMs": 636,
+      "maxMs": 5277,
+      "serverMs": 84,
+      "dbQueries": 1,
+      "dbMs": 83
+    },
+    {
+      "module": "students",
+      "url": "/api/students/fee-pending",
+      "statuses": "200",
+      "coldMs": 3424,
+      "warmMs": 3448,
+      "maxMs": 3448,
+      "serverMs": 3146,
+      "dbQueries": 2,
+      "dbMs": 2431
+    },
+    {
+      "module": "student-reports",
+      "url": "/api/students/strength",
+      "statuses": "200",
+      "coldMs": 1749,
+      "warmMs": 1818,
+      "maxMs": 1818,
+      "serverMs": 1525,
+      "dbQueries": 2,
+      "dbMs": 1520
+    },
+    {
+      "module": "student-reports",
+      "url": "/api/students/gender",
+      "statuses": "200",
+      "coldMs": 723,
+      "warmMs": 734,
+      "maxMs": 734,
+      "serverMs": 545,
+      "dbQueries": 2,
+      "dbMs": 541
+    },
+    {
+      "module": "student-reports",
+      "url": "/api/students/category",
+      "statuses": "500",
+      "coldMs": 377,
+      "warmMs": 283,
+      "maxMs": 377,
+      "serverMs": 86,
+      "dbQueries": 2,
+      "dbMs": 84
+    },
+    {
+      "module": "enrollment",
+      "url": "/api/enrollment",
+      "statuses": "200",
+      "coldMs": 6526,
+      "warmMs": 4423,
+      "maxMs": 6526,
+      "serverMs": 3609,
+      "dbQueries": 2,
+      "dbMs": 3311
+    },
+    {
+      "module": "enrollment",
+      "url": "/api/enrollment/count",
+      "statuses": "400",
+      "coldMs": 258,
+      "warmMs": 332,
+      "maxMs": 332,
+      "serverMs": 84,
+      "dbQueries": 1,
+      "dbMs": 82
+    },
+    {
+      "module": "teachers",
+      "url": "/api/teacher",
+      "statuses": "200",
+      "coldMs": 836,
+      "warmMs": 649,
+      "maxMs": 836,
+      "serverMs": 397,
+      "dbQueries": 3,
+      "dbMs": 458
+    },
+    {
+      "module": "teachers",
+      "url": "/api/teacher/stats",
+      "statuses": "500",
+      "coldMs": 318,
+      "warmMs": 249,
+      "maxMs": 318,
+      "serverMs": 66,
+      "dbQueries": 2,
+      "dbMs": 63
+    },
+    {
+      "module": "teachers",
+      "url": "/api/teacher/overview",
+      "statuses": "500",
+      "coldMs": 285,
+      "warmMs": 298,
+      "maxMs": 298,
+      "serverMs": 69,
+      "dbQueries": 2,
+      "dbMs": 67
+    },
+    {
+      "module": "teachers",
+      "url": "/api/teacher/leaves",
+      "statuses": "500",
+      "coldMs": 242,
+      "warmMs": 261,
+      "maxMs": 261,
+      "serverMs": 72,
+      "dbQueries": 2,
+      "dbMs": 67
+    },
+    {
+      "module": "principal",
+      "url": "/api/principal/overview",
+      "statuses": "200",
+      "coldMs": 841,
+      "warmMs": 801,
+      "maxMs": 841,
+      "serverMs": 524,
+      "dbQueries": 8,
+      "dbMs": 1199
+    },
+    {
+      "module": "principal",
+      "url": "/api/principal/classes",
+      "statuses": "200",
+      "coldMs": 405,
+      "warmMs": 335,
+      "maxMs": 405,
+      "serverMs": 167,
+      "dbQueries": 3,
+      "dbMs": 246
+    },
+    {
+      "module": "principal",
+      "url": "/api/principal/attendance",
+      "statuses": "500",
+      "coldMs": 466,
+      "warmMs": 421,
+      "maxMs": 466,
+      "serverMs": 251,
+      "dbQueries": 4,
+      "dbMs": 399
+    },
+    {
+      "module": "attendance",
+      "url": "/api/attendance/dashboard",
+      "statuses": "200",
+      "coldMs": 599,
+      "warmMs": 246,
+      "maxMs": 599,
+      "serverMs": 66,
+      "dbQueries": 1,
+      "dbMs": 65
+    },
+    {
+      "module": "attendance",
+      "url": "/api/attendance/summary",
+      "statuses": "400",
+      "coldMs": 326,
+      "warmMs": 305,
+      "maxMs": 326,
+      "serverMs": 66,
+      "dbQueries": 1,
+      "dbMs": 64
+    },
+    {
+      "module": "attendance",
+      "url": "/api/attendance/school",
+      "statuses": "400",
+      "coldMs": 266,
+      "warmMs": 231,
+      "maxMs": 266,
+      "serverMs": 66,
+      "dbQueries": 1,
+      "dbMs": 64
+    },
+    {
+      "module": "timetable",
+      "url": "/api/timetable",
+      "statuses": "400",
+      "coldMs": 225,
+      "warmMs": 320,
+      "maxMs": 320,
+      "serverMs": 66,
+      "dbQueries": 1,
+      "dbMs": 64
+    },
+    {
+      "module": "fees",
+      "url": "/api/fees/dashboard",
+      "statuses": "200",
+      "coldMs": 1254,
+      "warmMs": 316,
+      "maxMs": 1254,
+      "serverMs": 65,
+      "dbQueries": 1,
+      "dbMs": 64
+    },
+    {
+      "module": "fees",
+      "url": "/api/fees/due-summary",
+      "statuses": "200",
+      "coldMs": 4622,
+      "warmMs": 5110,
+      "maxMs": 5110,
+      "serverMs": 4620,
+      "dbQueries": 3,
+      "dbMs": 4511
+    },
+    {
+      "module": "fees",
+      "url": "/api/fees/reports/daily-collection",
+      "statuses": "200",
+      "coldMs": 632,
+      "warmMs": 859,
+      "maxMs": 859,
+      "serverMs": 457,
+      "dbQueries": 2,
+      "dbMs": 454
+    },
+    {
+      "module": "fees",
+      "url": "/api/fees/reports/monthly-collection",
+      "statuses": "200",
+      "coldMs": 299,
+      "warmMs": 382,
+      "maxMs": 382,
+      "serverMs": 132,
+      "dbQueries": 2,
+      "dbMs": 130
+    },
+    {
+      "module": "exam",
+      "url": "/api/exam",
+      "statuses": "200",
+      "coldMs": 720,
+      "warmMs": 451,
+      "maxMs": 720,
+      "serverMs": 263,
+      "dbQueries": 4,
+      "dbMs": 260
+    },
+    {
+      "module": "exam",
+      "url": "/api/exam/dashboard",
+      "statuses": "200",
+      "coldMs": 1735,
+      "warmMs": 556,
+      "maxMs": 1735,
+      "serverMs": 84,
+      "dbQueries": 1,
+      "dbMs": 82
+    },
+    {
+      "module": "exam",
+      "url": "/api/grade",
+      "statuses": "200",
+      "coldMs": 739,
+      "warmMs": 276,
+      "maxMs": 739,
+      "serverMs": 83,
+      "dbQueries": 1,
+      "dbMs": 83
+    },
+    {
+      "module": "exam",
+      "url": "/api/room",
+      "statuses": "200",
+      "coldMs": 349,
+      "warmMs": 674,
+      "maxMs": 674,
+      "serverMs": 175,
+      "dbQueries": 2,
+      "dbMs": 172
+    },
+    {
+      "module": "library",
+      "url": "/api/library/dashboard",
+      "statuses": "200",
+      "coldMs": 540,
+      "warmMs": 330,
+      "maxMs": 540,
+      "serverMs": 96,
+      "dbQueries": 1,
+      "dbMs": 94
+    },
+    {
+      "module": "library",
+      "url": "/api/library/books",
+      "statuses": "200",
+      "coldMs": 522,
+      "warmMs": 461,
+      "maxMs": 522,
+      "serverMs": 251,
+      "dbQueries": 3,
+      "dbMs": 329
+    },
+    {
+      "module": "library",
+      "url": "/api/library/members",
+      "statuses": "200",
+      "coldMs": 342,
+      "warmMs": 378,
+      "maxMs": 378,
+      "serverMs": 167,
+      "dbQueries": 3,
+      "dbMs": 245
+    },
+    {
+      "module": "transport",
+      "url": "/api/transport/dashboard",
+      "statuses": "500",
+      "coldMs": 261,
+      "warmMs": 310,
+      "maxMs": 310,
+      "serverMs": 86,
+      "dbQueries": 2,
+      "dbMs": 84
+    },
+    {
+      "module": "transport",
+      "url": "/api/transport/vehicles",
+      "statuses": "200",
+      "coldMs": 888,
+      "warmMs": 835,
+      "maxMs": 888,
+      "serverMs": 176,
+      "dbQueries": 3,
+      "dbMs": 254
+    },
+    {
+      "module": "transport",
+      "url": "/api/transport/routes",
+      "statuses": "200",
+      "coldMs": 1267,
+      "warmMs": 992,
+      "maxMs": 1267,
+      "serverMs": 265,
+      "dbQueries": 3,
+      "dbMs": 342
+    },
+    {
+      "module": "hostel",
+      "url": "/api/hostel/hostels",
+      "statuses": "200",
+      "coldMs": 491,
+      "warmMs": 459,
+      "maxMs": 491,
+      "serverMs": 251,
+      "dbQueries": 2,
+      "dbMs": 249
+    },
+    {
+      "module": "hostel",
+      "url": "/api/hostel/rooms",
+      "statuses": "200",
+      "coldMs": 303,
+      "warmMs": 295,
+      "maxMs": 303,
+      "serverMs": 84,
+      "dbQueries": 1,
+      "dbMs": 83
+    },
+    {
+      "module": "hostel",
+      "url": "/api/hostel/allocations",
+      "statuses": "500",
+      "coldMs": 281,
+      "warmMs": 405,
+      "maxMs": 405,
+      "serverMs": 90,
+      "dbQueries": 2,
+      "dbMs": 85
+    },
+    {
+      "module": "hr",
+      "url": "/api/hr/staff",
+      "statuses": "200",
+      "coldMs": 675,
+      "warmMs": 392,
+      "maxMs": 675,
+      "serverMs": 173,
+      "dbQueries": 3,
+      "dbMs": 257
+    },
+    {
+      "module": "hr",
+      "url": "/api/hr/payroll",
+      "statuses": "500",
+      "coldMs": 1443,
+      "warmMs": 1222,
+      "maxMs": 1443,
+      "serverMs": 85,
+      "dbQueries": 2,
+      "dbMs": 84
+    },
+    {
+      "module": "hr",
+      "url": "/api/hr/leave",
+      "statuses": "500",
+      "coldMs": 478,
+      "warmMs": 280,
+      "maxMs": 478,
+      "serverMs": 84,
+      "dbQueries": 1,
+      "dbMs": 83
+    },
+    {
+      "module": "inventory",
+      "url": "/api/inventory/dashboard",
+      "statuses": "200",
+      "coldMs": 334,
+      "warmMs": 645,
+      "maxMs": 645,
+      "serverMs": 166,
+      "dbQueries": 5,
+      "dbMs": 374
+    },
+    {
+      "module": "inventory",
+      "url": "/api/inventory/assets",
+      "statuses": "200",
+      "coldMs": 358,
+      "warmMs": 480,
+      "maxMs": 480,
+      "serverMs": 166,
+      "dbQueries": 3,
+      "dbMs": 244
+    },
+    {
+      "module": "inventory",
+      "url": "/api/inventory/stock",
+      "statuses": "200",
+      "coldMs": 457,
+      "warmMs": 364,
+      "maxMs": 457,
+      "serverMs": 167,
+      "dbQueries": 3,
+      "dbMs": 244
+    },
+    {
+      "module": "certificate",
+      "url": "/api/certificate/stats",
+      "statuses": "500",
+      "coldMs": 271,
+      "warmMs": 437,
+      "maxMs": 437,
+      "serverMs": 84,
+      "dbQueries": 1,
+      "dbMs": 82
+    },
+    {
+      "module": "certificate",
+      "url": "/api/certificate/tc",
+      "statuses": "200",
+      "coldMs": 858,
+      "warmMs": 710,
+      "maxMs": 858,
+      "serverMs": 167,
+      "dbQueries": 3,
+      "dbMs": 248
+    },
+    {
+      "module": "communication",
+      "url": "/api/communication/notices",
+      "statuses": "200",
+      "coldMs": 809,
+      "warmMs": 423,
+      "maxMs": 809,
+      "serverMs": 250,
+      "dbQueries": 4,
+      "dbMs": 331
+    },
+    {
+      "module": "communication",
+      "url": "/api/communication/logs",
+      "statuses": "200",
+      "coldMs": 412,
+      "warmMs": 476,
+      "maxMs": 476,
+      "serverMs": 168,
+      "dbQueries": 3,
+      "dbMs": 248
+    },
+    {
+      "module": "events",
+      "url": "/api/events/dashboard",
+      "statuses": "200",
+      "coldMs": 1384,
+      "warmMs": 2781,
+      "maxMs": 2781,
+      "serverMs": 1165,
+      "dbQueries": 14,
+      "dbMs": 1162
+    },
+    {
+      "module": "events",
+      "url": "/api/events",
+      "statuses": "200",
+      "coldMs": 734,
+      "warmMs": 455,
+      "maxMs": 734,
+      "serverMs": 166,
+      "dbQueries": 3,
+      "dbMs": 244
+    },
+    {
+      "module": "gate-pass",
+      "url": "/api/gate-pass/dashboard",
+      "statuses": "200",
+      "coldMs": 1431,
+      "warmMs": 1403,
+      "maxMs": 1431,
+      "serverMs": 1176,
+      "dbQueries": 14,
+      "dbMs": 1169
+    },
+    {
+      "module": "gate-pass",
+      "url": "/api/gate-pass",
+      "statuses": "200",
+      "coldMs": 387,
+      "warmMs": 462,
+      "maxMs": 462,
+      "serverMs": 165,
+      "dbQueries": 3,
+      "dbMs": 244
+    },
+    {
+      "module": "reports",
+      "url": "/api/report/templates",
+      "statuses": "200",
+      "coldMs": 331,
+      "warmMs": 439,
+      "maxMs": 439,
+      "serverMs": 84,
+      "dbQueries": 1,
+      "dbMs": 82
+    },
+    {
+      "module": "reports",
+      "url": "/api/report/students",
+      "statuses": "200",
+      "coldMs": 4450,
+      "warmMs": 11472,
+      "maxMs": 11472,
+      "serverMs": 4001,
+      "dbQueries": 2,
+      "dbMs": 3894
+    },
+    {
+      "module": "reports",
+      "url": "/api/report/fees",
+      "statuses": "200",
+      "coldMs": 7280,
+      "warmMs": 5379,
+      "maxMs": 7280,
+      "serverMs": 3357,
+      "dbQueries": 2,
+      "dbMs": 3164
+    },
+    {
+      "module": "reports",
+      "url": "/api/report/attendance",
+      "statuses": "200",
+      "coldMs": 704,
+      "warmMs": 561,
+      "maxMs": 704,
+      "serverMs": 364,
+      "dbQueries": 2,
+      "dbMs": 361
+    },
+    {
+      "module": "workflow",
+      "url": "/api/workflow/stats",
+      "statuses": "500",
+      "coldMs": 273,
+      "warmMs": 401,
+      "maxMs": 401,
+      "serverMs": 85,
+      "dbQueries": 2,
+      "dbMs": 83
+    },
+    {
+      "module": "workflow",
+      "url": "/api/approvals/stats",
+      "statuses": "200",
+      "coldMs": 1434,
+      "warmMs": 1340,
+      "maxMs": 1434,
+      "serverMs": 248,
+      "dbQueries": 5,
+      "dbMs": 396
+    },
+    {
+      "module": "audit",
+      "url": "/api/audit/stats",
+      "statuses": "200",
+      "coldMs": 1131,
+      "warmMs": 1736,
+      "maxMs": 1736,
+      "serverMs": 888,
+      "dbQueries": 17,
+      "dbMs": 2691
+    },
+    {
+      "module": "audit",
+      "url": "/api/audit/login-history",
+      "statuses": "200",
+      "coldMs": 827,
+      "warmMs": 1294,
+      "maxMs": 1294,
+      "serverMs": 133,
+      "dbQueries": 3,
+      "dbMs": 197
+    },
+    {
+      "module": "settings",
+      "url": "/api/tenant/profile",
+      "statuses": "200",
+      "coldMs": 1584,
+      "warmMs": 362,
+      "maxMs": 1584,
+      "serverMs": 68,
+      "dbQueries": 1,
+      "dbMs": 64
+    },
+    {
+      "module": "settings",
+      "url": "/api/tenant/my-subscription",
+      "statuses": "200",
+      "coldMs": 393,
+      "warmMs": 421,
+      "maxMs": 421,
+      "serverMs": 192,
+      "dbQueries": 3,
+      "dbMs": 191
+    },
+    {
+      "module": "settings",
+      "url": "/api/theme",
+      "statuses": "200",
+      "coldMs": 398,
+      "warmMs": 436,
+      "maxMs": 436,
+      "serverMs": 133,
+      "dbQueries": 2,
+      "dbMs": 131
+    },
+    {
+      "module": "settings",
+      "url": "/api/permissions/my",
+      "statuses": "200",
+      "coldMs": 265,
+      "warmMs": 338,
+      "maxMs": 338,
+      "serverMs": 66,
+      "dbQueries": 1,
+      "dbMs": 64
+    },
+    {
+      "module": "settings",
+      "url": "/api/signature",
+      "statuses": "200",
+      "coldMs": 390,
+      "warmMs": 962,
+      "maxMs": 962,
+      "serverMs": 131,
+      "dbQueries": 2,
+      "dbMs": 129
+    },
+    {
+      "module": "misc",
+      "url": "/api/file-manager/stats",
+      "statuses": "200",
+      "coldMs": 1253,
+      "warmMs": 2878,
+      "maxMs": 2878,
+      "serverMs": 247,
+      "dbQueries": 7,
+      "dbMs": 513
+    },
+    {
+      "module": "misc",
+      "url": "/api/import-export/stats",
+      "statuses": "200",
+      "coldMs": 1359,
+      "warmMs": 6070,
+      "maxMs": 6070,
+      "serverMs": 479,
+      "dbQueries": 7,
+      "dbMs": 687
+    },
+    {
+      "module": "misc",
+      "url": "/api/scheduler/stats",
+      "statuses": "200",
+      "coldMs": 1873,
+      "warmMs": 1387,
+      "maxMs": 1873,
+      "serverMs": 248,
+      "dbQueries": 6,
+      "dbMs": 438
+    },
+    {
+      "module": "misc",
+      "url": "/api/payment-gateway/stats",
+      "statuses": "200",
+      "coldMs": 1460,
+      "warmMs": 20576,
+      "maxMs": 20576,
+      "serverMs": 165,
+      "dbQueries": 7,
+      "dbMs": 514
+    },
+    {
+      "module": "misc",
+      "url": "/api/qr/stats",
+      "statuses": "200",
+      "coldMs": 1225,
+      "warmMs": 5023,
+      "maxMs": 5023,
+      "serverMs": 165,
+      "dbQueries": 5,
+      "dbMs": 355
+    }
+  ],
+  "summary": [
+    {
+      "module": "misc",
+      "worstMs": 20576,
+      "worstUrl": "/api/payment-gateway/stats",
+      "totalQueries": 32
+    },
+    {
+      "module": "reports",
+      "worstMs": 11472,
+      "worstUrl": "/api/report/students",
+      "totalQueries": 7
+    },
+    {
+      "module": "fees",
+      "worstMs": 5110,
+      "worstUrl": "/api/fees/due-summary",
+      "totalQueries": 8
+    },
+    {
+      "module": "enrollment",
+      "worstMs": 4423,
+      "worstUrl": "/api/enrollment",
+      "totalQueries": 3
+    },
+    {
+      "module": "students",
+      "worstMs": 3448,
+      "worstUrl": "/api/students/fee-pending",
+      "totalQueries": 6
+    },
+    {
+      "module": "events",
+      "worstMs": 2781,
+      "worstUrl": "/api/events/dashboard",
+      "totalQueries": 17
+    },
+    {
+      "module": "student-reports",
+      "worstMs": 1818,
+      "worstUrl": "/api/students/strength",
+      "totalQueries": 6
+    },
+    {
+      "module": "audit",
+      "worstMs": 1736,
+      "worstUrl": "/api/audit/stats",
+      "totalQueries": 20
+    },
+    {
+      "module": "gate-pass",
+      "worstMs": 1403,
+      "worstUrl": "/api/gate-pass/dashboard",
+      "totalQueries": 17
+    },
+    {
+      "module": "workflow",
+      "worstMs": 1340,
+      "worstUrl": "/api/approvals/stats",
+      "totalQueries": 7
+    },
+    {
+      "module": "hr",
+      "worstMs": 1222,
+      "worstUrl": "/api/hr/payroll",
+      "totalQueries": 6
+    },
+    {
+      "module": "transport",
+      "worstMs": 992,
+      "worstUrl": "/api/transport/routes",
+      "totalQueries": 8
+    },
+    {
+      "module": "settings",
+      "worstMs": 962,
+      "worstUrl": "/api/signature",
+      "totalQueries": 9
+    },
+    {
+      "module": "principal",
+      "worstMs": 801,
+      "worstUrl": "/api/principal/overview",
+      "totalQueries": 15
+    },
+    {
+      "module": "academic",
+      "worstMs": 784,
+      "worstUrl": "/api/subject",
+      "totalQueries": 4
+    },
+    {
+      "module": "certificate",
+      "worstMs": 710,
+      "worstUrl": "/api/certificate/tc",
+      "totalQueries": 4
+    },
+    {
+      "module": "exam",
+      "worstMs": 674,
+      "worstUrl": "/api/room",
+      "totalQueries": 8
+    },
+    {
+      "module": "teachers",
+      "worstMs": 649,
+      "worstUrl": "/api/teacher",
+      "totalQueries": 9
+    },
+    {
+      "module": "inventory",
+      "worstMs": 645,
+      "worstUrl": "/api/inventory/dashboard",
+      "totalQueries": 11
+    },
+    {
+      "module": "communication",
+      "worstMs": 476,
+      "worstUrl": "/api/communication/logs",
+      "totalQueries": 7
+    },
+    {
+      "module": "library",
+      "worstMs": 461,
+      "worstUrl": "/api/library/books",
+      "totalQueries": 7
+    },
+    {
+      "module": "hostel",
+      "worstMs": 459,
+      "worstUrl": "/api/hostel/hostels",
+      "totalQueries": 5
+    },
+    {
+      "module": "dashboard",
+      "worstMs": 362,
+      "worstUrl": "/api/notification/unread-count",
+      "totalQueries": 3
+    },
+    {
+      "module": "timetable",
+      "worstMs": 320,
+      "worstUrl": "/api/timetable",
+      "totalQueries": 1
+    },
+    {
+      "module": "attendance",
+      "worstMs": 305,
+      "worstUrl": "/api/attendance/summary",
+      "totalQueries": 3
+    }
+  ]
+}

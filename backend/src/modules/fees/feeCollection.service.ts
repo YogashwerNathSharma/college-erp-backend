@@ -202,7 +202,9 @@ export const assignFeesToStudent = async (
     },
   });
 
-  const transportMonthlyFee = transportAssignment?.monthlyFee || 0;
+  // Transport ab fee assign hone ke BAAD syncTransportFee() se judta hai (start/end month ke hisaab se)
+  const transportMonthlyFee = 0;
+  const assignedTransportFee = transportAssignment?.monthlyFee || 0;
 
   // 5. Check for hostel allocation for this student
   let hostelMonthlyFee = 0;
@@ -404,13 +406,35 @@ export const assignFeesToStudent = async (
     await prisma.studentFeeItem.createMany({ data: studentFeeItems });
   }
 
+  // Transport module se fee jodo (sirf assignment ke start–end mahino me)
+  let transportSync: any = null;
+  if (transportAssignment && assignedTransportFee > 0) {
+    try {
+      const { syncTransportFee } = await import("./feeIntegration.service");
+      const tRoute = await prisma.route.findFirst({ where: { id: transportAssignment.routeId }, select: { name: true } });
+      transportSync = await syncTransportFee({
+        studentId: enrollment.studentId,
+        tenantId,
+        academicYearId: enrollment.academicYearId,
+        monthlyFee: assignedTransportFee,
+        routeName: tRoute?.name || "",
+        startDate: transportAssignment.startDate,
+        endDate: transportAssignment.endDate,
+        active: true,
+      });
+    } catch (err) {
+      console.error("Transport fee sync on assign failed (non-blocking):", err);
+    }
+  }
+
   return {
     message: `${created.count} fee installments assigned successfully`,
     count: created.count,
     itemsCreated: studentFeeItems.length,
     breakdown: {
-      transportFeeIncluded: transportMonthlyFee > 0,
-      transportMonthlyFee,
+      transportFeeIncluded: !!transportSync && (transportSync.added || 0) > 0,
+      transportMonthlyFee: assignedTransportFee,
+      transportSync,
       hostelFeeIncluded: hostelMonthlyFee > 0,
       hostelMonthlyFee,
       structures: feeStructures.map((s) => ({
@@ -741,7 +765,8 @@ const getMonthsCoveredShort = (coverage: MonthCoverage): MonthsCoveredShort => (
  * Now includes StudentFeeItem (per-student fee head breakdown) in the response.
  */
 export const getStudentFees = async (enrollmentId: string, tenantId: string) => {
-  const enrollment = await prisma.enrollment.findFirst({
+  // 3 query ek saath chalti hain (pehle ek ke baad ek — page slow khulta tha)
+  const [enrollment, fees, monthCoverage] = await Promise.all([prisma.enrollment.findFirst({
     where: { id: enrollmentId, tenantId, isDeleted: false },
     include: {
       student: {
@@ -756,11 +781,7 @@ export const getStudentFees = async (enrollmentId: string, tenantId: string) => 
       class: { select: { name: true } },
       section: { select: { name: true } },
     },
-  });
-
-  if (!enrollment) throw new Error("Enrollment not found");
-
-  const fees = await prisma.studentFee.findMany({
+  }), prisma.studentFee.findMany({
     where: { enrollmentId, tenantId, isDeleted: false },
     include: {
       payments: {
@@ -779,10 +800,9 @@ export const getStudentFees = async (enrollmentId: string, tenantId: string) => 
       },
     },
     orderBy: [{ feeStructureId: "asc" }, { installmentNo: "asc" }],
-  });
+  }), calculateMonthsCovered(enrollmentId, tenantId)]);
 
-  // Calculate month coverage
-  const monthCoverage = await calculateMonthsCovered(enrollmentId, tenantId);
+  if (!enrollment) throw new Error("Enrollment not found");
 
   return {
     student: {
@@ -1174,6 +1194,41 @@ export const collectPayment = async (data: {
  * - dryRun = true → only returns the split (preview), writes nothing.
  * - Discount / fine are NOT applied here (use the normal single-installment collect).
  */
+
+// ═══════════════════════════════════════════════════════════════════════
+// RECEIPT LINES — ek payment ko fee-head wise todna (Tuition, Transport ...)
+// Order: items ka order, pehle purana jama (paidBefore) adjust, phir abhi ka (paidNow)
+// ═══════════════════════════════════════════════════════════════════════
+const r2c = (n: number) => Math.round(n * 100) / 100;
+export const splitPaymentOverItems = (fee: any, paidBefore: number, paidNow: number, label: string, partial = false) => {
+  const items: any[] = Array.isArray(fee?.items) ? fee.items : [];
+  if (!items.length) return [{ name: `${label} - ${fee?.feeStructure?.name || "Fee"}${partial ? " (Partial)" : ""}`, amount: r2c(paidNow) }];
+  const rows = items.map((i: any) => ({ name: i.name || i.feeHead?.name || "Fee", payable: Math.max(0, (i.amount || 0) - (i.concession || 0)) }));
+  // FeeDiscount (item concession ke alawa) — proportion me baant do
+  const own = items.reduce((t: number, i: any) => t + (i.concession || 0), 0);
+  let extra = r2c((fee.discountAmount || 0) - own);
+  if (extra > 0.009) {
+    const base = rows.reduce((t, x) => t + x.payable, 0);
+    rows.forEach((x, k) => {
+      const cut = k === rows.length - 1 ? extra : Math.min(x.payable, r2c((((fee.discountAmount || 0) - own) * x.payable) / (base || 1)));
+      const put = Math.min(cut, x.payable, extra);
+      x.payable = r2c(x.payable - put); extra = r2c(extra - put);
+    });
+  }
+  if ((fee.fineAmount || 0) > 0) rows.push({ name: "Late Fine", payable: fee.fineAmount });
+  let prev = paidBefore, now = paidNow;
+  const out: { name: string; amount: number }[] = [];
+  rows.forEach((x, k) => {
+    const p = Math.min(prev, x.payable); prev = r2c(prev - p);
+    let n = Math.min(now, r2c(x.payable - p));
+    if (k === rows.length - 1) n = now; // rounding / bacha hua aakhri line me
+    now = r2c(now - n);
+    if (n > 0.009) out.push({ name: `${label} - ${x.name}`, amount: r2c(n) });
+  });
+  if (partial && out.length) out[out.length - 1].name += " (Partial)";
+  return out.length ? out : [{ name: `${label} - ${fee?.feeStructure?.name || "Fee"}`, amount: r2c(paidNow) }];
+};
+
 export const collectAutoSplitPayment = async (data: {
   enrollmentId: string;
   amount: number;
@@ -1311,22 +1366,56 @@ export const collectAutoSplitPayment = async (data: {
 
   const rows = result.plan.rows;
   const first = result.created[0];
-  const enr = await prisma.enrollment.findFirst({
-    where: { id: enrollmentId, tenantId },
-    include: {
-      student: { select: { firstName: true, lastName: true, admissionNo: true, fatherName: true } },
-      class: { select: { name: true } },
-      section: { select: { name: true } },
-      academicYear: { select: { name: true } },
-    },
-  });
-  const monthCoverage = await calculateMonthsCovered(enrollmentId, tenantId);
-  const allFees = await prisma.studentFee.findMany({
-    where: { enrollmentId, tenantId, isDeleted: false },
-    select: { balanceAmount: true, totalAmount: true, paidAmount: true },
-  });
+  // teeno query ek saath (pehle ek ke baad ek chalti thi — slow)
+  const [enr, monthCoverage, allFees] = await Promise.all([
+    prisma.enrollment.findFirst({
+      where: { id: enrollmentId, tenantId },
+      include: {
+        student: { select: { firstName: true, lastName: true, admissionNo: true, fatherName: true, rollNumber: true } },
+        class: { select: { name: true } },
+        section: { select: { name: true } },
+        academicYear: { select: { name: true } },
+      },
+    }),
+    calculateMonthsCovered(enrollmentId, tenantId),
+    prisma.studentFee.findMany({
+      where: { enrollmentId, tenantId, isDeleted: false },
+      select: { balanceAmount: true, totalAmount: true, paidAmount: true, discountAmount: true },
+    }),
+  ]);
   const summary = summarize(rows);
   const last = rows[rows.length - 1];
+  // Fee-head wise lines (Tuition + Transport alag dikhe)
+  const receiptItems = rows.flatMap((r: any) => {
+    const f = feesNow.find((x: any) => x.id === r.studentFeeId);
+    return splitPaymentOverItems(f, r.alreadyPaid || 0, r.paidNow, r.month, r.status === "PARTIAL");
+  });
+  const feePeriodParts: string[] = [];
+  if (summary.fullCount > 0) feePeriodParts.push(summary.fullFrom === summary.fullTo ? `${summary.fullFrom} (Full)` : `${summary.fullFrom} to ${summary.fullTo} (Full)`);
+  if (summary.partialMonth) feePeriodParts.push(`${summary.partialMonth} Partial - Paid Rs ${Number(summary.partialPaid).toLocaleString("en-IN")}, Due Rs ${Number(summary.partialBalance).toLocaleString("en-IN")}`);
+  // Print ke liye poora receipt data — frontend ko dobara API call nahi karni padegi
+  const receipt = {
+    receiptNo: baseReceipt,
+    paymentDate: first.paymentDate,
+    method: first.method,
+    reference: first.reference,
+    amount,
+    studentName: enr ? [enr.student.firstName, enr.student.lastName].filter(Boolean).join(" ") : "",
+    admissionNo: enr?.student?.admissionNo || "",
+    fatherName: enr?.student?.fatherName || "",
+    rollNumber: (enr as any)?.student?.rollNumber || (enr as any)?.rollNumber || "",
+    className: enr?.class?.name || "",
+    section: enr?.section?.name || "",
+    session: (enr as any)?.academicYear?.name || "",
+    feeHead: [...new Set(rows.map((r: any) => r.feeName))].join(", "),
+    feeItems: receiptItems,
+    feePeriod: feePeriodParts.join(" | "),
+    balance: summary.partialBalance,
+    annualFee: allFees.reduce((t: number, f: any) => t + f.totalAmount, 0),
+    annualDiscount: allFees.reduce((t: number, f: any) => t + (f.discountAmount || 0), 0),
+    totalPaidTillDate: allFees.reduce((t: number, f: any) => t + f.paidAmount, 0),
+    annualBalance: allFees.reduce((t: number, f: any) => t + f.balanceAmount, 0),
+  };
 
   return {
     receiptNo: baseReceipt,
@@ -1355,7 +1444,7 @@ export const collectAutoSplitPayment = async (data: {
       : null,
     feeInfo: {
       feeHead: [...new Set(rows.map((r: any) => r.feeName))].join(", "),
-      feeItems: rows.map((r: any) => ({ name: `${r.month} - ${r.feeName}${r.status === "PARTIAL" ? " (Partial)" : ""}`, amount: r.paidNow })),
+      feeItems: receiptItems,
       installmentNo: last?.installmentNo,
       totalAmount: amount,
       discountAmount: 0,
@@ -1366,6 +1455,7 @@ export const collectAutoSplitPayment = async (data: {
     },
     allocation: rows,
     allocationSummary: summary,
+    receipt,
     monthsCovered: getMonthsCoveredShort(monthCoverage),
     remainingBalance: allFees.reduce((s: number, f: any) => s + f.balanceAmount, 0),
     totalAnnualFee: allFees.reduce((s: number, f: any) => s + f.totalAmount, 0),
@@ -1397,6 +1487,7 @@ export const getCombinedReceipt = async (receiptNo: string, tenantId: string) =>
     include: {
       studentFee: {
         include: {
+          items: { include: { feeHead: true } },
           feeStructure: { include: { academicYear: { select: { startDate: true } } } },
           enrollment: {
             include: {
@@ -1442,6 +1533,7 @@ export const getCombinedReceipt = async (receiptNo: string, tenantId: string) =>
       paidNow: p.amount,
       balanceAfter: dueAfter,
       status: dueAfter <= 0.009 ? "PAID" : "PARTIAL",
+      lines: splitPaymentOverItems(f, Math.max(0, paidUpToNow - p.amount), p.amount, month, dueAfter > 0.009),
     };
   });
 
@@ -1473,7 +1565,7 @@ export const getCombinedReceipt = async (receiptNo: string, tenantId: string) =>
     section: enr?.section?.name || "",
     session: enr?.academicYear?.name || "",
     feeHead: [...new Set(rows.map((r: any) => r.feeName))].join(", "),
-    feeItems: rows.map((r: any) => ({ name: `${r.month} - ${r.feeName}${r.status === "PARTIAL" ? " (Partial)" : ""}`, amount: r.paidNow })),
+    feeItems: rows.flatMap((r: any) => r.lines),
     feePeriod: parts.join(" | "),
     allocation: rows,
     balance: partial ? partial.balanceAfter : 0,
@@ -1842,6 +1934,7 @@ export const searchStudentsAdvanced = async (
       const ln = e.student?.lastName ?? "";
       return {
         enrollmentId: e.id,
+        studentId: e.studentId,
         name: fn.toLowerCase() === ln.toLowerCase() ? fn : `${fn} ${ln}`.trim(),
         admissionNo: e.student?.admissionNo || "",
         fatherName: e.student?.fatherName || "",
@@ -1851,5 +1944,115 @@ export const searchStudentsAdvanced = async (
         sectionName: e.section?.name || "",
       };
     }),
+  };
+};
+
+// ═══════════════════════════════════════════════════════════════════════
+// FEE-TYPE WISE CONCESSION (Transport / Tuition / Hostel ... alag-alag)
+// ═══════════════════════════════════════════════════════════════════════
+export const setItemConcessions = async (
+  studentFeeId: string,
+  tenantId: string,
+  items: Array<{ itemId: string; concession: number }>
+) => {
+  if (!studentFeeId || !Array.isArray(items) || items.length === 0) throw new Error("studentFeeId aur items zaroori hain");
+  const fee = await prisma.studentFee.findFirst({
+    where: { id: studentFeeId, tenantId, isDeleted: false },
+    include: { items: true },
+  });
+  if (!fee) throw new Error("Fee record nahi mila");
+  if (fee.status === "PAID") throw new Error("Paid mahine me concession nahi badal sakte");
+
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  let concDelta = 0;
+  const updates: Array<{ id: string; concession: number }> = [];
+  for (const it of items) {
+    const item: any = fee.items.find((x: any) => x.id === it.itemId);
+    if (!item) throw new Error("Fee item is mahine ka nahi hai");
+    const val = r2(Number(it.concession) || 0);
+    if (val < 0 || val > item.amount + 0.001) throw new Error(`${item.name}: concession 0 se ${item.amount} ke beech hona chahiye`);
+    concDelta += val - (item.concession || 0);
+    updates.push({ id: item.id, concession: val });
+  }
+  concDelta = r2(concDelta);
+
+  const discountAmount = r2(Math.max(0, (fee.discountAmount || 0) + concDelta));
+  const netAmount = r2(fee.totalAmount - discountAmount + (fee.fineAmount || 0));
+  const balanceAmount = r2(netAmount - (fee.paidAmount || 0));
+  if (balanceAmount < -0.001) throw new Error(`Itna concession nahi de sakte — ₹${fee.paidAmount} pehle se jama hai`);
+  const status = balanceAmount <= 0.001 ? (fee.paidAmount > 0 || netAmount <= 0 ? "PAID" : "PENDING") : fee.paidAmount > 0 ? "PARTIAL" : fee.status === "OVERDUE" ? "OVERDUE" : "PENDING";
+
+  await prisma.$transaction([
+    ...updates.map((u) => prisma.studentFeeItem.update({ where: { id: u.id }, data: { concession: u.concession } as any })),
+    prisma.studentFee.update({
+      where: { id: fee.id },
+      data: { discountAmount, netAmount, balanceAmount: Math.max(0, balanceAmount), status: status as any },
+    }),
+  ]);
+
+  return { success: true, message: `Concession save hua — ab payable ₹${netAmount}`, discountAmount, netAmount, balanceAmount: Math.max(0, balanceAmount) };
+};
+
+
+// ═══════════════════════════════════════════════════════════════════════
+// INSTALLMENT TRANSPORT — ek mahine me transport fee jodo / hatao
+// body: { studentFeeId, action: "add" | "remove", amount?, routeName? }
+// ═══════════════════════════════════════════════════════════════════════
+const isTransportHead = (n?: string) => /transport|bus|van|vehicle|conveyance/i.test(n || "");
+export const setInstallmentTransport = async (
+  studentFeeId: string,
+  tenantId: string,
+  action: "add" | "remove",
+  amountIn?: number,
+  routeNameIn?: string
+) => {
+  if (!studentFeeId || (action !== "add" && action !== "remove")) throw new Error("studentFeeId aur action (add/remove) zaroori hain");
+  const fee: any = await prisma.studentFee.findFirst({
+    where: { id: studentFeeId, tenantId, isDeleted: false },
+    include: { items: { include: { feeHead: true } }, enrollment: { select: { studentId: true } } },
+  });
+  if (!fee) throw new Error("Fee record nahi mila");
+  const tItems = fee.items.filter((i: any) => isTransportHead(i.name) || isTransportHead(i.feeHead?.name));
+
+  let totalDelta = 0, concDelta = 0;
+  const ops: any[] = [];
+  if (action === "add") {
+    if (tItems.length) throw new Error("Is mahine me transport fee pehle se hai");
+    // Amount hamesha Transport module me set ki gayi fee se aata hai — haath se badla nahi ja sakta
+    void amountIn; void routeNameIn;
+    const ta: any = await prisma.transportAssignment.findFirst({
+      where: { tenantId, studentId: fee.enrollment?.studentId, isDeleted: false, status: "ACTIVE" as any },
+      include: { route: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!ta) throw new Error("Student ko koi transport route assign nahi hai — pehle Transport module me route assign karein");
+    const amount = r2c(ta.monthlyFee || 0);
+    const routeName = ta.route?.name;
+    if (!(amount > 0)) throw new Error("Assign kiye route ki transport fee ₹0 hai — Transport module me fee set karein");
+    let head = await prisma.feeHead.findFirst({ where: { tenantId, name: { equals: "Transport Fee", mode: "insensitive" }, isDeleted: false } });
+    if (!head) head = await prisma.feeHead.findFirst({ where: { tenantId, name: { contains: "transport", mode: "insensitive" }, isDeleted: false } });
+    if (!head) head = await prisma.feeHead.create({ data: { tenantId, name: "Transport Fee", code: "TRN", type: "RECURRING", category: "Transport", sourceModule: "Transport", isTaxable: false, isRefundable: false } as any });
+    ops.push(prisma.studentFeeItem.create({ data: { studentFeeId: fee.id, feeHeadId: head.id, name: routeName ? `Transport Fee (${routeName})` : "Transport Fee", amount, frequency: "PER_INSTALLMENT" } }));
+    totalDelta = amount;
+  } else {
+    if (!tItems.length) throw new Error("Is mahine me transport fee nahi hai");
+    for (const it of tItems) {
+      totalDelta -= it.amount || 0;
+      concDelta -= it.concession || 0;
+      ops.push(prisma.studentFeeItem.delete({ where: { id: it.id } }));
+    }
+  }
+  const totalAmount = r2c(fee.totalAmount + totalDelta);
+  const discountAmount = r2c(Math.max(0, (fee.discountAmount || 0) + concDelta));
+  const netAmount = r2c(totalAmount - discountAmount + (fee.fineAmount || 0));
+  const bal = r2c(netAmount - (fee.paidAmount || 0));
+  if (bal < -0.009) throw new Error(`Transport nahi hata sakte — is mahine me ₹${fee.paidAmount} pehle se jama hai`);
+  const status = bal <= 0.009 ? (fee.paidAmount > 0 || netAmount <= 0 ? "PAID" : "PENDING") : fee.paidAmount > 0 ? "PARTIAL" : fee.status === "OVERDUE" ? "OVERDUE" : "PENDING";
+  ops.push(prisma.studentFee.update({ where: { id: fee.id }, data: { totalAmount, discountAmount, netAmount, balanceAmount: Math.max(0, bal), status: status as any } }));
+  await prisma.$transaction(ops);
+  return {
+    success: true,
+    message: action === "add" ? `Transport ₹${r2c(totalDelta)} jod diya — ab payable ₹${netAmount}` : `Transport hata diya — ab payable ₹${netAmount}`,
+    netAmount, balanceAmount: Math.max(0, bal),
   };
 };

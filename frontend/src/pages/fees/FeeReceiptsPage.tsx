@@ -52,7 +52,7 @@ const FeeReceiptsPage: React.FC = () => {
   // Filters
   const [classes, setClasses] = useState<any[]>([]);
   // Working filters live in the URL (audit 3.x) — refresh / Back keep them.
-  const [urlFilters, setUrlFilter] = useUrlFilters({ date: new Date().toISOString().split("T")[0], classId: "", q: "", view: "day" });
+  const [urlFilters, setUrlFilter] = useUrlFilters({ date: new Date(Date.now() + 5.5 * 3600000).toISOString().split("T")[0], classId: "", q: "", view: "day" });
   const filterDate = urlFilters.date;
   const setFilterDate = (v: string) => setUrlFilter("date", v);
   const filterClass = urlFilters.classId;
@@ -229,7 +229,15 @@ const FeeReceiptsPage: React.FC = () => {
   }, [receipts]);
   const isSplit = (r: ReceiptRecord) => /-\d+$/.test(r.receiptNo) || (splitCount[baseNo(r.receiptNo)] || 0) > 1;
 
+  const printingRef = React.useRef(false);
   const printCombined = async (receiptNo: string) => {
+    // Double-click / repeat clicks: ignore while one print is loading
+    if (printingRef.current) return;
+    printingRef.current = true;
+    // Open the window NOW (inside the click) — opening it after the API call
+    // is treated as a popup by the browser and gets blocked ("Please allow popups").
+    const win = window.open("", "_blank", "width=900,height=700");
+    if (win) win.document.write('<p style="font-family:sans-serif;padding:24px">Receipt load ho rahi hai…</p>');
     try {
       const token = localStorage.getItem("token");
       const res = await axios.get(`${API}/fees/collection/combined-receipt`, {
@@ -237,7 +245,7 @@ const FeeReceiptsPage: React.FC = () => {
         params: { receiptNo },
       });
       const d = res.data?.data;
-      if (!d) { toast.error("Receipt not found"); return; }
+      if (!d) { win?.close(); toast.error("Receipt not found"); return; }
       printDocument("fee_receipt", {
         receiptNo: d.receiptNo,
         paymentDate: d.paymentDate,
@@ -259,9 +267,12 @@ const FeeReceiptsPage: React.FC = () => {
         totalPaidTillDate: d.totalPaidTillDate,
         annualBalance: d.annualBalance,
         feePeriod: d.feePeriod,
-      });
+      }, win);
     } catch (e: any) {
+      win?.close();
       toast.error(e?.response?.data?.error || "Could not load combined receipt");
+    } finally {
+      printingRef.current = false;
     }
   };
 
@@ -336,35 +347,35 @@ const FeeReceiptsPage: React.FC = () => {
   // RENDER
   // ═══════════════════════════════════════════════════════════════
   return (
-    <div className="p-4 sm:p-6 max-w-[1400px] mx-auto space-y-5">
+    <div className="p-2 sm:p-6 max-w-[1400px] mx-auto space-y-3 sm:space-y-5">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
             <FileText size={24} className="text-indigo-500" /> Fee Receipts
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
             View all fee receipts — filter by date, student, or class
           </p>
         </div>
       </div>
 
       {/* ═══ FILTERS ═══ */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-4 shadow-sm">
-        <div className="flex flex-col sm:flex-row gap-3 items-end">
+      <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 sm:p-4 shadow-sm">
+        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-row sm:flex-wrap sm:items-end">
           {/* View Mode Toggle */}
-          <div>
+          <div className="col-span-2 sm:col-span-1">
             <label className="text-xs font-medium text-slate-500 mb-1 block">View</label>
-            <div className="flex rounded-lg border border-slate-200 dark:border-slate-600 overflow-hidden">
+            <div className="flex rounded-lg border border-slate-200 dark:border-slate-600 overflow-hidden w-full sm:w-auto">
               <button
                 onClick={() => setViewMode("day")}
-                className={`px-3 py-2 text-xs font-medium transition-colors ${viewMode === "day" ? "bg-indigo-600 text-white" : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50"}`}
+                className={`flex-1 sm:flex-none px-3 py-2 text-xs font-medium transition-colors ${viewMode === "day" ? "bg-indigo-600 text-white" : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50"}`}
               >
                 <Calendar size={12} className="inline mr-1" /> Day Wise
               </button>
               <button
                 onClick={() => setViewMode("all")}
-                className={`px-3 py-2 text-xs font-medium transition-colors ${viewMode === "all" ? "bg-indigo-600 text-white" : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50"}`}
+                className={`flex-1 sm:flex-none px-3 py-2 text-xs font-medium transition-colors ${viewMode === "all" ? "bg-indigo-600 text-white" : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50"}`}
               >
                 <FileText size={12} className="inline mr-1" /> All Receipts
               </button>
@@ -373,24 +384,24 @@ const FeeReceiptsPage: React.FC = () => {
 
           {/* Date Picker (day mode) */}
           {viewMode === "day" && (
-            <div>
+            <div className="min-w-0">
               <label className="text-xs font-medium text-slate-500 mb-1 block">Date</label>
               <input
                 type="date"
                 value={filterDate}
                 onChange={(e) => setFilterDate(e.target.value)}
-                className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm text-slate-800 dark:text-white"
+                className="w-full sm:w-auto px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm text-slate-800 dark:text-white"
               />
             </div>
           )}
 
           {/* Class Filter */}
-          <div>
+          <div className={`min-w-0 ${viewMode === "day" ? "" : "col-span-2 sm:col-span-1"}`}>
             <label className="text-xs font-medium text-slate-500 mb-1 block">Class</label>
             <select
               value={filterClass}
               onChange={(e) => setFilterClass(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm text-slate-800 dark:text-white min-w-[120px]"
+              className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm text-slate-800 dark:text-white w-full sm:w-auto sm:min-w-[120px]"
             >
               <option value="">All Classes</option>
               {classes.map((c: any) => (
@@ -400,7 +411,7 @@ const FeeReceiptsPage: React.FC = () => {
           </div>
 
           {/* Search */}
-          <div className="flex-1">
+          <div className="col-span-2 sm:col-span-1 sm:flex-1 sm:min-w-[220px]">
             <label className="text-xs font-medium text-slate-500 mb-1 block">Search</label>
             <div className="relative">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -422,7 +433,7 @@ const FeeReceiptsPage: React.FC = () => {
           {/* Refresh */}
           <button
             onClick={fetchReceipts}
-            className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors"
+            className="col-span-2 sm:col-span-1 w-full sm:w-auto px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors"
           >
             Refresh
           </button>
@@ -433,25 +444,25 @@ const FeeReceiptsPage: React.FC = () => {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-center">
           <p className="text-xs text-slate-500">Total Receipts</p>
-          <p className="text-xl font-bold text-indigo-600">{filteredReceipts.length}</p>
+          <p className="text-lg sm:text-xl font-bold text-indigo-600">{filteredReceipts.length}</p>
         </div>
         <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-center">
           <p className="text-xs text-slate-500">Total Collection</p>
-          <p className="text-xl font-bold text-emerald-600">₹{totalCollection.toLocaleString("en-IN")}</p>
+          <p className="text-lg sm:text-xl font-bold text-emerald-600">₹{totalCollection.toLocaleString("en-IN")}</p>
         </div>
         <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-center">
           <p className="text-xs text-slate-500">Cash</p>
-          <p className="text-xl font-bold text-green-600">₹{totalCash.toLocaleString("en-IN")}</p>
+          <p className="text-lg sm:text-xl font-bold text-green-600">₹{totalCash.toLocaleString("en-IN")}</p>
         </div>
         <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-center">
           <p className="text-xs text-slate-500">Online / Other</p>
-          <p className="text-xl font-bold text-blue-600">₹{totalOnline.toLocaleString("en-IN")}</p>
+          <p className="text-lg sm:text-xl font-bold text-blue-600">₹{totalOnline.toLocaleString("en-IN")}</p>
         </div>
       </div>
 
       {/* ═══ BULK PRINT BAR ═══ */}
       {filteredReceipts.length > 0 && (
-        <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 shadow-sm flex items-center justify-between">
+        <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 shadow-sm flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <button
               onClick={selectAll}
@@ -556,7 +567,7 @@ const FeeReceiptsPage: React.FC = () => {
                 {/* Date Group Header */}
                 <button
                   onClick={() => toggleDateGroup(dateKey)}
-                  className="w-full px-4 py-3 flex items-center justify-between bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-700/30 transition-colors"
+                  className="w-full px-3 sm:px-4 py-3 flex flex-wrap gap-2 items-center justify-between bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-700/30 transition-colors"
                 >
                   <div className="flex items-center gap-3">
                     <Calendar size={16} className="text-indigo-500" />

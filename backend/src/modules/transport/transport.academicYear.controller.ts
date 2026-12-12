@@ -32,8 +32,18 @@ export const updateAssignment = async (req: any, res: Response) => {
   catch (error: any) { return res.status(400).json({ success: false, message: error.message || "Failed to update assignment" }); }
 };
 
+export const resyncAssignmentFee = async (req: any, res: Response) => {
+  try { const { tenantId, academicYearId } = context(req); const data = await service.resyncAssignmentFee(tenantId, academicYearId, req.params.id); if (!data) return res.status(404).json({ success: false, message: "Assignment not found" }); return res.status(200).json({ success: true, data, message: (data as any).message }); }
+  catch (error: any) { return res.status(400).json({ success: false, message: error.message || "Fee sync failed" }); }
+};
+
+export const getAssignmentFeeStatus = async (req: any, res: Response) => {
+  try { const { tenantId, academicYearId } = context(req); const data = await service.getAssignmentFeeStatus(tenantId, academicYearId, req.params.id); if (!data) return res.status(404).json({ success: false, message: "Assignment not found" }); return res.status(200).json({ success: true, data }); }
+  catch (error: any) { return res.status(400).json({ success: false, message: error.message || "Fee status failed" }); }
+};
+
 export const unassignStudent = async (req: any, res: Response) => {
-  try { const { tenantId, academicYearId } = context(req); const assignment = await service.unassignStudent(tenantId, academicYearId, req.params.id); if (!assignment) return res.status(404).json({ success: false, message: "Assignment not found" }); return res.status(200).json({ success: true, message: "Student unassigned successfully" }); }
+  try { const { tenantId, academicYearId } = context(req); const assignment = await service.unassignStudent(tenantId, academicYearId, req.params.id); if (!assignment) return res.status(404).json({ success: false, message: "Assignment not found" }); return res.status(200).json({ success: true, data: assignment, message: "Transport band kiya gaya" }); }
   catch (error: any) { return res.status(400).json({ success: false, message: error.message || "Failed to unassign student" }); }
 };
 

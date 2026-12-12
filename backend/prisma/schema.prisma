@@ -2296,6 +2296,7 @@ model StudentFeeItem {
   feeHeadId    String     @db.ObjectId
   name         String
   amount       Float
+  concession   Float      @default(0)
   frequency    String     @default("PER_INSTALLMENT")
   studentFee   StudentFee @relation(fields: [studentFeeId], references: [id])
   feeHead      FeeHead    @relation(fields: [feeHeadId], references: [id])
@@ -2877,6 +2878,7 @@ model TransportAssignment {
   monthlyFee     Float
   startDate      DateTime
   endDate        DateTime?
+  academicYearId String?         @db.ObjectId
   status         AssignmentStatus @default(ACTIVE)
   tenantId       String          @db.ObjectId
   tenant         Tenant          @relation(fields: [tenantId], references: [id])

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { setMenuIndex, type MenuEntry } from "../utils/menuIndex";
 import axios from "axios";
 import { NavLink, useLocation } from "react-router-dom";
 import { getFullUrl } from "../utils/url";
@@ -467,6 +468,16 @@ export default function Sidebar({ tenant, sidebarOpen = false, onClose }: Sideba
           }),
         }))
         .filter((group) => group.items.length > 0); // Remove empty sections
+
+  // Publish the visible menu for the global search bar (modules search)
+  useEffect(() => {
+    const list: MenuEntry[] = [];
+    for (const g of menu) for (const it of g.items) {
+      if (it.path) list.push({ name: it.name, path: it.path, parent: g.section || undefined });
+      for (const c of it.children || []) list.push({ name: c.name, path: c.path, parent: it.name });
+    }
+    setMenuIndex(list);
+  });
 
   useEffect(() => {
     if (isSuperAdmin) return;

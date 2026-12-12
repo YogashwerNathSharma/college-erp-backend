@@ -81,7 +81,7 @@ const ChangePassword = lazyWithRetry(() => import("./pages/login/ChangePassword"
 const RegisterSchool = lazyWithRetry(() => import("./pages/login/RegisterSchool"));
 
 // Dashboards
-const TenantDashboard = lazyWithRetry(() => import("./pages/TenantDashboard"));
+const TodayDashboard = lazyWithRetry(() => import("./pages/dashboard/TodayDashboard"));
 const SuperAdminDashboard = lazyWithRetry(() => import("./pages/superAdmin/SuperAdminDashboard"));
 
 // SuperAdmin Pages
@@ -741,7 +741,7 @@ function RoleDashboard() {
   if (user?.role === "PRINCIPAL") return <Navigate to="/principal-portal" />;
   if (user?.role === "ACCOUNTANT") return <Navigate to="/accountant/dashboard" />;
   if (user?.role === "PARENT") return <Navigate to="/parent/dashboard" />;
-  return <TenantDashboard />;
+  return <TodayDashboard />;
 }
 
 //////////////////////////////////////////////////////
@@ -848,6 +848,8 @@ export default function App() {
             <Route element={<Layout />}>
               {/* DASHBOARD */}
               <Route path="/dashboard" element={<RoleDashboard />} />
+              {/* Classic dashboard removed — old links go to the new dashboard */}
+              <Route path="/dashboard/classic" element={<Navigate to="/dashboard" replace />} />
 
               {/* TENANTS (SuperAdmin only) */}
               <Route path="/tenants" element={<TenantsPage />} />

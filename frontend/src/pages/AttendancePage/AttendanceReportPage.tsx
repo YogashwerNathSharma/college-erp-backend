@@ -36,6 +36,23 @@ const REPORT_CATEGORIES: ReportCategory[] = [
   { id: "special", label: "Special Reports", icon: AlertTriangle, color: "orange" },
 ];
 
+const KPI_STYLE: Record<string, { bg: string; icon: string; text: string }> = {
+  blue: { bg: "from-sky-50 to-blue-100 border-blue-200 dark:from-blue-500/10 dark:to-gray-800 dark:border-blue-500/30", icon: "bg-blue-100 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300", text: "text-blue-700 dark:text-blue-300" },
+  green: { bg: "from-emerald-50 to-green-100 border-green-200 dark:from-green-500/10 dark:to-gray-800 dark:border-green-500/30", icon: "bg-green-100 text-green-600 dark:bg-green-500/20 dark:text-green-300", text: "text-green-700 dark:text-green-300" },
+  red: { bg: "from-rose-50 to-red-100 border-red-200 dark:from-red-500/10 dark:to-gray-800 dark:border-red-500/30", icon: "bg-red-100 text-red-600 dark:bg-red-500/20 dark:text-red-300", text: "text-red-700 dark:text-red-300" },
+  amber: { bg: "from-amber-50 to-orange-100 border-amber-200 dark:from-amber-500/10 dark:to-gray-800 dark:border-amber-500/30", icon: "bg-amber-100 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300", text: "text-amber-700 dark:text-amber-300" },
+  purple: { bg: "from-violet-50 to-purple-100 border-purple-200 dark:from-purple-500/10 dark:to-gray-800 dark:border-purple-500/30", icon: "bg-purple-100 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300", text: "text-purple-700 dark:text-purple-300" },
+  teal: { bg: "from-teal-50 to-cyan-100 border-teal-200 dark:from-teal-500/10 dark:to-gray-800 dark:border-teal-500/30", icon: "bg-teal-100 text-teal-600 dark:bg-teal-500/20 dark:text-teal-300", text: "text-teal-700 dark:text-teal-300" },
+};
+
+const CAT_STYLE: Record<string, { border: string; head: string; text: string; badge: string; item: string; chip: string }> = {
+  blue: { border: "border-blue-200 dark:border-blue-900", head: "bg-gradient-to-r from-sky-50 to-white dark:from-blue-900/50 dark:to-gray-800 border-blue-200 dark:border-blue-900", text: "text-blue-600 dark:text-blue-400", badge: "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300", item: "hover:bg-blue-50 dark:hover:bg-blue-950/40", chip: "bg-blue-100 dark:bg-blue-500/20 [&>svg]:!text-blue-600 dark:[&>svg]:!text-blue-300" },
+  purple: { border: "border-purple-200 dark:border-purple-900", head: "bg-gradient-to-r from-violet-50 to-white dark:from-purple-900/50 dark:to-gray-800 border-purple-200 dark:border-purple-900", text: "text-purple-600 dark:text-purple-400", badge: "bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300", item: "hover:bg-purple-50 dark:hover:bg-purple-950/40", chip: "bg-purple-100 dark:bg-purple-500/20 [&>svg]:!text-purple-600 dark:[&>svg]:!text-purple-300" },
+  teal: { border: "border-teal-200 dark:border-teal-900", head: "bg-gradient-to-r from-teal-50 to-white dark:from-teal-900/50 dark:to-gray-800 border-teal-200 dark:border-teal-900", text: "text-teal-600 dark:text-teal-400", badge: "bg-teal-100 text-teal-700 dark:bg-teal-900/50 dark:text-teal-300", item: "hover:bg-teal-50 dark:hover:bg-teal-950/40", chip: "bg-teal-100 dark:bg-teal-500/20 [&>svg]:!text-teal-600 dark:[&>svg]:!text-teal-300" },
+  green: { border: "border-green-200 dark:border-green-900", head: "bg-gradient-to-r from-green-50 to-white dark:from-green-900/50 dark:to-gray-800 border-green-200 dark:border-green-900", text: "text-green-600 dark:text-green-400", badge: "bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300", item: "hover:bg-green-50 dark:hover:bg-green-950/40", chip: "bg-green-100 dark:bg-green-500/20 [&>svg]:!text-green-600 dark:[&>svg]:!text-green-300" },
+  orange: { border: "border-orange-200 dark:border-orange-900", head: "bg-gradient-to-r from-orange-50 to-white dark:from-orange-900/50 dark:to-gray-800 border-orange-200 dark:border-orange-900", text: "text-orange-600 dark:text-orange-400", badge: "bg-orange-100 text-orange-700 dark:bg-orange-900/50 dark:text-orange-300", item: "hover:bg-orange-50 dark:hover:bg-orange-950/40", chip: "bg-orange-100 dark:bg-orange-500/20 [&>svg]:!text-orange-600 dark:[&>svg]:!text-orange-300" },
+};
+
 // ═══════════════════════════════════════════════════════════════════════════
 // REPORT TYPE DEFINITIONS
 // ═══════════════════════════════════════════════════════════════════════════
@@ -71,13 +88,7 @@ const REPORT_TYPES: ReportType[] = [
 // QUICK REPORT BUTTONS
 // ═══════════════════════════════════════════════════════════════════════════
 
-const QUICK_REPORTS = [
-  { id: "daily-attendance", label: "Today's Attendance", icon: CalendarDays, color: "blue" },
-  { id: "absent-students", label: "Today's Absent", icon: UserX, color: "red" },
-  { id: "low-attendance", label: "Low Attendance", icon: AlertTriangle, color: "amber" },
-  { id: "perfect-attendance", label: "Perfect Attendance", icon: Award, color: "green" },
-  { id: "late-students", label: "Late Arrival", icon: Clock, color: "purple" },
-];
+// (Quick report buttons removed — they repeated reports already in the boxes below)
 
 // ═══════════════════════════════════════════════════════════════════════════
 // MAIN COMPONENT
@@ -93,7 +104,7 @@ const AttendanceReportPage = () => {
   const [selectedSection, setSelectedSection] = useState("");
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0]);
+  const [selectedDate, setSelectedDate] = useState(new Date(Date.now() + 5.5 * 3600000).toISOString().split("T")[0]); // IST today
   const [loading, setLoading] = useState(false);
   const [reportData, setReportData] = useState<any>(null);
   const [generated, setGenerated] = useState(false);
@@ -101,7 +112,7 @@ const AttendanceReportPage = () => {
   // ─── Report UI State ───────────────────────────────────
   const [selectedReport, setSelectedReport] = useState("");
   const [showFilterPanel, setShowFilterPanel] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery] = useState(""); // search box removed (15 reports fit on one screen)
 
   // ─── Summary Data ──────────────────────────────────────
   const [summaryData, setSummaryData] = useState({
@@ -165,7 +176,8 @@ const AttendanceReportPage = () => {
       let academicYearId = "";
       if (academicRes.status === "fulfilled") {
         const years = academicRes.value.data?.data || [];
-        const current = years.find((y: any) => y.isCurrent);
+        const picked = localStorage.getItem("selectedAcademicYearId");
+        const current = years.find((y: any) => y.id === picked) || years.find((y: any) => y.isCurrent);
         if (current) academicYearId = current.id;
       }
 
@@ -180,7 +192,8 @@ const AttendanceReportPage = () => {
         const absent = d.absentToday || 0;
         const late = d.lateToday || 0;
         const leave = d.onLeave || 0;
-        const pct = parseFloat(d.attendancePercentage) || (total > 0 ? Math.round((present / total) * 100) : 0);
+        // Today's % (present ÷ marked today). Old value was the whole-session % shown as if it were today.
+        const pct = d.todayPercentage ?? 0;
 
         setSummaryData({ totalStudents: total, presentToday: present, absentToday: absent, lateEntry: late, attendancePercent: pct, leaveStudents: leave });
       } else {
@@ -204,8 +217,13 @@ const AttendanceReportPage = () => {
         classwise: "class-summary",
         school: "school-summary",
       };
-      if (mapping[tab]) {
-        handleReportSelect(mapping[tab]);
+      const id = mapping[tab] || (REPORT_TYPES.some(x => x.id === tab) ? tab : "");
+      if (id) {
+        handleReportSelect(id);
+        const cls = searchParams.get("classId");
+        if (cls) setSelectedClass(cls);
+        const dt = searchParams.get("date");
+        if (dt) setSelectedDate(dt);
       }
     }
   }, [searchParams]);
@@ -578,7 +596,7 @@ const AttendanceReportPage = () => {
           <h1 className="text-xl md:text-2xl font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
             <Calendar className="w-6 h-6 text-primary-500" /> Attendance Reports
           </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Generate, Preview & Export Attendance Reports</p>
+          <p className="text-sm text-gray-600 dark:text-gray-300 mt-0.5">Generate, Preview & Export Attendance Reports</p>
         </div>
       </div>
 
@@ -589,84 +607,64 @@ const AttendanceReportPage = () => {
           { label: "Present Today", value: summaryData.presentToday, icon: UserCheck, color: "green" },
           { label: "Absent Today", value: summaryData.absentToday, icon: UserX, color: "red" },
           { label: "Late Entry", value: summaryData.lateEntry, icon: Clock, color: "amber" },
-          { label: "Attendance %", value: `${summaryData.attendancePercent}%`, icon: Percent, color: "purple" },
+          { label: "Today % (marked)", value: `${summaryData.attendancePercent}%`, icon: Percent, color: "purple" },
           { label: "Leave Students", value: summaryData.leaveStudents, icon: FileText, color: "teal" },
-        ].map((card, idx) => (
-          <div key={idx} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-4">
-            <div className="flex items-center justify-between mb-2">
-              <card.icon className={`w-5 h-5 text-${card.color}-500`} />
-              <span className={`text-xs font-medium px-2 py-0.5 rounded-full bg-${card.color}-50 text-${card.color}-600 dark:bg-${card.color}-900/30 dark:text-${card.color}-400`}>
-                {card.label}
-              </span>
+        ].map((card, idx) => {
+          const k = KPI_STYLE[card.color] || KPI_STYLE.blue;
+          return (
+          <div key={idx} className={`relative overflow-hidden rounded-xl border p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all bg-gradient-to-br ${k.bg}`}>
+            <div className="relative flex items-center justify-between mb-2">
+              <span className={`w-9 h-9 rounded-lg flex items-center justify-center ${k.icon}`}><card.icon className="w-5 h-5" /></span>
+              <span className="text-sm font-semibold text-gray-700 dark:text-gray-200 text-right">{card.label}</span>
             </div>
-            <div className="text-2xl font-bold text-gray-800 dark:text-gray-100">{card.value}</div>
+            <div className={`relative text-3xl font-bold ${k.text}`}>{card.value}</div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* ─── Report Selection View ─────────────────────────── */}
       {!showFilterPanel && (
         <>
-          {/* Quick Report Buttons */}
-          <div className="flex flex-wrap gap-2 mb-5">
-            {QUICK_REPORTS.map((qr) => (
-              <button
-                key={qr.id}
-                onClick={() => handleReportSelect(qr.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-${qr.color}-50 text-${qr.color}-700 dark:bg-${qr.color}-900/30 dark:text-${qr.color}-400 hover:bg-${qr.color}-100 dark:hover:bg-${qr.color}-900/50 transition-colors border border-${qr.color}-200 dark:border-${qr.color}-800`}
-              >
-                <qr.icon className="w-3.5 h-3.5" />
-                {qr.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Search Bar */}
-          <div className="mb-6">
-            <div className="relative max-w-md">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search reports by name or category..."
-                className="w-full pl-10 pr-4 py-2.5 border border-gray-200 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-sm text-gray-700 dark:text-gray-200 placeholder-gray-400 focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-              />
-            </div>
-          </div>
-
-          {/* Report Categories */}
-          {REPORT_CATEGORIES.map((category) => {
-            const reports = groupedReports[category.id] || [];
-            if (reports.length === 0) return null;
-            const CategoryIcon = category.icon;
-            return (
-              <div key={category.id} className="mb-8">
-                <div className="flex items-center gap-2 mb-3">
-                  <CategoryIcon className={`w-5 h-5 text-${category.color}-500`} />
-                  <h2 className="text-sm font-bold text-gray-700 dark:text-gray-200 uppercase tracking-wide">{category.label}</h2>
-                  <span className="text-xs text-gray-400 dark:text-gray-500">({reports.length} reports)</span>
+          {/* All reports — one box per category, side by side (no scrolling) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
+            {REPORT_CATEGORIES.map((category) => {
+              const reports = groupedReports[category.id] || [];
+              if (reports.length === 0) return null;
+              const CategoryIcon = category.icon;
+              const c = CAT_STYLE[category.color] || CAT_STYLE.blue;
+              return (
+                <div key={category.id} className={`rounded-xl border bg-white dark:bg-gray-800 shadow-sm hover:shadow-md transition-shadow overflow-hidden ${c.border}`}>
+                  <div className={`flex items-center gap-2 px-3 py-2.5 border-b ${c.head}`}>
+                    <CategoryIcon className={`w-5 h-5 ${c.text}`} />
+                    <h2 className="text-base font-bold text-gray-800 dark:text-gray-100">{category.label}</h2>
+                    <span className={`ml-auto text-sm font-semibold px-2 py-0.5 rounded-full ${c.badge}`}>{reports.length}</span>
+                  </div>
+                  <div className="p-2 space-y-1.5">
+                    {reports.map((report) => {
+                      const ReportIcon = report.icon;
+                      return (
+                        <button
+                          key={report.id}
+                          onClick={() => handleReportSelect(report.id)}
+                          title={report.description}
+                          className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors ${c.item}`}
+                        >
+                          <span className={`w-9 h-9 flex-none rounded-lg flex items-center justify-center ${c.chip}`}>
+                            <ReportIcon className="w-[18px] h-[18px] text-white" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-[15px] font-semibold text-gray-900 dark:text-gray-100 leading-snug">{report.title}</span>
+                            <span className="block text-[13px] text-gray-600 dark:text-gray-300 leading-snug line-clamp-2">{report.description}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-1.5">
-                  {reports.map((report) => {
-                    const ReportIcon = report.icon;
-                    return (
-                      <button
-                        key={report.id}
-                        onClick={() => handleReportSelect(report.id)}
-                        className={`flex flex-col items-center gap-1 py-2 px-1 rounded-lg bg-${category.color}-50 dark:bg-${category.color}-950/50 hover:scale-105 transition-all duration-200 group cursor-pointer`}
-                      >
-                        <div className={`w-7 h-7 rounded-md bg-${category.color}-500 flex items-center justify-center`}>
-                          <ReportIcon className="w-3.5 h-3.5 text-white" />
-                        </div>
-                        <span className="text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate w-full text-center leading-tight">{report.title.replace(" Report", "").replace(" Attendance", "")}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </>
       )}
 

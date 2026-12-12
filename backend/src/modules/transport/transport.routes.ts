@@ -39,6 +39,8 @@ router.post("/assignments", academicYearController.createAssignment);
 router.get("/assignments", academicYearController.getAllAssignments);
 router.get("/assignments/:id", academicYearController.getAssignmentById);
 router.put("/assignments/:id", academicYearController.updateAssignment);
+router.post("/assignments/:id/sync-fee", academicYearController.resyncAssignmentFee);
+router.get("/assignments/:id/fee-status", academicYearController.getAssignmentFeeStatus);
 router.delete("/assignments/:id", academicYearController.unassignStudent);
 
 // Attendance — resolved through year-scoped assignments

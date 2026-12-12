@@ -40,6 +40,10 @@ export const getAttendanceDashboardPerformance = async (
   const onLeave = todayRecords.filter(r => r.status === "LEAVE").length;
   const [allRecords, allPresent] = overall;
   const attendancePercentage = allRecords === 0 ? "0" : ((allPresent / allRecords) * 100).toFixed(1);
+  // Today's % = present (incl. late / half-day) ÷ students MARKED today — same rule as main dashboard
+  const markedToday = todayRecords.length;
+  const presentLikeToday = todayRecords.filter(r => r.status === "PRESENT" || r.status === "LATE" || r.status === "HALF_DAY").length;
+  const todayPercentage = markedToday ? Math.round((presentLikeToday / markedToday) * 1000) / 10 : null;
 
   const classIds = [...new Set(enrollments.map(e => e.classId).filter(Boolean))];
   const classes = classIds.length
@@ -68,7 +72,7 @@ export const getAttendanceDashboardPerformance = async (
     const v = classToday.get(cls.id) || { present: 0, absent: 0, marked: 0 };
     const total = classTotals.get(cls.id) || 0;
     const percentage = v.marked > 0 ? Math.round((v.present / v.marked) * 100) : 0;
-    return { className: cls.name, present: v.present, absent: v.absent, total, percentage };
+    return { classId: cls.id, className: cls.name, present: v.present, absent: v.absent, total, percentage, marked: v.marked };
   }).sort((a, b) => a.className.localeCompare(b.className, undefined, { numeric: true }));
 
   const dateMap = new Map<string, { present: number; absent: number }>();
@@ -109,9 +113,9 @@ export const getAttendanceDashboardPerformance = async (
       d.setDate(sevenDaysAgo.getDate() + idx + 1);
       const key = `${cls.id}|${d.toISOString().split("T")[0]}`;
       const v = weekClassDay.get(key);
-      return { day, percentage: v && v.total ? Math.round((v.present / v.total) * 100) : 0 };
+      return { day, percentage: v && v.total ? Math.round((v.present / v.total) * 100) : 0, marked: !!(v && v.total) };
     });
-    return { className: cls.name, days: daysOut };
+    return { classId: cls.id, className: cls.name, days: daysOut };
   }).sort((a, b) => a.className.localeCompare(b.className, undefined, { numeric: true }));
 
   const absentRecords = todayRecords.filter(r => r.status === "ABSENT").slice(0, 10);
@@ -144,7 +148,7 @@ export const getAttendanceDashboardPerformance = async (
 
   return {
     totalStudents, presentToday, absentToday, lateToday, onLeave,
-    attendancePercentage, weeklyTrend, monthlyTrend: weeklyTrend,
+    attendancePercentage, sessionPercentage: attendancePercentage, todayPercentage, markedToday, weeklyTrend, monthlyTrend: weeklyTrend,
     classWise, absentStudents, heatmapData,
   };
 };

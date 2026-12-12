@@ -130,6 +130,8 @@ const MarksEntry: React.FC = () => {
 
   const fetchMarksData = async () => {
     setLoading(true);
+    // ⚡ speed: grade scale does not depend on marks data — start it in parallel
+    const gradeReq = axios.get(getFullUrl(`/api/grade?examId=${id}`), { headers }).catch(() => null);
     try {
       const res = await axios.get(getFullUrl(`/api/exam/${id}/marks`),
         { headers }
@@ -192,8 +194,8 @@ const MarksEntry: React.FC = () => {
       // Fetch the grade scale CREATED FOR THIS EXAM (falls back to tenant
       // default automatically on the backend if this exam has no own scale).
       try {
-        const gRes = await axios.get(getFullUrl(`/api/grade?examId=${id}`), { headers });
-        const gList = gRes.data?.data || gRes.data || [];
+        const gRes: any = await gradeReq;
+        const gList = gRes?.data?.data || gRes?.data || [];
         setGradeScale(
           (Array.isArray(gList) ? gList : []).map((g: any) => ({
             grade: g.grade,

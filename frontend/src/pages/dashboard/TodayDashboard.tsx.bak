@@ -1,0 +1,381 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import axios from "axios";
+import {
+  Search, IndianRupee, CalendarCheck, UserPlus, Receipt, AlertCircle, Megaphone, FileText, Award,
+  RefreshCw, Sun, Moon, Printer, MessageCircle, ChevronRight, Users, CheckCircle2, Cake, X, History,
+} from "lucide-react";
+import { API_BASE_URL } from "../../config/api";
+import { useAcademicYear } from "../../context/AcademicYearContext";
+import { useThemeContext } from "../../context/ThemeContext";
+
+//////////////////////////////////////////////////////
+// TODAY DASHBOARD — action-first, single screen (no page scroll on desktop)
+// Data: GET /api/dashboard/today   •   Student search: POST /api/fees/collection/search-advanced
+//////////////////////////////////////////////////////
+
+const API = `${API_BASE_URL}/api`;
+
+type Tone = "orange" | "green" | "blue" | "red" | "purple" | "amber" | "teal" | "pink";
+const tone: Record<Tone, { icon: string; text: string; soft: string; border: string; solid: string }> = {
+  orange: { icon: "text-orange-600 dark:text-orange-400", text: "text-orange-700 dark:text-orange-300", soft: "bg-orange-50 dark:bg-orange-500/10", border: "border-orange-300 dark:border-orange-500/40", solid: "bg-orange-600 hover:bg-orange-700 text-white" },
+  green: { icon: "text-green-600 dark:text-green-400", text: "text-green-700 dark:text-green-300", soft: "bg-green-50 dark:bg-green-500/10", border: "border-green-300 dark:border-green-500/40", solid: "bg-green-600 hover:bg-green-700 text-white" },
+  blue: { icon: "text-blue-600 dark:text-blue-400", text: "text-blue-700 dark:text-blue-300", soft: "bg-blue-50 dark:bg-blue-500/10", border: "border-blue-300 dark:border-blue-500/40", solid: "bg-blue-600 hover:bg-blue-700 text-white" },
+  red: { icon: "text-red-600 dark:text-red-400", text: "text-red-700 dark:text-red-300", soft: "bg-red-50 dark:bg-red-500/10", border: "border-red-300 dark:border-red-500/40", solid: "bg-red-600 hover:bg-red-700 text-white" },
+  purple: { icon: "text-violet-600 dark:text-violet-400", text: "text-violet-700 dark:text-violet-300", soft: "bg-violet-50 dark:bg-violet-500/10", border: "border-violet-300 dark:border-violet-500/40", solid: "bg-violet-600 hover:bg-violet-700 text-white" },
+  amber: { icon: "text-amber-600 dark:text-amber-400", text: "text-amber-700 dark:text-amber-300", soft: "bg-amber-50 dark:bg-amber-500/10", border: "border-amber-300 dark:border-amber-500/40", solid: "bg-amber-500 hover:bg-amber-600 text-gray-900" },
+  teal: { icon: "text-teal-600 dark:text-teal-400", text: "text-teal-700 dark:text-teal-300", soft: "bg-teal-50 dark:bg-teal-500/10", border: "border-teal-300 dark:border-teal-500/40", solid: "bg-teal-600 hover:bg-teal-700 text-white" },
+  pink: { icon: "text-pink-600 dark:text-pink-400", text: "text-pink-700 dark:text-pink-300", soft: "bg-pink-50 dark:bg-pink-500/10", border: "border-pink-300 dark:border-pink-500/40", solid: "bg-pink-600 hover:bg-pink-700 text-white" },
+};
+const taskTone: Record<string, Tone> = { danger: "red", warning: "amber", info: "blue", accent: "pink" };
+
+const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0";
+const inr = (n: number) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
+const compact = (n: number) => (n >= 1e7 ? `₹${(n / 1e7).toFixed(2)} Cr` : n >= 1e5 ? `₹${(n / 1e5).toFixed(1)} L` : inr(n));
+const timeOf = (d: string) => new Date(d).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+const waLink = (phone: string, text: string) => {
+  const p = (phone || "").replace(/\D/g, "");
+  return `https://wa.me/${p.length === 10 ? "91" + p : p}?text=${encodeURIComponent(text)}`;
+};
+
+interface Hit { enrollmentId: string; studentId?: string; name: string; admissionNo: string; fatherName: string; phone: string; className: string; sectionName: string }
+
+function PanelHead({ title, count, action, onAction, icon: Icon, t }: { title: string; count?: number | string; action?: string; onAction?: () => void; icon: any; t: Tone }) {
+  return (
+    <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-gray-200 dark:border-slate-700">
+      <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white min-w-0">
+        <Icon className={`w-4 h-4 flex-none ${tone[t].icon}`} />
+        <span className="truncate">{title}</span>
+        {count !== undefined && <span className="text-xs font-semibold px-1.5 rounded-full bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300">{count}</span>}
+      </h2>
+      {action && (
+        <button onClick={onAction} className="flex items-center gap-0.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap">
+          {action} <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Empty({ text, ok }: { text: string; ok?: boolean }) {
+  return (
+    <div className="h-full min-h-[80px] flex flex-col items-center justify-center gap-1 text-sm text-gray-500 dark:text-gray-400 p-3 text-center">
+      {ok && <CheckCircle2 className="w-6 h-6 text-green-500" />}
+      {text}
+    </div>
+  );
+}
+
+export default function TodayDashboard() {
+  const navigate = useNavigate();
+  const { selectedAcademicYearId } = useAcademicYear();
+  const { darkMode, toggleDarkMode } = useThemeContext() as any;
+
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const res = await axios.get(`${API}/dashboard/today`, { params: selectedAcademicYearId ? { academicYearId: selectedAcademicYearId } : {} });
+      setData(res.data?.data || null);
+      setError("");
+      setUpdatedAt(new Date());
+    } catch (e: any) {
+      setError(e?.response?.data?.message || "Could not load dashboard");
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedAcademicYearId]);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { const t = setInterval(() => load(true), 60000); return () => clearInterval(t); }, [load]);
+
+  // ── Student search ──
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<Hit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [picked, setPicked] = useState<Hit | null>(null);
+  const [activeIdx, setActiveIdx] = useState(0);
+
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) { setHits([]); return; }
+    const t = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const body = /^\d+$/.test(term) ? { srNo: term, limit: 8 } : { name: term, limit: 8, academicYearId: selectedAcademicYearId || undefined };
+        const res = await axios.post(`${API}/fees/collection/search-advanced`, body);
+        setHits(res.data?.results || []);
+        setActiveIdx(0);
+      } catch { setHits([]); }
+      finally { setSearching(false); }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q, selectedAcademicYearId]);
+
+  const pick = (h: Hit) => { setPicked(h); setHits([]); setQ(""); };
+
+  // ── Keyboard shortcuts ──
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); searchRef.current?.focus(); return; }
+      if (e.key === "F2") { e.preventDefault(); navigate("/fees/collection"); }
+      if (e.key === "F3") { e.preventDefault(); navigate("/attendance"); }
+      if (e.key === "F4") { e.preventDefault(); navigate("/students/new-admission"); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navigate]);
+
+  const fee = data?.fee;
+  const att = data?.attendance;
+  const unmarkedCount = att?.unmarkedSections?.length || 0;
+  const weekMax = useMemo(() => Math.max(1, ...(fee?.week || []).map((d: any) => d.amount)), [fee]);
+  const methodText = fee ? Object.entries(fee.byMethod || {}).map(([m, v]) => `${m[0] + m.slice(1).toLowerCase()} ${inr(v as number)}`).join(" • ") : "";
+
+  const tiles: { label: string; hint: string; icon: any; t: Tone; to: string; key?: string; alert?: boolean }[] = [
+    { label: "Collect Fee", hint: "Search & print receipt", icon: IndianRupee, t: "orange", to: "/fees/collection", key: "F2" },
+    { label: "Mark Attendance", hint: unmarkedCount ? `${unmarkedCount} sections pending` : "All marked today", icon: CalendarCheck, t: "green", to: "/attendance", key: "F3", alert: unmarkedCount > 0 },
+    { label: "New Admission", hint: "Add a student", icon: UserPlus, t: "blue", to: "/students/new-admission", key: "F4" },
+    { label: "Receipts", hint: "Find & reprint", icon: Receipt, t: "amber", to: "/fees/receipts" },
+    { label: "Due Fees", hint: fee ? `${fee.overdueStudents} students overdue` : "Who has to pay", icon: AlertCircle, t: "red", to: "/fees/due", alert: (fee?.overdueStudents || 0) > 0 },
+    { label: "Send Notice", hint: "SMS / WhatsApp", icon: Megaphone, t: "pink", to: "/communication/notices" },
+    { label: "Enter Marks", hint: "Exams & results", icon: FileText, t: "purple", to: "/exams" },
+    { label: "Certificates", hint: "TC & others", icon: Award, t: "teal", to: "/certificates/tc" },
+  ];
+
+  const kpis = [
+    { label: "Fee collected today", value: fee ? inr(fee.todayAmount) : "—", sub: fee ? `${fee.todayReceipts} receipts${methodText ? " • " + methodText : ""}` : "", t: "green" as Tone, link: "Receipts", to: "/fees/receipts" },
+    { label: "Overdue fees", value: fee ? compact(fee.overduePending) : "—", sub: fee ? `${fee.overdueStudents} students • total pending ${compact(fee.totalPending)}` : "", t: "red" as Tone, link: "Who owes", to: "/fees/due" },
+    { label: "Attendance today", value: att ? (att.percent === null ? "Not marked" : `${att.percent}%`) : "—", sub: att ? `${att.present} present • ${att.absent} absent • ${unmarkedCount} sections pending` : "", t: "purple" as Tone, link: "Details", to: "/attendance-report" },
+    { label: "Students", value: data ? data.counts.students.toLocaleString("en-IN") : "—", sub: data ? `${data.counts.teachers} teachers • ${data.counts.classes} classes` : "", t: "blue" as Tone, link: "All students", to: "/students" },
+  ];
+
+  return (
+    <div className="flex flex-col gap-3 text-gray-900 dark:text-gray-100 lg:h-[calc(100dvh-7.5rem)] lg:overflow-hidden">
+      {/* ═════ Row 1: Student search ═════ */}
+      <section className={`${panel} p-3 relative z-20 flex-none`}>
+        <div className="flex flex-col lg:flex-row lg:items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-orange-500" />
+            <input
+              ref={searchRef}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") { e.preventDefault(); setActiveIdx((i) => Math.min(i + 1, hits.length - 1)); }
+                if (e.key === "ArrowUp") { e.preventDefault(); setActiveIdx((i) => Math.max(i - 1, 0)); }
+                if (e.key === "Enter" && hits[activeIdx]) pick(hits[activeIdx]);
+                if (e.key === "Escape") { setQ(""); setHits([]); }
+              }}
+              placeholder="Find a student — type name or SR No"
+              className="w-full h-11 pl-10 pr-24 rounded-lg border-2 border-orange-400/70 focus:border-orange-500 bg-white dark:bg-slate-900 text-base text-gray-900 dark:text-white placeholder-gray-400 outline-none"
+              aria-label="Search student"
+            />
+            <span className="hidden sm:block absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-gray-400 border border-gray-300 dark:border-slate-600 rounded px-1.5">Ctrl K</span>
+            {(hits.length > 0 || (searching && q.trim().length >= 2)) && (
+              <div className="absolute left-0 right-0 top-12 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-lg shadow-xl max-h-80 overflow-auto">
+                {searching && hits.length === 0 && <div className="px-3 py-2 text-sm text-gray-500">Searching…</div>}
+                {hits.map((h, i) => (
+                  <button key={h.enrollmentId} onMouseEnter={() => setActiveIdx(i)} onClick={() => pick(h)}
+                    className={`w-full text-left px-3 py-2 border-b border-gray-100 dark:border-slate-700 ${i === activeIdx ? "bg-orange-50 dark:bg-slate-700" : ""}`}>
+                    <span className="font-semibold">{h.name}</span>
+                    <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">SR {h.admissionNo} • {h.className} {h.sectionName} • Father: {h.fatherName}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {!searching && q.trim().length >= 2 && hits.length === 0 && (
+              <div className="absolute left-0 right-0 top-12 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-lg shadow-xl px-3 py-2 text-sm text-gray-500">No student found</div>
+            )}
+          </div>
+          <div className="flex items-center gap-2 flex-none">
+            <button onClick={() => load()} className="h-11 px-3 inline-flex items-center gap-1.5 rounded-lg border border-gray-300 dark:border-slate-600 text-sm hover:bg-gray-50 dark:hover:bg-slate-700" title="Refresh">
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+              <span className="hidden xl:inline">{updatedAt ? `Updated ${timeOf(updatedAt.toISOString())}` : "Refresh"}</span>
+            </button>
+            <button onClick={toggleDarkMode} className="h-11 w-11 inline-flex items-center justify-center rounded-lg border border-gray-300 dark:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-700" title={darkMode ? "Light theme" : "Dark theme"} aria-label="Toggle theme">
+              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+
+        {picked && (
+          <div className="mt-2 flex flex-col xl:flex-row xl:items-center gap-2 rounded-lg bg-orange-50 dark:bg-orange-500/10 border border-orange-200 dark:border-orange-500/30 px-3 py-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <span className="w-8 h-8 flex-none rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">{picked.name.slice(0, 2).toUpperCase()}</span>
+              <div className="min-w-0">
+                <p className="font-bold truncate">{picked.name}</p>
+                <p className="text-xs text-gray-600 dark:text-gray-300 truncate">SR {picked.admissionNo} • {picked.className} {picked.sectionName} • Father: {picked.fatherName}</p>
+              </div>
+              <button onClick={() => setPicked(null)} className="ml-auto xl:hidden p-1" aria-label="Clear"><X className="w-4 h-4" /></button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button onClick={() => navigate(`/fees/collection?enr=${picked.enrollmentId}`)} className={`px-3 py-1.5 rounded-md text-sm font-bold ${tone.orange.solid}`}>Collect Fee</button>
+              <button onClick={() => navigate(`/fees/ledger?enr=${picked.enrollmentId}`)} className="px-3 py-1.5 rounded-md text-sm font-semibold border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800">Fee History</button>
+              {picked.studentId && <button onClick={() => navigate(`/students/${picked.studentId}/profile`)} className="px-3 py-1.5 rounded-md text-sm font-semibold border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800">Profile</button>}
+              {picked.studentId && <button onClick={() => navigate(`/certificates/tc?studentId=${picked.studentId}`)} className="px-3 py-1.5 rounded-md text-sm font-semibold border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800">TC / Certificate</button>}
+              {picked.phone && <a href={waLink(picked.phone, `Dear Parent of ${picked.name}, `)} target="_blank" rel="noreferrer" className={`px-3 py-1.5 rounded-md text-sm font-semibold ${tone.green.solid}`}>WhatsApp Parent</a>}
+              <button onClick={() => setPicked(null)} className="hidden xl:inline-flex p-1.5" aria-label="Clear"><X className="w-4 h-4" /></button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* ═════ Row 2: Action tiles ═════ */}
+      <section className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2 flex-none">
+        {tiles.map((t) => (
+          <button key={t.label} onClick={() => navigate(t.to)}
+            className={`${panel} relative text-left p-2.5 hover:shadow-md hover:-translate-y-px transition ${t.t === "orange" ? `${tone.orange.soft} ${tone.orange.border} border-2` : ""}`}>
+            <div className="flex items-center gap-2">
+              <span className={`w-9 h-9 flex-none rounded-lg flex items-center justify-center ${tone[t.t].soft}`}><t.icon className={`w-5 h-5 ${tone[t.t].icon}`} /></span>
+              <div className="min-w-0">
+                <p className="text-sm font-bold truncate">{t.label}</p>
+                <p className={`text-xs truncate ${t.alert ? "text-red-600 dark:text-red-400 font-semibold" : "text-gray-500 dark:text-gray-400"}`}>{t.hint}</p>
+              </div>
+            </div>
+            {t.key && <span className="hidden lg:block absolute top-1.5 right-1.5 text-[10px] font-bold text-gray-400 border border-gray-300 dark:border-slate-600 rounded px-1">{t.key}</span>}
+          </button>
+        ))}
+      </section>
+
+      {error && (
+        <div className="flex-none rounded-lg border border-red-300 bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 px-3 py-2 text-sm flex items-center justify-between">
+          {error}
+          <button onClick={() => load()} className="font-bold underline">Try again</button>
+        </div>
+      )}
+
+      {/* ═════ Row 3: KPIs (clickable) ═════ */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2 flex-none">
+        {kpis.map((k) => (
+          <button key={k.label} onClick={() => navigate(k.to)} className={`${panel} relative text-left px-3 py-2.5 overflow-hidden hover:shadow-md transition`}>
+            <span className={`absolute left-0 top-0 bottom-0 w-1 ${tone[k.t].solid.split(" ")[0]}`} />
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-gray-600 dark:text-gray-300">{k.label}</p>
+              <span className={`text-xs font-bold flex items-center ${tone[k.t].text}`}>{k.link}<ChevronRight className="w-3.5 h-3.5" /></span>
+            </div>
+            <p className={`text-2xl font-bold leading-tight ${k.t === "red" ? tone.red.text : ""}`}>{loading && !data ? <span className="inline-block w-24 h-6 rounded bg-gray-200 dark:bg-slate-700 animate-pulse" /> : k.value}</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{k.sub}</p>
+          </button>
+        ))}
+      </section>
+
+      {/* ═════ Row 4: Work panels (fill remaining height) ═════ */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:flex-1 lg:min-h-0">
+        {/* Column 1: Tasks + attendance */}
+        <div className="flex flex-col gap-3 min-h-0">
+          <div className={`${panel} flex flex-col lg:flex-1 lg:min-h-0`}>
+            <PanelHead title="Today's to-do" count={data?.tasks?.length ?? 0} icon={AlertCircle} t="red" />
+            <div className="p-2 space-y-2 overflow-auto lg:flex-1 lg:min-h-0">
+              {(data?.tasks || []).map((t: any) => {
+                const tt = tone[taskTone[t.tone] || "blue"];
+                return (
+                  <button key={t.key} onClick={() => navigate(t.link)} className={`w-full flex items-center gap-2 text-left rounded-lg border px-2.5 py-2 ${tt.soft} ${tt.border}`}>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold">{t.title}</p>
+                      <p className="text-xs text-gray-600 dark:text-gray-300 truncate">{t.detail}</p>
+                    </div>
+                    <span className={`flex-none px-2.5 py-1 rounded-md text-xs font-bold ${tt.solid}`}>{t.action}</span>
+                  </button>
+                );
+              })}
+              {data && !data.tasks?.length && <Empty ok text="All done for today" />}
+            </div>
+          </div>
+          <div className={`${panel} flex flex-col lg:max-h-[42%] lg:min-h-0`}>
+            <PanelHead title="Lowest attendance today" icon={CalendarCheck} t="purple" action="Mark" onAction={() => navigate("/attendance")} />
+            <div className="px-3 py-2 space-y-1.5 overflow-auto lg:min-h-0">
+              {(att?.lowSections || []).map((s: any) => (
+                <button key={s.sectionId} onClick={() => navigate("/attendance-report")} className="w-full flex items-center gap-2 text-sm">
+                  <span className="w-16 flex-none text-left font-semibold truncate">{s.name}</span>
+                  <span className="flex-1 h-2.5 rounded-full bg-gray-200 dark:bg-slate-700 overflow-hidden">
+                    <span className={`block h-full rounded-full ${s.percent < 85 ? "bg-amber-500" : "bg-green-500"}`} style={{ width: `${s.percent}%` }} />
+                  </span>
+                  <span className={`w-12 text-right font-bold ${s.percent < 85 ? tone.amber.text : tone.green.text}`}>{s.percent}%</span>
+                </button>
+              ))}
+              {att && !att.lowSections?.length && <Empty text="No attendance marked yet today" />}
+            </div>
+          </div>
+        </div>
+
+        {/* Column 2: Overdue fees */}
+        <div className={`${panel} flex flex-col min-h-0`}>
+          <PanelHead title="Highest overdue fees" count={fee?.overdueStudents} icon={IndianRupee} t="orange" action="Full list" onAction={() => navigate("/fees/due")} />
+          <div className="overflow-auto lg:flex-1 lg:min-h-0 divide-y divide-gray-100 dark:divide-slate-700">
+            {(data?.defaulters || []).map((d: any) => (
+              <div key={d.enrollmentId} className="flex items-center gap-2 px-3 py-2">
+                <span className="w-8 h-8 flex-none rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 text-xs font-bold flex items-center justify-center">{d.name.slice(0, 1)}</span>
+                <button onClick={() => navigate(`/fees/collection?enr=${d.enrollmentId}`)} className="min-w-0 flex-1 text-left">
+                  <p className="text-sm font-semibold truncate">{d.name}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{d.className} • {d.months} month{d.months > 1 ? "s" : ""}</p>
+                </button>
+                <span className="text-sm font-bold text-red-600 dark:text-red-400 whitespace-nowrap">{inr(d.amount)}</span>
+                <button onClick={() => navigate(`/fees/collection?enr=${d.enrollmentId}`)} className={`px-2 py-1 rounded-md text-xs font-bold ${tone.green.solid}`}>Collect</button>
+                {d.phone && (
+                  <a href={waLink(d.phone, `Dear Parent, fee of ${inr(d.amount)} is pending for ${d.name} (${d.className}). Kindly pay at the earliest. - School Office`)} target="_blank" rel="noreferrer"
+                    className="p-1.5 rounded-md border border-green-300 dark:border-green-500/40 text-green-600 dark:text-green-400" title="WhatsApp reminder"><MessageCircle className="w-4 h-4" /></a>
+                )}
+              </div>
+            ))}
+            {data && !data.defaulters?.length && <Empty ok text="No overdue fees" />}
+          </div>
+          {(fee?.overdueStudents || 0) > 0 && (
+            <div className="p-2 border-t border-gray-200 dark:border-slate-700 flex-none">
+              <button onClick={() => navigate("/fees/reminders")} className={`w-full py-2 rounded-lg text-sm font-bold ${tone.orange.solid}`}>Send reminder to all {fee.overdueStudents} parents</button>
+            </div>
+          )}
+        </div>
+
+        {/* Column 3: Receipts + week + birthdays */}
+        <div className="flex flex-col gap-3 min-h-0">
+          <div className={`${panel} flex flex-col lg:flex-1 lg:min-h-0`}>
+            <PanelHead title="Today's receipts" count={fee?.todayReceipts} icon={History} t="green" action="All" onAction={() => navigate("/fees/receipts")} />
+            <div className="overflow-auto lg:flex-1 lg:min-h-0 divide-y divide-gray-100 dark:divide-slate-700">
+              {(data?.receipts || []).map((r: any) => (
+                <div key={r.receiptNo} className="flex items-center gap-2 px-3 py-1.5">
+                  <button onClick={() => r.enrollmentId && navigate(`/fees/collection?enr=${r.enrollmentId}`)} className="min-w-0 flex-1 text-left">
+                    <p className="text-sm font-semibold truncate">{r.studentName}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{timeOf(r.time)} • {r.method} • {r.receiptNo}</p>
+                  </button>
+                  <span className="text-sm font-bold text-green-700 dark:text-green-400">{inr(r.amount)}</span>
+                  <button onClick={() => window.open(`/print/fee-receipt-pdf/${r.paymentId}`, "_blank")} className="p-1.5 rounded-md border border-gray-300 dark:border-slate-600" title="Print receipt"><Printer className="w-4 h-4" /></button>
+                </div>
+              ))}
+              {data && !data.receipts?.length && <Empty text="No fee collected yet today" />}
+            </div>
+          </div>
+          <div className={`${panel} flex-none`}>
+            <PanelHead title="Last 7 days collection" icon={IndianRupee} t="orange" action="Report" onAction={() => navigate("/fees/reports")} />
+            <div className="flex items-end gap-1.5 h-24 px-3 pt-4 pb-1">
+              {(fee?.week || []).map((d: any) => (
+                <button key={d.date} onClick={() => navigate("/fees/receipts")} className="flex-1 h-full flex flex-col items-center justify-end gap-0.5 min-w-0" title={`${d.label}: ${inr(d.amount)}`}>
+                  <span className={`text-[10px] font-semibold ${d.label === "Today" ? tone.orange.text : "text-gray-500 dark:text-gray-400"}`}>{d.amount ? compact(d.amount).replace("₹", "") : "0"}</span>
+                  <span className={`w-full rounded-t ${d.label === "Today" ? "bg-orange-500" : "bg-slate-300 dark:bg-slate-600"}`} style={{ height: `${Math.max(4, (d.amount / weekMax) * 100)}%` }} />
+                  <span className={`text-[11px] ${d.label === "Today" ? `font-bold ${tone.orange.text}` : "text-gray-500 dark:text-gray-400"}`}>{d.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          {(data?.birthdays?.length || 0) > 0 && (
+            <div className={`${panel} flex-none px-3 py-2 flex items-center gap-2`}>
+              <Cake className="w-4 h-4 flex-none text-pink-500" />
+              <p className="text-sm truncate flex-1"><span className="font-bold">Birthdays:</span> {data.birthdays.map((b: any) => `${b.name} (${b.className})`).join(", ")}</p>
+              <button onClick={() => navigate("/communication/sms")} className={`px-2 py-1 rounded-md text-xs font-bold flex-none ${tone.pink.solid}`}>Wish</button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="flex-none hidden lg:flex items-center justify-between text-xs text-gray-400">
+        <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" /> Shortcuts: Ctrl+K search • F2 Collect Fee • F3 Attendance • F4 Admission</span>
+        <button onClick={() => navigate("/dashboard/classic")} className="hover:underline">Open classic dashboard</button>
+      </div>
+    </div>
+  );
+}

@@ -9,7 +9,6 @@ import {
   Moon,
   Sun,
   ChevronRight,
-  X,
   ArrowLeft,
   Settings,
   HelpCircle,
@@ -17,6 +16,7 @@ import {
 } from "lucide-react";
 import { useNavigate, useLocation, NavLink } from "react-router-dom";
 import { getFullUrl } from "../utils/url";
+import UnifiedSearch from "./UnifiedSearch";
 
 // ═══════════════════════════════════════════════
 // PAGE TITLE MAP
@@ -166,11 +166,9 @@ export default function TopNavbar({ tenant }: TopNavbarProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const { darkMode, toggleDarkMode } = useThemeContext();
-  const searchRef = useRef<HTMLInputElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
@@ -178,13 +176,6 @@ export default function TopNavbar({ tenant }: TopNavbarProps) {
   const safeTenant = tenant || {};
   const pageTitle = getPageTitle(location.pathname);
   const breadcrumbs = getBreadcrumbs(location.pathname);
-
-  // Focus search input when opened
-  useEffect(() => {
-    if (searchOpen && searchRef.current) {
-      searchRef.current.focus();
-    }
-  }, [searchOpen]);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -213,45 +204,32 @@ export default function TopNavbar({ tenant }: TopNavbarProps) {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  // Ctrl+K shortcut for search
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
-        e.preventDefault();
-        setSearchOpen(true);
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  // Ctrl+K is handled inside <UnifiedSearch />
 
   const handleLogout = () => {
     // Notify backend (records logout time + closes session), then clear + redirect.
     performLogout();
   };
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (searchQuery.trim()) {
-      console.log("Search:", searchQuery);
-      setSearchOpen(false);
-      setSearchQuery("");
-    }
-  };
-
   return (
     <header className="top-navbar sticky top-0 z-30 w-full bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-slate-700 print:hidden transition-colors duration-200">
       <div className="flex items-center justify-between h-14 md:h-16 px-4 md:px-6">
         {/* ─── LEFT: Breadcrumbs ─── */}
-        <div className="flex items-center gap-3 min-w-0 flex-1 ml-10 md:ml-0">
-          {/* Back button on inner pages (mobile only) */}
+        <div className="flex items-center gap-3 min-w-0 flex-1 md:flex-none md:max-w-[30%] ml-10 md:ml-0">
+          {/* Back button on every inner page (mobile + desktop) */}
           {location.pathname !== "/dashboard" && (
             <button
-              onClick={() => navigate(-1)}
-              className="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors md:hidden"
-              title="Go Back"
+              onClick={() => {
+                // Back to previous page; if opened directly (no history in this app), go to Dashboard
+                const idx = (window.history.state as any)?.idx ?? 0;
+                if (idx > 0) navigate(-1); else navigate("/dashboard");
+              }}
+              className="flex-shrink-0 h-8 px-2 inline-flex items-center gap-1 rounded-lg border border-gray-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors"
+              title="Pichhle page par wapas (Alt + ←)"
+              aria-label="Go back"
             >
               <ArrowLeft size={18} />
+              <span className="hidden md:inline text-sm font-semibold">Back</span>
             </button>
           )}
 
@@ -291,25 +269,20 @@ export default function TopNavbar({ tenant }: TopNavbarProps) {
           </div>
         </div>
 
-        {/* ─── CENTER: Search Bar (Desktop) ─── */}
-        <div className="hidden md:flex flex-1 max-w-md mx-4">
-          <div
-            onClick={() => setSearchOpen(true)}
-            className="w-full flex items-center gap-2 px-4 py-2 bg-gray-100 dark:bg-slate-700/50 rounded-full cursor-pointer hover:bg-gray-150 dark:hover:bg-slate-700 transition-colors border border-transparent hover:border-gray-200 dark:hover:border-slate-600"
-          >
-            <Search size={16} className="text-slate-400" />
-            <span className="text-sm text-slate-400 flex-1">Search modules, students...</span>
-            <kbd className="hidden lg:inline-flex items-center gap-0.5 px-2 py-0.5 bg-white dark:bg-slate-600 border border-gray-200 dark:border-slate-500 rounded text-[10px] text-slate-500 dark:text-slate-300 font-medium">
-              ⌘K
-            </kbd>
+        {/* ─── CENTER: ONE global search (modules + students) + page actions slot ─── */}
+        <div className="hidden md:flex flex-1 min-w-0 mx-3 items-center gap-2">
+          <div className="flex-1 min-w-0 max-w-2xl">
+            <UnifiedSearch />
           </div>
+          {/* Pages (e.g. Dashboard) can put their own controls here via a portal */}
+          <div id="navbar-page-actions" className="flex items-center gap-2 flex-none empty:hidden" />
         </div>
 
         {/* ─── RIGHT: Actions ─── */}
         <div className="flex items-center gap-1 md:gap-2">
           {/* Search (Mobile) */}
           <button
-            onClick={() => setSearchOpen(true)}
+            onClick={() => setSearchOpen((v) => !v)}
             className="md:hidden w-9 h-9 flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors"
             aria-label="Search"
           >
@@ -454,52 +427,10 @@ export default function TopNavbar({ tenant }: TopNavbarProps) {
         </div>
       </div>
 
-      {/* ═══════════════════════════════════════════════════════════════ */}
-      {/* SEARCH OVERLAY */}
-      {/* ═══════════════════════════════════════════════════════════════ */}
+      {/* Mobile: search row under the header */}
       {searchOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh]">
-          {/* Backdrop */}
-          <div
-            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-            onClick={() => { setSearchOpen(false); setSearchQuery(""); }}
-          />
-          {/* Search Modal */}
-          <div className="relative w-full max-w-lg mx-4 bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-slate-700 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <form onSubmit={handleSearch} className="flex items-center px-4 py-3 border-b border-gray-100 dark:border-slate-700">
-              <Search size={20} className="text-slate-400 flex-shrink-0" />
-              <input
-                ref={searchRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search modules, students, teachers..."
-                className="flex-1 ml-3 text-sm bg-transparent outline-none text-slate-800 dark:text-white placeholder-slate-400"
-                autoFocus
-              />
-              <button
-                type="button"
-                onClick={() => { setSearchOpen(false); setSearchQuery(""); }}
-                className="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-md bg-gray-100 dark:bg-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors"
-              >
-                <X size={14} />
-              </button>
-            </form>
-            {/* Quick Links */}
-            <div className="p-3 max-h-72 overflow-y-auto">
-              <p className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold mb-2 px-2">
-                Quick Links
-              </p>
-              <div className="space-y-0.5">
-                <SearchLink label="Dashboard" path="/dashboard" onSelect={() => { navigate("/dashboard"); setSearchOpen(false); }} />
-                <SearchLink label="Students" path="/students" onSelect={() => { navigate("/students"); setSearchOpen(false); }} />
-                <SearchLink label="Fee Collection" path="/fees/collection" onSelect={() => { navigate("/fees/collection"); setSearchOpen(false); }} />
-                <SearchLink label="Mark Attendance" path="/attendance" onSelect={() => { navigate("/attendance"); setSearchOpen(false); }} />
-                <SearchLink label="Exam Dashboard" path="/exam-dashboard" onSelect={() => { navigate("/exam-dashboard"); setSearchOpen(false); }} />
-                <SearchLink label="Reports" path="/reports" onSelect={() => { navigate("/reports"); setSearchOpen(false); }} />
-              </div>
-            </div>
-          </div>
+        <div className="md:hidden px-3 pb-2">
+          <UnifiedSearch autoFocus onDone={() => setSearchOpen(false)} />
         </div>
       )}
     </header>
@@ -541,15 +472,3 @@ function DropdownItem({ icon, label, onClick }: { icon: any; label: string; onCl
   );
 }
 
-function SearchLink({ label, path, onSelect }: { label: string; path: string; onSelect: () => void }) {
-  return (
-    <button
-      onClick={onSelect}
-      className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-slate-600 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 hover:text-indigo-700 dark:hover:text-indigo-400 transition-colors"
-    >
-      <ChevronRight size={14} className="text-slate-300 dark:text-slate-600" />
-      <span>{label}</span>
-      <span className="ml-auto text-[10px] text-slate-400">{path}</span>
-    </button>
-  );
-}

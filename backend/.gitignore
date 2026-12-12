@@ -9,3 +9,6 @@ tests/exam-tester/reports/
 # Load test — real credentials & reports (never commit)
 scripts/load-test-users.csv
 scripts/output/load-test-*.json
+
+# Local backup copies
+*.bak-before-*

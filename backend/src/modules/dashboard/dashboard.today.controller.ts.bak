@@ -1,0 +1,205 @@
+import { Request, Response } from "express";
+import prisma from "../../utils/prisma";
+
+/**
+ * TODAY DASHBOARD — one call for the action-first dashboard.
+ * Everything is real data, scoped to tenant + selected academic year.
+ * GET /api/dashboard/today
+ */
+const nameOf = (fn?: string | null, ln?: string | null) => {
+  const a = fn ?? "";
+  const b = ln ?? "";
+  return a && b && a.toLowerCase() === b.toLowerCase() ? a : `${a} ${b}`.trim();
+};
+
+const IST = 5.5 * 60 * 60 * 1000;
+const istMidnight = (offsetDays = 0) => {
+  const d = new Date(Date.now() + IST);
+  d.setUTCHours(0, 0, 0, 0);
+  return new Date(d.getTime() - IST + offsetDays * 86400000);
+};
+
+export const getTodayDashboard = async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user as any;
+    if (!tenantId) return res.status(400).json({ success: false, message: "Tenant not found" });
+    const academicYearId: string | undefined = (req as any).academicYearId || (req.query.academicYearId as string) || undefined;
+
+    const today = istMidnight(0);
+    const tomorrow = istMidnight(1);
+    const weekStart = istMidnight(-6);
+    const ay = academicYearId ? { academicYearId } : {};
+    const enrWhere: any = { tenantId, isDeleted: false, status: "active", ...ay };
+
+    const [students, teachers, classes, sections, enrollCounts, todayPayments, weekPayments, dueFees, attendanceToday, pendingLeaves, birthdayStudents] =
+      await Promise.all([
+        prisma.enrollment.count({ where: enrWhere }),
+        prisma.teacher.count({ where: { tenantId, isDeleted: false } }),
+        prisma.class.count({ where: { tenantId, isDeleted: false, ...ay } }),
+        prisma.section.findMany({ where: { tenantId, ...ay } as any, select: { id: true, name: true, class: { select: { name: true } } } }),
+        prisma.enrollment.groupBy({ by: ["sectionId"], where: enrWhere, _count: { id: true } }),
+        prisma.payment.findMany({
+          where: { tenantId, isDeleted: false, paymentDate: { gte: today, lt: tomorrow } },
+          orderBy: { paymentDate: "desc" },
+          select: {
+            id: true, amount: true, method: true, receiptNo: true, paymentDate: true,
+            studentFee: { select: { enrollmentId: true, enrollment: { select: { student: { select: { firstName: true, lastName: true } }, class: { select: { name: true } }, section: { select: { name: true } } } } } },
+          },
+        }),
+        prisma.payment.findMany({
+          where: { tenantId, isDeleted: false, paymentDate: { gte: weekStart, lt: tomorrow } },
+          select: { amount: true, paymentDate: true },
+        }),
+        prisma.studentFee.findMany({
+          where: { tenantId, isDeleted: false, balanceAmount: { gt: 0 }, enrollment: { isDeleted: false, status: "active", ...ay } },
+          select: { enrollmentId: true, balanceAmount: true, dueDate: true },
+        }),
+        prisma.attendance.findMany({
+          where: { tenantId, isDeleted: false, date: { gte: today, lt: tomorrow }, ...ay },
+          select: { sectionId: true, status: true, studentId: true },
+        }),
+        prisma.leave.count({ where: { tenantId, isDeleted: false, status: "PENDING" } }),
+        prisma.student.findMany({
+          where: { tenantId, isDeleted: false, enrollments: { some: enrWhere } },
+          select: { firstName: true, lastName: true, dob: true, fatherPhone: true, enrollments: { where: enrWhere, take: 1, select: { class: { select: { name: true } }, section: { select: { name: true } } } } },
+        }),
+      ]);
+
+    // ── Fee: today ──
+    const round = (n: number) => Math.round(n);
+    const byMethod: Record<string, number> = {};
+    for (const p of todayPayments) byMethod[p.method] = (byMethod[p.method] || 0) + (p.amount || 0);
+    const baseReceipt = (r: string) => (r || "").replace(/-\d+$/, "");
+    const receiptMap = new Map<string, any>();
+    for (const p of todayPayments) {
+      const key = baseReceipt(p.receiptNo);
+      const e = p.studentFee?.enrollment;
+      const cur = receiptMap.get(key) || {
+        receiptNo: key, paymentId: p.id, amount: 0, method: p.method, time: p.paymentDate,
+        enrollmentId: p.studentFee?.enrollmentId, studentName: nameOf(e?.student?.firstName, e?.student?.lastName) || "Unknown",
+        className: [e?.class?.name, e?.section?.name].filter(Boolean).join(" "),
+      };
+      cur.amount += p.amount || 0;
+      receiptMap.set(key, cur);
+    }
+    const receipts = Array.from(receiptMap.values());
+
+    // ── Fee: last 7 days ──
+    const days: { date: string; label: string; amount: number }[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = istMidnight(-i);
+      days.push({ date: d.toISOString(), label: i === 0 ? "Today" : new Date(d.getTime() + IST).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" }), amount: 0 });
+    }
+    for (const p of weekPayments) {
+      const idx = Math.floor((new Date(p.paymentDate).getTime() - weekStart.getTime()) / 86400000);
+      if (idx >= 0 && idx < 7) days[idx].amount += p.amount || 0;
+    }
+    days.forEach((d) => (d.amount = round(d.amount)));
+
+    // ── Fee: dues per student ──
+    const dueMap = new Map<string, { total: number; overdue: number; months: number; oldest: Date | null }>();
+    let totalPending = 0;
+    let overduePending = 0;
+    for (const f of dueFees) {
+      totalPending += f.balanceAmount;
+      const m = dueMap.get(f.enrollmentId) || { total: 0, overdue: 0, months: 0, oldest: null };
+      m.total += f.balanceAmount;
+      if (new Date(f.dueDate) < tomorrow) {
+        m.overdue += f.balanceAmount;
+        m.months += 1;
+        overduePending += f.balanceAmount;
+        if (!m.oldest || new Date(f.dueDate) < m.oldest) m.oldest = new Date(f.dueDate);
+      }
+      dueMap.set(f.enrollmentId, m);
+    }
+    const overdueList = Array.from(dueMap.entries()).filter(([, v]) => v.overdue > 0).sort((a, b) => b[1].overdue - a[1].overdue);
+    const longOverdue = overdueList.filter(([, v]) => v.months >= 3);
+    const topIds = overdueList.slice(0, 8).map(([id]) => id);
+    const topEnr = topIds.length
+      ? await prisma.enrollment.findMany({
+          where: { id: { in: topIds } },
+          select: { id: true, studentId: true, student: { select: { firstName: true, lastName: true, admissionNo: true, fatherPhone: true, phone: true } }, class: { select: { name: true } }, section: { select: { name: true } } },
+        })
+      : [];
+    const defaulters = topIds.map((id) => {
+      const e: any = topEnr.find((x: any) => x.id === id);
+      const v = dueMap.get(id)!;
+      return {
+        enrollmentId: id, studentId: e?.studentId, name: nameOf(e?.student?.firstName, e?.student?.lastName) || "Unknown",
+        admissionNo: e?.student?.admissionNo || "", phone: e?.student?.fatherPhone || e?.student?.phone || "",
+        className: [e?.class?.name, e?.section?.name].filter(Boolean).join(" "), amount: round(v.overdue), months: v.months,
+      };
+    });
+
+    // ── Attendance ──
+    const markedSections = new Set(attendanceToday.map((a) => a.sectionId));
+    const present = attendanceToday.filter((a) => a.status === "PRESENT" || a.status === "LATE" || a.status === "HALF_DAY").length;
+    const absent = attendanceToday.filter((a) => a.status === "ABSENT").length;
+    const sectionName = (id: string) => {
+      const s: any = sections.find((x: any) => x.id === id);
+      return s ? `${s.class?.name || ""}-${s.name}`.replace(/^-/, "") : "Section";
+    };
+    const unmarked = enrollCounts
+      .filter((c: any) => c._count.id > 0 && !markedSections.has(c.sectionId))
+      .map((c: any) => ({ sectionId: c.sectionId, name: sectionName(c.sectionId), students: c._count.id }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const bySection = new Map<string, { p: number; t: number }>();
+    for (const a of attendanceToday) {
+      const m = bySection.get(a.sectionId) || { p: 0, t: 0 };
+      m.t++;
+      if (a.status === "PRESENT" || a.status === "LATE" || a.status === "HALF_DAY") m.p++;
+      bySection.set(a.sectionId, m);
+    }
+    const lowSections = Array.from(bySection.entries())
+      .map(([id, v]) => ({ sectionId: id, name: sectionName(id), percent: v.t ? Math.round((v.p / v.t) * 100) : 0, present: v.p, total: v.t }))
+      .sort((a, b) => a.percent - b.percent)
+      .slice(0, 6);
+
+    // ── Birthdays (IST) ──
+    const nowIst = new Date(Date.now() + IST);
+    const birthdays = birthdayStudents
+      .filter((s: any) => s.dob && new Date(s.dob).getUTCDate() === nowIst.getUTCDate() && new Date(s.dob).getUTCMonth() === nowIst.getUTCMonth())
+      .map((s: any) => ({ name: nameOf(s.firstName, s.lastName), className: [s.enrollments?.[0]?.class?.name, s.enrollments?.[0]?.section?.name].filter(Boolean).join(" "), phone: s.fatherPhone || "" }))
+      .slice(0, 12);
+
+    // ── Tasks ──
+    const tasks: any[] = [];
+    if (unmarked.length) tasks.push({ key: "attendance", tone: "warning", title: `Attendance not marked for ${unmarked.length} section${unmarked.length > 1 ? "s" : ""}`, detail: unmarked.slice(0, 6).map((u) => u.name).join(", ") + (unmarked.length > 6 ? ` +${unmarked.length - 6} more` : ""), action: "Mark now", link: "/attendance" });
+    if (longOverdue.length) tasks.push({ key: "dues", tone: "danger", title: `${longOverdue.length} student${longOverdue.length > 1 ? "s have" : " has"} fees overdue 3+ months`, detail: `Total ₹${round(longOverdue.reduce((s, [, v]) => s + v.overdue, 0)).toLocaleString("en-IN")}`, action: "View list", link: "/fees/due" });
+    if (pendingLeaves) tasks.push({ key: "leaves", tone: "info", title: `${pendingLeaves} leave request${pendingLeaves > 1 ? "s" : ""} pending`, detail: "Staff / teacher leave approval", action: "Review", link: "/hr/leave" });
+    if (birthdays.length) tasks.push({ key: "birthdays", tone: "accent", title: `${birthdays.length} student birthday${birthdays.length > 1 ? "s" : ""} today`, detail: birthdays.slice(0, 3).map((b) => b.name).join(", "), action: "Send wishes", link: "/communication/sms" });
+
+    return res.json({
+      success: true,
+      data: {
+        generatedAt: new Date().toISOString(),
+        counts: { students, teachers, classes },
+        fee: {
+          todayAmount: round(todayPayments.reduce((s, p) => s + (p.amount || 0), 0)),
+          todayReceipts: receipts.length,
+          byMethod,
+          totalPending: round(totalPending),
+          overduePending: round(overduePending),
+          overdueStudents: overdueList.length,
+          week: days,
+        },
+        attendance: {
+          totalStudents: students,
+          marked: attendanceToday.length,
+          present,
+          absent,
+          percent: attendanceToday.length ? Math.round((present / attendanceToday.length) * 1000) / 10 : null,
+          unmarkedSections: unmarked,
+          lowSections,
+        },
+        defaulters,
+        receipts: receipts.slice(0, 8),
+        birthdays,
+        tasks,
+      },
+    });
+  } catch (err: any) {
+    console.error("TODAY DASHBOARD ERROR:", err);
+    return res.status(500).json({ success: false, message: "Dashboard failed", error: err.message });
+  }
+};

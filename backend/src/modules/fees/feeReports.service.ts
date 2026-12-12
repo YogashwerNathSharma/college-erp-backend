@@ -49,9 +49,12 @@ export const getDailyCollection = async (
   tenantId: string,
   options: { date?: string; fromDate?: string; toDate?: string; academicYearId?: string }
 ) => {
-  const targetDate = options.date || new Date().toISOString().split("T")[0];
-  const startOfDay = new Date(targetDate + "T00:00:00.000Z");
-  const endOfDay = new Date(targetDate + "T23:59:59.999Z");
+  // IST day (midnight → midnight), same as Today Dashboard / receipts page
+  const IST_MS = 5.5 * 3600000;
+  const targetDate = options.date || new Date(Date.now() + IST_MS).toISOString().split("T")[0];
+  const [yy, mm, dd] = targetDate.split("-").map(Number);
+  const startOfDay = new Date(Date.UTC(yy, mm - 1, dd) - IST_MS);
+  const endOfDay = new Date(startOfDay.getTime() + 86400000 - 1);
 
   const payments = await prisma.payment.findMany({
     where: {

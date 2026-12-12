@@ -21,6 +21,7 @@
  */
 
 import prisma from "../../utils/prisma";
+import { syncTransportFee } from "./feeIntegration.service";
 
 // ═══════════════════════════════════════════════════════════════════════
 // TYPES & INTERFACES
@@ -410,7 +411,6 @@ export const assignFeesToStudent = async (
   let transportSync: any = null;
   if (transportAssignment && assignedTransportFee > 0) {
     try {
-      const { syncTransportFee } = await import("./feeIntegration.service");
       const tRoute = await prisma.route.findFirst({ where: { id: transportAssignment.routeId }, select: { name: true } });
       transportSync = await syncTransportFee({
         studentId: enrollment.studentId,

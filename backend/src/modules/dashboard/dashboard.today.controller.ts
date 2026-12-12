@@ -298,7 +298,7 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
     if (birthdays.length) tasks.push({ key: "birthdays", tone: "accent", title: `${birthdays.length} student birthday${birthdays.length > 1 ? "s" : ""} today`, detail: birthdays.slice(0, 3).map((b) => b.name).join(", "), action: "Send wishes", link: "/communication/sms" });
 
     const ms = (warnings as any).__ms || {};
-    const total = Object.values(ms).reduce((a: number, b: any) => Math.max(a, Number(b) || 0), 0);
+    const total = Object.values(ms).reduce<number>((a: number, b: any) => Math.max(a, Number(b) || 0), 0);
     if (total > 1500) console.warn("TODAY DASHBOARD slow queries (ms):", JSON.stringify(ms));
     return {
       success: true,

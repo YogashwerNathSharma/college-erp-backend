@@ -1105,7 +1105,7 @@ export const getMarksService = async (
   );
   const configuredByName = new Map(
     examSubjects
-      .map((es: any) => [configNameById.get(es.subjectId), es])
+      .map((es: any) => [configNameById.get(es.subjectId), es] as [any, any])
       .filter(([name]: any) => name)
   );
 

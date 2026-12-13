@@ -101,7 +101,7 @@ const REPORT_CATEGORIES: ReportCategory[] = [
   { id: "parent", label: "Parent & Guardian Reports", icon: Home, color: "teal" },
   { id: "admission", label: "Admission Reports", icon: UserPlus, color: "green" },
   { id: "status", label: "Student Status Reports", icon: Shield, color: "orange" },
-  { id: "fee", label: "Fee Related Reports", icon: Wallet, color: "rose" },
+  { id: "fee", label: "Fee Reports", icon: Wallet, color: "rose" },
 ];
 
 // ═══════════════════════════════════════════════════════════════
@@ -109,17 +109,17 @@ const REPORT_CATEGORIES: ReportCategory[] = [
 // ═══════════════════════════════════════════════════════════════
 
 const REPORT_TYPES: ReportType[] = [
+  // Fee reports open the real Fee module pages (live dues / concessions)
+  { id: "go:/fees/due", icon: AlertCircle, title: "Fee Defaulters", description: "Who has to pay — live due list", category: "fee" },
+  { id: "go:/fees/reports", icon: BadgePercent, title: "Fee & Concession Reports", description: "Collection, concession, class-wise fee reports", category: "fee" },
   // ─── General Reports ───────────────────────────────────────
   { id: "student-directory", icon: BookOpen, title: "Student Directory", description: "Complete directory with contact details", category: "general" },
   { id: "class-wise", icon: ClipboardList, title: "Class-wise Student List", description: "Student list grouped by class & section", category: "general" },
   { id: "section-wise", icon: ListOrdered, title: "Section-wise Student List", description: "Students organized by section within a class", category: "general" },
   { id: "house-wise", icon: Home, title: "House-wise Student List", description: "Students grouped by house allocation", category: "general" },
   { id: "roll-number-list", icon: Hash, title: "Roll Number List", description: "Roll number wise student list", category: "general" },
-  { id: "admission-register", icon: BookMarked, title: "Admission Register", description: "Official admission register with SR numbers", category: "general" },
   { id: "strength-summary", icon: BarChart3, title: "Student Strength Summary", description: "Class × Section strength matrix", category: "general" },
-  { id: "active-students", icon: UserCheck, title: "Active Students", description: "All currently active students", category: "general" },
-  { id: "inactive-students", icon: UserX, title: "Inactive Students", description: "Students marked as inactive", category: "general" },
-  { id: "alumni-students", icon: GraduationCap, title: "Alumni Students", description: "Students who have passed out / alumni", category: "general" },
+  { id: "alumni-students", icon: GraduationCap, title: "Alumni Students", description: "Students who have passed out / alumni", category: "status" },
 
   // ─── Demographic Reports ───────────────────────────────────
   { id: "gender-wise", icon: Users, title: "Gender-wise Report", description: "Boys & Girls distribution per class", category: "demographic" },
@@ -143,38 +143,42 @@ const REPORT_TYPES: ReportType[] = [
 
   // ─── Admission Reports ─────────────────────────────────────
   { id: "new-admissions", icon: UserPlus, title: "New Admissions", description: "Recently admitted students", category: "admission" },
-  { id: "admission-register-full", icon: BookMarked, title: "Admission Register (Full)", description: "Complete admission register with all details", category: "admission" },
+  { id: "admission-register-full", icon: BookMarked, title: "Admission Register", description: "Official register with SR no., DOB, category, address", category: "admission" },
   { id: "month-wise-admission", icon: Calendar, title: "Month-wise Admissions", description: "Admission count grouped by month", category: "admission" },
   { id: "session-wise-admission", icon: CalendarDays, title: "Session-wise Admissions", description: "Admissions per academic session", category: "admission" },
   { id: "admission-date-range", icon: Clock, title: "Admissions by Date Range", description: "Admissions within a specific period", category: "admission" },
-  { id: "admission-source", icon: MapPin, title: "Admission Source Report", description: "Where students came from", category: "admission" },
 
   // ─── Student Status Reports ────────────────────────────────
   { id: "status-active", icon: UserCheck, title: "Active Students", description: "All currently enrolled students", category: "status" },
   { id: "status-inactive", icon: UserX, title: "Inactive Students", description: "Students marked as inactive", category: "status" },
   { id: "tc-issued", icon: FileText, title: "TC Issued Students", description: "Students with Transfer Certificate issued", category: "status" },
-  { id: "left-students", icon: ArrowLeft, title: "Left Students", description: "Students who have left the institution", category: "status" },
+  { id: "left-students", icon: ArrowLeft, title: "Left / TC / Withdrawn", description: "Students who left, got TC or became inactive", category: "status" },
   { id: "status-summary", icon: TrendingUp, title: "Status-wise Summary", description: "Student count by each status type", category: "status" },
-  { id: "recent-left", icon: Clock, title: "Recently Left Students", description: "Students who left in last 3 months", category: "status" },
 
   // ─── Fee Related Reports (Shortcuts) ───────────────────────
-  { id: "fee-defaulters", icon: AlertCircle, title: "Fee Defaulters List", description: "Students with pending fee payments", category: "fee" },
-  { id: "scholarship-students", icon: Award, title: "Scholarship Students", description: "Students receiving scholarships", category: "fee" },
-  { id: "concession-students", icon: BadgePercent, title: "Concession Students", description: "Students with fee concession", category: "fee" },
-  { id: "fee-category-wise", icon: Wallet, title: "Fee Category-wise Report", description: "Students grouped by fee category", category: "fee" },
 
   // ─── Additional Reports ────────────────────────────────────
   { id: "address-wise", icon: MapPin, title: "Address-wise Report", description: "Students grouped by locality / area", category: "general" },
   { id: "email-directory", icon: FileText, title: "Email Directory", description: "Student email addresses list", category: "general" },
-  { id: "phone-directory", icon: Phone, title: "Phone Directory", description: "Student & parent phone numbers", category: "general" },
   { id: "gender-class-matrix", icon: BarChart3, title: "Gender × Class Matrix", description: "Boys/Girls count in each class section", category: "demographic" },
   { id: "category-gender-cross", icon: TrendingUp, title: "Category × Gender Cross Report", description: "Category distribution by gender", category: "demographic" },
   { id: "sibling-report", icon: Users, title: "Sibling Report", description: "Students with siblings in same school", category: "parent" },
   { id: "single-parent", icon: UserCog, title: "Single Parent Students", description: "Students with single parent details", category: "parent" },
   { id: "admission-trend", icon: TrendingUp, title: "Admission Trend Report", description: "Year-over-year admission comparison", category: "admission" },
-  { id: "withdrawal-report", icon: UserX, title: "Withdrawal Report", description: "Detailed withdrawal / TC report", category: "status" },
   { id: "transport-wise", icon: Building2, title: "Transport-wise Report", description: "Students using school transport", category: "general" },
 ];
+
+// Category card colours (full class names for Tailwind)
+const CAT_THEME: Record<string, { head: string; border: string; icon: string; chip: string; badge: string }> = {
+  blue: { head: "bg-blue-50 dark:bg-blue-500/10", border: "border-blue-200 dark:border-blue-500/30", icon: "text-blue-600 dark:text-blue-400", chip: "bg-blue-100 dark:bg-blue-500/15", badge: "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" },
+  purple: { head: "bg-violet-50 dark:bg-violet-500/10", border: "border-violet-200 dark:border-violet-500/30", icon: "text-violet-600 dark:text-violet-400", chip: "bg-violet-100 dark:bg-violet-500/15", badge: "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300" },
+  teal: { head: "bg-teal-50 dark:bg-teal-500/10", border: "border-teal-200 dark:border-teal-500/30", icon: "text-teal-600 dark:text-teal-400", chip: "bg-teal-100 dark:bg-teal-500/15", badge: "bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300" },
+  green: { head: "bg-emerald-50 dark:bg-emerald-500/10", border: "border-emerald-200 dark:border-emerald-500/30", icon: "text-emerald-600 dark:text-emerald-400", chip: "bg-emerald-100 dark:bg-emerald-500/15", badge: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300" },
+  orange: { head: "bg-orange-50 dark:bg-orange-500/10", border: "border-orange-200 dark:border-orange-500/30", icon: "text-orange-600 dark:text-orange-400", chip: "bg-orange-100 dark:bg-orange-500/15", badge: "bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300" },
+  rose: { head: "bg-rose-50 dark:bg-rose-500/10", border: "border-rose-200 dark:border-rose-500/30", icon: "text-rose-600 dark:text-rose-400", chip: "bg-rose-100 dark:bg-rose-500/15", badge: "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300" },
+};
+const isMale = (g?: string) => String(g || "").toUpperCase().startsWith("M");
+const isFemale = (g?: string) => String(g || "").toUpperCase().startsWith("F");
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -298,11 +302,11 @@ export default function StudentReportsPage() {
         const d = res.data?.data || {};
         setSummaryData({
           total: d.totalStudents || d.total || 0,
-          boys: d.boys || 0,
-          girls: d.girls || 0,
+          boys: d.boysCount ?? d.boys ?? 0,
+          girls: d.girlsCount ?? d.girls ?? 0,
           newAdmissions: d.newAdmissions || 0,
-          tcIssued: d.left || 0,
-          active: d.active || 0,
+          tcIssued: d.leavingStudents ?? d.left ?? 0,
+          active: d.activeStudents ?? d.active ?? 0,
         });
       } catch (err) {
         console.error("Failed to fetch summary:", err);
@@ -339,6 +343,7 @@ export default function StudentReportsPage() {
 
   // ─── Handle Report Card Click ──────────────────────────────
   const handleReportSelect = (reportId: string) => {
+    if (reportId.startsWith("go:")) { navigate(reportId.slice(3)); return; }
     setSelectedReport(reportId);
     setShowFilterPanel(true);
     setGenerated(false);
@@ -407,7 +412,7 @@ export default function StudentReportsPage() {
 
       // Apply client-side filters
       if (genderFilter) {
-        studentList = studentList.filter(s => s.gender === genderFilter);
+        studentList = studentList.filter(s => String(s.gender || "").toUpperCase() === genderFilter.toUpperCase());
       }
       if (categoryFilter) {
         studentList = studentList.filter(s => (s.category || "General") === categoryFilter);
@@ -619,8 +624,8 @@ export default function StudentReportsPage() {
         for (const s of students) {
           const cls = s.enrollments?.[0]?.class?.name || "Unassigned";
           if (!classMap[cls]) classMap[cls] = { boys: 0, girls: 0 };
-          if (s.gender === "Male") classMap[cls].boys++;
-          else classMap[cls].girls++;
+          if (isMale(s.gender)) classMap[cls].boys++;
+          else if (isFemale(s.gender)) classMap[cls].girls++;
         }
         return Object.entries(classMap)
           .sort((a, b) => sortByClassName(a[0], b[0]))
@@ -690,8 +695,8 @@ export default function StudentReportsPage() {
         for (const s of students) {
           const bg = s.bloodGroup || "Not Specified";
           if (!map[bg]) map[bg] = { boys: 0, girls: 0 };
-          if (s.gender === "Male") map[bg].boys++;
-          else map[bg].girls++;
+          if (isMale(s.gender)) map[bg].boys++;
+          else if (isFemale(s.gender)) map[bg].girls++;
         }
         return Object.entries(map)
           .sort((a, b) => a[0].localeCompare(b[0]))
@@ -740,8 +745,8 @@ export default function StudentReportsPage() {
           const age = calculateAge(s.dob);
           const range = `${age}-${age + 1}`;
           if (!ageMap[range]) ageMap[range] = { boys: 0, girls: 0 };
-          if (s.gender === "Male") ageMap[range].boys++;
-          else ageMap[range].girls++;
+          if (isMale(s.gender)) ageMap[range].boys++;
+          else if (isFemale(s.gender)) ageMap[range].girls++;
         }
         return Object.entries(ageMap)
           .sort((a, b) => parseInt(a[0]) - parseInt(b[0]))
@@ -796,8 +801,8 @@ export default function StudentReportsPage() {
           allSections.add(sec);
           if (!matrix[cls]) matrix[cls] = {};
           if (!matrix[cls][sec]) matrix[cls][sec] = { boys: 0, girls: 0 };
-          if (s.gender === "Male") matrix[cls][sec].boys++;
-          else matrix[cls][sec].girls++;
+          if (isMale(s.gender)) matrix[cls][sec].boys++;
+          else if (isFemale(s.gender)) matrix[cls][sec].girls++;
         }
         const sectionList = Array.from(allSections).sort();
         const rows = Object.entries(matrix)
@@ -825,8 +830,8 @@ export default function StudentReportsPage() {
         for (const s of students) {
           const cat = s.category || "General";
           if (!map[cat]) map[cat] = { boys: 0, girls: 0 };
-          if (s.gender === "Male") map[cat].boys++;
-          else map[cat].girls++;
+          if (isMale(s.gender)) map[cat].boys++;
+          else if (isFemale(s.gender)) map[cat].girls++;
         }
         return Object.entries(map)
           .sort((a, b) => (b[1].boys + b[1].girls) - (a[1].boys + a[1].girls))
@@ -1646,13 +1651,13 @@ export default function StudentReportsPage() {
   return (
     <div className="p-4 md:p-6 bg-gray-50 dark:bg-gray-900 min-h-screen">
       {/* ─── Header ────────────────────────────────────────── */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div>
           <h1 className="text-2xl font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
             <BarChart3 className="w-7 h-7 text-primary-600" />
             Student Reports
           </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Generate, preview & export comprehensive student reports</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Pick a report → set filters → Generate → Print / Export</p>
         </div>
         <button
           onClick={() => navigate("/students")}
@@ -1662,77 +1667,77 @@ export default function StudentReportsPage() {
         </button>
       </div>
 
-      {/* ─── Summary Dashboard Cards ──────────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
+      {/* ─── Summary cards (clickable) ──────────────────────── */}
+      {!showFilterPanel && (
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
         {[
-          { label: "Total Students", value: summaryData.total, icon: Users, color: "blue" },
-          { label: "Boys", value: summaryData.boys, icon: UserCheck, color: "sky" },
-          { label: "Girls", value: summaryData.girls, icon: UserCheck, color: "pink" },
-          { label: "New Admissions", value: summaryData.newAdmissions, icon: UserPlus, color: "green" },
-          { label: "TC Issued", value: summaryData.tcIssued, icon: FileText, color: "amber" },
-          { label: "Active", value: summaryData.active, icon: Shield, color: "emerald" },
-        ].map((card, idx) => (
-          <div key={idx} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-4">
-            <div className="flex items-center justify-between mb-2">
-              <card.icon className={`w-5 h-5 text-${card.color}-500`} />
-              <span className={`text-xs font-medium px-2 py-0.5 rounded-full bg-${card.color}-50 text-${card.color}-600 dark:bg-${card.color}-900/30 dark:text-${card.color}-400`}>
-                {card.label}
-              </span>
+          { label: "Total Students", value: summaryData.total, icon: Users, cls: "from-sky-50 border-sky-200 text-sky-700 dark:from-sky-500/10 dark:border-sky-500/30 dark:text-sky-300", go: "student-directory" },
+          { label: "Active", value: summaryData.active, icon: UserCheck, cls: "from-emerald-50 border-emerald-200 text-emerald-700 dark:from-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-300", go: "status-active" },
+          { label: "Boys", value: summaryData.boys, icon: Users, cls: "from-blue-50 border-blue-200 text-blue-700 dark:from-blue-500/10 dark:border-blue-500/30 dark:text-blue-300", go: "gender-wise" },
+          { label: "Girls", value: summaryData.girls, icon: Users, cls: "from-pink-50 border-pink-200 text-pink-700 dark:from-pink-500/10 dark:border-pink-500/30 dark:text-pink-300", go: "gender-wise" },
+          { label: "New (30 days)", value: summaryData.newAdmissions, icon: UserPlus, cls: "from-violet-50 border-violet-200 text-violet-700 dark:from-violet-500/10 dark:border-violet-500/30 dark:text-violet-300", go: "new-admissions" },
+          { label: "Left / TC (30 days)", value: summaryData.tcIssued, icon: FileText, cls: "from-amber-50 border-amber-200 text-amber-700 dark:from-amber-500/10 dark:border-amber-500/30 dark:text-amber-300", go: "left-students" },
+        ].map((c) => (
+          <button key={c.label} onClick={() => handleReportSelect(c.go)} className={`text-left rounded-xl border bg-gradient-to-br to-white dark:to-gray-800 p-3 sm:p-4 hover:shadow-md hover:-translate-y-px transition ${c.cls}`} title="Open the related report">
+            <div className="flex items-center gap-2">
+              <span className="w-8 h-8 rounded-lg bg-white/70 dark:bg-white/10 flex items-center justify-center flex-none"><c.icon className="w-4 h-4" /></span>
+              <span className="text-[13px] font-semibold text-gray-700 dark:text-gray-200 truncate">{c.label}</span>
             </div>
-            <div className="text-2xl font-bold text-gray-800 dark:text-gray-100">{card.value}</div>
-          </div>
+            <div className="text-2xl sm:text-3xl font-bold mt-2">{Number(c.value || 0).toLocaleString("en-IN")}</div>
+          </button>
         ))}
       </div>
+      )}
 
-      {/* ─── Report Selection View (when no report is actively being generated) ─── */}
+      {/* ─── Report cards by category (every report opens from inside its card) ─── */}
       {!showFilterPanel && (
         <>
-          {/* Search Bar */}
-          <div className="mb-6">
+          <div className="mb-4">
             <div className="relative max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search reports by name or category..."
-                className="w-full pl-10 pr-4 py-2.5 border border-gray-200 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-sm text-gray-700 dark:text-gray-200 placeholder-gray-400 focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-              />
+              <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search reports (e.g. birthday, category, TC)..."
+                className="w-full pl-10 pr-4 py-2.5 border border-gray-200 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-sm text-gray-700 dark:text-gray-200 placeholder-gray-400 focus:ring-2 focus:ring-primary-500 focus:border-transparent" />
             </div>
           </div>
-
-          {/* Report Categories */}
-          {REPORT_CATEGORIES.map((category) => {
-            const reports = groupedReports[category.id] || [];
-            if (reports.length === 0) return null;
-            const CategoryIcon = category.icon;
-            return (
-              <div key={category.id} className="mb-8">
-                <div className="flex items-center gap-2 mb-3">
-                  <CategoryIcon className={`w-5 h-5 text-${category.color}-500`} />
-                  <h2 className="text-sm font-bold text-gray-700 dark:text-gray-200 uppercase tracking-wide">{category.label}</h2>
-                  <span className="text-xs text-gray-400 dark:text-gray-500">({reports.length} reports)</span>
+          {filteredReports.length === 0 ? (
+            <p className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">No report found for "{searchQuery}"</p>
+          ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 items-start">
+            {REPORT_CATEGORIES.map((category) => {
+              const reports = groupedReports[category.id] || [];
+              if (reports.length === 0) return null;
+              const th = CAT_THEME[category.color] || CAT_THEME.blue;
+              const CategoryIcon = category.icon;
+              return (
+                <div key={category.id} className={`rounded-xl border ${th.border} bg-white dark:bg-gray-800 shadow-sm overflow-hidden`}>
+                  <div className={`flex items-center justify-between gap-2 px-3 py-2.5 border-b ${th.border} ${th.head}`}>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <CategoryIcon className={`w-4 h-4 flex-none ${th.icon}`} />
+                      <h2 className="text-[15px] font-bold text-gray-900 dark:text-white truncate">{category.label}</h2>
+                    </div>
+                    <span className={`flex-none text-[12px] font-bold min-w-[22px] h-[22px] px-1.5 rounded-full inline-flex items-center justify-center ${th.badge}`}>{reports.length}</span>
+                  </div>
+                  <div className="p-1.5 space-y-0.5">
+                    {reports.map((report) => {
+                      const ReportIcon = report.icon;
+                      return (
+                        <button key={report.id} onClick={() => handleReportSelect(report.id)} title={report.description}
+                          className="w-full flex items-start gap-2.5 px-2 py-2 rounded-lg text-left hover:bg-gray-50 dark:hover:bg-gray-700/60 active:bg-gray-100 group">
+                          <span className={`w-8 h-8 flex-none rounded-lg flex items-center justify-center ${th.chip}`}><ReportIcon className={`w-4 h-4 ${th.icon}`} /></span>
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-[14px] font-semibold text-gray-800 dark:text-gray-100 leading-tight">{report.title.replace(/ Report$/, "")}</span>
+                            <span className="block text-[12px] text-gray-500 dark:text-gray-400 leading-snug">{report.description}</span>
+                          </span>
+                          {report.id.startsWith("go:") && <ChevronRight className="w-4 h-4 flex-none mt-2 text-gray-300 group-hover:text-primary-500" />}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-1.5">
-                  {reports.map((report) => {
-                    const ReportIcon = report.icon;
-                    return (
-                      <button
-                        key={report.id}
-                        onClick={() => handleReportSelect(report.id)}
-                        className={`flex flex-col items-center gap-1 py-2 px-1 rounded-lg bg-${category.color}-50 dark:bg-${category.color}-950/50 hover:scale-105 transition-all duration-200 group`}
-                      >
-                        <div className={`w-7 h-7 rounded-md bg-${category.color}-500 flex items-center justify-center`}>
-                          <ReportIcon className="w-3.5 h-3.5 text-white" />
-                        </div>
-                        <span className="text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate w-full text-center leading-tight">{report.title.replace(" Report", "").replace(" List", "")}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+          )}
         </>
       )}
 

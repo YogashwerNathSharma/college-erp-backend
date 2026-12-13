@@ -3407,7 +3407,7 @@ const FeeCollectionPage: React.FC = () => {
                       Any Amount Pay
                     </button>
                   )}
-                  <button type="button" onClick={() => goTo(`/transport?tab=assignments&assignSr=${encodeURIComponent(student.admissionNo || "")}&back=1`)} title="Is student ko bus/van route dein — fee apne aap judegi" className="px-3 py-1 border border-amber-400 text-amber-700 dark:text-amber-300 text-xs rounded font-semibold hover:bg-amber-50 dark:hover:bg-amber-500/10">🚌 Transport</button>
+                  <button type="button" onClick={() => goTo(`/transport?tab=assignments&assignSr=${encodeURIComponent(student.admissionNo || "")}&back=1`)} title="Assign a bus/van route to this student — fee is added automatically" className="px-3 py-1 border border-amber-400 text-amber-700 dark:text-amber-300 text-xs rounded font-semibold hover:bg-amber-50 dark:hover:bg-amber-500/10">🚌 Transport</button>
                   <button type="button" onClick={closeStudent} className="px-3 py-1 border border-gray-300 dark:border-slate-600 text-xs rounded text-gray-700 dark:text-gray-200">
                     Close
                   </button>

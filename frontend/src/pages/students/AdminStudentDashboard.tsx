@@ -69,10 +69,10 @@ const canOpen = (to: string) => {
 };
 
 const ISSUES: { id: string; label: string; hint: string; icon: any }[] = [
-  { id: "phone", label: "Phone nahi", hint: "Parent ka sahi mobile number nahi — SMS/reminder nahi jayega", icon: Phone },
-  { id: "roll", label: "Roll no. nahi", hint: "Roll number set nahi — attendance/report card me dikkat", icon: Hash },
-  { id: "photo", label: "Photo nahi", hint: "Photo nahi — ID card / admit card par khali aayegi", icon: Camera },
-  { id: "category", label: "Category nahi", hint: "Category (Gen/OBC/SC/ST) set nahi", icon: Tag },
+  { id: "phone", label: "No phone", hint: "No valid parent mobile number — SMS/reminders will not reach", icon: Phone },
+  { id: "roll", label: "No roll no.", hint: "Roll number not set — causes problems in attendance/report card", icon: Hash },
+  { id: "photo", label: "No photo", hint: "No photo — ID card / admit card will be blank", icon: Camera },
+  { id: "category", label: "No category", hint: "Category (Gen/OBC/SC/ST) not set", icon: Tag },
 ];
 
 function PanelHead({ title, count, action, onAction, icon: Icon, t }: { title: string; count?: number | string; action?: string; onAction?: () => void; icon: any; t: Tone }) {
@@ -158,10 +158,10 @@ export default function AdminStudentDashboard() {
   const v = (x: any) => (loading && !data ? sk : x);
 
   const tiles: { label: string; hint: string; icon: any; t: Tone; to: string; alert?: boolean }[] = [
-    { label: "New Admission", hint: "Poora form", icon: UserPlus, t: "blue", to: "/students/new-admission" },
+    { label: "New Admission", hint: "Full form", icon: UserPlus, t: "blue", to: "/students/new-admission" },
     { label: "Quick Admission", hint: "Fast entry", icon: Zap, t: "indigo", to: "/students/quick-admission" },
     { label: "All Students", hint: "Search & edit", icon: Users, t: "green", to: "/students" },
-    { label: "Approval", hint: c.pendingApproval ? `${c.pendingApproval} pending` : "Koi pending nahi", icon: UserCheck, t: "orange", to: "/students/admission-approval", alert: (c.pendingApproval || 0) > 0 },
+    { label: "Approval", hint: c.pendingApproval ? `${c.pendingApproval} pending` : "None pending", icon: UserCheck, t: "orange", to: "/students/admission-approval", alert: (c.pendingApproval || 0) > 0 },
     { label: "Promotion", hint: "Next class", icon: GraduationCap, t: "teal", to: "/students/promotion" },
     { label: "ID Card", hint: "Print ID cards", icon: IdCard, t: "cyan", to: "/students/id-card" },
     { label: "Certificates", hint: "TC & others", icon: Award, t: "purple", to: "/students/certificates" },
@@ -171,11 +171,11 @@ export default function AdminStudentDashboard() {
 
   const kpis: { label: string; value: any; sub: string; t: Tone; link: string; to: string }[] = [
     { label: "Active students", value: v(num(c.active)), sub: `${num(c.boys)} boys • ${num(c.girls)} girls${c.other ? ` • ${c.other} other` : ""}`, t: "blue", link: "All", to: "/students" },
-    { label: "New admissions", value: v(num(c.newThisMonth)), sub: "is mahine (is session me)", t: "green", link: "Add", to: "/students/new-admission" },
-    { label: "Approval pending", value: v(num(c.pendingApproval)), sub: c.pendingApproval ? "Admission approve karna baaki" : "Sab approve ho gaye", t: c.pendingApproval ? "red" : "teal", link: "Review", to: "/students/admission-approval" },
-    { label: "Classes / sections", value: v(`${c.classes ?? 0} / ${c.sections ?? 0}`), sub: c.sectionsWithoutTeacher ? `${c.sectionsWithoutTeacher} sections me class teacher nahi` : "Sab sections me class teacher hai", t: "indigo", link: "Sections", to: "/Sections" },
-    { label: "Transport / Hostel", value: v(`${num(c.transport)} / ${num(c.hostel)}`), sub: "Is session ke active students", t: "amber", link: "Transport", to: "/transport" },
-    { label: "Inactive / left", value: v(num(c.inactive)), sub: "Is session me TC/left/inactive", t: "purple", link: "View", to: "/students?status=inactive" },
+    { label: "New admissions", value: v(num(c.newThisMonth)), sub: "this month (this session)", t: "green", link: "Add", to: "/students/new-admission" },
+    { label: "Approval pending", value: v(num(c.pendingApproval)), sub: c.pendingApproval ? "Admissions waiting for approval" : "All approved", t: c.pendingApproval ? "red" : "teal", link: "Review", to: "/students/admission-approval" },
+    { label: "Classes / sections", value: v(`${c.classes ?? 0} / ${c.sections ?? 0}`), sub: c.sectionsWithoutTeacher ? `${c.sectionsWithoutTeacher} sections without a class teacher` : "All sections have a class teacher", t: "indigo", link: "Sections", to: "/Sections" },
+    { label: "Transport / Hostel", value: v(`${num(c.transport)} / ${num(c.hostel)}`), sub: "Active students this session", t: "amber", link: "Transport", to: "/transport" },
+    { label: "Inactive / left", value: v(num(c.inactive)), sub: "TC / left / inactive this session", t: "purple", link: "View", to: "/students?status=inactive" },
   ];
 
   const bar = (
@@ -229,7 +229,7 @@ export default function AdminStudentDashboard() {
 
       {error && (
         <div className="flex-none rounded-lg border border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 px-3 py-2 text-[15px] flex items-center justify-between gap-3">
-          <span className="min-w-0 truncate" title={error}>{data ? "Update nahi hua — purana data dikh raha hai. " : ""}{error}</span>
+          <span className="min-w-0 truncate" title={error}>{data ? "Update failed — showing last data. " : ""}{error}</span>
           <button onClick={() => load(false, true)} className="font-bold underline flex-none">Try again</button>
         </div>
       )}
@@ -255,12 +255,12 @@ export default function AdminStudentDashboard() {
         <div className={`${panel} flex flex-col lg:min-h-0 max-h-[420px] lg:max-h-none`}>
           <PanelHead title="Class-wise students" count={classes.length} icon={School} t="blue" action="All students" onAction={() => navigate("/students")} />
           <div className="p-2 space-y-1 overflow-auto flex-1 min-h-0">
-            {!classes.length ? <Empty text={loading && !data ? "Loading..." : "Is session me koi student enrolled nahi"} /> : classes.map((x) => {
+            {!classes.length ? <Empty text={loading && !data ? "Loading..." : "No students enrolled in this session"} /> : classes.map((x) => {
               const open = openClass === x.classId;
               return (
                 <div key={x.classId} className="rounded-lg border border-gray-200 dark:border-slate-700">
                   <div className="flex items-center gap-2 px-2.5 py-1.5">
-                    <button onClick={() => setOpenClass(open ? null : x.classId)} className="flex-1 min-w-0 text-left" title="Sections dekhein">
+                    <button onClick={() => setOpenClass(open ? null : x.classId)} className="flex-1 min-w-0 text-left" title="View sections">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[15px] font-semibold truncate">{x.className}</span>
                         <span className="text-[13px] text-gray-500 dark:text-gray-400 whitespace-nowrap">{x.boys}B • {x.girls}G • <b className="text-gray-900 dark:text-white">{x.total}</b></span>
@@ -271,14 +271,14 @@ export default function AdminStudentDashboard() {
                         <div className="h-full bg-violet-400" style={{ width: `${(Math.max(0, x.total - x.boys - x.girls) / maxClass) * 100}%` }} />
                       </div>
                     </button>
-                    <button onClick={() => navigate(`/students?classId=${x.classId}`)} className="flex-none p-1 rounded text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10" title="Is class ke students"><ChevronRight className="w-4 h-4" /></button>
+                    <button onClick={() => navigate(`/students?classId=${x.classId}`)} className="flex-none p-1 rounded text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10" title="Students of this class"><ChevronRight className="w-4 h-4" /></button>
                   </div>
                   {open && (
                     <div className="px-2.5 pb-2 flex flex-wrap gap-1.5">
                       {x.sections.map((s: any) => (
                         <button key={s.sectionId} onClick={() => navigate(`/students?classId=${x.classId}&sectionId=${s.sectionId}`)}
                           className={`text-[13px] font-semibold px-2 py-1 rounded-lg border ${s.hasTeacher ? "border-gray-300 dark:border-slate-600" : "border-amber-400 bg-amber-50 dark:bg-amber-500/10"} hover:border-blue-400`}
-                          title={s.hasTeacher ? "Students dekhein" : "Is section me class teacher nahi"}>
+                          title={s.hasTeacher ? "View students" : "No class teacher in this section"}>
                           {s.name}: {s.count}{!s.hasTeacher && " ⚠"}
                         </button>
                       ))}
@@ -289,14 +289,14 @@ export default function AdminStudentDashboard() {
             })}
           </div>
           <p className="flex-none px-3 py-1.5 border-t border-gray-200 dark:border-slate-700 text-[12px] text-gray-500 dark:text-gray-400">
-            <span className="inline-block w-2 h-2 rounded-full bg-sky-500 mr-1" />Boys <span className="inline-block w-2 h-2 rounded-full bg-pink-500 ml-2 mr-1" />Girls • Class par click = sections, › = student list
+            <span className="inline-block w-2 h-2 rounded-full bg-sky-500 mr-1" />Boys <span className="inline-block w-2 h-2 rounded-full bg-pink-500 ml-2 mr-1" />Girls • Click a class = sections, › = student list
           </p>
         </div>
 
         {/* Column 2: Data fix + category */}
         <div className="flex flex-col gap-3 lg:min-h-0">
           <div className={`${panel} flex flex-col lg:flex-1 lg:min-h-0 max-h-[420px] lg:max-h-none`}>
-            <PanelHead title="Data theek karein" count={totalIssues} icon={AlertCircle} t="red" />
+            <PanelHead title="Fix student data" count={totalIssues} icon={AlertCircle} t="red" />
             <div className="flex-none flex gap-1 px-2 pt-2 overflow-x-auto">
               {ISSUES.map((x) => (
                 <button key={x.id} onClick={() => setIssueTab(x.id)}
@@ -307,7 +307,7 @@ export default function AdminStudentDashboard() {
             </div>
             <p className="flex-none px-3 pt-1.5 text-[12px] text-gray-500 dark:text-gray-400">{issueMeta.hint}</p>
             <div className="p-2 space-y-1 overflow-auto flex-1 min-h-0">
-              {!curIssue.count ? <Empty ok text={loading && !data ? "Loading..." : "Sab students ka data theek hai"} /> : curIssue.list.map((s: any) => (
+              {!curIssue.count ? <Empty ok text={loading && !data ? "Loading..." : "All student data is complete"} /> : curIssue.list.map((s: any) => (
                 <div key={s.id} className="flex items-center gap-2 rounded-lg border border-gray-200 dark:border-slate-700 px-2.5 py-1.5">
                   <div className="flex-1 min-w-0">
                     <p className="text-[15px] font-semibold truncate">{s.name}</p>
@@ -316,7 +316,7 @@ export default function AdminStudentDashboard() {
                   <button onClick={() => navigate(`/students/${s.id}/edit`)} className="flex-none text-[13px] font-bold px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white">Edit</button>
                 </div>
               ))}
-              {curIssue.count > curIssue.list.length && <p className="text-[12px] text-center text-gray-500 dark:text-gray-400 py-1">Pehle {curIssue.list.length} dikh rahe hain — kul {curIssue.count}</p>}
+              {curIssue.count > curIssue.list.length && <p className="text-[12px] text-center text-gray-500 dark:text-gray-400 py-1">Showing first {curIssue.list.length} of {curIssue.count}</p>}
             </div>
           </div>
           <div className={`${panel} flex-none`}>
@@ -346,7 +346,7 @@ export default function AdminStudentDashboard() {
           <div className={`${panel} flex flex-col lg:flex-1 lg:min-h-0 max-h-[420px] lg:max-h-none`}>
             <PanelHead title="Recent admissions" count={recent.length} icon={History} t="green" action="Add new" onAction={() => navigate("/students/new-admission")} />
             <div className="p-2 space-y-1 overflow-auto flex-1 min-h-0">
-              {!recent.length ? <Empty text={loading && !data ? "Loading..." : "Abhi koi admission nahi"} /> : recent.map((s) => (
+              {!recent.length ? <Empty text={loading && !data ? "Loading..." : "No admissions yet"} /> : recent.map((s) => (
                 <button key={s.id} onClick={() => navigate(`/students/${s.id}/profile`)} className="w-full flex items-center gap-2 rounded-lg border border-gray-200 dark:border-slate-700 px-2.5 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-slate-700/50">
                   <span className="w-8 h-8 flex-none rounded-full bg-green-100 dark:bg-green-500/15 text-green-700 dark:text-green-300 flex items-center justify-center text-[13px] font-bold">{(s.name || "?")[0]}</span>
                   <div className="flex-1 min-w-0">

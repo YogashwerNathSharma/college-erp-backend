@@ -55,21 +55,21 @@ const tileStyle: Partial<Record<Tone, { card: string; chip: string }>> = {
 
 // Exam status → label, colour, next step
 const STATUS: Record<string, { label: string; t: Tone; hint: string; action: string; to: (id: string) => string }> = {
-  UPCOMING: { label: "Upcoming", t: "blue", hint: "Exam abhi shuru nahi hua", action: "Schedule", to: (id) => `/exam-schedule/${id}` },
-  ONGOING: { label: "Chal raha hai", t: "purple", hint: "Exam chal raha hai", action: "Enter marks", to: (id) => `/exams/${id}/marks` },
-  MARKS_PENDING: { label: "Marks pending", t: "red", hint: "Exam ho gaya, marks nahi bhare", action: "Enter marks", to: (id) => `/exams/${id}/marks` },
-  RESULT_PENDING: { label: "Result banana hai", t: "orange", hint: "Marks bhare hain, result generate karein", action: "Generate result", to: (id) => `/exams/${id}/results` },
-  MARKS_INCOMPLETE: { label: "Marks adhure", t: "amber", hint: "Kuch students/subjects ke marks baaki", action: "Complete marks", to: (id) => `/exams/${id}/marks` },
-  READY_TO_PUBLISH: { label: "Publish karein", t: "teal", hint: "Result taiyaar hai, publish nahi hua", action: "Publish", to: (id) => `/exams/${id}/results` },
-  NOT_SCHEDULED: { label: "Date nahi", t: "gray", hint: "Exam ki date set nahi hai", action: "Set date", to: (id) => `/exams/edit/${id}` },
-  PUBLISHED: { label: "Published", t: "green", hint: "Result publish ho gaya", action: "View result", to: (id) => `/exams/${id}/results` },
+  UPCOMING: { label: "Upcoming", t: "blue", hint: "Exam has not started yet", action: "Schedule", to: (id) => `/exam-schedule/${id}` },
+  ONGOING: { label: "Ongoing", t: "purple", hint: "Exam is in progress", action: "Enter marks", to: (id) => `/exams/${id}/marks` },
+  MARKS_PENDING: { label: "Marks pending", t: "red", hint: "Exam is over, marks not entered", action: "Enter marks", to: (id) => `/exams/${id}/marks` },
+  RESULT_PENDING: { label: "Result pending", t: "orange", hint: "Marks entered — generate the result", action: "Generate result", to: (id) => `/exams/${id}/results` },
+  MARKS_INCOMPLETE: { label: "Marks incomplete", t: "amber", hint: "Some students/subjects still have no marks", action: "Complete marks", to: (id) => `/exams/${id}/marks` },
+  READY_TO_PUBLISH: { label: "Ready to publish", t: "teal", hint: "Result is ready but not published", action: "Publish", to: (id) => `/exams/${id}/results` },
+  NOT_SCHEDULED: { label: "No date", t: "gray", hint: "Exam date is not set", action: "Set date", to: (id) => `/exams/edit/${id}` },
+  PUBLISHED: { label: "Published", t: "green", hint: "Result published", action: "View result", to: (id) => `/exams/${id}/results` },
 };
 const stOf = (s: string) => STATUS[s] || STATUS.NOT_SCHEDULED;
 
 const ACTIONS: { label: string; hint: string; icon: any; t: Tone; to: string }[] = [
   { label: "All Exams", hint: "List & manage", icon: FileText, t: "blue", to: "/exams" },
-  { label: "Create Exam", hint: "Naya exam", icon: Plus, t: "green", to: "/exams/create" },
-  { label: "Enter Marks", hint: "Exam chuniye", icon: PencilLine, t: "purple", to: "/exams" },
+  { label: "Create Exam", hint: "New exam", icon: Plus, t: "green", to: "/exams/create" },
+  { label: "Enter Marks", hint: "Pick an exam", icon: PencilLine, t: "purple", to: "/exams" },
   { label: "Report Card", hint: "Print / view", icon: GraduationCap, t: "orange", to: "/report-card-select" },
   { label: "Exam Reports", hint: "Analysis", icon: BarChart3, t: "indigo", to: "/exam-reports" },
   { label: "Grade Settings", hint: "Grade scale", icon: ClipboardCheck, t: "teal", to: "/grade-settings" },
@@ -89,8 +89,8 @@ const canOpen = (to: string) => {
 
 const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0";
 const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : "—");
-const dateRange = (a?: string | null, b?: string | null) => (!a ? "Date set nahi" : !b || fmtDate(a) === fmtDate(b) ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`);
-const whenText = (days: number | null) => (days === null ? "" : days <= 0 ? "Aaj / chal raha" : days === 1 ? "Kal" : `${days} din baad`);
+const dateRange = (a?: string | null, b?: string | null) => (!a ? "No date set" : !b || fmtDate(a) === fmtDate(b) ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`);
+const whenText = (days: number | null) => (days === null ? "" : days <= 0 ? "Today / ongoing" : days === 1 ? "Tomorrow" : `In ${days} days`);
 const classLabel = (x: any) => `${x.className}${x.sectionName ? " - " + x.sectionName : ""}`;
 
 function PanelHead({ title, count, action, onAction, icon: Icon, t }: { title: string; count?: number | string; action?: string; onAction?: () => void; icon: any; t: Tone }) {
@@ -124,7 +124,7 @@ function Badge({ status }: { status: string }) {
 function Progress({ done, total }: { done: number; total: number }) {
   const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
   return (
-    <div className="min-w-[90px]" title={`${done} / ${total} students ke marks bhare`}>
+    <div className="min-w-[90px]" title={`Marks entered for ${done} of ${total} students`}>
       <div className="h-1.5 rounded-full bg-gray-200 dark:bg-slate-700 overflow-hidden">
         <div className={`h-full ${pct >= 100 ? "bg-green-500" : pct > 0 ? "bg-amber-500" : "bg-gray-300"}`} style={{ width: `${pct}%` }} />
       </div>
@@ -135,7 +135,7 @@ function Progress({ done, total }: { done: number; total: number }) {
 
 const FILTERS: { id: string; label: string; match: (s: string) => boolean }[] = [
   { id: "all", label: "All", match: () => true },
-  { id: "todo", label: "Kaam baaki", match: (s) => ["MARKS_PENDING", "RESULT_PENDING", "MARKS_INCOMPLETE", "READY_TO_PUBLISH", "NOT_SCHEDULED"].includes(s) },
+  { id: "todo", label: "Action needed", match: (s) => ["MARKS_PENDING", "RESULT_PENDING", "MARKS_INCOMPLETE", "READY_TO_PUBLISH", "NOT_SCHEDULED"].includes(s) },
   { id: "upcoming", label: "Upcoming", match: (s) => s === "UPCOMING" || s === "ONGOING" },
   { id: "published", label: "Published", match: (s) => s === "PUBLISHED" },
 ];
@@ -220,11 +220,11 @@ export default function ExamDashboard() {
   const v = (x: any) => (loading && !data ? sk : x);
   const kpis: { label: string; value: any; sub: string; t: Tone; link: string; onClick: () => void }[] = [
     { label: "Total exams", value: v(st.totalExams ?? 0), sub: `${st.publishedResults ?? 0} published • ${st.upcomingExams ?? 0} upcoming`, t: "blue", link: "All exams", onClick: () => navigate("/exams") },
-    { label: "Upcoming / chal rahe", value: v((st.upcomingExams ?? 0) + (st.ongoingExams ?? 0)), sub: next ? `Next: ${next.name} · ${classLabel(next)} · ${whenText(next.daysLeft)}` : "Koi upcoming exam nahi", t: "indigo", link: "View", onClick: () => setFilter("upcoming") },
-    { label: "Marks / result pending", value: v(st.marksPending ?? 0), sub: (st.marksPending ?? 0) ? "Exam ho gaye, marks ya result baaki" : "Sab marks bhare hue hain", t: (st.marksPending ?? 0) ? "red" : "green", link: "Fix now", onClick: () => setFilter("todo") },
-    { label: "Publish karna baaki", value: v(st.readyToPublish ?? 0), sub: (st.readyToPublish ?? 0) ? "Result taiyaar — publish karein" : "Kuch pending nahi", t: "amber", link: "Review", onClick: () => setFilter("todo") },
-    { label: "Pass %", value: v(st.averagePassPercent === null || st.averagePassPercent === undefined ? "—" : `${st.averagePassPercent}%`), sub: st.passCount || st.failCount ? `${st.passCount} pass • ${st.failCount} fail${st.pendingCount ? ` • ${st.pendingCount} marks adhure (count nahi)` : ""}` : "Abhi koi complete result nahi", t: "green", link: "Reports", onClick: () => navigate("/exam-reports") },
-    { label: "Top scorer", value: v(st.topScorer ? `${st.topScorer.percentage}%` : "—"), sub: st.topScorer ? `${st.topScorer.name} · ${st.topScorer.className}${st.topScorer.examName ? " · " + st.topScorer.examName : ""}` : "Abhi koi complete result nahi", t: "purple", link: "Report card", onClick: () => navigate("/report-card-select") },
+    { label: "Upcoming / ongoing", value: v((st.upcomingExams ?? 0) + (st.ongoingExams ?? 0)), sub: next ? `Next: ${next.name} · ${classLabel(next)} · ${whenText(next.daysLeft)}` : "No upcoming exams", t: "indigo", link: "View", onClick: () => setFilter("upcoming") },
+    { label: "Marks / result pending", value: v(st.marksPending ?? 0), sub: (st.marksPending ?? 0) ? "Exams over — marks or result pending" : "All marks are entered", t: (st.marksPending ?? 0) ? "red" : "green", link: "Fix now", onClick: () => setFilter("todo") },
+    { label: "Pending publish", value: v(st.readyToPublish ?? 0), sub: (st.readyToPublish ?? 0) ? "Results ready — publish them" : "Nothing pending", t: "amber", link: "Review", onClick: () => setFilter("todo") },
+    { label: "Pass %", value: v(st.averagePassPercent === null || st.averagePassPercent === undefined ? "—" : `${st.averagePassPercent}%`), sub: st.passCount || st.failCount ? `${st.passCount} pass • ${st.failCount} fail${st.pendingCount ? ` • ${st.pendingCount} incomplete (not counted)` : ""}` : "No complete results yet", t: "green", link: "Reports", onClick: () => navigate("/exam-reports") },
+    { label: "Top scorer", value: v(st.topScorer ? `${st.topScorer.percentage}%` : "—"), sub: st.topScorer ? `${st.topScorer.name} · ${st.topScorer.className}${st.topScorer.examName ? " · " + st.topScorer.examName : ""}` : "No complete results yet", t: "purple", link: "Report card", onClick: () => navigate("/report-card-select") },
   ];
 
   return (
@@ -234,12 +234,12 @@ export default function ExamDashboard() {
         <div className="min-w-0">
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">Exam Dashboard</h1>
           <p className="text-[13px] text-gray-500 dark:text-gray-400">
-            Exams, marks entry aur results — ek jagah{updatedAt ? ` • Updated ${updatedAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}` : ""}
+            Exams, marks entry and results — in one place{updatedAt ? ` • Updated ${updatedAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}` : ""}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <label className={`h-10 pl-3 pr-1 inline-flex items-center gap-2 rounded-lg border text-[15px] ${selectedAcademicYear && !selectedAcademicYear.isCurrent ? "border-amber-400 bg-amber-50 dark:bg-amber-500/10 dark:border-amber-500/50" : "border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800"}`}
-            title={selectedAcademicYear && !selectedAcademicYear.isCurrent ? "Yeh current session nahi hai" : "Academic session"}>
+            title={selectedAcademicYear && !selectedAcademicYear.isCurrent ? "This is not the current session" : "Academic session"}>
             <span className="text-[13px] font-semibold text-gray-500 dark:text-gray-400">Session</span>
             <select value={selectedAcademicYearId || ""} aria-label="Academic session"
               onChange={(e) => { const y = (academicYears || []).find((a: any) => a.id === e.target.value); if (y) setSelectedAcademicYear(y); }}
@@ -285,7 +285,7 @@ export default function ExamDashboard() {
 
       {error && (
         <div className="rounded-lg border border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 px-3 py-2 text-[15px] flex items-center justify-between gap-3">
-          <span className="min-w-0 truncate" title={error}>{data ? "Update nahi hua — purana data dikh raha hai. " : ""}{error}</span>
+          <span className="min-w-0 truncate" title={error}>{data ? "Update failed — showing last data. " : ""}{error}</span>
           <button onClick={() => load(false, true)} className="font-bold underline flex-none">Try again</button>
         </div>
       )}
@@ -308,9 +308,9 @@ export default function ExamDashboard() {
       {/* ═════ Work panels ═════ */}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-3">
         <div className={`${panel} flex flex-col`}>
-          <PanelHead title="Kaam baaki (Action needed)" count={actionItems.length} icon={AlertCircle} t="red" action={actionItems.length ? "Sab dekhein" : undefined} onAction={() => setFilter("todo")} />
+          <PanelHead title="Action needed" count={actionItems.length} icon={AlertCircle} t="red" action={actionItems.length ? "View all" : undefined} onAction={() => setFilter("todo")} />
           <div className="p-2 space-y-1.5 overflow-auto max-h-[340px]">
-            {!actionItems.length ? <Empty ok text={loading && !data ? "Loading..." : "Sab kaam poora — koi exam pending nahi"} /> : actionItems.slice(0, 8).map((x) => {
+            {!actionItems.length ? <Empty ok text={loading && !data ? "Loading..." : "All done — no exam pending"} /> : actionItems.slice(0, 8).map((x) => {
               const s = stOf(x.status);
               return (
                 <div key={x.id} className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 border-gray-200 dark:border-slate-700`}>
@@ -329,7 +329,7 @@ export default function ExamDashboard() {
         <div className={`${panel} flex flex-col`}>
           <PanelHead title="Upcoming exams" count={upcoming.length} icon={CalendarClock} t="blue" action="Date sheet" onAction={() => navigate("/exam-schedule-print")} />
           <div className="p-2 space-y-1.5 overflow-auto max-h-[340px]">
-            {!upcoming.length ? <Empty text={loading && !data ? "Loading..." : "Koi upcoming exam nahi"} /> : upcoming.map((x) => (
+            {!upcoming.length ? <Empty text={loading && !data ? "Loading..." : "No upcoming exams"} /> : upcoming.map((x) => (
               <button key={x.id} onClick={() => navigate(`/exam-schedule/${x.id}`)} className="w-full flex items-center gap-3 rounded-lg border border-gray-200 dark:border-slate-700 px-2.5 py-2 text-left hover:bg-gray-50 dark:hover:bg-slate-700/50">
                 <div className="w-12 flex-none text-center rounded-lg bg-blue-50 dark:bg-blue-500/10 py-1">
                   <p className="text-[11px] font-bold uppercase text-blue-700 dark:text-blue-300">{x.startDate ? new Date(x.startDate).toLocaleDateString("en-IN", { month: "short" }) : "—"}</p>
@@ -339,7 +339,7 @@ export default function ExamDashboard() {
                   <p className="text-[15px] font-semibold truncate">{x.name}</p>
                   <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate">{classLabel(x)} • {dateRange(x.startDate, x.endDate)}</p>
                 </div>
-                <span className={`flex-none text-[12px] font-bold px-2 py-0.5 rounded-full ${x.status === "ONGOING" ? tone.purple.badge : tone.blue.badge}`}>{x.status === "ONGOING" ? "Chal raha" : whenText(x.daysLeft)}</span>
+                <span className={`flex-none text-[12px] font-bold px-2 py-0.5 rounded-full ${x.status === "ONGOING" ? tone.purple.badge : tone.blue.badge}`}>{x.status === "ONGOING" ? "Ongoing" : whenText(x.daysLeft)}</span>
               </button>
             ))}
           </div>
@@ -348,7 +348,7 @@ export default function ExamDashboard() {
         <div className={`${panel} flex flex-col`}>
           <PanelHead title="Recent results" count={recent.length} icon={Send} t="green" action="Reports" onAction={() => navigate("/exam-reports")} />
           <div className="p-2 space-y-1.5 overflow-auto max-h-[340px]">
-            {!recent.length ? <Empty text={loading && !data ? "Loading..." : "Abhi koi result publish nahi hua"} /> : recent.map((x) => (
+            {!recent.length ? <Empty text={loading && !data ? "Loading..." : "No results published yet"} /> : recent.map((x) => (
               <button key={x.id} onClick={() => navigate(`/exams/${x.id}/results`)} className="w-full flex items-center gap-3 rounded-lg border border-gray-200 dark:border-slate-700 px-2.5 py-2 text-left hover:bg-gray-50 dark:hover:bg-slate-700/50">
                 <div className="flex-1 min-w-0">
                   <p className="text-[15px] font-semibold truncate">{x.examName} <span className="font-normal text-gray-500 dark:text-gray-400">· {x.className}</span></p>
@@ -366,7 +366,7 @@ export default function ExamDashboard() {
         <div className={`${panel} lg:col-span-2`}>
           <PanelHead title="Pass vs Fail (exam-wise)" icon={BarChart3} t="indigo" action="Detailed report" onAction={() => navigate("/exam-reports")} />
           <div className="p-3">
-            {!examResults.length ? <Empty text="Abhi kisi exam ka complete result nahi — marks bharne ke baad yahan dikhega" /> : (
+            {!examResults.length ? <Empty text="No complete results yet — they will show here once marks are entered" /> : (
               <>
                 <ResponsiveContainer width="100%" height={260}>
                   <BarChart data={examResults} margin={{ left: -18, right: 8 }}>
@@ -385,7 +385,7 @@ export default function ExamDashboard() {
                 <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-1">
                   <span className="inline-block w-2.5 h-2.5 rounded-sm bg-emerald-500 mr-1 align-middle" />Pass
                   <span className="inline-block w-2.5 h-2.5 rounded-sm bg-red-500 ml-3 mr-1 align-middle" />Fail
-                  <span className="ml-3">• Jin students ke marks adhure hain unhe fail nahi gina gaya</span>
+                  <span className="ml-3">• Students with incomplete marks are not counted as fail</span>
                 </p>
               </>
             )}
@@ -395,7 +395,7 @@ export default function ExamDashboard() {
         <div className={panel}>
           <PanelHead title="Grade distribution" icon={Award} t="purple" action="Grade settings" onAction={() => navigate("/grade-settings")} />
           <div className="p-3">
-            {!grades.length ? <Empty text="Abhi koi grade nahi — complete result ke baad dikhega" /> : (
+            {!grades.length ? <Empty text="No grades yet — shown after complete results" /> : (
               <>
                 <ResponsiveContainer width="100%" height={180}>
                   <PieChart>
@@ -439,10 +439,10 @@ export default function ExamDashboard() {
         </div>
         {!exams.length && !loading ? (
           <div className="p-6 flex flex-col items-center gap-2 text-[15px] text-gray-500 dark:text-gray-400">
-            Is session{classId ? " / class" : ""} me koi exam nahi bana
+            No exams created for this session{classId ? " / class" : ""}
             <button onClick={() => navigate("/exams/create")} className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">+ Create Exam</button>
           </div>
-        ) : !filtered.length ? <Empty text={loading ? "Loading..." : "Is filter me koi exam nahi"} /> : (
+        ) : !filtered.length ? <Empty text={loading ? "Loading..." : "No exams match this filter"} /> : (
           <>
             {/* Mobile: tappable cards */}
             <div className="md:hidden p-2 space-y-1.5">
@@ -482,7 +482,7 @@ export default function ExamDashboard() {
                         <td className="px-3 py-2"><Progress done={x.marksEntered} total={x.students} /></td>
                         <td className="px-3 py-2 whitespace-nowrap">
                           {x.pass + x.fail > 0
-                            ? <span><b className={x.passPercent >= 75 ? tone.green.text : x.passPercent >= 50 ? tone.amber.text : tone.red.text}>{x.passPercent}% pass</b><span className="text-[12px] text-gray-500 dark:text-gray-400"> · {x.pass}P / {x.fail}F{x.pending ? ` / ${x.pending} adhure` : ""}</span></span>
+                            ? <span><b className={x.passPercent >= 75 ? tone.green.text : x.passPercent >= 50 ? tone.amber.text : tone.red.text}>{x.passPercent}% pass</b><span className="text-[12px] text-gray-500 dark:text-gray-400"> · {x.pass}P / {x.fail}F{x.pending ? ` / ${x.pending} incomplete` : ""}</span></span>
                             : <span className="text-gray-400">—</span>}
                         </td>
                         <td className="px-3 py-2"><Badge status={x.status} /></td>
@@ -511,7 +511,7 @@ export default function ExamDashboard() {
       {/* ═════ Class toppers ═════ */}
       <section className={panel}>
         <PanelHead title="Class toppers" count={toppers.length} icon={Trophy} t="amber" action="Report cards" onAction={() => navigate("/report-card-select")} />
-        {!toppers.length ? <Empty text="Abhi koi complete result nahi" /> : (
+        {!toppers.length ? <Empty text="No complete results yet" /> : (
           <div className="p-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2">
             {toppers.map((c, i) => (
               <div key={i} className="rounded-lg border border-amber-200 dark:border-amber-500/30 bg-gradient-to-br from-amber-50 to-white dark:from-amber-500/10 dark:to-slate-800 px-2.5 py-2 min-w-0" title={c.examName}>

@@ -25,6 +25,14 @@ const TH: Record<string, Theme> = {
 };
 
 // Organization masters that belong to the academic calendar / timing
+// Desktop (xl) layout — everything in one screen, no empty gaps:
+//  col 1: Classes & Subjects + Rooms/Grades (stacked) | col 2-3: Academic Masters (wide) | col 4: Calendar & Timing
+const PLACE: Record<string, string> = {
+  core: "xl:col-start-1 xl:row-start-1",
+  other: "xl:col-start-1 xl:row-start-2",
+  "academic-masters": "md:col-span-2 xl:col-start-2 xl:row-start-1 xl:row-span-2",
+  calendar: "xl:col-start-4 xl:row-start-1 xl:row-span-2",
+};
 const ORG_KEYS = ["shift-master", "working-day-master", "holiday-master", "school-timing-master", "house-master"];
 const listOf = (r: any): any[] => {
   const d = r?.data?.data ?? r?.data;
@@ -156,9 +164,9 @@ export default function AcademicSetupPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 items-start">
           {shown.map((g) => {
             const th = TH[g.t];
-            const wide = g.id === "academic-masters" && g.items.length > 5;
+            const wide = g.id === "academic-masters" && g.items.length > 5 && !term;
             return (
-              <div key={g.id} className={`rounded-xl border ${th.border} ${th.body} shadow-sm overflow-hidden ${wide ? "md:col-span-2" : ""}`}>
+              <div key={g.id} className={`rounded-xl border ${th.border} ${th.body} shadow-sm overflow-hidden ${term ? "" : PLACE[g.id] || ""}`}>
                 <div className={`flex items-center justify-between gap-2 px-3 py-2.5 border-b ${th.border} ${th.head}`}>
                   <div className="flex items-center gap-2 min-w-0"><g.icon size={18} className={th.icon} /><h2 className="text-[15px] font-bold truncate">{g.title}</h2></div>
                   <span className={`flex-none text-[12px] font-bold min-w-[22px] h-[22px] px-1.5 rounded-full inline-flex items-center justify-center ${th.badge}`}>{g.items.length}</span>
@@ -167,7 +175,7 @@ export default function AcademicSetupPage() {
                   {g.items.length === 0 && loading && <div className="h-24 rounded-lg bg-gray-100 dark:bg-slate-800 animate-pulse" />}
                   {g.items.map((i) => (
                     <button key={i.key} onClick={() => navigate(i.to)} title={i.desc}
-                      className={`w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left ${th.hover} active:scale-[0.99] transition group`}>
+                      className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-left ${th.hover} active:scale-[0.99] transition group`}>
                       <span className={`w-8 h-8 flex-none rounded-lg flex items-center justify-center ${th.chip}`}><i.icon size={15} className={th.icon} /></span>
                       <span className="flex-1 min-w-0">
                         <span className="block text-[14px] font-semibold truncate">{i.label}</span>

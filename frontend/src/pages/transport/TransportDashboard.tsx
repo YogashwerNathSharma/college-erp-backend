@@ -271,17 +271,17 @@ export default function TransportDashboard() {
         const res = await axios.post(`${API}/fees/collection/search-advanced`, { srNo: sr, limit: 20 });
         const hits: StudentHit[] = res.data?.results || [];
         const s = hits.find((h) => String(h.admissionNo).toLowerCase() === sr.toLowerCase()) || hits[0];
-        if (!s) { toast.error(`SR ${sr} ka student nahi mila`); return; }
+        if (!s) { toast.error(`No student found with SR ${sr}`); return; }
         const already = active.find((a) => a.studentId === s.studentId);
-        if (already) { toast(`${s.name} ko pehle se ${already.route?.name || "route"} mila hai — badalne ke liye Edit karein`); openAssign(already); return; }
+        if (already) { toast(`${s.name} already has ${already.route?.name || "a route"} — edit it to change`); openAssign(already); return; }
         openAssign();
         setAForm((f: any) => ({ ...f, studentId: s.studentId, studentName: s.name, classInfo: `${s.className}${s.sectionName ? " " + s.sectionName : ""}`.trim() }));
-      } catch (e: any) { toast.error(errMsg(e, "Student load nahi hua")); }
+      } catch (e: any) { toast.error(errMsg(e, "Could not load student")); }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, loading]);
 
-  // ═════ BULK ASSIGN: ek route par class/section ke kai students ek saath ═════
+  // ═════ BULK ASSIGN: many students of a class/section on one route ═════
   const [bForm, setBForm] = useState<any>(null);
   const [bClasses, setBClasses] = useState<{ id: string; name: string }[]>([]);
   const [bSections, setBSections] = useState<{ id: string; name: string }[]>([]);
@@ -302,7 +302,7 @@ export default function TransportDashboard() {
     try {
       const res = await axios.post(`${API}/fees/collection/search-advanced`, { classId, ...(sectionId ? { sectionId } : {}), limit: 1000 });
       setBStudents(res.data?.results || []);
-    } catch (e: any) { toast.error(errMsg(e, "Students load nahi hue")); }
+    } catch (e: any) { toast.error(errMsg(e, "Could not load students")); }
     finally { setBLoading(false); }
   };
   const bOnClass = (classId: string) => {
@@ -322,11 +322,11 @@ export default function TransportDashboard() {
   const saveBulk = async () => {
     const f = bForm;
     const list = bStudents.filter((s) => bPick.has(s.studentId) && !assignedOf(s.studentId));
-    if (!list.length) { toast.error("Kam se kam ek student chunein"); return; }
-    if (!f.routeId || !f.vehicleId) { toast.error("Route aur Vehicle chunein"); return; }
-    if (f.endDate && f.endDate < f.startDate) { toast.error("End date, Start date se pehle nahi ho sakti"); return; }
-    if (bVehicle && list.length > bSeatsLeft && !window.confirm(`${bVehicle.vehicleNo} me sirf ${Math.max(0, bSeatsLeft)} seat khali hai, aap ${list.length} students jod rahe hain. Phir bhi jodna hai?`)) return;
-    if (!window.confirm(`${list.length} students ko ${bRoute?.name || "route"} (${rupee(parseFloat(f.monthlyFee) || 0)}/mahina) dena hai?\nHar student ki Fee Collection me transport fee apne aap judegi.`)) return;
+    if (!list.length) { toast.error("Select at least one student"); return; }
+    if (!f.routeId || !f.vehicleId) { toast.error("Select route and vehicle"); return; }
+    if (f.endDate && f.endDate < f.startDate) { toast.error("End date cannot be before start date"); return; }
+    if (bVehicle && list.length > bSeatsLeft && !window.confirm(`${bVehicle.vehicleNo} has only ${Math.max(0, bSeatsLeft)} free seats, you are adding ${list.length} students. Add anyway?`)) return;
+    if (!window.confirm(`Assign ${list.length} students to ${bRoute?.name || "route"} (${rupee(parseFloat(f.monthlyFee) || 0)}/month)?\nTransport fee will be added to each student's Fee Collection automatically.`)) return;
     const failed: { name: string; msg: string }[] = [];
     setBProgress({ done: 0, total: list.length, failed });
     for (let i = 0; i < list.length; i++) {
@@ -337,12 +337,12 @@ export default function TransportDashboard() {
           routeId: f.routeId, stopId: f.stopId || null, vehicleId: f.vehicleId, assignmentType: f.assignmentType,
           monthlyFee: parseFloat(f.monthlyFee) || 0, startDate: f.startDate, endDate: f.endDate || null,
         });
-      } catch (e: any) { failed.push({ name: s.name, msg: errMsg(e, "Save nahi hua") }); }
+      } catch (e: any) { failed.push({ name: s.name, msg: errMsg(e, "Could not save") }); }
       setBProgress({ done: i + 1, total: list.length, failed: [...failed] });
     }
     const ok = list.length - failed.length;
-    if (ok) toast.success(`${ok} students ko transport mil gaya`);
-    if (failed.length) toast.error(`${failed.length} students nahi jude — list dekhein`, { duration: 6000 });
+    if (ok) toast.success(`Transport assigned to ${ok} students`);
+    if (failed.length) toast.error(`${failed.length} students were not added — see the list`, { duration: 6000 });
     loadAll();
     if (!failed.length) setBForm(null);
     else setBPick(new Set(failed.map((x) => list.find((s) => s.name === x.name)?.studentId).filter(Boolean) as string[]));
@@ -403,7 +403,7 @@ export default function TransportDashboard() {
         <div className="flex flex-wrap gap-2">
           <button onClick={loadAll} className={btnGhost}><RefreshCw className="w-4 h-4" /> Refresh</button>
           <button onClick={() => navigate("/transport/tracking")} className={btnGhost}><MapPin className="w-4 h-4" /> Live Tracking</button>
-          <button onClick={() => { setTab("assignments"); openBulk(); }} className={btnGhost} title="Ek class/section ke kai students ko ek route par ek saath"><UsersRound className="w-4 h-4" /> Bulk (route-wise)</button>
+          <button onClick={() => { setTab("assignments"); openBulk(); }} className={btnGhost} title="Assign many students of a class/section to one route at once"><UsersRound className="w-4 h-4" /> Bulk (route-wise)</button>
           <button onClick={() => { setTab("assignments"); openAssign(); }} className={btnPrimary}><Plus className="w-4 h-4" /> Student ko Transport dein</button>
         </div>
       </div>
@@ -487,7 +487,7 @@ export default function TransportDashboard() {
               <select className={inputCls} value={fRoute} onChange={(e) => setFRoute(e.target.value)}><option value="">Sabhi routes</option>{routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
             <div className="w-36"><label className={labelCls}>Status</label>
               <select className={inputCls} value={fStatus} onChange={(e) => setFStatus(e.target.value)}><option value="ACTIVE">Chalu</option><option value="INACTIVE">Band</option><option value="">Sabhi</option></select></div>
-            <button onClick={openBulk} className={btnGhost}><UsersRound className="w-4 h-4" /> Bulk jodein</button>
+            <button onClick={openBulk} className={btnGhost}><UsersRound className="w-4 h-4" /> Bulk assign</button>
             <button onClick={() => openAssign()} className={btnPrimary}><Plus className="w-4 h-4" /> Student jodein</button>
           </div>
           <div className="overflow-x-auto">
@@ -602,25 +602,25 @@ export default function TransportDashboard() {
 
       {/* ═════ MODAL: BULK ASSIGN (route-wise) ═════ */}
       {bForm && (
-        <Modal title="Bulk Transport — ek route par kai students" onClose={() => !bProgress || bProgress.done === bProgress.total ? setBForm(null) : null} wide>
+        <Modal title="Bulk Transport — many students on one route" onClose={() => !bProgress || bProgress.done === bProgress.total ? setBForm(null) : null} wide>
           <div className="space-y-3">
             <div>
-              <p className="text-xs font-bold text-gray-700 dark:text-gray-200 mb-1">1. Route, Stop aur Vehicle</p>
+              <p className="text-xs font-bold text-gray-700 dark:text-gray-200 mb-1">1. Route, Stop and Vehicle</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div><label className={labelCls}>Route *</label>
                   <select className={inputCls} value={bForm.routeId} onChange={(e) => { const r = routes.find((x) => x.id === e.target.value); setBForm((f: any) => ({ ...f, routeId: e.target.value, stopId: "", monthlyFee: r ? String(r.monthlyFee || 0) : f.monthlyFee })); }}>
-                    <option value="">— Route chunein —</option>
+                    <option value="">— Select route —</option>
                     {routes.filter((r) => r.status === "ACTIVE").map((r) => <option key={r.id} value={r.id}>{r.name} ({rupee(r.monthlyFee)})</option>)}
                   </select></div>
-                <div><label className={labelCls}>Stop (sab ke liye same)</label>
+                <div><label className={labelCls}>Stop (same for all)</label>
                   <select className={inputCls} value={bForm.stopId} disabled={!bRoute} onChange={(e) => setBForm((f: any) => ({ ...f, stopId: e.target.value }))}>
-                    <option value="">— Stop chunein —</option>
+                    <option value="">— Select stop —</option>
                     {(bRoute?.stops || []).map((s) => <option key={s.id} value={s.id}>{s.name} (↑{s.pickupTime})</option>)}
                   </select></div>
                 <div><label className={labelCls}>Vehicle *</label>
                   <select className={inputCls} value={bForm.vehicleId} onChange={(e) => setBForm((f: any) => ({ ...f, vehicleId: e.target.value }))}>
-                    <option value="">— Vehicle chunein —</option>
-                    {vehicles.filter((v) => v.status !== "INACTIVE").map((v) => { const left = v.capacity - seatsUsed(v.id); return <option key={v.id} value={v.id}>{v.vehicleNo} · {left > 0 ? `${left} seat khali` : "FULL"}</option>; })}
+                    <option value="">— Select vehicle —</option>
+                    {vehicles.filter((v) => v.status !== "INACTIVE").map((v) => { const left = v.capacity - seatsUsed(v.id); return <option key={v.id} value={v.id}>{v.vehicleNo} · {left > 0 ? `${left} seats free` : "FULL"}</option>; })}
                   </select></div>
               </div>
               <div className="mt-2 grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
@@ -630,43 +630,43 @@ export default function TransportDashboard() {
                   ))}
                 </div>
                 <div><label className={labelCls}>Monthly fee (₹)</label><input type="number" min={0} className={inputCls} value={bForm.monthlyFee} onChange={(e) => setBForm((f: any) => ({ ...f, monthlyFee: e.target.value }))} /></div>
-                <div><label className={labelCls}>Kis mahine se *</label><input type="date" className={inputCls} value={bForm.startDate} onChange={(e) => setBForm((f: any) => ({ ...f, startDate: e.target.value }))} /></div>
-                <div><label className={labelCls}>Kis mahine tak (khali = session end)</label><input type="date" className={inputCls} value={bForm.endDate} onChange={(e) => setBForm((f: any) => ({ ...f, endDate: e.target.value }))} /></div>
+                <div><label className={labelCls}>From month *</label><input type="date" className={inputCls} value={bForm.startDate} onChange={(e) => setBForm((f: any) => ({ ...f, startDate: e.target.value }))} /></div>
+                <div><label className={labelCls}>To month (blank = session end)</label><input type="date" className={inputCls} value={bForm.endDate} onChange={(e) => setBForm((f: any) => ({ ...f, endDate: e.target.value }))} /></div>
               </div>
             </div>
 
             <div>
-              <p className="text-xs font-bold text-gray-700 dark:text-gray-200 mb-1">2. Students chunein</p>
+              <p className="text-xs font-bold text-gray-700 dark:text-gray-200 mb-1">2. Select students</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div><label className={labelCls}>Class *</label>
                   <select className={inputCls} value={bForm.classId} onChange={(e) => bOnClass(e.target.value)}>
-                    <option value="">— Class chunein —</option>{bClasses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    <option value="">— Select class —</option>{bClasses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select></div>
                 <div><label className={labelCls}>Section</label>
                   <select className={inputCls} value={bForm.sectionId} disabled={!bForm.classId} onChange={(e) => bOnSection(e.target.value)}>
-                    <option value="">Sabhi sections</option>{bSections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    <option value="">All sections</option>{bSections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select></div>
-                <div><label className={labelCls}>Naam / SR se dhoondhein</label><input className={inputCls} value={bForm.q} onChange={(e) => setBForm((f: any) => ({ ...f, q: e.target.value }))} placeholder="Filter" /></div>
+                <div><label className={labelCls}>Search by name / SR</label><input className={inputCls} value={bForm.q} onChange={(e) => setBForm((f: any) => ({ ...f, q: e.target.value }))} placeholder="Filter" /></div>
               </div>
               {bForm.classId && (
                 <div className="mt-2 border border-gray-200 dark:border-slate-700 rounded">
                   <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-gray-50 dark:bg-slate-900/50 border-b border-gray-200 dark:border-slate-700 text-sm">
                     <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
                       <input type="checkbox" className="accent-amber-600 w-4 h-4" checked={bFree.length > 0 && bFree.every((s) => bPick.has(s.studentId))} onChange={bAll} disabled={!bFree.length} />
-                      Sab chunein ({bFree.length})
+                      Select all ({bFree.length})
                     </label>
-                    <span className="text-xs text-gray-600 dark:text-gray-300"><b>{bPick.size}</b> chune{bVehicle ? ` • ${bVehicle.vehicleNo}: ${Math.max(0, bSeatsLeft)} seat khali` : ""}</span>
+                    <span className="text-xs text-gray-600 dark:text-gray-300"><b>{bPick.size}</b> selected{bVehicle ? ` • ${bVehicle.vehicleNo}· ${Math.max(0, bSeatsLeft)} seats free` : ""}</span>
                   </div>
                   <div className="max-h-64 overflow-auto">
                     {bLoading ? <p className="p-4 text-center text-sm text-gray-500">Loading...</p>
-                      : !bVisible.length ? <p className="p-4 text-center text-sm text-gray-500">Is class/section me koi student nahi</p>
+                      : !bVisible.length ? <p className="p-4 text-center text-sm text-gray-500">No students in this class/section</p>
                       : bVisible.map((s) => {
                         const had = assignedOf(s.studentId);
                         return (
                           <label key={s.enrollmentId} className={`flex items-center gap-2 px-3 py-2 border-b border-gray-100 dark:border-slate-700 text-sm ${had ? "opacity-60 cursor-not-allowed" : "cursor-pointer hover:bg-amber-50 dark:hover:bg-slate-700"}`}>
                             <input type="checkbox" className="accent-amber-600 w-4 h-4 flex-none" disabled={!!had} checked={bPick.has(s.studentId)} onChange={() => bToggle(s.studentId)} />
                             <span className="flex-1 min-w-0 truncate"><strong>{s.name}</strong> <span className="text-gray-500 text-xs">SR {s.admissionNo} · {s.className} {s.sectionName}</span></span>
-                            {had && <span className="flex-none text-[11px] font-semibold px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300">Pehle se: {had.route?.name || "route"}</span>}
+                            {had && <span className="flex-none text-[11px] font-semibold px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300">Already: {had.route?.name || "route"}</span>}
                           </label>
                         );
                       })}
@@ -677,7 +677,7 @@ export default function TransportDashboard() {
 
             {bProgress && (
               <div className="rounded border border-amber-300 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/20 p-3 text-sm">
-                <div className="flex justify-between mb-1"><span>{bProgress.done < bProgress.total ? "Jod rahe hain..." : "Ho gaya"}</span><b>{bProgress.done}/{bProgress.total}</b></div>
+                <div className="flex justify-between mb-1"><span>{bProgress.done < bProgress.total ? "Adding..." : "Done"}</span><b>{bProgress.done}/{bProgress.total}</b></div>
                 <div className="h-2 rounded bg-amber-100 dark:bg-slate-700 overflow-hidden"><div className="h-full bg-amber-500" style={{ width: `${(bProgress.done / bProgress.total) * 100}%` }} /></div>
                 {bProgress.failed.length > 0 && (
                   <ul className="mt-2 text-xs text-red-700 dark:text-red-300 space-y-0.5 max-h-24 overflow-auto">
@@ -689,13 +689,13 @@ export default function TransportDashboard() {
 
             {bPick.size > 0 && bForm.routeId && !bProgress && (
               <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-900/60 rounded p-3 text-sm text-amber-900 dark:text-amber-200">
-                🚌 <strong>{bPick.size} students</strong> ki Fee Collection me har mahine <strong>Transport Fee ({bRoute?.name}) {rupee(parseFloat(bForm.monthlyFee) || 0)}</strong> judegi — <strong>{monthName(bForm.startDate)}</strong> se <strong>{bForm.endDate ? monthName(bForm.endDate) : "session end"}</strong> tak.
+                🚌 <strong>Transport Fee ({bRoute?.name}) {rupee(parseFloat(bForm.monthlyFee) || 0)}</strong> will be added every month to the Fee Collection of <strong>{bPick.size} students</strong> — from <strong>{monthName(bForm.startDate)}</strong> to <strong>{bForm.endDate ? monthName(bForm.endDate) : "session end"}</strong>.
               </div>
             )}
 
             <div className="flex justify-end gap-2 pt-1">
               <button onClick={() => setBForm(null)} disabled={!!bProgress && bProgress.done < bProgress.total} className={btnGhost}>Close</button>
-              <button onClick={saveBulk} disabled={!!bProgress && bProgress.done < bProgress.total} className={btnPrimary}>{bProgress && bProgress.done < bProgress.total ? `Jod rahe hain ${bProgress.done}/${bProgress.total}` : `${bPick.size || ""} Students ko Transport dein`}</button>
+              <button onClick={saveBulk} disabled={!!bProgress && bProgress.done < bProgress.total} className={btnPrimary}>{bProgress && bProgress.done < bProgress.total ? `Adding ${bProgress.done}/${bProgress.total}` : `Assign transport${bPick.size ? ` (${bPick.size})` : ""}`}</button>
             </div>
           </div>
         </Modal>

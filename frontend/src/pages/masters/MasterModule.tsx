@@ -255,12 +255,12 @@ export default function MasterModule() {
               <button onClick={() => navigate("/dashboard")} className="md:hidden p-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 flex-shrink-0" aria-label="Back"><ArrowLeft size={18} /></button>
               <div className="min-w-0">
                 <h1 className="text-xl md:text-2xl font-bold flex items-center gap-2"><Grid className="text-indigo-500" size={24} />Master Setup</h1>
-                <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">School ki basic list yahan banti hai (class, fee head, category, route…). Kisi bhi naam par click karke usi master ko kholiye — wahan Add / Edit / Bulk Add / Export.</p>
+                <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">Your school's basic lists are set up here (class, fee head, category, route…). Click any name to open that master — Add / Edit / Bulk Add / Export from there.</p>
               </div>
             </div>
             <label className="h-10 w-full md:w-80 px-3 inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 flex-none">
               <Search size={16} className="text-slate-400 flex-none" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Master dhoondhein… (jaise Fee Head, Route)" className="flex-1 min-w-0 bg-transparent outline-none text-[14px]" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search masters… (e.g. Fee Head, Route)" className="flex-1 min-w-0 bg-transparent outline-none text-[14px]" />
               {q && <button onClick={() => setQ("")} className="text-slate-400 hover:text-slate-600" aria-label="Clear"><X size={16} /></button>}
             </label>
           </div>
@@ -268,7 +268,7 @@ export default function MasterModule() {
           {/* Recently opened */}
           {!term && recentItems.length > 0 && (
             <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              <span className="flex-none inline-flex items-center gap-1 text-[12px] font-semibold text-slate-500 dark:text-slate-400"><History size={14} />Haal hi me:</span>
+              <span className="flex-none inline-flex items-center gap-1 text-[12px] font-semibold text-slate-500 dark:text-slate-400"><History size={14} />Recent:</span>
               {recentItems.map(({ c, m }) => (
                 <button key={m.key} onClick={() => handleModelClick(m, c)} className="flex-none h-8 px-3 rounded-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-[13px] font-semibold text-slate-700 dark:text-slate-200 hover:border-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300">{m.label}</button>
               ))}
@@ -281,7 +281,7 @@ export default function MasterModule() {
               {Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-56 rounded-xl bg-slate-200/60 dark:bg-slate-800 animate-pulse" />)}
             </div>
           ) : !visibleCats.length ? (
-            <div className="py-12 text-center text-[15px] text-slate-500 dark:text-slate-400">"{q}" naam ka koi master nahi mila</div>
+            <div className="py-12 text-center text-[15px] text-slate-500 dark:text-slate-400">No master found for "{q}"</div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 items-start">
               {visibleCats.map((category) => {

@@ -140,10 +140,10 @@ export default function TransportOverview(p: TransportOverviewProps) {
     try {
       const res = await axios.post(`${API_BASE_URL}/api/transport/assignments/${row.assignmentId}/sync-fee`, {}, { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
       const r = res.data?.data || {};
-      if (r.success === false) toast.error(r.message || "Fee link nahi hui"); else toast.success(r.message || "Transport fee jud gayi");
+      if (r.success === false) toast.error(r.message || "Could not link fee"); else toast.success(r.message || "Transport fee linked");
       load(true); p.onChanged();
     } catch (e: any) {
-      toast.error(e?.response?.data?.message || "Fee link nahi hui");
+      toast.error(e?.response?.data?.message || "Could not link fee");
     } finally { setSyncing(null); }
   };
   const collect = (row: any) => navigate(`/fees/collection?student=${encodeURIComponent(row.admissionNo || row.name)}`);

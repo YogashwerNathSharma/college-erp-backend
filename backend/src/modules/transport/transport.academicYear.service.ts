@@ -27,7 +27,7 @@ const syncFee = async (tenantId: string, academicYearId: string, a: any, active 
     });
   } catch (err: any) {
     console.error("Transport fee sync failed (non-blocking):", err);
-    return { success: false, message: "Fee sync nahi ho paya: " + (err?.message || "error") };
+    return { success: false, message: "Fee sync failed: " + (err?.message || "error") };
   }
 };
 
@@ -38,9 +38,9 @@ const yearWhere = (academicYearId: string) => ({
 
 export const createAssignment = async (tenantId: string, academicYearId: string, data: any) => {
   ensureContext(academicYearId);
-  if (!data.studentId) throw new Error("Student chunein");
-  if (!data.routeId) throw new Error("Route chunein");
-  if (!data.vehicleId) throw new Error("Vehicle chunein");
+  if (!data.studentId) throw new Error("Select a student");
+  if (!data.routeId) throw new Error("Select a route");
+  if (!data.vehicleId) throw new Error("Select a vehicle");
   const studentIds = await enrollmentStudentIds(tenantId, academicYearId);
   if (!studentIds.includes(data.studentId)) {
     throw new Error("Student is not enrolled in the selected academic year");
@@ -49,10 +49,10 @@ export const createAssignment = async (tenantId: string, academicYearId: string,
   const existing = await prisma.transportAssignment.findFirst({
     where: { tenantId, studentId: data.studentId, isDeleted: false, status: "ACTIVE", ...yearWhere(academicYearId) } as any,
   });
-  if (existing) throw new Error("Is student ko pehle se transport mila hua hai — usse Edit karein");
+  if (existing) throw new Error("This student already has transport — edit that record");
 
   const route = await prisma.route.findFirst({ where: { id: data.routeId, tenantId, isDeleted: false } });
-  if (!route) throw new Error("Route nahi mila");
+  if (!route) throw new Error("Route not found");
   const fee = data.monthlyFee === undefined || data.monthlyFee === "" ? route.monthlyFee || 0 : parseFloat(data.monthlyFee) || 0;
 
   const assignment = await prisma.transportAssignment.create({

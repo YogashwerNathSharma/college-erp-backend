@@ -52,7 +52,7 @@ const monthName = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en
 const firstOfMonth = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1, 12).toISOString().slice(0, 10); };
 const daysLeft = (d?: string) => (d ? Math.ceil((new Date(d).getTime() - Date.now()) / 86400000) : 9999);
 const errMsg = (e: any, f: string) => e?.response?.data?.message || e?.response?.data?.error || f;
-const typeLabel: Record<string, string> = { BOTH: "Pickup + Drop", PICKUP: "Sirf Pickup", DROP: "Sirf Drop" };
+const typeLabel: Record<string, string> = { BOTH: "Pickup + Drop", PICKUP: "Pickup only", DROP: "Drop only" };
 
 function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   return (
@@ -60,7 +60,7 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
       <div className={`${panelCls} w-full ${wide ? "max-w-3xl" : "max-w-xl"}`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-200 dark:border-slate-700">
           <h3 className="text-sm font-bold text-gray-900 dark:text-white">{title}</h3>
-          <button onClick={onClose} className="p-1 rounded hover:bg-gray-100 dark:hover:bg-slate-700" aria-label="Band karein"><X className="w-4 h-4" /></button>
+          <button onClick={onClose} className="p-1 rounded hover:bg-gray-100 dark:hover:bg-slate-700" aria-label="Close"><X className="w-4 h-4" /></button>
         </div>
         <div className="p-4">{children}</div>
       </div>
@@ -103,7 +103,7 @@ export default function TransportDashboard() {
       setRoutes(r.data?.data?.routes || []);
       setAssignments(a.data?.data?.assignments || []);
     } catch (e: any) {
-      toast.error(errMsg(e, "Transport data load nahi hua"));
+      toast.error(errMsg(e, "Could not load transport data"));
     } finally {
       setLoading(false);
       setOvKey((k) => k + 1); // Overview refetches after any save
@@ -132,8 +132,8 @@ export default function TransportDashboard() {
   };
   const saveVehicle = async () => {
     const f = vForm;
-    if (!f.vehicleNo.trim() || !f.driverName.trim() || !f.driverPhone.trim()) { toast.error("Vehicle No, Driver ka naam aur phone zaroori hai"); return; }
-    if (!f.insuranceExpiry || !f.fitnessExpiry || !f.permitExpiry) { toast.error("Insurance, Fitness aur Permit ki expiry date bharein"); return; }
+    if (!f.vehicleNo.trim() || !f.driverName.trim() || !f.driverPhone.trim()) { toast.error("Vehicle No, driver name and phone are required"); return; }
+    if (!f.insuranceExpiry || !f.fitnessExpiry || !f.permitExpiry) { toast.error("Please fill Insurance, Fitness and Permit expiry dates"); return; }
     const payload = {
       vehicleNo: f.vehicleNo.trim().toUpperCase(), type: f.type, capacity: parseInt(f.capacity) || 0, driverName: f.driverName.trim(),
       driverPhone: f.driverPhone.trim(), driverLicense: f.driverLicense.trim() || "-", conductorName: f.conductorName || null,
@@ -143,15 +143,15 @@ export default function TransportDashboard() {
     try {
       if (vEditId) await axios.put(`${API}/transport/vehicles/${vEditId}`, payload);
       else await axios.post(`${API}/transport/vehicles`, payload);
-      toast.success(vEditId ? "Vehicle update ho gaya" : "Vehicle jud gaya");
+      toast.success(vEditId ? "Vehicle updated" : "Vehicle added");
       setVForm(null); loadAll();
-    } catch (e: any) { toast.error(errMsg(e, "Vehicle save nahi hua")); }
+    } catch (e: any) { toast.error(errMsg(e, "Could not save vehicle")); }
   };
   const deleteVehicle = async (v: Vehicle) => {
-    if (seatsUsed(v.id) > 0) { toast.error(`Is vehicle me ${seatsUsed(v.id)} student hain — pehle unka vehicle badlein`); return; }
-    if (!window.confirm(`${v.vehicleNo} delete karein?`)) return;
-    try { await axios.delete(`${API}/transport/vehicles/${v.id}`); toast.success("Vehicle delete hua"); loadAll(); }
-    catch (e: any) { toast.error(errMsg(e, "Delete nahi hua")); }
+    if (seatsUsed(v.id) > 0) { toast.error(`${seatsUsed(v.id)} students are on this vehicle — change their vehicle first`); return; }
+    if (!window.confirm(`Delete ${v.vehicleNo}?`)) return;
+    try { await axios.delete(`${API}/transport/vehicles/${v.id}`); toast.success("Vehicle deleted"); loadAll(); }
+    catch (e: any) { toast.error(errMsg(e, "Could not delete")); }
   };
 
   // ═════ ROUTE FORM (with stops) ═════
@@ -165,7 +165,7 @@ export default function TransportDashboard() {
   const setStop = (i: number, k: keyof Stop, val: string) => setRForm((f: any) => ({ ...f, stops: f.stops.map((s: Stop, j: number) => (j === i ? { ...s, [k]: val } : s)) }));
   const saveRoute = async () => {
     const f = rForm;
-    if (!f.name.trim() || !f.startLocation.trim()) { toast.error("Route ka naam aur Start location zaroori hai"); return; }
+    if (!f.name.trim() || !f.startLocation.trim()) { toast.error("Route name and start location are required"); return; }
     const stops: Stop[] = f.stops.filter((s: Stop) => s.name.trim()).map((s: Stop, i: number) => ({ ...s, name: s.name.trim(), sequence: i + 1 }));
     const payload = {
       name: f.name.trim(), code: (f.code || f.name).trim().toUpperCase().replace(/\s+/g, "-").slice(0, 12),
@@ -187,18 +187,18 @@ export default function TransportDashboard() {
           else await axios.post(`${API}/transport/stops/${rEdit.id}`, body);
         }
         if (rEdit.monthlyFee !== payload.monthlyFee && routeStudents(rEdit.id) > 0) {
-          toast("Route ki fee badli hai. Pehle se jude students ki fee nahi badli — unke liye Edit karke nayi fee daalein.", { icon: "ℹ️", duration: 6000 });
+          toast("Route fee changed. Fee of students already on this route did not change — Edit them to set the new fee.", { icon: "ℹ️", duration: 6000 });
         }
       }
-      toast.success(rEdit ? "Route update ho gaya" : "Route ban gaya");
+      toast.success(rEdit ? "Route updated" : "Route created");
       setRForm(null); loadAll();
-    } catch (e: any) { toast.error(errMsg(e, "Route save nahi hua")); }
+    } catch (e: any) { toast.error(errMsg(e, "Could not save route")); }
   };
   const deleteRoute = async (r: RouteRec) => {
-    if (routeStudents(r.id) > 0) { toast.error(`Is route par ${routeStudents(r.id)} student hain — pehle unka route badlein`); return; }
-    if (!window.confirm(`Route "${r.name}" delete karein?`)) return;
-    try { await axios.delete(`${API}/transport/routes/${r.id}`); toast.success("Route delete hua"); loadAll(); }
-    catch (e: any) { toast.error(errMsg(e, "Delete nahi hua")); }
+    if (routeStudents(r.id) > 0) { toast.error(`${routeStudents(r.id)} students are on this route — change their route first`); return; }
+    if (!window.confirm(`Delete route "${r.name}"?`)) return;
+    try { await axios.delete(`${API}/transport/routes/${r.id}`); toast.success("Route deleted"); loadAll(); }
+    catch (e: any) { toast.error(errMsg(e, "Could not delete")); }
   };
 
   // ═════ STUDENT ASSIGNMENT ═════
@@ -218,20 +218,20 @@ export default function TransportDashboard() {
   };
   const searchStudents = async () => {
     const q = stuQuery.trim();
-    if (!q) { toast.error("Naam ya SR No likhein"); return; }
+    if (!q) { toast.error("Type name or SR No"); return; }
     setStuLoading(true);
     try {
       const body = /^\d+$/.test(q) ? { srNo: q, limit: 30 } : { name: q, limit: 30 };
       const res = await axios.post(`${API}/fees/collection/search-advanced`, body);
       const hits: StudentHit[] = res.data?.results || [];
       setStuHits(hits);
-      if (!hits.length) toast.error("Koi student nahi mila");
-    } catch (e: any) { toast.error(errMsg(e, "Search nahi hua")); }
+      if (!hits.length) toast.error("No student found");
+    } catch (e: any) { toast.error(errMsg(e, "Search failed")); }
     finally { setStuLoading(false); }
   };
   const pickStudent = (s: StudentHit) => {
     const already = active.find((a) => a.studentId === s.studentId);
-    if (already) { toast.error(`${s.name} ko pehle se ${already.route?.name || "route"} mila hai — list me Edit karein`); return; }
+    if (already) { toast.error(`${s.name} already has ${already.route?.name || "a route"} — edit it in the list`); return; }
     setAForm((f: any) => ({ ...f, studentId: s.studentId, studentName: s.name, classInfo: `${s.className}${s.sectionName ? " " + s.sectionName : ""}`.trim() }));
     setStuHits([]);
   };
@@ -242,12 +242,12 @@ export default function TransportDashboard() {
   };
   const saveAssign = async () => {
     const f = aForm;
-    if (!f.studentId) { toast.error("Pehle student chunein"); return; }
-    if (!f.routeId || !f.vehicleId) { toast.error("Route aur Vehicle chunein"); return; }
+    if (!f.studentId) { toast.error("Select a student first"); return; }
+    if (!f.routeId || !f.vehicleId) { toast.error("Select route and vehicle"); return; }
     const v = vehicles.find((x) => x.id === f.vehicleId);
     const used = seatsUsed(f.vehicleId) - (aEdit && aEdit.vehicleId === f.vehicleId ? 1 : 0);
-    if (v && used >= v.capacity && !window.confirm(`${v.vehicleNo} full hai (${used}/${v.capacity}). Phir bhi jodna hai?`)) return;
-    if (f.endDate && f.endDate < f.startDate) { toast.error("End date, Start date se pehle nahi ho sakti"); return; }
+    if (v && used >= v.capacity && !window.confirm(`${v.vehicleNo} is full (${used}/${v.capacity}). Add anyway?`)) return;
+    if (f.endDate && f.endDate < f.startDate) { toast.error("End date cannot be before start date"); return; }
     setSaving(true);
     try {
       const payload = { ...f, stopId: f.stopId || null, endDate: f.endDate || null, monthlyFee: parseFloat(f.monthlyFee) || 0 };
@@ -255,11 +255,11 @@ export default function TransportDashboard() {
         ? await axios.put(`${API}/transport/assignments/${aEdit.id}`, payload)
         : await axios.post(`${API}/transport/assignments`, payload);
       const sync = res.data?.data?.feeSync;
-      toast.success(aEdit ? "Transport update ho gaya" : "Student ko transport mil gaya");
+      toast.success(aEdit ? "Transport updated" : "Transport given to student");
       if (sync?.message) (sync.success === false ? toast.error : toast.success)(`Fee: ${sync.message}`, { duration: 6000 });
       setAForm(null); loadAll();
       if (!aEdit && params.get("back") === "1") navigate(-1);
-    } catch (e: any) { toast.error(errMsg(e, "Save nahi hua")); }
+    } catch (e: any) { toast.error(errMsg(e, "Could not save")); }
     finally { setSaving(false); }
   };
 
@@ -351,21 +351,21 @@ export default function TransportDashboard() {
     else setBPick(new Set(failed.map((x) => list.find((s) => s.name === x.name)?.studentId).filter(Boolean) as string[]));
   };
   const stopTransport = async (a: Assignment) => {
-    if (!window.confirm(`${a.studentName} ka transport aaj se band karein?\nAaj tak ke mahino ki transport fee rahegi, aage ke unpaid mahino se hat jayegi.`)) return;
+    if (!window.confirm(`Stop transport of ${a.studentName} from today?\nTransport fee till this month stays; it will be removed from future unpaid months.`)) return;
     try {
       const res = await axios.delete(`${API}/transport/assignments/${a.id}`);
-      toast.success("Transport band kiya");
+      toast.success("Transport stopped");
       const sync = res.data?.data?.feeSync;
       if (sync?.message) toast(`Fee: ${sync.message}`, { duration: 6000 });
       loadAll();
-    } catch (e: any) { toast.error(errMsg(e, "Band nahi hua")); }
+    } catch (e: any) { toast.error(errMsg(e, "Could not stop transport")); }
   };
   const resync = async (a: Assignment) => {
     try {
       const res = await axios.post(`${API}/transport/assignments/${a.id}/sync-fee`);
       const d = res.data?.data;
-      (d?.success === false ? toast.error : toast.success)(d?.message || "Fee sync ho gayi", { duration: 6000 });
-    } catch (e: any) { toast.error(errMsg(e, "Fee sync nahi hui")); }
+      (d?.success === false ? toast.error : toast.success)(d?.message || "Fee synced", { duration: 6000 });
+    } catch (e: any) { toast.error(errMsg(e, "Could not sync fee")); }
   };
 
   // Fee status popup
@@ -374,7 +374,7 @@ export default function TransportDashboard() {
     try {
       const res = await axios.get(`${API}/transport/assignments/${a.id}/fee-status`);
       setFeeView({ a, data: res.data?.data });
-    } catch (e: any) { toast.error(errMsg(e, "Fee status nahi mila")); }
+    } catch (e: any) { toast.error(errMsg(e, "Could not load fee status")); }
   };
 
   // Assignment list filters
@@ -401,13 +401,13 @@ export default function TransportDashboard() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2"><Bus className="w-5 h-5 text-amber-600" /> Transport</h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400">Student ko route dete hi uski transport fee Fee Collection me har mahine 🚌 ke saath jud jaati hai</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">When you give a route to a student, the transport fee is added to their Fee Collection every month 🚌</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button onClick={loadAll} className={btnGhost}><RefreshCw className="w-4 h-4" /> Refresh</button>
           <button onClick={() => navigate("/transport/tracking")} className={btnGhost}><MapPin className="w-4 h-4" /> Live Tracking</button>
           <button onClick={() => { setTab("assignments"); openBulk(); }} className={btnGhost} title="Assign many students of a class/section to one route at once"><UsersRound className="w-4 h-4" /> Bulk (route-wise)</button>
-          <button onClick={() => { setTab("assignments"); openAssign(); }} className={btnPrimary}><Plus className="w-4 h-4" /> Student ko Transport dein</button>
+          <button onClick={() => { setTab("assignments"); openAssign(); }} className={btnPrimary}><Plus className="w-4 h-4" /> Give Transport to Student</button>
         </div>
       </div>
 
@@ -445,20 +445,20 @@ export default function TransportDashboard() {
       {!loading && tab === "assignments" && (
         <div className={panelCls}>
           <div className="flex flex-wrap items-end gap-2 p-3 border-b border-gray-200 dark:border-slate-700">
-            <div className="flex-1 min-w-[180px]"><label className={labelCls}>Student / Class</label><input className={inputCls} value={fSearch} onChange={(e) => setFSearch(e.target.value)} placeholder="Naam ya class likhein" /></div>
+            <div className="flex-1 min-w-[180px]"><label className={labelCls}>Student / Class</label><input className={inputCls} value={fSearch} onChange={(e) => setFSearch(e.target.value)} placeholder="Type name or class" /></div>
             <div className="w-44"><label className={labelCls}>Route</label>
-              <select className={inputCls} value={fRoute} onChange={(e) => setFRoute(e.target.value)}><option value="">Sabhi routes</option>{routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
+              <select className={inputCls} value={fRoute} onChange={(e) => setFRoute(e.target.value)}><option value="">All routes</option>{routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
             <div className="w-36"><label className={labelCls}>Status</label>
-              <select className={inputCls} value={fStatus} onChange={(e) => setFStatus(e.target.value)}><option value="ACTIVE">Chalu</option><option value="INACTIVE">Band</option><option value="">Sabhi</option></select></div>
+              <select className={inputCls} value={fStatus} onChange={(e) => setFStatus(e.target.value)}><option value="ACTIVE">Active</option><option value="INACTIVE">Stopped</option><option value="">All</option></select></div>
             <button onClick={openBulk} className={btnGhost}><UsersRound className="w-4 h-4" /> Bulk assign</button>
-            <button onClick={() => openAssign()} className={btnPrimary}><Plus className="w-4 h-4" /> Student jodein</button>
+            <button onClick={() => openAssign()} className={btnPrimary}><Plus className="w-4 h-4" /> Add Student</button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-xs">
               <thead className="bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 text-left">
                 <tr>
                   <th className="px-2 py-1.5">Student</th><th className="px-2 py-1.5">Route / Stop</th><th className="px-2 py-1.5">Vehicle</th>
-                  <th className="px-2 py-1.5">Type</th><th className="px-2 py-1.5 text-right">Fee / mahina</th><th className="px-2 py-1.5">Kab se – kab tak</th>
+                  <th className="px-2 py-1.5">Type</th><th className="px-2 py-1.5 text-right">Fee / month</th><th className="px-2 py-1.5">From – To</th>
                   <th className="px-2 py-1.5 text-center">Status</th><th className="px-2 py-1.5 text-center">Action</th>
                 </tr>
               </thead>
@@ -466,7 +466,7 @@ export default function TransportDashboard() {
                 {shown.map((a) => (
                   <tr key={a.id} className="border-t border-gray-100 dark:border-slate-700">
                     <td className="px-2 py-1.5"><span className="font-semibold">{a.studentName}</span><span className="block text-[10px] text-gray-500">{a.classInfo}</span></td>
-                    <td className="px-2 py-1.5">{a.route?.name || "—"}<span className="block text-[10px] text-gray-500">{a.stop?.name ? `${a.stop.name} · ${a.stop.pickupTime}` : "Stop nahi chuna"}</span></td>
+                    <td className="px-2 py-1.5">{a.route?.name || "—"}<span className="block text-[10px] text-gray-500">{a.stop?.name ? `${a.stop.name} · ${a.stop.pickupTime}` : "No stop selected"}</span></td>
                     <td className="px-2 py-1.5">{a.vehicle?.vehicleNo || "—"}<span className="block text-[10px] text-gray-500">{a.vehicle?.driverName} {a.vehicle?.driverPhone}</span></td>
                     <td className="px-2 py-1.5">{typeLabel[a.assignmentType] || a.assignmentType}</td>
                     <td className="px-2 py-1.5 text-right font-semibold">{rupee(a.monthlyFee)}</td>
@@ -474,15 +474,15 @@ export default function TransportDashboard() {
                     <td className="px-2 py-1.5 text-center"><span className={`inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold ${a.status === "ACTIVE" ? "bg-green-100 text-green-700" : "bg-gray-200 text-gray-600"}`}>{a.status === "ACTIVE" ? "CHALU" : "BAND"}</span></td>
                     <td className="px-2 py-1.5">
                       <div className="flex flex-wrap justify-center gap-1">
-                        <button onClick={() => openFeeStatus(a)} className="px-2 py-0.5 rounded bg-sky-600 text-white text-[11px] font-semibold" title="Fee me kis mahine kitna juda">🚌 Fee</button>
+                        <button onClick={() => openFeeStatus(a)} className="px-2 py-0.5 rounded bg-sky-600 text-white text-[11px] font-semibold" title="Transport fee added in each month">🚌 Fee</button>
                         {a.status === "ACTIVE" && <button onClick={() => openAssign(a)} className="p-1 rounded border border-gray-300 dark:border-slate-600" title="Edit"><Pencil className="w-3.5 h-3.5" /></button>}
-                        <button onClick={() => resync(a)} className="p-1 rounded border border-gray-300 dark:border-slate-600" title="Fee dobara milayein"><RefreshCw className="w-3.5 h-3.5" /></button>
-                        {a.status === "ACTIVE" && <button onClick={() => stopTransport(a)} className="px-2 py-0.5 rounded bg-red-600 text-white text-[11px] font-semibold" title="Transport band karein">Band</button>}
+                        <button onClick={() => resync(a)} className="p-1 rounded border border-gray-300 dark:border-slate-600" title="Re-sync fee"><RefreshCw className="w-3.5 h-3.5" /></button>
+                        {a.status === "ACTIVE" && <button onClick={() => stopTransport(a)} className="px-2 py-0.5 rounded bg-red-600 text-white text-[11px] font-semibold" title="Stop transport">Stop</button>}
                       </div>
                     </td>
                   </tr>
                 ))}
-                {shown.length === 0 && <tr><td colSpan={8} className="px-2 py-6 text-center text-gray-500">Koi record nahi. "Student jodein" dabakar transport dein.</td></tr>}
+                {shown.length === 0 && <tr><td colSpan={8} className="px-2 py-6 text-center text-gray-500">No records. Press "Add Student" to give transport.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -492,7 +492,7 @@ export default function TransportDashboard() {
       {/* ═════ ROUTES ═════ */}
       {!loading && tab === "routes" && (
         <div className="space-y-2">
-          <div className="flex justify-end"><button onClick={() => openRoute()} className={btnPrimary}><Plus className="w-4 h-4" /> Naya Route</button></div>
+          <div className="flex justify-end"><button onClick={() => openRoute()} className={btnPrimary}><Plus className="w-4 h-4" /> New Route</button></div>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {routes.map((r) => (
               <div key={r.id} className={`${panelCls} p-3`}>
@@ -504,12 +504,12 @@ export default function TransportDashboard() {
                   <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${r.status === "ACTIVE" ? "bg-green-100 text-green-700" : "bg-gray-200 text-gray-600"}`}>{r.status}</span>
                 </div>
                 <div className="mt-2 flex items-center justify-between text-sm">
-                  <span className="font-bold text-amber-700 dark:text-amber-400">{rupee(r.monthlyFee)} / mahina</span>
+                  <span className="font-bold text-amber-700 dark:text-amber-400">{rupee(r.monthlyFee)} / month</span>
                   <span className="text-xs text-gray-600 dark:text-gray-300">{routeStudents(r.id)} students</span>
                 </div>
                 <ol className="mt-2 text-xs text-gray-700 dark:text-gray-200 space-y-0.5 max-h-32 overflow-auto">
                   {(r.stops || []).map((s, i) => <li key={s.id || i} className="flex justify-between"><span>{i + 1}. {s.name}</span><span className="text-gray-500">↑{s.pickupTime} ↓{s.dropTime}</span></li>)}
-                  {!r.stops?.length && <li className="text-gray-400">Koi stop nahi</li>}
+                  {!r.stops?.length && <li className="text-gray-400">No stops</li>}
                 </ol>
                 <div className="mt-2 flex gap-2">
                   <button onClick={() => openRoute(r)} className={btnGhost}><Pencil className="w-3.5 h-3.5" /> Edit</button>
@@ -517,7 +517,7 @@ export default function TransportDashboard() {
                 </div>
               </div>
             ))}
-            {routes.length === 0 && <div className={`${panelCls} p-6 text-center text-sm text-gray-500 md:col-span-2 xl:col-span-3`}>Abhi koi route nahi. "Naya Route" dabayein.</div>}
+            {routes.length === 0 && <div className={`${panelCls} p-6 text-center text-sm text-gray-500 md:col-span-2 xl:col-span-3`}>No route yet. Press "New Route".</div>}
           </div>
         </div>
       )}
@@ -525,11 +525,11 @@ export default function TransportDashboard() {
       {/* ═════ VEHICLES ═════ */}
       {!loading && tab === "vehicles" && (
         <div className={panelCls}>
-          <div className="flex justify-end p-3 border-b border-gray-200 dark:border-slate-700"><button onClick={() => openVehicle()} className={btnPrimary}><Plus className="w-4 h-4" /> Vehicle jodein</button></div>
+          <div className="flex justify-end p-3 border-b border-gray-200 dark:border-slate-700"><button onClick={() => openVehicle()} className={btnPrimary}><Plus className="w-4 h-4" /> Add Vehicle</button></div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] text-xs">
               <thead className="bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 text-left">
-                <tr><th className="px-2 py-1.5">Vehicle</th><th className="px-2 py-1.5">Driver</th><th className="px-2 py-1.5">Seats bhare</th><th className="px-2 py-1.5">Insurance</th><th className="px-2 py-1.5">Fitness</th><th className="px-2 py-1.5">Permit</th><th className="px-2 py-1.5 text-center">Status</th><th className="px-2 py-1.5 text-center">Action</th></tr>
+                <tr><th className="px-2 py-1.5">Vehicle</th><th className="px-2 py-1.5">Driver</th><th className="px-2 py-1.5">Seats filled</th><th className="px-2 py-1.5">Insurance</th><th className="px-2 py-1.5">Fitness</th><th className="px-2 py-1.5">Permit</th><th className="px-2 py-1.5 text-center">Status</th><th className="px-2 py-1.5 text-center">Action</th></tr>
               </thead>
               <tbody className="text-gray-900 dark:text-gray-100">
                 {vehicles.map((v) => {
@@ -555,7 +555,7 @@ export default function TransportDashboard() {
                     </tr>
                   );
                 })}
-                {vehicles.length === 0 && <tr><td colSpan={8} className="px-2 py-6 text-center text-gray-500">Abhi koi vehicle nahi.</td></tr>}
+                {vehicles.length === 0 && <tr><td colSpan={8} className="px-2 py-6 text-center text-gray-500">No vehicle yet.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -666,7 +666,7 @@ export default function TransportDashboard() {
 
       {/* ═════ MODAL: ASSIGN ═════ */}
       {aForm && (
-        <Modal title={aEdit ? `Transport Edit — ${aEdit.studentName}` : "Student ko Transport dein"} onClose={() => setAForm(null)} wide>
+        <Modal title={aEdit ? `Transport Edit — ${aEdit.studentName}` : "Give Transport to Student"} onClose={() => setAForm(null)} wide>
           <div className="space-y-3">
             {/* Step 1: student */}
             <div>
@@ -674,12 +674,12 @@ export default function TransportDashboard() {
               {aForm.studentId ? (
                 <div className="flex items-center justify-between bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900/60 rounded px-3 py-2 text-sm">
                   <span><strong>{aForm.studentName}</strong> <span className="text-gray-500">{aForm.classInfo}</span></span>
-                  {!aEdit && <button onClick={() => setAForm((f: any) => ({ ...f, studentId: "", studentName: "", classInfo: "" }))} className="text-xs text-red-600 font-semibold">Badlein</button>}
+                  {!aEdit && <button onClick={() => setAForm((f: any) => ({ ...f, studentId: "", studentName: "", classInfo: "" }))} className="text-xs text-red-600 font-semibold">Change</button>}
                 </div>
               ) : (
                 <div>
                   <div className="flex gap-2">
-                    <input className={inputCls} value={stuQuery} onChange={(e) => setStuQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && searchStudents()} placeholder="Student ka naam ya SR No likhkar Enter dabayein" autoFocus />
+                    <input className={inputCls} value={stuQuery} onChange={(e) => setStuQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && searchStudents()} placeholder="Type student name or SR No and press Enter" autoFocus />
                     <button onClick={searchStudents} disabled={stuLoading} className={btnPrimary}><Search className="w-4 h-4" /> {stuLoading ? "..." : "Khojein"}</button>
                   </div>
                   {stuHits.length > 0 && (
@@ -697,24 +697,24 @@ export default function TransportDashboard() {
 
             {/* Step 2: route */}
             <div>
-              <p className="text-xs font-bold text-gray-700 dark:text-gray-200 mb-1">2. Route, Stop aur Vehicle</p>
+              <p className="text-xs font-bold text-gray-700 dark:text-gray-200 mb-1">2. Route, Stop and Vehicle</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div><label className={labelCls}>Route *</label>
                   <select className={inputCls} value={aForm.routeId} onChange={(e) => onRouteChange(e.target.value)}>
-                    <option value="">— Route chunein —</option>
+                    <option value="">— Select route —</option>
                     {routes.filter((r) => r.status === "ACTIVE" || r.id === aForm.routeId).map((r) => <option key={r.id} value={r.id}>{r.name} ({rupee(r.monthlyFee)})</option>)}
                   </select></div>
                 <div><label className={labelCls}>Stop</label>
                   <select className={inputCls} value={aForm.stopId} onChange={(e) => setAForm((f: any) => ({ ...f, stopId: e.target.value }))} disabled={!aRoute}>
-                    <option value="">— Stop chunein —</option>
+                    <option value="">— Select stop —</option>
                     {(aRoute?.stops || []).map((s) => <option key={s.id} value={s.id}>{s.name} (↑{s.pickupTime})</option>)}
                   </select></div>
                 <div><label className={labelCls}>Vehicle *</label>
                   <select className={inputCls} value={aForm.vehicleId} onChange={(e) => setAForm((f: any) => ({ ...f, vehicleId: e.target.value }))}>
-                    <option value="">— Vehicle chunein —</option>
+                    <option value="">— Select vehicle —</option>
                     {vehicles.filter((v) => v.status !== "INACTIVE" || v.id === aForm.vehicleId).map((v) => {
                       const left = v.capacity - seatsUsed(v.id);
-                      return <option key={v.id} value={v.id}>{v.vehicleNo} · {left > 0 ? `${left} seat khali` : "FULL"}</option>;
+                      return <option key={v.id} value={v.id}>{v.vehicleNo} · {left > 0 ? `${left} seats free` : "FULL"}</option>;
                     })}
                   </select></div>
               </div>
@@ -729,26 +729,26 @@ export default function TransportDashboard() {
 
             {/* Step 3: fee */}
             <div>
-              <p className="text-xs font-bold text-gray-700 dark:text-gray-200 mb-1">3. Fee aur samay</p>
+              <p className="text-xs font-bold text-gray-700 dark:text-gray-200 mb-1">3. Fee and duration</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div><label className={labelCls}>Monthly fee (₹) — route se apne aap</label><input type="number" min={0} className={inputCls} value={aForm.monthlyFee} onChange={(e) => setAForm((f: any) => ({ ...f, monthlyFee: e.target.value }))} /></div>
-                <div><label className={labelCls}>Kis mahine se *</label><input type="date" className={inputCls} value={aForm.startDate} onChange={(e) => setAForm((f: any) => ({ ...f, startDate: e.target.value }))} /></div>
-                <div><label className={labelCls}>Kis mahine tak (khali = session end)</label><input type="date" className={inputCls} value={aForm.endDate} onChange={(e) => setAForm((f: any) => ({ ...f, endDate: e.target.value }))} /></div>
+                <div><label className={labelCls}>Monthly fee (₹) — auto from route</label><input type="number" min={0} className={inputCls} value={aForm.monthlyFee} onChange={(e) => setAForm((f: any) => ({ ...f, monthlyFee: e.target.value }))} /></div>
+                <div><label className={labelCls}>From month *</label><input type="date" className={inputCls} value={aForm.startDate} onChange={(e) => setAForm((f: any) => ({ ...f, startDate: e.target.value }))} /></div>
+                <div><label className={labelCls}>To month (blank = session end)</label><input type="date" className={inputCls} value={aForm.endDate} onChange={(e) => setAForm((f: any) => ({ ...f, endDate: e.target.value }))} /></div>
               </div>
             </div>
 
             {/* Preview */}
             {aForm.studentId && aForm.routeId && (
               <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-900/60 rounded p-3 text-sm text-amber-900 dark:text-amber-200">
-                🚌 <strong>Fee Collection me:</strong> {aForm.studentName} ki har mahine ki fee me <strong>Transport Fee ({aRoute?.name}) {rupee(parseFloat(aForm.monthlyFee) || 0)}</strong> judegi —
-                {" "}<strong>{monthName(aForm.startDate)}</strong> se <strong>{aForm.endDate ? monthName(aForm.endDate) : "session end"}</strong> tak.
-                <span className="block text-xs mt-1 text-amber-800/80 dark:text-amber-300/80">Paid ho chuke mahine nahi badlenge. Concession Fee Collection me dein.</span>
+                🚌 <strong>In Fee Collection:</strong> every month's fee of {aForm.studentName} will include <strong>Transport Fee ({aRoute?.name}) {rupee(parseFloat(aForm.monthlyFee) || 0)}</strong> —
+                {" "}from <strong>{monthName(aForm.startDate)}</strong> to <strong>{aForm.endDate ? monthName(aForm.endDate) : "session end"}</strong>.
+                <span className="block text-xs mt-1 text-amber-800/80 dark:text-amber-300/80">Already paid months will not change. Give concession in Fee Collection.</span>
               </div>
             )}
 
             <div className="flex justify-end gap-2 pt-1">
               <button onClick={() => setAForm(null)} className={btnGhost}>Cancel</button>
-              <button onClick={saveAssign} disabled={saving} className={btnPrimary}>{saving ? "Saving..." : aEdit ? "Update karein" : "Transport dein"}</button>
+              <button onClick={saveAssign} disabled={saving} className={btnPrimary}>{saving ? "Saving..." : aEdit ? "Update" : "Give Transport"}</button>
             </div>
           </div>
         </Modal>
@@ -758,14 +758,14 @@ export default function TransportDashboard() {
       {feeView && (
         <Modal title={`🚌 Transport fee — ${feeView.a.studentName}`} onClose={() => setFeeView(null)}>
           {!feeView.data?.enrollmentId ? (
-            <p className="text-sm text-gray-600">Is student ka enrollment nahi mila.</p>
+            <p className="text-sm text-gray-600">Enrollment of this student was not found.</p>
           ) : feeView.data.months.length === 0 ? (
-            <p className="text-sm text-gray-600">Abhi is student ko fee assign nahi hai. Fee assign karte hi transport fee apne aap jud jayegi.</p>
+            <p className="text-sm text-gray-600">No fee is assigned to this student yet. Transport fee will be added automatically once fee is assigned.</p>
           ) : (
             <>
               <div className="max-h-80 overflow-auto border border-gray-200 dark:border-slate-700 rounded">
                 <table className="w-full text-xs">
-                  <thead className="sticky top-0 bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300"><tr><th className="text-left px-2 py-1">Mahina</th><th className="text-right px-2 py-1">Transport</th><th className="text-right px-2 py-1">Kul fee</th><th className="text-right px-2 py-1">Baki</th><th className="text-center px-2 py-1">Status</th></tr></thead>
+                  <thead className="sticky top-0 bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300"><tr><th className="text-left px-2 py-1">Month</th><th className="text-right px-2 py-1">Transport</th><th className="text-right px-2 py-1">Total fee</th><th className="text-right px-2 py-1">Balance</th><th className="text-center px-2 py-1">Status</th></tr></thead>
                   <tbody className="text-gray-900 dark:text-gray-100">
                     {feeView.data.months.map((m: any) => (
                       <tr key={m.studentFeeId} className="border-t border-gray-100 dark:border-slate-700">
@@ -780,8 +780,8 @@ export default function TransportDashboard() {
                 </table>
               </div>
               <div className="mt-2 flex items-center justify-between">
-                <span className="text-sm">Kul transport fee: <strong>{rupee(feeView.data.totalTransport)}</strong></span>
-                <button onClick={() => navigate(`/fees/collection?enr=${feeView.data.enrollmentId}`)} className={btnPrimary}>Fee Collection kholein</button>
+                <span className="text-sm">Total transport fee: <strong>{rupee(feeView.data.totalTransport)}</strong></span>
+                <button onClick={() => navigate(`/fees/collection?enr=${feeView.data.enrollmentId}`)} className={btnPrimary}>Open Fee Collection</button>
               </div>
             </>
           )}
@@ -790,33 +790,33 @@ export default function TransportDashboard() {
 
       {/* ═════ MODAL: ROUTE ═════ */}
       {rForm && (
-        <Modal title={rEdit ? `Route Edit — ${rEdit.name}` : "Naya Route"} onClose={() => setRForm(null)} wide>
+        <Modal title={rEdit ? `Route Edit — ${rEdit.name}` : "New Route"} onClose={() => setRForm(null)} wide>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div className="sm:col-span-2"><label className={labelCls}>Route ka naam *</label><input className={inputCls} value={rForm.name} onChange={(e) => setRForm({ ...rForm, name: e.target.value })} placeholder="jaise: Civil Lines Route" /></div>
+            <div className="sm:col-span-2"><label className={labelCls}>Route name *</label><input className={inputCls} value={rForm.name} onChange={(e) => setRForm({ ...rForm, name: e.target.value })} placeholder="e.g. Civil Lines Route" /></div>
             <div><label className={labelCls}>Code</label><input className={inputCls} value={rForm.code} onChange={(e) => setRForm({ ...rForm, code: e.target.value })} placeholder="R-1" /></div>
-            <div><label className={labelCls}>Kahan se *</label><input className={inputCls} value={rForm.startLocation} onChange={(e) => setRForm({ ...rForm, startLocation: e.target.value })} /></div>
-            <div><label className={labelCls}>Kahan tak</label><input className={inputCls} value={rForm.endLocation} onChange={(e) => setRForm({ ...rForm, endLocation: e.target.value })} /></div>
+            <div><label className={labelCls}>From *</label><input className={inputCls} value={rForm.startLocation} onChange={(e) => setRForm({ ...rForm, startLocation: e.target.value })} /></div>
+            <div><label className={labelCls}>To</label><input className={inputCls} value={rForm.endLocation} onChange={(e) => setRForm({ ...rForm, endLocation: e.target.value })} /></div>
             <div><label className={labelCls}>Monthly fee (₹) *</label><input type="number" min={0} className={inputCls} value={rForm.monthlyFee} onChange={(e) => setRForm({ ...rForm, monthlyFee: e.target.value })} /></div>
-            <div><label className={labelCls}>Doori (km)</label><input type="number" min={0} className={inputCls} value={rForm.distance} onChange={(e) => setRForm({ ...rForm, distance: e.target.value })} /></div>
-            <div><label className={labelCls}>Samay (minute)</label><input type="number" min={0} className={inputCls} value={rForm.estimatedTime} onChange={(e) => setRForm({ ...rForm, estimatedTime: e.target.value })} /></div>
+            <div><label className={labelCls}>Distance (km)</label><input type="number" min={0} className={inputCls} value={rForm.distance} onChange={(e) => setRForm({ ...rForm, distance: e.target.value })} /></div>
+            <div><label className={labelCls}>Time (minutes)</label><input type="number" min={0} className={inputCls} value={rForm.estimatedTime} onChange={(e) => setRForm({ ...rForm, estimatedTime: e.target.value })} /></div>
             <div><label className={labelCls}>Status</label><select className={inputCls} value={rForm.status} onChange={(e) => setRForm({ ...rForm, status: e.target.value })}><option value="ACTIVE">ACTIVE</option><option value="INACTIVE">INACTIVE</option></select></div>
           </div>
           <div className="mt-3">
             <div className="flex items-center justify-between mb-1">
-              <p className="text-xs font-bold text-gray-700 dark:text-gray-200">Stops (kram se)</p>
-              <button onClick={() => setRForm({ ...rForm, stops: [...rForm.stops, { name: "", pickupTime: "07:30", dropTime: "14:00" }] })} className="text-xs font-semibold text-amber-700">+ Stop jodein</button>
+              <p className="text-xs font-bold text-gray-700 dark:text-gray-200">Stops (in order)</p>
+              <button onClick={() => setRForm({ ...rForm, stops: [...rForm.stops, { name: "", pickupTime: "07:30", dropTime: "14:00" }] })} className="text-xs font-semibold text-amber-700">+ Add Stop</button>
             </div>
             <div className="space-y-1.5">
               {rForm.stops.map((s: Stop, i: number) => (
                 <div key={s.id || `n${i}`} className="grid grid-cols-[24px_1fr_96px_96px_28px] gap-1.5 items-center">
                   <span className="text-xs text-gray-500 text-center">{i + 1}</span>
-                  <input className={inputCls} value={s.name} onChange={(e) => setStop(i, "name", e.target.value)} placeholder="Stop ka naam" />
+                  <input className={inputCls} value={s.name} onChange={(e) => setStop(i, "name", e.target.value)} placeholder="Stop name" />
                   <input type="time" className={inputCls} value={s.pickupTime} onChange={(e) => setStop(i, "pickupTime", e.target.value)} title="Pickup time" />
                   <input type="time" className={inputCls} value={s.dropTime} onChange={(e) => setStop(i, "dropTime", e.target.value)} title="Drop time" />
-                  <button onClick={() => setRForm({ ...rForm, stops: rForm.stops.filter((_: Stop, j: number) => j !== i) })} className="p-1 text-red-600" title="Hatayein"><Trash2 className="w-3.5 h-3.5" /></button>
+                  <button onClick={() => setRForm({ ...rForm, stops: rForm.stops.filter((_: Stop, j: number) => j !== i) })} className="p-1 text-red-600" title="Remove"><Trash2 className="w-3.5 h-3.5" /></button>
                 </div>
               ))}
-              {rForm.stops.length === 0 && <p className="text-xs text-gray-400">Koi stop nahi</p>}
+              {rForm.stops.length === 0 && <p className="text-xs text-gray-400">No stops</p>}
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-3">
@@ -828,12 +828,12 @@ export default function TransportDashboard() {
 
       {/* ═════ MODAL: VEHICLE ═════ */}
       {vForm && (
-        <Modal title={vEditId ? `Vehicle Edit — ${vForm.vehicleNo}` : "Vehicle jodein"} onClose={() => setVForm(null)} wide>
+        <Modal title={vEditId ? `Vehicle Edit — ${vForm.vehicleNo}` : "Add Vehicle"} onClose={() => setVForm(null)} wide>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div><label className={labelCls}>Vehicle No *</label><input className={inputCls} value={vForm.vehicleNo} onChange={(e) => setVForm({ ...vForm, vehicleNo: e.target.value })} placeholder="UP32 AB 1234" /></div>
             <div><label className={labelCls}>Type</label><select className={inputCls} value={vForm.type} onChange={(e) => setVForm({ ...vForm, type: e.target.value })}><option value="BUS">Bus</option><option value="VAN">Van</option><option value="AUTO">Auto</option></select></div>
             <div><label className={labelCls}>Seats *</label><input type="number" min={1} className={inputCls} value={vForm.capacity} onChange={(e) => setVForm({ ...vForm, capacity: e.target.value })} /></div>
-            <div><label className={labelCls}>Driver ka naam *</label><input className={inputCls} value={vForm.driverName} onChange={(e) => setVForm({ ...vForm, driverName: e.target.value })} /></div>
+            <div><label className={labelCls}>Driver name *</label><input className={inputCls} value={vForm.driverName} onChange={(e) => setVForm({ ...vForm, driverName: e.target.value })} /></div>
             <div><label className={labelCls}>Driver phone *</label><input className={inputCls} value={vForm.driverPhone} onChange={(e) => setVForm({ ...vForm, driverPhone: e.target.value })} /></div>
             <div><label className={labelCls}>Driving License</label><input className={inputCls} value={vForm.driverLicense} onChange={(e) => setVForm({ ...vForm, driverLicense: e.target.value })} /></div>
             <div><label className={labelCls}>Conductor</label><input className={inputCls} value={vForm.conductorName} onChange={(e) => setVForm({ ...vForm, conductorName: e.target.value })} /></div>

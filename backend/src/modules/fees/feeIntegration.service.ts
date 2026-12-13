@@ -426,7 +426,7 @@ export const syncTransportFee = async (params: {
 
   const enrollment = await findTransportEnrollment(studentId, tenantId, params.academicYearId);
   if (!enrollment) {
-    return { ...result, success: false, message: "Student ka enrollment nahi mila — fee me transport nahi juda" };
+    return { ...result, success: false, message: "Student enrollment not found — transport was not added to fee" };
   }
   result.enrollmentId = enrollment.id;
 
@@ -438,7 +438,7 @@ export const syncTransportFee = async (params: {
   });
 
   if (fees.length === 0) {
-    return { ...result, message: "Abhi fee assign nahi hai — fee assign karte hi transport apne aap jud jayega" };
+    return { ...result, message: "No fee assigned yet — transport will be added automatically once fee is assigned" };
   }
 
   const from = params.startDate ? monthStart(new Date(params.startDate)) : null;
@@ -513,13 +513,13 @@ export const syncTransportFee = async (params: {
   }
 
   const parts: string[] = [];
-  if (result.added) parts.push(`${result.added} mahine me joda`);
-  if (result.updated) parts.push(`${result.updated} mahine update`);
-  if (result.removed) parts.push(`${result.removed} mahine se hataya`);
-  if (result.locked) parts.push(`${result.locked} paid/partial mahine nahi badle`);
+  if (result.added) parts.push(`added to ${result.added} month(s)`);
+  if (result.updated) parts.push(`updated in ${result.updated} month(s)`);
+  if (result.removed) parts.push(`removed from ${result.removed} month(s)`);
+  if (result.locked) parts.push(`${result.locked} paid/partial month(s) not changed`);
   result.message = parts.length
-    ? `Transport fee ₹${amount}/mahina: ${parts.join(", ")}`
-    : "Fee pehle se sahi hai — koi badlav nahi";
+    ? `Transport fee ₹${amount}/month: ${parts.join(", ")}`
+    : "Fee is already correct — no change";
   return result;
 };
 

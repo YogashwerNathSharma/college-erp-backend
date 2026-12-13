@@ -29,6 +29,8 @@ import {
   getHostelStudentCountAcademicYear,
 } from "./student-dashboard.academicYear.service";
 
+import prisma from "../../utils/prisma";
+
 const router = Router();
 router.use(authMiddleware, resolveTenant, resolveAcademicYear);
 
@@ -50,6 +52,140 @@ function requireAcademicYearId(req: any): string {
   if (!id) throw new Error("Academic year context is required");
   return id;
 }
+
+// ── NEW: one-screen Student Dashboard (same style as Today Dashboard) ──
+// GET /api/students/overview  → everything the dashboard shows, scoped to tenant + session.
+// Counts are based on ACTIVE enrollments of the selected session (same as Today Dashboard).
+const overviewCache = new Map<string, { data: any; expiry: number }>();
+router.get("/overview", async (req: any, res: Response) => {
+  try {
+    const tenantId = req.tenantId;
+    if (!tenantId) return res.status(403).json({ success: false, message: "Tenant context is missing." });
+    const yearId = resolveAcademicYearId(req);
+    const key = `${tenantId}|${yearId || "all"}`;
+    const hit = overviewCache.get(key);
+    if (!req.query.fresh && hit && hit.expiry > Date.now()) return res.json({ success: true, data: hit.data, _cached: true });
+
+    const IST = 5.5 * 3600000;
+    const nowI = new Date(Date.now() + IST);
+    const monthStart = new Date(Date.UTC(nowI.getUTCFullYear(), nowI.getUTCMonth(), 1) - IST);
+    const ay = yearId ? { academicYearId: yearId } : {};
+    const enrBase: any = { tenantId, isDeleted: false, ...ay };
+
+    const [enrollments, otherEnr, classes, sections, categories, pendingApproval, transportRows, hostelRows] = await Promise.all([
+      prisma.enrollment.findMany({
+        where: { ...enrBase, status: "active" },
+        select: { id: true, studentId: true, classId: true, sectionId: true, rollNumber: true, createdAt: true },
+      }),
+      prisma.enrollment.count({ where: { ...enrBase, status: { not: "active" } } }),
+      prisma.class.findMany({ where: { tenantId, ...ay }, select: { id: true, name: true } }),
+      prisma.section.findMany({ where: { tenantId, ...ay }, select: { id: true, name: true, classId: true, classTeacherId: true } }),
+      prisma.category.findMany({ where: { tenantId }, select: { id: true, name: true } }),
+      prisma.student.count({ where: { tenantId, isDeleted: false, status: "pending" } }),
+      (prisma as any).transportAssignment.findMany({ where: { tenantId, status: "ACTIVE" }, select: { studentId: true } }).catch(() => []),
+      (prisma as any).hostelAllocation.findMany({ where: { tenantId, status: "ACTIVE", ...ay }, select: { studentId: true } }).catch(() => []),
+    ]);
+
+    const ids = [...new Set(enrollments.map((e) => e.studentId))];
+    const students = ids.length
+      ? await prisma.student.findMany({
+          where: { tenantId, id: { in: ids }, isDeleted: false },
+          select: { id: true, firstName: true, lastName: true, admissionNo: true, gender: true, dob: true, categoryId: true, fatherPhone: true, phone: true, photoUrl: true, admissionDate: true },
+        })
+      : [];
+    const stu = new Map<string, any>(students.map((x) => [x.id, x] as [string, any]));
+    const className = new Map<string, string>(classes.map((c) => [c.id, c.name] as [string, string]));
+    const secRow = new Map<string, any>(sections.map((x) => [x.id, x] as [string, any]));
+    const catName = new Map<string, string>(categories.map((c) => [c.id, c.name] as [string, string]));
+    const nameOf = (x: any) => {
+      const f = (x?.firstName || "").trim(); const l = (x?.lastName || "").trim();
+      return f.toLowerCase() === l.toLowerCase() ? f : `${f} ${l}`.trim();
+    };
+    const label = (e: any) => `${className.get(e.classId) || "—"}${secRow.get(e.sectionId)?.name ? " " + secRow.get(e.sectionId).name : ""}`;
+
+    let boys = 0, girls = 0, other = 0, newMonth = 0;
+    const byClass = new Map<string, any>();
+    const byCat = new Map<string, number>();
+    const issues: Record<string, any[]> = { phone: [], photo: [], category: [], roll: [] };
+    const birthdays: any[] = [];
+    const months = new Map<string, number>();
+    const recent: any[] = [];
+    const rows: any[] = [];
+
+    for (const e of enrollments) {
+      const x = stu.get(e.studentId);
+      if (!x) continue;
+      const g = String(x.gender || "").toUpperCase();
+      if (g === "MALE") boys++; else if (g === "FEMALE") girls++; else other++;
+      const cid = e.classId;
+      if (!byClass.has(cid)) byClass.set(cid, { classId: cid, className: className.get(cid) || "—", total: 0, boys: 0, girls: 0, sections: new Map<string, any>() });
+      const c = byClass.get(cid);
+      c.total++; if (g === "MALE") c.boys++; if (g === "FEMALE") c.girls++;
+      if (!c.sections.has(e.sectionId)) c.sections.set(e.sectionId, { sectionId: e.sectionId, name: secRow.get(e.sectionId)?.name || "—", count: 0, hasTeacher: !!secRow.get(e.sectionId)?.classTeacherId });
+      c.sections.get(e.sectionId).count++;
+
+      const cat = x.categoryId ? catName.get(x.categoryId) || "Unknown" : "Not set";
+      byCat.set(cat, (byCat.get(cat) || 0) + 1);
+
+      const item = { id: x.id, name: nameOf(x), admissionNo: x.admissionNo, className: label(e), classId: cid, sectionId: e.sectionId, phone: x.fatherPhone || x.phone || "" };
+      const digits = String(x.fatherPhone || x.phone || "").replace(/\D/g, "");
+      if (digits.length < 10) issues.phone.push(item);
+      if (!x.photoUrl) issues.photo.push(item);
+      if (!x.categoryId) issues.category.push(item);
+      if (!String(e.rollNumber || "").trim()) issues.roll.push(item);
+
+      if (x.dob) {
+        const d = new Date(new Date(x.dob).getTime() + IST);
+        if (d.getUTCDate() === nowI.getUTCDate() && d.getUTCMonth() === nowI.getUTCMonth()) birthdays.push({ ...item, age: nowI.getUTCFullYear() - d.getUTCFullYear() });
+      }
+      const ad = x.admissionDate ? new Date(x.admissionDate) : new Date(e.createdAt);
+      if (ad >= monthStart) newMonth++;
+      const mk = new Date(ad.getTime() + IST).toISOString().slice(0, 7);
+      months.set(mk, (months.get(mk) || 0) + 1);
+      rows.push({ ...item, admissionDate: ad });
+    }
+    rows.sort((a, b) => b.admissionDate.getTime() - a.admissionDate.getTime());
+    recent.push(...rows.slice(0, 15));
+
+    const inSet = new Set(stu.keys());
+    const transport = new Set((transportRows as any[]).map((r) => String(r.studentId)).filter((id) => inSet.has(id))).size;
+    const hostel = new Set((hostelRows as any[]).map((r) => String(r.studentId)).filter((id) => inSet.has(id))).size;
+
+    const classStrength = [...byClass.values()]
+      .map((c) => ({ ...c, sections: [...c.sections.values()].sort((a: any, b: any) => a.name.localeCompare(b.name)) }))
+      .sort((a, b) => a.className.localeCompare(b.className, undefined, { numeric: true }));
+    const emptySections = sections.filter((x) => !classStrength.some((c) => c.sections.some((y: any) => y.sectionId === x.id)) && className.has(x.classId)).length;
+    const noTeacher = sections.filter((x) => !x.classTeacherId && className.has(x.classId)).length;
+
+    // last 6 months of admissions (IST)
+    const trend: any[] = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(Date.UTC(nowI.getUTCFullYear(), nowI.getUTCMonth() - i, 1));
+      const k = d.toISOString().slice(0, 7);
+      trend.push({ month: k, label: d.toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" }), count: months.get(k) || 0 });
+    }
+
+    const LIMIT = 60;
+    const data = {
+      generatedAt: new Date().toISOString(),
+      counts: {
+        active: inSet.size, boys, girls, other, inactive: otherEnr, newThisMonth: newMonth, pendingApproval,
+        transport, hostel, birthdays: birthdays.length, classes: classStrength.length, sections: sections.length, emptySections, sectionsWithoutTeacher: noTeacher,
+      },
+      classStrength,
+      categories: [...byCat.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => (a.name === "Not set" ? 1 : 0) - (b.name === "Not set" ? 1 : 0) || b.count - a.count),
+      issues: Object.fromEntries(Object.entries(issues).map(([k, v]) => [k, { count: v.length, list: v.slice(0, LIMIT) }])),
+      birthdays: birthdays.slice(0, 30),
+      recent,
+      trend,
+    };
+    overviewCache.set(key, { data, expiry: Date.now() + 60000 });
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error("Student Overview Error:", err.message);
+    return res.status(500).json({ success: false, message: err.message || "Could not load student dashboard" });
+  }
+});
 
 router.get("/full", async (req: any, res: Response) => {
   try {

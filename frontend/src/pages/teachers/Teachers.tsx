@@ -239,10 +239,10 @@ const Teachers = () => {
                   Phone
                 </th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-gray-600">
-                  Subjects
+                  Class Teacher
                 </th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-gray-600">
-                  Classes
+                  Subject + Assigned Class
                 </th>
                 <th className="px-4 py-3 text-center text-sm font-semibold text-gray-600">
                   Actions
@@ -267,27 +267,20 @@ const Teachers = () => {
                   <td className="px-4 py-3 text-sm text-gray-600">
                     {teacher.phone}
                   </td>
-                  <td className="px-4 py-3 text-sm text-gray-600">
-                    <div className="flex flex-wrap gap-1">
-                      {teacher.subjects?.map((sub) => (
-                        <span
-                          key={sub.id}
-                          className="bg-primary-100 text-primary-700 px-2 py-0.5 rounded-full text-xs"
-                        >
-                          {sub.name}
-                        </span>
-                      ))}
-                    </div>
+                  <td className="px-4 py-3 text-sm">
+                    {(teacher as any).classTeacherOf ? (
+                      <span className="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full text-xs font-semibold">{(teacher as any).classTeacherOf}</span>
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-600">
                     <div className="flex flex-wrap gap-1">
-                      {teacher.classes?.map((cls) => (
-                        <span
-                          key={cls.id}
-                          className="bg-green-100 text-green-700 px-2 py-0.5 rounded-full text-xs"
-                        >
-                          {cls.name}
+                      {teacher.subjects?.map((sub) => (
+                        <span key={sub.id} className="bg-primary-100 text-primary-700 px-2 py-0.5 rounded-full text-xs">
+                          {sub.name}{(sub as any).assignedClassName ? ` - ${(sub as any).assignedClassName}` : ""}
                         </span>
+                      ))}
+                      {teacher.classes?.filter((cls) => !teacher.subjects?.some((sub) => (sub as any).assignedClassName === cls.name)).map((cls) => (
+                        <span key={cls.id} title="Class assigned" className="bg-green-100 text-green-700 px-2 py-0.5 rounded-full text-xs">{cls.name}</span>
                       ))}
                     </div>
                   </td>

@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { generateToken, verifyRefreshToken } from "../../utils/jwt";
+import prisma from "../../utils/prisma";
 
 /**
  * Refresh Token Handler

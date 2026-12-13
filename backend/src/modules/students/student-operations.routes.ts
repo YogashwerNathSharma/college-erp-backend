@@ -350,7 +350,8 @@ router.post("/:id/siblings", async (req: any, res: Response) => {
 
 router.delete("/:id/siblings/:sid", async (req: any, res: Response) => {
   try {
-    await prisma.studentSibling.delete({ where: { id: req.params.sid } });
+    const _r = await prisma.studentSibling.deleteMany({ where: { id: req.params.sid, tenantId: req.user?.tenantId } });
+    if (!_r.count) throw new Error("Record not found");
     res.json({ success: true, message: "Sibling removed" });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });
@@ -412,7 +413,8 @@ router.put("/:id/vaccinations/:vid", async (req: any, res: Response) => {
 
 router.delete("/:id/vaccinations/:vid", async (req: any, res: Response) => {
   try {
-    await prisma.studentVaccination.delete({ where: { id: req.params.vid } });
+    const _r = await prisma.studentVaccination.deleteMany({ where: { id: req.params.vid, tenantId: req.user?.tenantId } });
+    if (!_r.count) throw new Error("Record not found");
     res.json({ success: true, message: "Vaccination record deleted" });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });

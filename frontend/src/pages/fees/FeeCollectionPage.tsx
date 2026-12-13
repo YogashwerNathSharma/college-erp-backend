@@ -2504,6 +2504,7 @@ const FeeCollectionPage: React.FC = () => {
   const [autoPreview, setAutoPreview] = useState<any>(null);
   const [autoPreviewErr, setAutoPreviewErr] = useState("");
   const [autoSaving, setAutoSaving] = useState(false);
+  const saveLockRef = React.useRef(false); // double-click guard: ek payment = ek hi save
   // Receipt design (Classic / Modern) — Fee Settings se, print ke liye cache
   useEffect(() => {
     axios.get(`${API}/fees/settings`).then((r) => { if (r.data?.data) localStorage.setItem("feeSettings", JSON.stringify(r.data.data)); }).catch(() => {});
@@ -2527,6 +2528,8 @@ const FeeCollectionPage: React.FC = () => {
     if ((autoPay.method === "CHEQUE" || autoPay.method === "UPI" || autoPay.method === "BANK_TRANSFER" || autoPay.method === "ONLINE") && !autoPay.reference.trim()) {
       toast.error("Reference / Transaction no. is required for this payment mode"); return;
     }
+    if (saveLockRef.current) return;
+    saveLockRef.current = true;
     setAutoSaving(true);
     try {
       const res = await axios.post(`${API}/fees/collection/collect-auto`, {
@@ -2546,6 +2549,7 @@ const FeeCollectionPage: React.FC = () => {
       toast.error(e?.response?.data?.error || "Payment failed");
     } finally {
       setAutoSaving(false);
+      saveLockRef.current = false;
     }
   };
 
@@ -3088,7 +3092,7 @@ const FeeCollectionPage: React.FC = () => {
 
   // Ek click: concession save -> payment -> seedha receipt (koi extra popup nahi)
   const collectNow = async () => {
-    if (!student?.enrollmentId || collecting) return;
+    if (!student?.enrollmentId || collecting || saveLockRef.current) return;
     if (payAmt <= 0 || allocIds.length === 0) { toast.error("Mahine select karein ya amount daalein"); return; }
     if (payMode.method !== "CASH" && !payMode.reference.trim()) { toast.error("Is mode ke liye Reference / Txn No. zaroori hai"); return; }
     const hasDraft = Object.keys(concDraft).length > 0;
@@ -3096,6 +3100,7 @@ const FeeCollectionPage: React.FC = () => {
     // window click par hi kholo, warna browser popup block kar deta hai
     const win = window.open("", "_blank", "width=900,height=700");
     win?.document.write("<p style='font-family:sans-serif;padding:24px'>Payment save ho raha hai, receipt khul rahi hai...</p>");
+    saveLockRef.current = true;
     setCollecting(true);
     try {
       let amt = payAmt;
@@ -3140,6 +3145,7 @@ const FeeCollectionPage: React.FC = () => {
       toast.error(e?.response?.data?.error || "Payment failed");
     } finally {
       setCollecting(false);
+      saveLockRef.current = false;
     }
   };
 
@@ -3936,10 +3942,8 @@ const FeeCollectionPage: React.FC = () => {
                           <td className="px-2 py-1.5 text-right font-bold text-green-700 dark:text-green-400">{formatCurrency(p.amount)}</td>
                           <td className="px-2 py-1.5">{p.method}</td>
                           <td className="px-2 py-1.5 text-center whitespace-nowrap">
-                            <button onClick={() => reprintPayment(p)} className="px-2 py-0.5 rounded border border-sky-300 text-sky-700 dark:text-sky-300 text-[10px] font-bold hover:bg-sky-50">Print</button>
-                            {isSplitReceipt(p) && (
-                              <button onClick={() => printCombinedReceipt(p.receiptNo)} title="Ek saath jama poori payment ki ek receipt" className="ml-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold">Poori Receipt</button>
-                            )}
+                            <button onClick={() => (isSplitReceipt(p) ? printCombinedReceipt(p.receiptNo) : reprintPayment(p))} className="px-2 py-0.5 rounded border border-sky-300 text-sky-700 dark:text-sky-300 text-[10px] font-bold hover:bg-sky-50">Print</button>
+                            
                           </td>
                         </tr>
                       ))}

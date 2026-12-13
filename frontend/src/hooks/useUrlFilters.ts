@@ -52,7 +52,7 @@ export function useUrlFilters<T extends FilterValues>(defaults: T) {
   }, [searchParams]);
 
   const setFilters = useCallback(
-    (patch: Partial<T>) => {
+    (patch: Partial<T>, opts?: { push?: boolean }) => {
       const next = new URLSearchParams(pendingRef.current ?? searchParams);
       for (const [k, raw] of Object.entries(patch)) {
         const v = raw == null ? "" : String(raw);
@@ -64,7 +64,7 @@ export function useUrlFilters<T extends FilterValues>(defaults: T) {
         else next.set(k, v);
       }
       pendingRef.current = next;
-      setSearchParams(next, { replace: true });
+      setSearchParams(next, { replace: !opts?.push });
     },
     [searchParams, setSearchParams]
   );

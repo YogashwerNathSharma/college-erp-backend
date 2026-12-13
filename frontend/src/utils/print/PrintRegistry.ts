@@ -201,7 +201,7 @@ const feeReceiptTemplate = (data: any): string => {
     + `<tr><td colspan="3" style="border:1px solid #000;padding:3px;font-size:9px;background:#f8fafc;"><strong>Calculation:</strong> ${fm(mlFee)} Fee${mlDisc > 0 ? ` - ${fm(mlDisc)} Discount` : ""} = ${fm(mlNet)} Payable${mlPrev > 0 ? ` - ${fm(mlPrev)} Previously Paid` : ""} - ${fm(mlNow)} Paid Now${mlBal > 0.009 ? ` = <strong style="color:#b45309;">${fm(mlBal)} Balance Due</strong>` : ""}</td></tr>`;
 
   const singleCopy = (copyType: string) => `
-    <div style="width:49%;border:1px solid #000;padding:8px;font-size:11px;font-family:'Courier New',monospace;box-sizing:border-box;">
+    <div class="rc-classic" style="width:49%;min-width:0;max-width:49%;border:1px solid #000;padding:8px;font-size:11px;font-family:'Courier New',monospace;box-sizing:border-box;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;">
       <div style="text-align:center;border-bottom:1px solid #000;padding-bottom:5px;margin-bottom:5px;">
         ${school.logoUrl ? `<img src="${school.logoUrl}" style="width:40px;height:40px;float:left;" />` : ""}
         <h2 style="margin:0;font-size:14px;letter-spacing:1px;">${school.name}</h2>
@@ -212,12 +212,13 @@ const feeReceiptTemplate = (data: any): string => {
         FEE RECEIPT (${copyType})
       </div>
       <div style="text-align:center;font-size:10px;margin-bottom:5px;">Session : ${data.session || (() => { const now = new Date(); const y = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1; return y + "-" + String(y + 1).slice(2); })()}</div>
-      <table style="width:100%;font-size:10px;margin-bottom:5px;border-collapse:collapse;" cellpadding="2">
-        <tr><td style="padding:1px 0;white-space:nowrap;"><strong>Receipt No.</strong> ${data.receiptNo || "—"}</td><td style="padding:1px 0;text-align:right;white-space:nowrap;"><strong>Date.</strong> ${payDate}</td></tr>
-        <tr><td style="padding:1px 0;"><strong>Student.</strong> ${data.studentName || "—"}</td><td style="padding:1px 0;text-align:right;"><strong>Adm.No.</strong> ${data.admissionNo || "—"}</td></tr>
-        <tr><td style="padding:1px 0;" colspan="2"><strong>Father.</strong> ${data.fatherName || "—"}</td></tr>
-        <tr><td style="padding:1px 0;white-space:nowrap;"><strong>Class.</strong> ${data.className || "—"} ${data.section || ""}  &nbsp; <strong>Roll.</strong> ${data.rollNumber || "—"}</td><td style="padding:1px 0;text-align:right;white-space:nowrap;"><strong>Mode.</strong> ${data.method || "CASH"}</td></tr>
-        <tr><td style="padding:1px 0;" colspan="2"><strong>Month.</strong> ${useMl ? mlMonth : period}</td></tr>
+      <table style="width:100%;table-layout:fixed;font-size:10px;margin-bottom:5px;border-collapse:collapse;" cellpadding="2">
+        <colgroup><col style="width:62%" /><col style="width:38%" /></colgroup>
+        <tr><td style="padding:1px 0;white-space:normal;overflow-wrap:anywhere;"><strong>Receipt No.</strong> ${data.receiptNo || "—"}</td><td style="padding:1px 0;text-align:right;white-space:normal;"><strong>Date.</strong> ${payDate}</td></tr>
+        <tr><td style="padding:1px 0;white-space:normal;overflow-wrap:anywhere;"><strong>Student.</strong> ${data.studentName || "—"}</td><td style="padding:1px 0;text-align:right;white-space:normal;overflow-wrap:anywhere;"><strong>Adm.No.</strong> ${data.admissionNo || "—"}</td></tr>
+        <tr><td style="padding:1px 0;white-space:normal;overflow-wrap:anywhere;"><strong>Father.</strong> ${data.fatherName || "—"}</td><td style="padding:1px 0;text-align:right;white-space:normal;overflow-wrap:anywhere;"><strong>Mode.</strong> ${data.method || "CASH"}</td></tr>
+        <tr><td style="padding:1px 0;white-space:normal;overflow-wrap:anywhere;" colspan="2"><strong>Class.</strong> ${data.className || "—"} ${data.section || ""}  &nbsp; <strong>Roll.</strong> ${data.rollNumber || "—"}</td></tr>
+        <tr><td style="padding:1px 0;overflow-wrap:anywhere;" colspan="2"><strong>Month.</strong> ${useMl ? mlMonth : period}</td></tr>
       </table>
       <table style="width:100%;border-collapse:collapse;border:1px solid #000;margin-bottom:5px;">
         <thead><tr style="background:#f0f0f0;"><th style="border:1px solid #000;padding:2px;text-align:left;font-size:10px;">S.No</th><th style="border:1px solid #000;padding:2px;text-align:left;font-size:10px;">Particulars</th><th style="border:1px solid #000;padding:2px;text-align:right;font-size:10px;">Amount (Rs)</th></tr></thead>
@@ -462,6 +463,7 @@ export const printDocument = (type: PrintDocumentType, data: any, targetWindow?:
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
       body { font-family: 'Courier New', monospace; padding: ${config.margins.top}mm ${config.margins.right}mm ${config.margins.bottom}mm ${config.margins.left}mm; }
+            .rc-classic { overflow:hidden; page-break-inside:avoid; break-inside:avoid; }
       @media print {
         body { padding: 0; }
         .no-print { display: none !important; }
@@ -504,6 +506,7 @@ export const printMultipleReceipts = (items: any[], targetWindow?: Window | null
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
       body { font-family: 'Courier New', monospace; padding: 5mm; }
+            .rc-classic { overflow:hidden; page-break-inside:avoid; break-inside:avoid; }
       @media print {
         body { padding: 0; }
         .no-print { display: none !important; }

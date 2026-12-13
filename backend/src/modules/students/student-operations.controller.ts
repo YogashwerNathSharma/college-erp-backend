@@ -1436,7 +1436,8 @@ export const updateVaccinationHandler = async (req: any, res: Response) => {
 export const deleteVaccinationHandler = async (req: any, res: Response) => {
   try {
     const vaccinationId = req.params.vid;
-    await prisma.studentVaccination.delete({ where: { id: vaccinationId } });
+    const _r = await prisma.studentVaccination.deleteMany({ where: { id: vaccinationId, tenantId: req.user?.tenantId } });
+    if (!_r.count) throw new Error("Record not found");
     res.json({ success: true, message: "Vaccination record deleted" });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });

@@ -1,137 +1,56 @@
-
-
-import { Request, Response } from "express";
+import { Response } from "express";
 import {
   getTeacherListReport,
-  getAttendanceReport,
   getLeaveReport,
   getSalaryReport,
   getPerformanceReport,
   getSubjectAssignmentReport,
+  getWorkloadReport,
 } from "./report.service";
 import logger from "../../config/logger";
 
-// ✅ TEACHER LIST REPORT
-export const teacherList = async (req: any, res: Response) => {
-  try {
-    const tenantId = req.user?.tenantId;
-    if (!tenantId) {
-      return res.status(401).json({ success: false, message: "Unauthorized" });
+// Small wrapper: tenant check + uniform JSON + error logging
+const handle =
+  (label: string, fn: (req: any, tenantId: string) => Promise<any>) =>
+  async (req: any, res: Response) => {
+    try {
+      const tenantId = req.user?.tenantId;
+      if (!tenantId) return res.status(401).json({ success: false, message: "Unauthorized" });
+      const data = await fn(req, tenantId);
+      return res.json({ success: true, data });
+    } catch (e: any) {
+      logger.error(`${label} REPORT ERROR:`, e);
+      return res.status(500).json({ success: false, message: e.message });
     }
+  };
 
-    const data = await getTeacherListReport(tenantId);
-    return res.json({ success: true, data });
-  } catch (e: any) {
-    logger.error("TEACHER LIST REPORT ERROR:", e);
-    return res.status(500).json({ success: false, message: e.message });
-  }
+const str = (v: any) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+const int = (v: any) => {
+  const n = parseInt(String(v ?? ""), 10);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
 };
 
-// ✅ ATTENDANCE REPORT
-export const attendance = async (req: any, res: Response) => {
-  try {
-    const tenantId = req.user?.tenantId;
-    const { fromDate, toDate, teacherId } = req.query;
+export const teacherList = handle("TEACHER LIST", (_req, tenantId) => getTeacherListReport(tenantId, (_req as any).academicYearId || undefined));
 
-    if (!tenantId) {
-      return res.status(401).json({ success: false, message: "Unauthorized" });
-    }
+export const leave = handle("LEAVE", (req, tenantId) =>
+  getLeaveReport(tenantId, {
+    fromDate: str(req.query.fromDate),
+    toDate: str(req.query.toDate),
+    status: str(req.query.status),
+    teacherId: str(req.query.teacherId),
+  })
+);
 
-    if (!fromDate || !toDate) {
-      return res.status(400).json({ success: false, message: "Date range required" });
-    }
+export const salary = handle("SALARY", (req, tenantId) =>
+  getSalaryReport(tenantId, int(req.query.month), int(req.query.year))
+);
 
-    const data = await getAttendanceReport(
-      tenantId,
-      fromDate as string,
-      toDate as string,
-      teacherId as string
-    );
-    return res.json({ success: true, data });
-  } catch (e: any) {
-    logger.error("ATTENDANCE REPORT ERROR:", e);
-    return res.status(500).json({ success: false, message: e.message });
-  }
-};
+export const performance = handle("PERFORMANCE", (req, tenantId) =>
+  getPerformanceReport(tenantId, str(req.query.academicYearId) || (req as any).academicYearId)
+);
 
-// ✅ LEAVE REPORT
-export const leave = async (req: any, res: Response) => {
-  try {
-    const tenantId = req.user?.tenantId;
-    const { fromDate, toDate, teacherId } = req.query;
+export const subjectAssignment = handle("SUBJECT ASSIGNMENT", (_req, tenantId) =>
+  getSubjectAssignmentReport(tenantId)
+);
 
-    if (!tenantId) {
-      return res.status(401).json({ success: false, message: "Unauthorized" });
-    }
-
-    const data = await getLeaveReport(
-      tenantId,
-      fromDate as string,
-      toDate as string,
-      teacherId as string
-    );
-    return res.json({ success: true, data });
-  } catch (e: any) {
-    logger.error("LEAVE REPORT ERROR:", e);
-    return res.status(500).json({ success: false, message: e.message });
-  }
-};
-
-// ✅ SALARY REPORT
-export const salary = async (req: any, res: Response) => {
-  try {
-    const tenantId = req.user?.tenantId;
-    const { month, year } = req.query;
-
-    if (!tenantId) {
-      return res.status(401).json({ success: false, message: "Unauthorized" });
-    }
-
-    const data = await getSalaryReport(
-      tenantId,
-      month ? parseInt(month as string) : undefined,
-      year ? parseInt(year as string) : undefined
-    );
-    return res.json({ success: true, data });
-  } catch (e: any) {
-    logger.error("SALARY REPORT ERROR:", e);
-    return res.status(500).json({ success: false, message: e.message });
-  }
-};
-
-// ✅ PERFORMANCE REPORT
-export const performance = async (req: any, res: Response) => {
-  try {
-    const tenantId = req.user?.tenantId;
-    // Use middleware-injected academicYearId as primary, fallback to query
-    const academicYearId = (req as any).academicYearId || req.query.academicYearId;
-
-    if (!tenantId) {
-      return res.status(401).json({ success: false, message: "Unauthorized" });
-    }
-
-    const data = await getPerformanceReport(tenantId, academicYearId as string);
-    return res.json({ success: true, data });
-  } catch (e: any) {
-    logger.error("PERFORMANCE REPORT ERROR:", e);
-    return res.status(500).json({ success: false, message: e.message });
-  }
-};
-
-// ✅ SUBJECT ASSIGNMENT REPORT
-export const subjectAssignment = async (req: any, res: Response) => {
-  try {
-    const tenantId = req.user?.tenantId;
-
-    if (!tenantId) {
-      return res.status(401).json({ success: false, message: "Unauthorized" });
-    }
-
-    const data = await getSubjectAssignmentReport(tenantId);
-    return res.json({ success: true, data });
-  } catch (e: any) {
-    logger.error("SUBJECT ASSIGNMENT REPORT ERROR:", e);
-    return res.status(500).json({ success: false, message: e.message });
-  }
-};
-
+export const workload = handle("WORKLOAD", (_req, tenantId) => getWorkloadReport(tenantId));

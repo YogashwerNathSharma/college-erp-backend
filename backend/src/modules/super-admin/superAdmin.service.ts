@@ -536,7 +536,9 @@ export const impersonateTenantService = async (tenantId: string) => {
   }
 
   // Generate JWT token for the admin user
-  const secret = process.env.JWT_SECRET || "supersecret";
+  // No fallback secret: JWT_SECRET is mandatory (config/env.ts), same as the rest of the app
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw new Error("JWT_SECRET is not configured");
   const token = jwt.sign(
     {
       userId: adminUser.id,

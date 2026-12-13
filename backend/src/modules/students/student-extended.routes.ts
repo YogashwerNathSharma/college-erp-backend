@@ -85,7 +85,8 @@ router.put("/:id/achievements/:aid", async (req: any, res: Response) => {
 
 router.delete("/:id/achievements/:aid", async (req: any, res: Response) => {
   try {
-    await prisma.studentAchievement.delete({ where: { id: req.params.aid } });
+    const _r = await prisma.studentAchievement.deleteMany({ where: { id: req.params.aid, tenantId: req.user?.tenantId } });
+    if (!_r.count) throw new Error("Record not found");
     res.json({ success: true, message: "Achievement deleted" });
   } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
 });
@@ -129,7 +130,8 @@ router.put("/:id/disciplinary/:did", async (req: any, res: Response) => {
 
 router.delete("/:id/disciplinary/:did", async (req: any, res: Response) => {
   try {
-    await prisma.studentDisciplinaryRecord.delete({ where: { id: req.params.did } });
+    const _r = await prisma.studentDisciplinaryRecord.deleteMany({ where: { id: req.params.did, tenantId: req.user?.tenantId } });
+    if (!_r.count) throw new Error("Record not found");
     res.json({ success: true, message: "Record deleted" });
   } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
 });

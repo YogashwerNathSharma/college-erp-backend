@@ -21,6 +21,8 @@ const AssignSubjectToTeacher = () => {
   const [selectedTeacher, setSelectedTeacher] = useState("");
   const [selectedYear, setSelectedYear] = useState("");
   const [assignments, setAssignments] = useState<Assignment[]>([]);
+  // Visible save result (does not depend on the toast popup)
+  const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
 
   const fetchYearsAndTeachers = async () => {
@@ -69,12 +71,13 @@ const AssignSubjectToTeacher = () => {
     if(!selectedTeacher)return toast.error("Please select a teacher"); if(!selectedYear)return toast.error("Please select an academic year"); if(!assignments.length)return toast.error("Please add at least one assignment"); if(assignments.some(a=>!a.classId||!a.subjectId))return toast.error("Please fill all fields in each row");
     const seen=new Set<string>(); const exactAssignments=assignments.map(r=>({classId:r.classId,subjectId:r.subjectId}));
     for(const row of exactAssignments){const key=`${row.classId}:${row.subjectId}`;if(seen.has(key))return toast.error("The same subject cannot be assigned twice to the same class");seen.add(key);}
+    setSaveMsg(null);
     setLoading(true);
     try {
       const payload={academicYearId:selectedYear,assignments:exactAssignments};
       const res=await axios.post(`${API}/teacher/${selectedTeacher}/assignments`,payload,auth(selectedYear));
-      if(res.data?.success){toast.success("Assignments saved successfully");await loadExistingAssignments();}else toast.error(res.data?.message||"Failed to save assignments");
-    } catch(err:any){console.error("Assignment save failed",err?.response?.data||err);toast.error(err?.response?.data?.message||"Failed to save assignments");} finally{setLoading(false);}
+      if(res.data?.success){const t=`Assignments saved successfully (${exactAssignments.length} subject${exactAssignments.length>1?"s":""}) at ${new Date().toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})}`;setSaveMsg({ok:true,text:t});toast.success("Assignments saved successfully",{id:"assign-save",duration:4000});await loadExistingAssignments();}else{const m=res.data?.message||"Failed to save assignments";setSaveMsg({ok:false,text:m});toast.error(m,{id:"assign-save"});}
+    } catch(err:any){console.error("Assignment save failed",err?.response?.data||err);const m=err?.response?.data?.message||"Failed to save assignments";setSaveMsg({ok:false,text:m});toast.error(m,{id:"assign-save"});} finally{setLoading(false);}
   };
 
   const selectClass="w-full min-w-0 h-11 px-3 bg-transparent border border-slate-500 rounded-lg text-sm text-inherit outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500";
@@ -87,7 +90,7 @@ const AssignSubjectToTeacher = () => {
     {selectedTeacher&&selectedYear&&<div className="w-full min-w-0 rounded-lg shadow overflow-hidden">
       <div className="hidden md:block overflow-x-auto"><table className="w-full table-auto"><thead className="border-b"><tr><th className="px-4 py-3 text-left">#</th><th className="px-4 py-3 text-left">Class</th><th className="px-4 py-3 text-left">Subject</th><th className="px-4 py-3 text-left">Type</th><th>Action</th></tr></thead><tbody>{assignments.map((r,i)=><tr key={r.id} className="border-b"><td className="px-4 py-3">{i+1}</td><td className="px-4 py-3"><select value={r.classId} onChange={e=>updateRow(r.id,"classId",e.target.value)} className={selectClass}><option value="">Select Class</option>{classes.map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select></td><td className="px-4 py-3"><select value={r.subjectId} onChange={e=>updateRow(r.id,"subjectId",e.target.value)} className={selectClass}><option value="">Select Subject</option>{getFilteredSubjects(r.classId).map((s:any)=><option key={s.id} value={s.id}>{s.name}</option>)}</select></td><td className="px-4 py-3"><select value={r.type} onChange={e=>updateRow(r.id,"type",e.target.value)} className={selectClass}><option>Theory</option><option>Practical</option></select></td><td><button onClick={()=>removeRow(r.id)} className="p-2 text-red-500"><FiTrash2/></button></td></tr>)}</tbody></table></div>
       <div className="md:hidden p-3 space-y-3">{!assignments.length&&<div className="p-4 text-center">No assignments yet. Tap “Add More”.</div>}{assignments.map((r,i)=><div key={r.id} className="rounded-xl border border-slate-600 p-3 space-y-3"><div className="flex justify-between"><b>Assignment {i+1}</b><button onClick={()=>removeRow(r.id)} className="text-red-500"><FiTrash2/></button></div><select value={r.classId} onChange={e=>updateRow(r.id,"classId",e.target.value)} className={selectClass}><option value="">Select Class</option>{classes.map((c:any)=><option key={c.id} value={c.id}>{c.name}</option>)}</select><select value={r.subjectId} onChange={e=>updateRow(r.id,"subjectId",e.target.value)} className={selectClass}><option value="">Select Subject</option>{getFilteredSubjects(r.classId).map((s:any)=><option key={s.id} value={s.id}>{s.name}</option>)}</select><select value={r.type} onChange={e=>updateRow(r.id,"type",e.target.value)} className={selectClass}><option>Theory</option><option>Practical</option></select></div>)}</div>
-      <div className="flex flex-col sm:flex-row gap-3 justify-between p-4 border-t"><button onClick={addRow} className="min-h-11 flex items-center justify-center gap-2 px-4 border border-primary-600 rounded-lg"><FiPlus/> Add More</button><button onClick={handleSave} disabled={loading} className="min-h-11 flex items-center justify-center gap-2 px-5 bg-primary-600 text-white rounded-lg"><FiSave/> {loading?"Saving...":"Save Assignment"}</button></div>
+      {saveMsg&&<div role="status" className={`mx-4 mb-2 px-3 py-2 rounded-lg text-sm font-semibold border ${saveMsg.ok?"bg-green-50 text-green-700 border-green-200":"bg-red-50 text-red-700 border-red-200"}`}>{saveMsg.ok?"✓ ":"✗ "}{saveMsg.text}</div>}<div className="flex flex-col sm:flex-row gap-3 justify-between p-4 border-t"><button onClick={addRow} className="min-h-11 flex items-center justify-center gap-2 px-4 border border-primary-600 rounded-lg"><FiPlus/> Add More</button><button onClick={handleSave} disabled={loading} className="min-h-11 flex items-center justify-center gap-2 px-5 bg-primary-600 text-white rounded-lg"><FiSave/> {loading?"Saving...":"Save Assignment"}</button></div>
     </div>}
   </div>;
 };

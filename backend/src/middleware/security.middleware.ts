@@ -47,7 +47,10 @@ export const corsConfig = cors({
     if (!origin) return callback(null, true);
 
     const isConfigured = configuredOrigins.includes(origin);
-    const isRenderOrigin = /^https:\/\/([a-z0-9-]+)\.onrender\.com$/i.test(origin);
+    // H5: set CORS_STRICT=true on Render (with CORS_ORIGIN = exact frontend URL)
+    // to stop allowing every *.onrender.com site. Default = old behaviour.
+    const strict = String(process.env.CORS_STRICT || "").toLowerCase() === "true" && !!process.env.CORS_ORIGIN;
+    const isRenderOrigin = !strict && /^https:\/\/([a-z0-9-]+)\.onrender\.com$/i.test(origin);
 
     if (isConfigured || isRenderOrigin) {
       return callback(null, true);

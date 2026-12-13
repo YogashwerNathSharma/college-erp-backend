@@ -427,7 +427,7 @@ const FeeReceiptsPage: React.FC = () => {
       const methods = [...new Set(parts.map((p: any) => p.method).filter(Boolean))];
       printDocument("fee_receipt", {
         ...last,
-        receiptNo: list.map((rc) => rc.receiptNo).join(", "),
+        receiptNo: String(list[0].receiptNo || "").replace(/-\d+$/, ""), // ek hi receipt no (pehla)
         paymentDate: parts[0].paymentDate || last.paymentDate,
         amount, installmentNet: amount,
         method: methods.join(" + "),

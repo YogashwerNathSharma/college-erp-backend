@@ -169,6 +169,13 @@ export const createBook = async (tenantId: string, data: any) => {
   return book;
 };
 
+// C1: tenant-safe write. Runs updateMany scoped by tenantId and throws "not found"
+// if the id belongs to another school (or doesn't exist). Returns nothing.
+const assertOwned = async (model: "book" | "bookCategory" | "libraryMember", id: string, tenantId: string, data: any, label: string) => {
+  const r = await (prisma as any)[model].updateMany({ where: { id, tenantId }, data });
+  if (!r.count) throw new Error(`${label} not found`);
+};
+
 // Book update karo
 export const updateBook = async (tenantId: string, bookId: string, data: any) => {
   console.log("✏️ Book update ho rahi hai:", bookId);
@@ -185,9 +192,9 @@ export const updateBook = async (tenantId: string, bookId: string, data: any) =>
     data.availableCopies = Math.max(0, data.totalCopies - issuedCopies);
   }
 
-  const book = await prisma.book.update({
-    where: { id: bookId },
-    data,
+  await assertOwned("book", bookId, tenantId, data, "Book");
+  const book = await prisma.book.findFirst({
+    where: { id: bookId, tenantId },
     include: { category: { select: { id: true, name: true } } },
   });
 
@@ -207,10 +214,8 @@ export const deleteBook = async (tenantId: string, bookId: string) => {
     throw new Error("Cannot delete book — some copies are issued. Get them returned first!");
   }
 
-  const book = await prisma.book.update({
-    where: { id: bookId },
-    data: { isDeleted: true },
-  });
+  await assertOwned("book", bookId, tenantId, { isDeleted: true }, "Book");
+  const book = await prisma.book.findFirst({ where: { id: bookId, tenantId } });
 
   return book;
 };
@@ -277,10 +282,7 @@ export const deleteCategory = async (tenantId: string, categoryId: string) => {
     throw new Error(`Cannot delete — ${booksCount} books are in this category!`);
   }
 
-  await prisma.bookCategory.update({
-    where: { id: categoryId },
-    data: { isDeleted: true },
-  });
+  await assertOwned("bookCategory", categoryId, tenantId, { isDeleted: true }, "Category");
 
   return { message: "Category deleted successfully" };
 };
@@ -371,10 +373,8 @@ export const createMember = async (tenantId: string, data: any) => {
 export const updateMember = async (tenantId: string, memberId: string, data: any) => {
   console.log("✏️ Member update ho raha hai:", memberId);
 
-  const member = await prisma.libraryMember.update({
-    where: { id: memberId },
-    data,
-  });
+  await assertOwned("libraryMember", memberId, tenantId, data, "Member");
+  const member = await prisma.libraryMember.findFirst({ where: { id: memberId, tenantId } });
 
   return member;
 };
@@ -392,10 +392,7 @@ export const deleteMember = async (tenantId: string, memberId: string) => {
     throw new Error(`Cannot delete — member has ${activeIssues} active book(s) issued!`);
   }
 
-  await prisma.libraryMember.update({
-    where: { id: memberId },
-    data: { isDeleted: true, status: "EXPIRED" },
-  });
+  await assertOwned("libraryMember", memberId, tenantId, { isDeleted: true, status: "EXPIRED" }, "Member");
 
   return { message: "Member deleted successfully" };
 };

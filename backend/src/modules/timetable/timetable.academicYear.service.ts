@@ -139,10 +139,10 @@ export const autoGenerateTimetableService = async (classId: string, sectionId: s
 
   let totalDemanded = 0;
   const rawAllocations = subjectsWithTeachers.map((subject) => {
-    const activeTeacher = subject.teachers.find((ts) => !ts.teacher.isDeleted)!;
+    const activeTeachers = subject.teachers.filter((ts) => !ts.teacher.isDeleted).map((ts) => ts.teacher.id);
     const periodsPerWeek = (subject as any).periodsPerWeek || 0;
     totalDemanded += periodsPerWeek;
-    return { subjectId: subject.id, subjectName: subject.name, teacherId: activeTeacher.teacher.id, periodsPerWeek };
+    return { subjectId: subject.id, subjectName: subject.name, teacherId: activeTeachers[0], teacherIds: Array.from(new Set(activeTeachers)), periodsPerWeek };
   });
 
   let allocations: any[];
@@ -175,18 +175,19 @@ export const autoGenerateTimetableService = async (classId: string, sectionId: s
       });
       let assigned = false;
       for (const alloc of sorted) {
-        const busyKey = `${alloc.teacherId}-${day}-${period}`;
-        if (!teacherBusySet.has(busyKey)) {
-          entries.push({ day, period, subjectId: alloc.subjectId, teacherId: alloc.teacherId });
-          teacherBusySet.add(busyKey); alloc.assigned++; lastSubjectByDay[day] = alloc.subjectId; assigned = true; break;
+        // One teacher can be in only ONE class at a time: pick a teacher of this subject who is free now
+        const freeTeacher = (alloc.teacherIds as string[]).find((tid) => !teacherBusySet.has(`${tid}-${day}-${period}`));
+        if (freeTeacher) {
+          entries.push({ day, period, subjectId: alloc.subjectId, teacherId: freeTeacher });
+          teacherBusySet.add(`${freeTeacher}-${day}-${period}`); alloc.assigned++; lastSubjectByDay[day] = alloc.subjectId; assigned = true; break;
         }
       }
       if (!assigned) {
         for (const alloc of allocations.filter((a) => a.assigned < a.totalPeriods)) {
-          const busyKey = `${alloc.teacherId}-${day}-${period}`;
-          if (!teacherBusySet.has(busyKey)) {
-            entries.push({ day, period, subjectId: alloc.subjectId, teacherId: alloc.teacherId });
-            teacherBusySet.add(busyKey); alloc.assigned++; lastSubjectByDay[day] = alloc.subjectId; break;
+          const freeTeacher = (alloc.teacherIds as string[]).find((tid) => !teacherBusySet.has(`${tid}-${day}-${period}`));
+          if (freeTeacher) {
+            entries.push({ day, period, subjectId: alloc.subjectId, teacherId: freeTeacher });
+            teacherBusySet.add(`${freeTeacher}-${day}-${period}`); alloc.assigned++; lastSubjectByDay[day] = alloc.subjectId; break;
           }
         }
       }

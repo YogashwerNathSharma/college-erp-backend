@@ -1,37 +1,27 @@
-
-
 import express from "express";
 import {
   teacherList,
-  attendance,
   leave,
   salary,
   performance,
   subjectAssignment,
+  workload,
 } from "./report.controller";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
 import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
 
+// Mounted at /api/teacher-report (see app.ts). It used to sit under
+// /api/teacher AFTER teacherRoutes, whose catch-all GET /:id swallowed
+// /teacher-list, /leave, /salary ... so every report came back empty.
 const router = express.Router();
+const guard = [authMiddleware, resolveTenant, resolveAcademicYear];
 
-// TEACHER LIST REPORT
-router.get("/teacher-list", authMiddleware, resolveTenant, resolveAcademicYear, teacherList);
-
-// ATTENDANCE REPORT
-router.get("/attendance", authMiddleware, resolveTenant, resolveAcademicYear, attendance);
-
-// LEAVE REPORT
-router.get("/leave", authMiddleware, resolveTenant, resolveAcademicYear, leave);
-
-// SALARY REPORT
-router.get("/salary", authMiddleware, resolveTenant, resolveAcademicYear, salary);
-
-// PERFORMANCE REPORT
-router.get("/performance", authMiddleware, resolveTenant, resolveAcademicYear, performance);
-
-// SUBJECT ASSIGNMENT REPORT
-router.get("/subject-assignment", authMiddleware, resolveTenant, resolveAcademicYear, subjectAssignment);
+router.get("/teacher-list", ...guard, teacherList);
+router.get("/leave", ...guard, leave);
+router.get("/salary", ...guard, salary);
+router.get("/performance", ...guard, performance);
+router.get("/subject-assignment", ...guard, subjectAssignment);
+router.get("/workload", ...guard, workload);
 
 export default router;
-

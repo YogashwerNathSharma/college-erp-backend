@@ -6,7 +6,7 @@ import { useUrlFilters, useBeforeUnloadWarning, confirmDiscard } from "../../hoo
 import StudentNavBar from "../../components/common/StudentNavBar";
 import axios from "axios";
 import toast from "react-hot-toast";
-import { FiCalendar, FiSave, FiX, FiEdit2 } from "react-icons/fi";
+import { FiCalendar, FiSave, FiX, FiEdit2, FiZap } from "react-icons/fi";
 
 const API = `${API_BASE_URL}/api`;
 
@@ -268,12 +268,40 @@ const TeacherTimetable = () => {
     setEditingCell(null);
   };
 
+  // ─── AUTO GENERATE (all teachers' timetable, one teacher = one class at a time) ───
+  const [autoOpen, setAutoOpen] = useState(false);
+  const [autoClasses, setAutoClasses] = useState<string[]>([]);
+  const [autoReplace, setAutoReplace] = useState(false);
+  const [autoBusy, setAutoBusy] = useState(false);
+  const [autoResult, setAutoResult] = useState<any>(null);
+  const openAuto = () => { setAutoClasses(classes.map((c: any) => c.id)); setAutoReplace(false); setAutoResult(null); setAutoOpen(true); };
+  const runAuto = async () => {
+    if (!autoClasses.length) { toast.error("Select at least one class"); return; }
+    if (autoReplace && !window.confirm("Existing timetable of the selected classes will be DELETED and generated again. Continue?")) return;
+    setAutoBusy(true); setAutoResult(null);
+    try {
+      const cfg = { headers: { Authorization: `Bearer ${token}` } };
+      if (autoReplace) await axios.post(`${API}/timetable/bulk-clear`, { classIds: autoClasses }, cfg);
+      const res = await axios.post(`${API}/timetable/bulk-generate`, { classIds: autoClasses }, cfg);
+      setAutoResult(res.data);
+      const sm = res.data?.summary || {};
+      toast.success(`Timetable generated: ${sm.success || 0} done, ${sm.skipped || 0} skipped, ${sm.errors || 0} errors`, { id: "auto-tt", duration: 5000 });
+      await fetchTimetable();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || "Auto generate failed", { id: "auto-tt" });
+    } finally { setAutoBusy(false); }
+  };
+
   const selectedTeacherName = teachers.find((t) => t.id === selectedTeacher)?.name || "";
 
   return (
     <div className="p-6">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold text-gray-800">Timetable</h1>
+        <div className="flex gap-2 flex-wrap justify-end">
+        <button onClick={openAuto} className="flex items-center gap-2 px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition">
+          <FiZap size={16} /> Auto Generate
+        </button>
         {selectedTeacher && (
           <div className="flex gap-2">
             {!editMode ? (
@@ -305,7 +333,55 @@ const TeacherTimetable = () => {
             )}
           </div>
         )}
+        </div>
       </div>
+
+      {autoOpen && (
+        <div className="fixed inset-0 z-[1000] bg-black/40 flex items-center justify-center p-3" onClick={() => !autoBusy && setAutoOpen(false)}>
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-3 border-b">
+              <h2 className="font-bold text-gray-800 flex items-center gap-2"><FiZap className="text-amber-500" /> Auto Generate Timetable</h2>
+              <button onClick={() => !autoBusy && setAutoOpen(false)} className="p-1 text-gray-500"><FiX /></button>
+            </div>
+            <div className="p-4 space-y-3 text-sm">
+              <p className="text-gray-600">Timetable is made class by class from the subjects and teachers you assigned. <b>A teacher is never put in two classes at the same time.</b></p>
+              <div className="flex items-center justify-between">
+                <b>Classes</b>
+                <span className="space-x-3">
+                  <button className="text-primary-600" onClick={() => setAutoClasses(classes.map((c: any) => c.id))}>All</button>
+                  <button className="text-primary-600" onClick={() => setAutoClasses([])}>None</button>
+                </span>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 max-h-48 overflow-auto">
+                {classes.map((c: any) => (
+                  <label key={c.id} className={`flex items-center gap-1.5 px-2 py-1.5 border rounded-lg cursor-pointer ${autoClasses.includes(c.id) ? "bg-primary-50 border-primary-400" : "border-gray-200"}`}>
+                    <input type="checkbox" checked={autoClasses.includes(c.id)} onChange={() => setAutoClasses((p) => p.includes(c.id) ? p.filter((x) => x !== c.id) : [...p, c.id])} />
+                    <span className="truncate">{c.name}</span>
+                  </label>
+                ))}
+              </div>
+              <label className="flex items-start gap-2 p-2 rounded-lg bg-red-50 border border-red-200 cursor-pointer">
+                <input type="checkbox" className="mt-0.5" checked={autoReplace} onChange={(e) => setAutoReplace(e.target.checked)} />
+                <span><b className="text-red-700">Replace existing timetable</b><br /><span className="text-gray-600">Off = classes that already have a timetable are skipped (safe). On = their old timetable is deleted and made again.</span></span>
+              </label>
+              {autoResult && (
+                <div className="border rounded-lg p-2 bg-gray-50 max-h-48 overflow-auto">
+                  <p className="font-semibold mb-1">{autoResult.message}</p>
+                  {(autoResult.results || []).map((r: any, i: number) => (
+                    <p key={i} className={r.status === "error" ? "text-red-600" : r.status === "skipped" ? "text-gray-500" : "text-green-700"}>
+                      {r.className} - {r.sectionName}: {r.status === "success" ? `${r.filledSlots} periods filled` : r.message}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 px-4 py-3 border-t">
+              <button onClick={() => setAutoOpen(false)} disabled={autoBusy} className="px-4 py-2 border rounded-lg">Close</button>
+              <button onClick={runAuto} disabled={autoBusy || !autoClasses.length} className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg disabled:opacity-50">{autoBusy ? "Generating..." : "Generate"}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {teachers.length > 1 && selectedTeacher && (
         <StudentNavBar

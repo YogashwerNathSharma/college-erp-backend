@@ -319,8 +319,18 @@ app.use("/api/teacher", moduleGate("teachers"), teacherSalaryRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherPerformanceRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherDocumentRoutes);
 app.use("/api/teacher", moduleGate("teachers"), communicationRoutes);
-app.use("/api/teacher", moduleGate("teachers"), teacherReportRoutes);
+// Teacher reports have their own prefix — under /api/teacher they were
+// shadowed by teacherRoutes' GET /:id (and the frontend calls /api/teacher-report).
+app.use("/api/teacher-report", moduleGate("teachers"), teacherReportRoutes);
 app.use("/api/teacher", moduleGate("teachers"), teacherSettingsRoutes);
+// Frontend calls /api/teacher-leave, -salary, -performance, -document, -settings.
+// Under /api/teacher their "/" routes are shadowed by teacherRoutes (GET /:id),
+// so they get their own prefixes. The old mounts above stay as they were.
+app.use("/api/teacher-leave", moduleGate("teachers"), teacherLeaveRoutes);
+app.use("/api/teacher-salary", moduleGate("teachers"), teacherSalaryRoutes);
+app.use("/api/teacher-performance", moduleGate("teachers"), teacherPerformanceRoutes);
+app.use("/api/teacher-document", moduleGate("teachers"), teacherDocumentRoutes);
+app.use("/api/teacher-settings", moduleGate("teachers"), teacherSettingsRoutes);
 
 //////////////////////////////////////////////////////
 // ATTENDANCE

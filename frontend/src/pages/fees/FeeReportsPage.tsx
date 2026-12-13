@@ -5,6 +5,7 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import { printDocument } from "../../utils/print"; 
 import { printViaIframe } from "../../utils/printHelper";
+import { useNavigate } from "react-router-dom";
 import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   FiPrinter,
@@ -25,6 +26,8 @@ import {
   FiBook,
   FiClipboard,
   FiRefreshCw,
+  FiSearch,
+  FiChevronRight,
 } from "react-icons/fi";
 
 const API = `${API_BASE_URL}/api`;
@@ -485,13 +488,22 @@ const REPORTS: ReportDefinition[] = [
 const FeeReportsPage: React.FC = () => {
   // Report + all its filters live in the URL (audit 3.4) — refresh / Back
   // reopens the same report with the same date / class / year.
-  const [urlFilters, setUrlFilter] = useUrlFilters({
+  const [urlFilters, setUrlFilter, setUrlFilters] = useUrlFilters({
     report: "", date: new Date().toISOString().split("T")[0], from: "", to: "",
     year: String(new Date().getFullYear()), month: "", classId: "", sectionId: "",
     ayId: "", method: "", category: "",
   });
   const selectedReport = urlFilters.report;
+  const navigate = useNavigate();
   const setSelectedReport = (v: string) => setUrlFilter("report", v);
+  // Opening a report adds a history entry, so browser Back returns to this report list
+  const openReport = (id: string) => { setData(null); setCatalogSearch(""); setUrlFilters({ report: id }, { push: true }); };
+  const closeReport = () => {
+    const idx = (window.history.state as any)?.idx;
+    setData(null);
+    if (typeof idx === "number" && idx > 0) navigate(-1); else setSelectedReport("");
+  };
+  const [catalogSearch, setCatalogSearch] = useState("");
   const classInit = React.useRef(true);
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<any>(null);
@@ -1198,116 +1210,134 @@ const FeeReportsPage: React.FC = () => {
   };
 
   // ─── RENDER ────────────────────────────────────────────────────
+  // Same look as Teacher Reports: themed category cards, one row per report.
+  const CAT_THEME: Record<string, { head: string; border: string; icon: string; chip: string; badge: string }> = {
+    emerald: { head: "bg-emerald-50 dark:bg-emerald-500/10", border: "border-emerald-200 dark:border-emerald-500/30", icon: "text-emerald-600 dark:text-emerald-400", chip: "bg-emerald-100 dark:bg-emerald-500/15", badge: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300" },
+    red: { head: "bg-rose-50 dark:bg-rose-500/10", border: "border-rose-200 dark:border-rose-500/30", icon: "text-rose-600 dark:text-rose-400", chip: "bg-rose-100 dark:bg-rose-500/15", badge: "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300" },
+    amber: { head: "bg-orange-50 dark:bg-orange-500/10", border: "border-orange-200 dark:border-orange-500/30", icon: "text-orange-600 dark:text-orange-400", chip: "bg-orange-100 dark:bg-orange-500/15", badge: "bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300" },
+    blue: { head: "bg-blue-50 dark:bg-blue-500/10", border: "border-blue-200 dark:border-blue-500/30", icon: "text-blue-600 dark:text-blue-400", chip: "bg-blue-100 dark:bg-blue-500/15", badge: "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" },
+    purple: { head: "bg-violet-50 dark:bg-violet-500/10", border: "border-violet-200 dark:border-violet-500/30", icon: "text-violet-600 dark:text-violet-400", chip: "bg-violet-100 dark:bg-violet-500/15", badge: "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300" },
+    slate: { head: "bg-slate-50 dark:bg-slate-500/10", border: "border-slate-200 dark:border-slate-500/30", icon: "text-slate-600 dark:text-slate-300", chip: "bg-slate-100 dark:bg-slate-500/15", badge: "bg-slate-100 text-slate-700 dark:bg-slate-500/20 dark:text-slate-300" },
+  };
   const CATEGORY_COLORS: Record<string, string> = {
-    collection: "emerald",
-    outstanding: "red",
-    module: "amber",
-    register: "blue",
-    books: "purple",
-    other: "slate",
+    collection: "emerald", outstanding: "red", module: "amber", register: "blue", books: "purple", other: "slate",
   };
+  const REPORT_HINT: Record<string, string> = {
+    "daily-collection": "Day's receipts, student-wise",
+    "monthly-collection": "Month-wise collection",
+    "head-wise": "Tuition, transport… wise",
+    "category-wise": "Student category wise",
+    "pending": "Fees still to be paid",
+    "defaulter": "Students with overdue fees",
+    "fine": "Late fine charged",
+    "concession": "Discounts given",
+    "scholarship": "Scholarship students",
+    "transport": "Transport fee status",
+    "hostel": "Hostel fee status",
+    "exam": "Exam fee status",
+    "collection-register": "Full collection register",
+    "receipt-register": "All receipts issued",
+    "student-ledger": "One student's account",
+    "class-ledger": "Class-wise ledger",
+    "class-wise-summary": "Fee, paid, due per class",
+    "cash-book": "Cash in / out",
+    "bank-book": "Bank / online in / out",
+    "advance-balance": "Advance paid by students",
+    "refund": "Refunds given",
+    "adjustment": "Adjustments made",
+  };
+  const q = catalogSearch.trim().toLowerCase();
+  const visibleReports = REPORTS.filter((r) => !q || r.name.toLowerCase().includes(q) || (REPORT_HINT[r.id] || "").toLowerCase().includes(q));
 
-  const colorClasses: Record<string, { bg: string; bgLight: string }> = {
-    emerald: { bg: "bg-emerald-500", bgLight: "bg-emerald-50 dark:bg-emerald-950/40" },
-    red: { bg: "bg-red-500", bgLight: "bg-red-50 dark:bg-red-950/40" },
-    amber: { bg: "bg-amber-500", bgLight: "bg-amber-50 dark:bg-amber-950/40" },
-    blue: { bg: "bg-blue-500", bgLight: "bg-blue-50 dark:bg-blue-950/40" },
-    purple: { bg: "bg-purple-500", bgLight: "bg-purple-50 dark:bg-purple-950/40" },
-    slate: { bg: "bg-slate-500", bgLight: "bg-slate-50 dark:bg-slate-800/60" },
-  };
+  const hasData = !!(data?.records?.length || data?.entries?.length);
+  const count = data?.records?.length ?? data?.entries?.length;
 
   return (
-    <div className="p-4 sm:p-6 space-y-4">
-      {/* ─── HEADER ─────────────────────────────────────────── */}
+    <div className="p-3 md:p-4 bg-gray-50 dark:bg-gray-900 min-h-screen space-y-3">
+      {/* ─── HEADER ─── */}
       {!selectedReport ? (
-        <div>
-          <h1 className="text-xl font-bold text-gray-800 dark:text-white">Fee Reports</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Select a report to generate</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="text-xl md:text-2xl font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
+              <FiFileText className="w-6 h-6 text-indigo-600" /> Fee Reports
+            </h1>
+            <p className="text-xs md:text-sm text-gray-500 dark:text-gray-400">Pick a report → set filters → Print / Export</p>
+          </div>
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-72">
+              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <input value={catalogSearch} onChange={(e) => setCatalogSearch(e.target.value)} placeholder="Search reports (e.g. daily, ledger)…"
+                className="w-full pl-9 pr-3 py-2 border border-gray-200 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-sm text-gray-700 dark:text-gray-200 placeholder-gray-400 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            </div>
+            <button onClick={() => navigate("/fees/dashboard")}
+              className="flex-none px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-800 text-sm flex items-center gap-1">
+              <FiArrowLeft className="w-4 h-4" /> <span className="hidden sm:inline">Fee Dashboard</span><span className="sm:hidden">Back</span>
+            </button>
+          </div>
         </div>
       ) : (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => { setSelectedReport(""); setData(null); }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
-            >
-              <FiArrowLeft className="w-4 h-4" />
-              Back to Reports
-            </button>
-            <div>
-              <h1 className="text-xl font-bold text-gray-800 dark:text-white flex items-center gap-2">
-                {currentReport.icon}
-                {currentReport.name}
-              </h1>
-              {data?.records && (
-                <p className="text-xs text-gray-500 mt-0.5">
-                  {data.records.length} record{data.records.length !== 1 ? "s" : ""} found
-                </p>
-              )}
-              {data?.entries && (
-                <p className="text-xs text-gray-500 mt-0.5">
-                  {data.entries.length} entr{data.entries.length !== 1 ? "ies" : "y"} found
-                </p>
-              )}
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 flex flex-wrap items-center justify-between gap-2 px-3 md:px-4 py-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <button onClick={closeReport} className="flex-none p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500" title="All reports"><FiArrowLeft className="w-4 h-4" /></button>
+            <span className="text-indigo-500 flex-none">{currentReport.icon}</span>
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-gray-800 dark:text-gray-100 truncate">{currentReport.name}</h2>
+              <p className="text-[11px] text-gray-400 dark:text-gray-500 truncate">
+                {count !== undefined ? `${count} ${data?.records ? "record" : "entr"}${data?.records ? (count !== 1 ? "s" : "") : (count !== 1 ? "ies" : "y")} found` : REPORT_HINT[currentReport.id] || "Set filters to view"}
+              </p>
             </div>
           </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handlePrint}
-              disabled={!data?.records?.length && !data?.entries?.length}
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-300 rounded-lg text-sm hover:bg-gray-200 dark:hover:bg-slate-600 disabled:opacity-40 transition-colors"
-            >
-              <FiPrinter className="w-4 h-4" />
-              Print
+          <div className="flex items-center gap-1.5">
+            <button onClick={handlePrint} disabled={!hasData} className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium flex items-center gap-1 disabled:opacity-40">
+              <FiPrinter className="w-3.5 h-3.5" /> Print
             </button>
-            <button
-              onClick={exportCSV}
-              disabled={!data?.records?.length && !data?.entries?.length}
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 rounded-lg text-sm hover:bg-green-100 dark:hover:bg-green-900/30 disabled:opacity-40 transition-colors"
-            >
-              <FiDownload className="w-4 h-4" />
-              CSV
+            <button onClick={exportCSV} disabled={!hasData} className="px-2.5 py-1.5 rounded-lg border border-green-200 dark:border-green-700 bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 text-xs font-medium flex items-center gap-1 disabled:opacity-40">
+              <FiDownload className="w-3.5 h-3.5" /> Excel
             </button>
           </div>
         </div>
       )}
 
-      {/* ─── REPORT CARDS (when no report selected) ───────── */}
+      {/* ─── REPORT CATALOG ─── */}
       {!selectedReport && (
-        <div className="space-y-5">
-          {REPORT_CATEGORIES.map((cat) => {
-            const catReports = REPORTS.filter((r) => r.category === cat.id);
-            const color = CATEGORY_COLORS[cat.id] || "slate";
-            const cls = colorClasses[color] || colorClasses.slate;
-            return (
-              <div key={cat.id}>
-                <div className="flex items-center gap-2 mb-2">
-                  <span className="text-gray-500 dark:text-gray-400">{cat.icon}</span>
-                  <span className="text-xs font-semibold text-gray-600 dark:text-gray-300 uppercase tracking-wider">{cat.name}</span>
-                  <span className="text-[10px] text-gray-400 dark:text-gray-500">({catReports.length})</span>
+        visibleReports.length === 0 ? (
+          <p className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">No report found for "{catalogSearch}"</p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5 items-start">
+            {REPORT_CATEGORIES.map((cat) => {
+              const list = visibleReports.filter((r) => r.category === cat.id);
+              if (!list.length) return null;
+              const th = CAT_THEME[CATEGORY_COLORS[cat.id] || "slate"];
+              return (
+                <div key={cat.id} className={`rounded-xl border ${th.border} bg-white dark:bg-gray-800 shadow-sm overflow-hidden`}>
+                  <div className={`flex items-center justify-between gap-2 px-3 py-2 border-b ${th.border} ${th.head}`}>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`flex-none ${th.icon}`}>{cat.icon}</span>
+                      <h2 className="text-[14px] font-bold text-gray-900 dark:text-white truncate">{cat.name}</h2>
+                    </div>
+                    <span className={`flex-none text-[11px] font-bold min-w-[20px] h-[20px] px-1.5 rounded-full inline-flex items-center justify-center ${th.badge}`}>{list.length}</span>
+                  </div>
+                  <div className="p-1 space-y-px">
+                    {list.map((r) => (
+                      <button key={r.id} onClick={() => openReport(r.id)} title={REPORT_HINT[r.id] || r.name}
+                        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left hover:bg-gray-50 dark:hover:bg-gray-700/60 active:bg-gray-100 group">
+                        <span className={`w-7 h-7 flex-none rounded-lg flex items-center justify-center ${th.chip} ${th.icon}`}>{r.icon}</span>
+                        <span className="flex-1 min-w-0">
+                          <span className="block text-[13px] font-semibold text-gray-800 dark:text-gray-100 leading-tight truncate">{r.name}</span>
+                          <span className="block text-[11px] text-gray-500 dark:text-gray-400 leading-snug truncate">{REPORT_HINT[r.id] || ""}</span>
+                        </span>
+                        <FiChevronRight className="w-4 h-4 flex-none text-gray-300 group-hover:text-indigo-500" />
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-10 gap-1.5">
-                  {catReports.map((report) => (
-                    <button
-                      key={report.id}
-                      onClick={() => { setSelectedReport(report.id); setData(null); }}
-                      className={`flex flex-col items-center gap-1 py-2 px-1 rounded-lg ${cls.bgLight} hover:scale-105 transition-all`}
-                    >
-                      <div className={`w-7 h-7 rounded-md ${cls.bg} flex items-center justify-center`}>
-                        <span className="text-white [&>svg]:w-3.5 [&>svg]:h-3.5">{report.icon}</span>
-                      </div>
-                      <span className="text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate w-full text-center">{report.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )
       )}
 
-      {/* ─── FILTERS + TABLE (when report selected) ───────── */}
+      {/* ─── FILTERS + TABLE ─── */}
       {selectedReport && (
         <div>
           {renderFilters()}

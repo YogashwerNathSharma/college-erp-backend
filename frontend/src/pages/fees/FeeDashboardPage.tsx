@@ -1,925 +1,392 @@
-import React, { useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { API_BASE_URL } from "../../config/api";
 import axios from "axios";
-import toast from "react-hot-toast";
-import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
-  IndianRupee,
-  TrendingUp,
-  TrendingDown,
-  Clock,
-  AlertTriangle,
-  Gift,
-  Gavel,
-  CreditCard,
-  Bell,
-  FileBarChart,
-  Download,
-  ArrowRight,
-  Search,
-  Filter,
-  Calendar,
-  RefreshCw,
-  ChevronRight,
-  Users,
-  Receipt,
-  LayoutDashboard, BookOpen, Layers, UserCheck, BookOpenCheck, Settings, FileText, BarChart3,
+  IndianRupee, Receipt, Bell, BarChart3, BookOpenCheck, UserCheck, BookOpen, Layers, CreditCard, FileText, Settings,
+  Clock, AlertTriangle, Gift, Gavel, RefreshCw, ChevronRight, Lightbulb, CheckCircle2, Users, Wallet, TrendingUp,
 } from "lucide-react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-} from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { API_BASE_URL } from "../../config/api";
+import { getMenuIndex } from "../../utils/menuIndex";
+import { useAcademicYear } from "../../context/AcademicYearContext";
 
-const API = `${API_BASE_URL}/api`;
+//////////////////////////////////////////////////////
+// FEE DASHBOARD — same look as Student / Teacher Dashboard
+// Data: GET /api/fees/dashboard (unchanged)
+// One screen on desktop (panels scroll inside), stacked on mobile.
+// Every tile / card / row is clickable and opens the page where the work is done.
+//////////////////////////////////////////////////////
 
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// TYPES
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-interface DashboardData {
-  summary: {
-    totalStudents: number;
-    totalReceivable: number;
-    totalCollected: number;
-    outstanding: number;
-    overdueAmount: number;
-    totalDiscount: number;
-    totalFine: number;
-  };
-  monthlyCollection: { month: string; receivable: number; collected: number }[];
-  classwiseOutstanding: { className: string; outstanding: number }[];
-  recentCollections: {
-    receiptNo: string;
-    date: string;
-    studentName: string;
-    className: string;
-    amount: number;
-    collectedBy: string;
-    method: string;
-  }[];
-}
-
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// HELPERS
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-function formatINR(amount: number): string {
-  if (!amount && amount !== 0) return "₹0";
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
-
-function formatDate(date: string): string {
-  return new Date(date).toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
-
-function getCollectionPercentage(collected: number, receivable: number): number {
-  if (!receivable) return 0;
-  return Math.round((collected / receivable) * 100);
-}
-
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// ANIMATIONS
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-const animationCSS = `
-@keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes slideIn {
-  from { opacity: 0; transform: translateX(-8px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-.animate-fade-in-up {
-  animation: fadeInUp 0.4s ease-out forwards;
-  opacity: 0;
-}
-.animate-slide-in {
-  animation: slideIn 0.3s ease-out forwards;
-  opacity: 0;
-}
-.stagger-1 { animation-delay: 0.05s; }
-.stagger-2 { animation-delay: 0.1s; }
-.stagger-3 { animation-delay: 0.15s; }
-.stagger-4 { animation-delay: 0.2s; }
-.stagger-5 { animation-delay: 0.25s; }
-.stagger-6 { animation-delay: 0.3s; }
-`;
-
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// DONUT CHART COLORS
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-const PIE_COLORS = ["#10b981", "#f59e0b", "#ef4444", "#6366f1"];
-
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// STAT CARD COMPONENT
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-interface StatCardProps {
-  title: string;
-  value: string;
-  icon: React.ReactNode;
-  iconBg: string;
-  iconColor: string;
-  trend?: number;
-  trendLabel?: string;
-  delay?: string;
-  onClick?: () => void;
-}
-
-const StatCard: React.FC<StatCardProps> = ({
-  title,
-  value,
-  icon,
-  iconBg,
-  iconColor,
-  trend,
-  trendLabel,
-  delay = "stagger-1",
-  onClick,
-}) => (
-  <div
-    onClick={onClick}
-    className={`animate-fade-in-up ${delay} bg-white dark:bg-slate-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-slate-700 hover:shadow-md transition-all duration-200 ${onClick ? "cursor-pointer hover:-translate-y-0.5" : ""}`}
-  >
-    <div className="flex items-start justify-between">
-      <div className="flex-1 min-w-0">
-        <p className="text-xs sm:text-sm font-medium text-gray-500 dark:text-gray-400 truncate">
-          {title}
-        </p>
-        <p className="mt-1.5 text-base sm:text-lg lg:text-xl font-bold text-gray-900 dark:text-white break-all leading-tight">
-          {value}
-        </p>
-        {trend !== undefined && (
-          <div className="mt-2 flex items-center gap-1">
-            {trend >= 0 ? (
-              <TrendingUp size={12} className="text-emerald-500" />
-            ) : (
-              <TrendingDown size={12} className="text-red-500" />
-            )}
-            <span
-              className={`text-xs font-medium ${trend >= 0 ? "text-emerald-600" : "text-red-600"}`}
-            >
-              {trend >= 0 ? "+" : ""}
-              {trend}%
-            </span>
-            {trendLabel && (
-              <span className="text-xs text-gray-400 dark:text-gray-500">
-                {trendLabel}
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-      <div
-        className={`flex-shrink-0 w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center ${iconBg}`}
-      >
-        <div className={iconColor}>{icon}</div>
-      </div>
-    </div>
-  </div>
-);
-
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// CUSTOM TOOLTIP
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-const CustomTooltip = ({ active, payload, label }: any) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-lg shadow-lg px-3 py-2">
-        <p className="text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">{label}</p>
-        {payload.map((entry: any, idx: number) => (
-          <p key={idx} className="text-xs" style={{ color: entry.color }}>
-            {entry.name}: {formatINR(entry.value)}
-          </p>
-        ))}
-      </div>
-    );
-  }
-  return null;
+type Tone = "orange" | "green" | "blue" | "red" | "purple" | "amber" | "teal" | "pink" | "indigo" | "cyan";
+const tone: Record<Tone, { icon: string; text: string; bar: string }> = {
+  orange: { icon: "text-orange-600 dark:text-orange-400", text: "text-orange-700 dark:text-orange-300", bar: "bg-orange-500" },
+  green: { icon: "text-green-600 dark:text-green-400", text: "text-green-700 dark:text-green-300", bar: "bg-green-600" },
+  blue: { icon: "text-blue-600 dark:text-blue-400", text: "text-blue-700 dark:text-blue-300", bar: "bg-blue-600" },
+  red: { icon: "text-red-600 dark:text-red-400", text: "text-red-700 dark:text-red-300", bar: "bg-red-600" },
+  purple: { icon: "text-violet-600 dark:text-violet-400", text: "text-violet-700 dark:text-violet-300", bar: "bg-violet-600" },
+  amber: { icon: "text-amber-600 dark:text-amber-400", text: "text-amber-700 dark:text-amber-300", bar: "bg-amber-500" },
+  teal: { icon: "text-teal-600 dark:text-teal-400", text: "text-teal-700 dark:text-teal-300", bar: "bg-teal-600" },
+  pink: { icon: "text-pink-600 dark:text-pink-400", text: "text-pink-700 dark:text-pink-300", bar: "bg-pink-600" },
+  indigo: { icon: "text-indigo-600 dark:text-indigo-400", text: "text-indigo-700 dark:text-indigo-300", bar: "bg-indigo-600" },
+  cyan: { icon: "text-cyan-600 dark:text-cyan-400", text: "text-cyan-700 dark:text-cyan-300", bar: "bg-cyan-600" },
+};
+const kpiTint: Record<Tone, string> = {
+  orange: "from-orange-50 via-white to-white border-orange-200 hover:border-orange-300 dark:from-orange-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-orange-500/30",
+  green: "from-emerald-50 via-white to-white border-emerald-200 hover:border-emerald-300 dark:from-emerald-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-emerald-500/30",
+  blue: "from-sky-50 via-white to-white border-sky-200 hover:border-sky-300 dark:from-sky-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-sky-500/30",
+  red: "from-rose-50 via-white to-white border-rose-200 hover:border-rose-300 dark:from-rose-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-rose-500/30",
+  purple: "from-violet-50 via-white to-white border-violet-200 hover:border-violet-300 dark:from-violet-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-violet-500/30",
+  amber: "from-amber-50 via-white to-white border-amber-200 hover:border-amber-300 dark:from-amber-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-amber-500/30",
+  teal: "from-teal-50 via-white to-white border-teal-200 hover:border-teal-300 dark:from-teal-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-teal-500/30",
+  pink: "from-pink-50 via-white to-white border-pink-200 hover:border-pink-300 dark:from-pink-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-pink-500/30",
+  indigo: "from-indigo-50 via-white to-white border-indigo-200 hover:border-indigo-300 dark:from-indigo-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-indigo-500/30",
+  cyan: "from-cyan-50 via-white to-white border-cyan-200 hover:border-cyan-300 dark:from-cyan-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-cyan-500/30",
+};
+const tileStyle: Record<Tone, { card: string; chip: string }> = {
+  orange: { card: "bg-gradient-to-br from-orange-100 via-orange-50 to-amber-50 border-orange-200 hover:border-orange-400 dark:from-orange-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-orange-500/40", chip: "bg-gradient-to-br from-orange-500 to-amber-500 shadow-orange-500/40" },
+  green: { card: "bg-gradient-to-br from-emerald-100 via-emerald-50 to-lime-50 border-emerald-200 hover:border-emerald-400 dark:from-emerald-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-emerald-500/40", chip: "bg-gradient-to-br from-emerald-500 to-green-600 shadow-emerald-500/40" },
+  blue: { card: "bg-gradient-to-br from-sky-100 via-blue-50 to-indigo-50 border-blue-200 hover:border-blue-400 dark:from-blue-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-blue-500/40", chip: "bg-gradient-to-br from-sky-500 to-blue-600 shadow-blue-500/40" },
+  red: { card: "bg-gradient-to-br from-rose-100 via-red-50 to-orange-50 border-rose-200 hover:border-rose-400 dark:from-rose-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-rose-500/40", chip: "bg-gradient-to-br from-rose-500 to-red-600 shadow-rose-500/40" },
+  purple: { card: "bg-gradient-to-br from-violet-100 via-purple-50 to-fuchsia-50 border-violet-200 hover:border-violet-400 dark:from-violet-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-violet-500/40", chip: "bg-gradient-to-br from-violet-500 to-purple-600 shadow-violet-500/40" },
+  amber: { card: "bg-gradient-to-br from-amber-100 via-yellow-50 to-orange-50 border-amber-200 hover:border-amber-400 dark:from-amber-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-amber-500/40", chip: "bg-gradient-to-br from-amber-400 to-orange-500 shadow-amber-500/40" },
+  teal: { card: "bg-gradient-to-br from-teal-100 via-teal-50 to-cyan-50 border-teal-200 hover:border-teal-400 dark:from-teal-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-teal-500/40", chip: "bg-gradient-to-br from-teal-500 to-emerald-600 shadow-teal-500/40" },
+  pink: { card: "bg-gradient-to-br from-pink-100 via-pink-50 to-rose-50 border-pink-200 hover:border-pink-400 dark:from-pink-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-pink-500/40", chip: "bg-gradient-to-br from-pink-500 to-fuchsia-600 shadow-pink-500/40" },
+  indigo: { card: "bg-gradient-to-br from-indigo-100 via-indigo-50 to-violet-50 border-indigo-200 hover:border-indigo-400 dark:from-indigo-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-indigo-500/40", chip: "bg-gradient-to-br from-indigo-500 to-violet-600 shadow-indigo-500/40" },
+  cyan: { card: "bg-gradient-to-br from-cyan-100 via-cyan-50 to-sky-50 border-cyan-200 hover:border-cyan-400 dark:from-cyan-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-cyan-500/40", chip: "bg-gradient-to-br from-cyan-500 to-sky-600 shadow-cyan-500/40" },
 };
 
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// MAIN COMPONENT
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0";
+const num = (n: any) => Number(n || 0).toLocaleString("en-IN");
+const inr = (n: any) => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
+const dShort = (d: any) => {
+  if (!d) return "--";
+  const x = new Date(d);
+  return isNaN(x.getTime()) ? "--" : x.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+};
+const canOpen = (to: string) => {
+  let role = "";
+  try { role = String(JSON.parse(localStorage.getItem("user") || "{}")?.role || "").toUpperCase(); } catch {}
+  if (role === "ADMIN" || role === "SUPER_ADMIN") return true;
+  const menu = getMenuIndex().map((m: any) => m.path);
+  if (!menu.length) return true;
+  return menu.includes(to) || menu.some((m: string) => m.split("/")[1] === to.split("/")[1]);
+};
 
-const FeeDashboardPage: React.FC = () => {
-  const navigate = useNavigate();
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [academicYears, setAcademicYears] = useState<{ id: string; name: string }[]>([]);
-  // Working filters live in the URL (audit 3.x) — refresh / Back keep them.
-  const [urlFilters, setUrlFilter] = useUrlFilters({ yearId: "" });
-  const selectedYear = urlFilters.yearId;
-  const setSelectedYear = (v: string) => setUrlFilter("yearId", v);
 
-  useEffect(() => {
-    fetchAcademicYears();
-  }, []);
-
-  useEffect(() => {
-    fetchDashboard();
-  }, [selectedYear]);
-
-  const fetchAcademicYears = async () => {
-    try {
-      const res = await axios.get(`${API}/academic`);
-      if (res.data.success) setAcademicYears(res.data.data);
-    } catch (error) {
-      console.error("Failed to fetch academic years");
-    }
-  };
-
-  const fetchDashboard = async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    try {
-      const params: any = {};
-      if (selectedYear) params.academicYearId = selectedYear;
-      const res = await axios.get(`${API}/fees/dashboard`, { params });
-      if (res.data.success) setData(res.data.data);
-    } catch (error: any) {
-      toast.error(error.response?.data?.error || "Failed to load dashboard");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
-  // ─── DERIVED DATA ───────────────────────────────────
-
-  const collectionPercentage = data
-    ? getCollectionPercentage(data.summary.totalCollected, data.summary.totalReceivable)
-    : 0;
-
-  const todayCollection = data?.recentCollections
-    .filter((c) => {
-      const today = new Date().toDateString();
-      return new Date(c.date).toDateString() === today;
-    })
-    .reduce((sum, c) => sum + c.amount, 0) || 0;
-
-  // Fee Status for Donut Chart
-  const feeStatusData = data
-    ? [
-        { name: "Collected", value: data.summary.totalCollected },
-        { name: "Overdue", value: data.summary.overdueAmount || 0 },
-        { name: "Partial", value: Math.max(0, (data.summary.outstanding || 0) - (data.summary.overdueAmount || 0)) },
-        { name: "Unpaid", value: 0 },
-      ]
-    : [];
-
-  // ─── LOADING STATE ──────────────────────────────────
-
-  if (loading) {
-    return (
-      <div className="p-6 flex flex-col items-center justify-center min-h-[500px]">
-        <div className="relative">
-          <div className="w-12 h-12 rounded-full border-4 border-gray-200 dark:border-slate-700" />
-          <div className="absolute inset-0 w-12 h-12 rounded-full border-4 border-transparent border-t-emerald-500 animate-spin" />
-        </div>
-        <p className="mt-4 text-sm text-gray-500 dark:text-gray-400">Loading fee dashboard...</p>
-      </div>
-    );
-  }
-
-  if (!data) {
-    return (
-      <div className="p-6 text-center">
-        <AlertTriangle className="mx-auto text-amber-500 mb-3" size={40} />
-        <p className="text-gray-600 dark:text-gray-400">Failed to load dashboard data</p>
-        <button
-          onClick={() => fetchDashboard()}
-          className="mt-3 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 transition"
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
-
+function PanelHead({ title, count, action, onAction, icon: Icon, t }: { title: string; count?: number | string; action?: string; onAction?: () => void; icon: any; t: Tone }) {
   return (
-    <>
-      <style>{animationCSS}</style>
-      <div className="p-4 sm:p-6 max-w-[1400px] mx-auto space-y-6">
-        {/* ─── HEADER ─────────────────────────────────── */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
-              Fee Dashboard
-            </h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-              Overview of fee collection, outstanding & defaulters
-            </p>
-          </div>
-          <div className="flex items-center gap-2 sm:gap-3">
-            <select
-              value={selectedYear}
-              onChange={(e) => setSelectedYear(e.target.value)}
-              className="border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-sm rounded-lg px-3 py-2 text-gray-700 dark:text-gray-200 focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
-            >
-              <option value="">Current Session</option>
-              {academicYears.map((y) => (
-                <option key={y.id} value={y.id}>
-                  {y.name}
-                </option>
-              ))}
-            </select>
-            <button
-              onClick={() => fetchDashboard(true)}
-              disabled={refreshing}
-              className="p-2 rounded-lg border border-gray-200 dark:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-700 transition"
-              title="Refresh"
-            >
-              <RefreshCw
-                size={16}
-                className={`text-gray-500 ${refreshing ? "animate-spin" : ""}`}
-              />
-            </button>
-          </div>
-        </div>
+    <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-gray-200 dark:border-slate-700 flex-none">
+      <h2 className="flex items-center gap-2 text-[15px] font-bold text-gray-900 dark:text-white min-w-0">
+        <Icon className={`w-4 h-4 flex-none ${tone[t].icon}`} />
+        <span className="truncate">{title}</span>
+        {count !== undefined && <span className="text-[13px] font-semibold px-1.5 rounded-full bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300">{count}</span>}
+      </h2>
+      {action && (
+        <button onClick={onAction} className="flex items-center gap-0.5 text-[13px] font-semibold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap">
+          {action} <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+function Empty({ text, ok, action, onAction }: { text: string; ok?: boolean; action?: string; onAction?: () => void }) {
+  return (
+    <div className="h-full min-h-[90px] flex flex-col items-center justify-center gap-1.5 text-[15px] text-gray-500 dark:text-gray-400 p-3 text-center">
+      {ok && <CheckCircle2 className="w-6 h-6 text-green-500" />}
+      {text}
+      {action && <button onClick={onAction} className="mt-1 text-[13px] font-bold px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white">{action}</button>}
+    </div>
+  );
+}
 
-        {/* ━━━━ Quick Actions ━━━━ */}
-        <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-12 gap-1.5 sm:gap-2">
-          {[
-            { label: "Dashboard", icon: LayoutDashboard, route: "/fees/dashboard", color: "bg-teal-500", lightBg: "bg-teal-50 dark:bg-teal-950/50" },
-            { label: "Collection", icon: IndianRupee, route: "/fees/collection", color: "bg-blue-500", lightBg: "bg-blue-50 dark:bg-blue-950/50" },
-            { label: "Fee Heads", icon: BookOpen, route: "/fees/heads", color: "bg-green-500", lightBg: "bg-green-50 dark:bg-green-950/50" },
-            { label: "Structure", icon: Layers, route: "/fees/structures", color: "bg-purple-500", lightBg: "bg-purple-50 dark:bg-purple-950/50" },
-            { label: "Assign", icon: UserCheck, route: "/fees/assign", color: "bg-amber-500", lightBg: "bg-amber-50 dark:bg-amber-950/50" },
-            { label: "Discounts", icon: CreditCard, route: "/fees/discounts", color: "bg-cyan-500", lightBg: "bg-cyan-50 dark:bg-cyan-950/50" },
-            { label: "Fine Rules", icon: FileText, route: "/fees/fine-rules", color: "bg-rose-500", lightBg: "bg-rose-50 dark:bg-rose-950/50" },
-            { label: "Fee Reports", icon: BarChart3, route: "/fees/reports", color: "bg-indigo-500", lightBg: "bg-indigo-50 dark:bg-indigo-950/50" },
-            { label: "Receipts", icon: FileText, route: "/fees/receipts", color: "bg-orange-500", lightBg: "bg-orange-50 dark:bg-orange-950/50" },
-            { label: "Ledger", icon: BookOpenCheck, route: "/fees/ledger", color: "bg-emerald-500", lightBg: "bg-emerald-50 dark:bg-emerald-950/50" },
-            { label: "Reminders", icon: Bell, route: "/fees/reminders", color: "bg-red-500", lightBg: "bg-red-50 dark:bg-red-950/50" },
-            { label: "Settings", icon: Settings, route: "/fees/settings", color: "bg-slate-500", lightBg: "bg-slate-100 dark:bg-slate-950/50" },
-          ].map((action) => (
-            <button
-              key={action.label}
-              onClick={() => navigate(action.route)}
-              className={`flex flex-col items-center gap-1 py-2 sm:py-2.5 px-1 rounded-lg ${action.lightBg} hover:scale-105 transition-all duration-200 active:scale-95`}
-            >
-              <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-md ${action.color} flex items-center justify-center`}>
-                <action.icon size={14} className="text-white" />
-              </div>
-              <span className="text-[9px] sm:text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate w-full text-center">{action.label}</span>
-            </button>
-          ))}
-        </div>
+const API = `${API_BASE_URL}/api`;
+const fmtDate = (d: any) => {
+  const x = new Date(d);
+  return isNaN(x.getTime()) ? "--" : x.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+};
+const localISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const BAR_COLORS = ["bg-red-500", "bg-orange-500", "bg-amber-500", "bg-yellow-500", "bg-lime-500", "bg-emerald-500", "bg-teal-500", "bg-cyan-500"];
 
-
-        {/* ─── COLLECTION PROGRESS BAR ──────────────────── */}
-        <div className="animate-fade-in-up stagger-1 bg-white dark:bg-slate-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-slate-700">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-              Overall Collection Progress
-            </span>
-            <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
-              {collectionPercentage}%
-            </span>
-          </div>
-          <div className="w-full h-3 bg-gray-100 dark:bg-slate-700 rounded-full overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all duration-1000 ease-out"
-              style={{
-                width: `${collectionPercentage}%`,
-                background: "linear-gradient(90deg, #10b981, #059669)",
-              }}
-            />
-          </div>
-          <div className="flex items-center justify-between mt-2">
-            <span className="text-xs text-gray-500 dark:text-gray-400">
-              Collected: {formatINR(data.summary.totalCollected)}
-            </span>
-            <span className="text-xs text-gray-500 dark:text-gray-400">
-              Receivable: {formatINR(data.summary.totalReceivable)}
-            </span>
-          </div>
-        </div>
-
-        {/* ─── SCHOOL-WIDE FEE SUMMARY (total / paid / pending) ─── */}
-        {(() => {
-          const total = data.summary.totalReceivable || 0;
-          const paid = data.summary.totalCollected || 0;
-          const pending = Math.max(total - paid, 0);
-          const paidPct = total > 0 ? Math.min((paid / total) * 100, 100) : 0;
-          const pendingPct = total > 0 ? 100 - paidPct : 0;
-          return (
-            <div className="bg-white dark:bg-slate-800 rounded-xl p-4 sm:p-5 shadow-sm border border-gray-100 dark:border-slate-700">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
-                <div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">Total (whole school)</p>
-                  <p className="text-lg font-bold text-gray-900 dark:text-white">{formatINR(total)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">Paid</p>
-                  <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{formatINR(paid)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">Pending</p>
-                  <p className="text-lg font-bold text-red-600 dark:text-red-400">{formatINR(pending)}</p>
-                </div>
-              </div>
-              <div className="w-full h-4 rounded-full overflow-hidden flex bg-gray-100 dark:bg-slate-700">
-                <div
-                  className="h-full bg-emerald-500 transition-all duration-700"
-                  style={{ width: `${paidPct}%` }}
-                  title={`Paid ${paidPct.toFixed(1)}%`}
-                />
-                <div
-                  className="h-full bg-red-500 transition-all duration-700"
-                  style={{ width: `${pendingPct}%` }}
-                  title={`Pending ${pendingPct.toFixed(1)}%`}
-                />
-              </div>
-              <div className="flex items-center justify-between mt-2 text-xs text-gray-500 dark:text-gray-400">
-                <span>Paid {paidPct.toFixed(1)}%</span>
-                <span>Pending {pendingPct.toFixed(1)}%</span>
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* ─── STAT CARDS (6 cards, 2 rows on mobile, 3 cols on lg) ─── */}
-        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
-          <StatCard
-            title="Total Collection"
-            value={formatINR(data.summary.totalCollected)}
-            icon={<IndianRupee size={20} />}
-            iconBg="bg-emerald-50 dark:bg-emerald-900/30"
-            iconColor="text-emerald-600 dark:text-emerald-400"
-            delay="stagger-1"
-          />
-          <StatCard
-            title="Pending Fees"
-            value={formatINR(data.summary.outstanding)}
-            icon={<Clock size={20} />}
-            iconBg="bg-amber-50 dark:bg-amber-900/30"
-            iconColor="text-amber-600 dark:text-amber-400"
-            delay="stagger-2"
-          />
-          <StatCard
-            title="Overdue Amount"
-            value={formatINR(data.summary.overdueAmount || 0)}
-            icon={<AlertTriangle size={20} />}
-            iconBg="bg-red-50 dark:bg-red-900/30"
-            iconColor="text-red-600 dark:text-red-400"
-            delay="stagger-3"
-          />
-          <StatCard
-            title="Today's Collection"
-            value={formatINR(todayCollection)}
-            icon={<CreditCard size={20} />}
-            iconBg="bg-blue-50 dark:bg-blue-900/30"
-            iconColor="text-blue-600 dark:text-blue-400"
-            delay="stagger-4"
-          />
-          <StatCard
-            title="Discounts Given"
-            value={formatINR(data.summary.totalDiscount || 0)}
-            icon={<Gift size={20} />}
-            iconBg="bg-purple-50 dark:bg-purple-900/30"
-            iconColor="text-purple-600 dark:text-purple-400"
-            delay="stagger-5"
-          />
-          <StatCard
-            title="Fine Collected"
-            value={formatINR(data.summary.totalFine || 0)}
-            icon={<Gavel size={20} />}
-            iconBg="bg-cyan-50 dark:bg-cyan-900/30"
-            iconColor="text-cyan-600 dark:text-cyan-400"
-            delay="stagger-6"
-          />
-        </div>
-
-        {/* ─── CHARTS SECTION ──────────────────────────────── */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-          {/* Monthly Collection vs Receivable - Bar Chart */}
-          <div className="lg:col-span-2 animate-fade-in-up stagger-3 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 p-4 sm:p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm sm:text-base font-semibold text-gray-900 dark:text-white">
-                Monthly Collection vs Receivable
-              </h3>
-              <div className="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500" />
-                  Receivable
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
-                  Collected
-                </span>
-              </div>
-            </div>
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart
-                data={data.monthlyCollection}
-                margin={{ top: 5, right: 10, left: -10, bottom: 5 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
-                <XAxis
-                  dataKey="month"
-                  tick={{ fontSize: 11, fill: "#6b7280" }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fontSize: 11, fill: "#6b7280" }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}k`}
-                />
-                <Tooltip content={<CustomTooltip />} />
-                <Bar
-                  dataKey="target"
-                  name="Receivable"
-                  fill="#818cf8"
-                  radius={[4, 4, 0, 0]}
-                  maxBarSize={32}
-                />
-                <Bar
-                  dataKey="collected"
-                  name="Collected"
-                  fill="#10b981"
-                  radius={[4, 4, 0, 0]}
-                  maxBarSize={32}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* Fee Status Distribution - Donut */}
-          <div className="animate-fade-in-up stagger-4 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 p-4 sm:p-5">
-            <h3 className="text-sm sm:text-base font-semibold text-gray-900 dark:text-white mb-4">
-              Fee Status Distribution
-            </h3>
-            <ResponsiveContainer width="100%" height={220}>
-              <PieChart>
-                <Pie
-                  data={feeStatusData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={55}
-                  outerRadius={80}
-                  paddingAngle={3}
-                  dataKey="value"
-                >
-                  {feeStatusData.map((_, index) => (
-                    <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Legend
-                  verticalAlign="bottom"
-                  height={36}
-                  iconType="circle"
-                  iconSize={8}
-                  formatter={(value: string) => (
-                    <span className="text-xs text-gray-600 dark:text-gray-400">{value}</span>
-                  )}
-                />
-                <Tooltip
-                  formatter={(value: any) => formatINR(value)}
-                  contentStyle={{
-                    borderRadius: "8px",
-                    border: "1px solid #e5e7eb",
-                    fontSize: "12px",
-                  }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* ─── CLASS-WISE COLLECTION (Progress Bars) ──────── */}
-        <div className="animate-fade-in-up stagger-5 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 p-4 sm:p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm sm:text-base font-semibold text-gray-900 dark:text-white">
-              Class-wise Outstanding
-            </h3>
-            <button
-              onClick={() => navigate("/fees/reports")}
-              className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
-            >
-              View All <ChevronRight size={12} />
-            </button>
-          </div>
-          <div className="space-y-3">
-            {data.classwiseOutstanding.slice(0, 8).map((cls, idx) => {
-              const maxOutstanding = Math.max(
-                ...data.classwiseOutstanding.map((c) => c.outstanding),
-                1
-              );
-              const percentage = Math.round((cls.outstanding / maxOutstanding) * 100);
-              const colors = [
-                "bg-red-500",
-                "bg-orange-500",
-                "bg-amber-500",
-                "bg-yellow-500",
-                "bg-lime-500",
-                "bg-emerald-500",
-                "bg-teal-500",
-                "bg-cyan-500",
-              ];
-              return (
-                <div key={cls.className} className="animate-slide-in" style={{ animationDelay: `${idx * 0.05}s` }}>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300">
-                      {cls.className}
-                    </span>
-                    <span className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-white">
-                      {formatINR(cls.outstanding)}
-                    </span>
-                  </div>
-                  <div className="w-full h-2 bg-gray-100 dark:bg-slate-700 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-700 ease-out ${colors[idx % colors.length]}`}
-                      style={{ width: `${percentage}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* ─── TABLES SECTION ──────────────────────────────── */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
-          {/* Recent Payments Table */}
-          <div className="animate-fade-in-up stagger-5 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 overflow-hidden">
-            <div className="px-4 sm:px-5 py-3 sm:py-4 border-b border-gray-100 dark:border-slate-700 flex items-center justify-between">
-              <h3 className="text-sm sm:text-base font-semibold text-gray-900 dark:text-white">
-                Recent Payments
-              </h3>
-              <button
-                onClick={() => navigate("/fees/receipts")}
-                className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
-              >
-                View All <ArrowRight size={12} />
-              </button>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="min-w-full">
-                <thead>
-                  <tr className="bg-gray-50 dark:bg-slate-750">
-                    <th className="px-4 py-2.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Student
-                    </th>
-                    <th className="px-4 py-2.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider hidden sm:table-cell">
-                      Class
-                    </th>
-                    <th className="px-4 py-2.5 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Amount
-                    </th>
-                    <th className="px-4 py-2.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider hidden md:table-cell">
-                      Mode
-                    </th>
-                    <th className="px-4 py-2.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider hidden lg:table-cell">
-                      Date
-                    </th>
-                    <th className="px-4 py-2.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider hidden md:table-cell">
-                      Receipt#
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50 dark:divide-slate-700">
-                  {data.recentCollections.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={6}
-                        className="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500"
-                      >
-                        <Receipt className="mx-auto mb-2 text-gray-300" size={24} />
-                        No recent payments
-                      </td>
-                    </tr>
-                  ) : (
-                    data.recentCollections.slice(0, 8).map((item, idx) => (
-                      <tr
-                        key={item.receiptNo + idx}
-                      className="hover:bg-gray-50 dark:hover:bg-slate-750 transition-colors cursor-pointer"
-                      onClick={() => navigate(`/fees/collection?student=${encodeURIComponent(item.studentName)}`)}
-                      >
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-full bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center flex-shrink-0">
-                              <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                                {item.studentName.charAt(0)}
-                              </span>
-                            </div>
-                            <span className="text-xs sm:text-sm font-medium text-gray-900 dark:text-white truncate max-w-[100px] sm:max-w-none">
-                              {item.studentName}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-xs sm:text-sm text-gray-600 dark:text-gray-400 hidden sm:table-cell">
-                          {item.className}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <span className="text-xs sm:text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-                            {formatINR(item.amount)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 hidden md:table-cell">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
-                            {item.method}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 hidden lg:table-cell">
-                          {formatDate(item.date)}
-                        </td>
-                        <td className="px-4 py-3 text-xs font-mono text-indigo-600 dark:text-indigo-400 hidden md:table-cell">
-                          {item.receiptNo}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Top Defaulters Table */}
-          <div className="animate-fade-in-up stagger-6 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 overflow-hidden">
-            <div className="px-4 sm:px-5 py-3 sm:py-4 border-b border-gray-100 dark:border-slate-700 flex items-center justify-between">
-              <h3 className="text-sm sm:text-base font-semibold text-gray-900 dark:text-white">
-                Top Defaulters
-              </h3>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400 font-medium">
-                {data.classwiseOutstanding.length} classes
-              </span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="min-w-full">
-                <thead>
-                  <tr className="bg-gray-50 dark:bg-slate-750">
-                    <th className="px-4 py-2.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Class
-                    </th>
-                    <th className="px-4 py-2.5 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Pending
-                    </th>
-                    <th className="px-4 py-2.5 text-center text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider hidden sm:table-cell">
-                      Status
-                    </th>
-                    <th className="px-4 py-2.5 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Action
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50 dark:divide-slate-700">
-                  {data.classwiseOutstanding.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={4}
-                        className="px-4 py-8 text-center text-sm text-gray-400 dark:text-gray-500"
-                      >
-                        <Users className="mx-auto mb-2 text-gray-300" size={24} />
-                        No defaulters found
-                      </td>
-                    </tr>
-                  ) : (
-                    data.classwiseOutstanding.slice(0, 8).map((cls, idx) => (
-                      <tr
-                        key={cls.className + idx}
-                        className="hover:bg-gray-50 dark:hover:bg-slate-750 transition-colors"
-                      >
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-full bg-red-50 dark:bg-red-900/30 flex items-center justify-center flex-shrink-0">
-                              <span className="text-xs font-semibold text-red-600 dark:text-red-400">
-                                {idx + 1}
-                              </span>
-                            </div>
-                            <span className="text-xs sm:text-sm font-medium text-gray-900 dark:text-white">
-                              {cls.className}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <span className="text-xs sm:text-sm font-semibold text-red-600 dark:text-red-400">
-                            {formatINR(cls.outstanding)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-center hidden sm:table-cell">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                              cls.outstanding > 50000
-                                ? "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400"
-                                : cls.outstanding > 20000
-                                ? "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
-                                : "bg-yellow-50 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
-                            }`}
-                          >
-                            {cls.outstanding > 50000
-                              ? "Critical"
-                              : cls.outstanding > 20000
-                              ? "High"
-                              : "Medium"}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            onClick={() => navigate("/fees/reminders")}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/20 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition"
-                          >
-                            <Bell size={11} />
-                            Remind
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        {/* ─── QUICK ACTIONS ───────────────────────────────── */}
-        <div className="animate-fade-in-up stagger-6">
-          <h3 className="text-sm sm:text-base font-semibold text-gray-900 dark:text-white mb-3">
-            Quick Actions
-          </h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-            {/* Collect Fee */}
-            <button
-              onClick={() => navigate("/fees/collection")}
-              className="group flex flex-col items-center gap-2 p-4 bg-white dark:bg-slate-800 rounded-xl border border-gray-100 dark:border-slate-700 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200"
-            >
-              <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <IndianRupee size={20} className="text-emerald-600 dark:text-emerald-400" />
-              </div>
-              <span className="text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300">
-                Collect Fee
-              </span>
-            </button>
-
-            {/* Send Reminder */}
-            <button
-              onClick={() => navigate("/fees/reminders")}
-              className="group flex flex-col items-center gap-2 p-4 bg-white dark:bg-slate-800 rounded-xl border border-gray-100 dark:border-slate-700 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200"
-            >
-              <div className="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Bell size={20} className="text-amber-600 dark:text-amber-400" />
-              </div>
-              <span className="text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300">
-                Send Reminder
-              </span>
-            </button>
-
-            {/* Generate Report */}
-            <button
-              onClick={() => navigate("/fees/reports")}
-              className="group flex flex-col items-center gap-2 p-4 bg-white dark:bg-slate-800 rounded-xl border border-gray-100 dark:border-slate-700 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200"
-            >
-              <div className="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <FileBarChart size={20} className="text-indigo-600 dark:text-indigo-400" />
-              </div>
-              <span className="text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300">
-                Generate Report
-              </span>
-            </button>
-
-            {/* Download Receipt */}
-            <button
-              onClick={() => navigate("/fees/receipts")}
-              className="group flex flex-col items-center gap-2 p-4 bg-white dark:bg-slate-800 rounded-xl border border-gray-100 dark:border-slate-700 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200"
-            >
-              <div className="w-11 h-11 rounded-xl bg-cyan-50 dark:bg-cyan-900/30 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Download size={20} className="text-cyan-600 dark:text-cyan-400" />
-              </div>
-              <span className="text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300">
-                Download Receipt
-              </span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </>
+const ChartTip = ({ active, payload, label }: any) => {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-lg shadow-lg px-3 py-2">
+      <p className="text-[13px] font-semibold text-gray-700 dark:text-gray-200 mb-0.5">{label}</p>
+      {payload.map((e: any, i: number) => (<p key={i} className="text-[13px]" style={{ color: e.color }}>{e.name}: {inr(e.value)}</p>))}
+    </div>
   );
 };
 
-export default FeeDashboardPage;
+export default function FeeDashboardPage() {
+  const navigate = useNavigate();
+  const { selectedAcademicYearId } = useAcademicYear() as any;
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [navSlot, setNavSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setNavSlot(document.getElementById("navbar-page-actions")); }, []);
+
+  const reqId = useRef(0);
+  const load = useCallback(async (silent = false) => {
+    const id = ++reqId.current;
+    if (!silent) setLoading(true);
+    try {
+      const res = await axios.get(`${API}/fees/dashboard`, { params: selectedAcademicYearId ? { academicYearId: selectedAcademicYearId } : {}, timeout: 30000 });
+      if (id !== reqId.current) return;
+      if (res.data?.success === false) throw { response: { data: res.data } };
+      setData(res.data?.data || null);
+      setError("");
+      setUpdatedAt(new Date());
+    } catch (e: any) {
+      if (id !== reqId.current) return;
+      setError(e?.response?.data?.error || e?.response?.data?.message || (e?.code === "ECONNABORTED" ? "Server is taking too long" : e?.message) || "Could not load fee dashboard");
+    } finally {
+      if (id === reqId.current) setLoading(false);
+    }
+  }, [selectedAcademicYearId]);
+  useEffect(() => { setData(null); load(); }, [load]);
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") load(true); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [load]);
+
+  const sm = data?.summary || {};
+  const total = Number(sm.totalReceivable || 0);
+  const paid = Number(sm.totalCollected || 0);
+  const outstanding = Number(sm.outstanding ?? Math.max(total - paid, 0));
+  const overdue = Math.min(Number(sm.overdueAmount || 0), outstanding);
+  const otherPending = Math.max(outstanding - overdue, 0);
+  const pct = (x: number) => (total > 0 ? Math.min(100, (x / total) * 100) : 0);
+  const paidPct = pct(paid);
+  const overduePct = pct(overdue);
+  const otherPct = Math.max(0, 100 - paidPct - overduePct);
+  const classes: any[] = data?.classwiseOutstanding || [];
+  const maxOut = Math.max(...classes.map((x) => x.outstanding), 1);
+  const recent: any[] = data?.recentCollections || [];
+  const todayKey = new Date().toDateString();
+  const todayCollection = recent.filter((r) => new Date(r.date).toDateString() === todayKey).reduce((s, r) => s + (r.amount || 0), 0);
+  const barData = (data?.monthlyCollection || []).map((m: any) => ({ month: m.month, Receivable: m.target ?? m.receivable ?? 0, Collected: m.collected || 0 }));
+  const sk = <span className="inline-block w-16 h-6 rounded bg-gray-200 dark:bg-slate-700 animate-pulse" />;
+  const v = (x: any) => (loading && !data ? sk : x);
+  const level = (o: number): [string, string] => o > 50000 ? ["Critical", "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300"] : o > 20000 ? ["High", "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300"] : ["Medium", "bg-yellow-100 text-yellow-700 dark:bg-yellow-500/20 dark:text-yellow-300"];
+
+  const tiles: { label: string; hint: string; icon: any; t: Tone; to: string; alert?: boolean }[] = [
+    { label: "Collect Fee", hint: "Take payment", icon: IndianRupee, t: "blue", to: "/fees/collection" },
+    { label: "Receipts", hint: "Print / search", icon: Receipt, t: "orange", to: "/fees/receipts" },
+    { label: "Reminders", hint: overdue > 0 ? `${inr(overdue)} overdue` : "Send reminders", icon: Bell, t: "red", to: "/fees/reminders", alert: overdue > 0 },
+    { label: "Fee Reports", hint: "Reports & export", icon: BarChart3, t: "indigo", to: "/fees/reports" },
+    { label: "Ledger", hint: "Student ledger", icon: BookOpenCheck, t: "green", to: "/fees/ledger" },
+    { label: "Assign Fees", hint: "Student / class", icon: UserCheck, t: "amber", to: "/fees/assign" },
+    { label: "Fee Heads", hint: "Tuition, transport", icon: BookOpen, t: "teal", to: "/fees/heads" },
+    { label: "Structure", hint: "Class-wise fees", icon: Layers, t: "purple", to: "/fees/structures" },
+    { label: "Discounts", hint: "Concessions", icon: CreditCard, t: "cyan", to: "/fees/discounts" },
+    { label: "Fine Rules", hint: "Late fee rules", icon: FileText, t: "pink", to: "/fees/fine-rules" },
+    { label: "Settings", hint: "Receipt & rules", icon: Settings, t: "indigo", to: "/fees/settings" },
+  ].filter((x) => canOpen(x.to));
+
+  const kpis: { label: string; value: any; sub: string; t: Tone; link: string; to: string }[] = [
+    { label: "Total collection", value: v(inr(paid)), sub: total ? `${Math.round(paidPct)}% of ${inr(total)}` : "Nothing receivable yet", t: "green", link: "Receipts", to: "/fees/receipts" },
+    { label: "Pending fees", value: v(inr(outstanding)), sub: outstanding ? "Still to collect" : "All fees collected", t: outstanding ? "amber" : "teal", link: "Collect", to: "/fees/collection" },
+    { label: "Overdue", value: v(inr(overdue)), sub: overdue ? "Past due date — send reminder" : "Nothing overdue", t: overdue ? "red" : "teal", link: "Remind", to: "/fees/reminders" },
+    { label: "Today's collection", value: v(inr(todayCollection)), sub: "Received today", t: "blue", link: "Today", to: `/fees/receipts?date=${localISO()}&view=day` },
+    { label: "Discounts given", value: v(inr(sm.totalDiscount)), sub: "Concessions this session", t: "purple", link: "Discounts", to: "/fees/discounts" },
+    { label: "Fine collected", value: v(inr(sm.totalFine)), sub: "Late fees", t: "indigo", link: "Fine rules", to: "/fees/fine-rules" },
+  ];
+
+  const todo: { text: string; to: string }[] = [];
+  if (overdue > 0) todo.push({ text: `Send reminders — ${inr(overdue)} overdue`, to: "/fees/reminders" });
+  if (outstanding > 0) todo.push({ text: `Collect pending fees — ${inr(outstanding)}`, to: "/fees/collection" });
+
+  const bar = (
+    <div className="flex items-center gap-2 flex-none">
+      <button onClick={() => load(false)} title="Refresh" className="h-10 px-3 inline-flex items-center gap-1.5 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-[15px] font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-700">
+        <span className={`w-2 h-2 rounded-full ${error ? "bg-red-500" : updatedAt ? "bg-green-500" : "bg-gray-400"}`} />
+        <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+        <span className="hidden xl:inline">{updatedAt ? updatedAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "Refresh"}</span>
+      </button>
+      <button onClick={() => navigate("/fees/collection")} className="h-10 px-3 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[15px] font-semibold">
+        <IndianRupee className="w-4 h-4" /><span className="hidden sm:inline">Collect Fee</span>
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-3 text-gray-900 dark:text-gray-100 lg:h-[calc(100dvh-7.5rem)] lg:overflow-hidden">
+      {navSlot && createPortal(bar, navSlot)}
+      <div className={`${navSlot ? "md:hidden" : ""} flex items-center justify-between gap-2 flex-wrap`}>
+        <h1 className="text-lg font-bold">Fee Dashboard</h1>
+        {bar}
+      </div>
+
+      {/* ═════ Quick actions ═════ */}
+      <section className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-11 gap-2 flex-none">
+        {tiles.map((a) => (
+          <button key={a.label} onClick={() => navigate(a.to)} title={`${a.label} — ${a.hint}`}
+            className={`group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${tileStyle[a.t].card}`}>
+            <div className="flex items-center gap-2 xl:flex-col xl:gap-1 xl:text-center">
+              <span className={`w-9 h-9 flex-none rounded-xl flex items-center justify-center shadow-md group-hover:scale-110 transition-transform ${tileStyle[a.t].chip}`}><a.icon className="w-5 h-5 text-white" strokeWidth={2.3} /></span>
+              <div className="min-w-0 xl:w-full">
+                <p className="text-[15px] xl:text-[13px] font-bold leading-tight truncate text-gray-900 dark:text-white">{a.label}</p>
+                <p className={`text-[13px] xl:text-[12px] truncate ${a.alert ? "text-red-600 dark:text-red-400 font-semibold" : "text-gray-600 dark:text-gray-300"}`}>
+                  {a.alert && <span className="inline-block w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse mr-1 align-middle" />}{a.hint}
+                </p>
+              </div>
+            </div>
+          </button>
+        ))}
+      </section>
+
+      {error && (
+        <div className="flex-none rounded-lg border border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 px-3 py-2 text-[15px] flex items-center justify-between gap-3">
+          <span className="min-w-0 truncate" title={error}>{data ? "Update failed — showing last data. " : ""}{error}</span>
+          <button onClick={() => load(false)} className="font-bold underline flex-none">Try again</button>
+        </div>
+      )}
+
+      {/* ═════ Today's to-do ═════ */}
+      {data && (
+        <div className={`flex-none rounded-xl border px-3 py-2 flex items-center gap-2 flex-wrap text-[14px] ${todo.length ? "border-amber-300 bg-amber-50 dark:bg-amber-500/10 dark:border-amber-500/40" : "border-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 dark:border-emerald-500/40"}`}>
+          {todo.length ? <Lightbulb className="w-4 h-4 text-amber-600 flex-none" /> : <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-none" />}
+          <b className="flex-none">{todo.length ? "Please do:" : "All fees are collected 👍"}</b>
+          {todo.map((x) => (
+            <button key={x.text} onClick={() => navigate(x.to)} className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-500/40 font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-slate-700">
+              {x.text}<ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* ═════ KPIs ═════ */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2 flex-none">
+        {kpis.map((k) => (
+          <button key={k.label} onClick={() => navigate(k.to)} className={`relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
+            <span className={`absolute left-0 top-0 bottom-0 w-1 ${tone[k.t].bar}`} />
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate" title={k.label}>{k.label}</p>
+              <span className={`text-[13px] font-bold flex items-center whitespace-nowrap ${tone[k.t].text}`}>{k.link}<ChevronRight className="w-3.5 h-3.5" /></span>
+            </div>
+            <p className={`text-2xl font-bold leading-tight truncate ${k.t === "red" ? tone.red.text : "text-gray-900 dark:text-white"}`}>{k.value}</p>
+            <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate" title={k.sub}>{k.sub || "\u00A0"}</p>
+          </button>
+        ))}
+      </section>
+
+      {/* ═════ Work panels ═════ */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:flex-1 lg:min-h-0">
+        {/* Column 1: class-wise outstanding */}
+        <div className={`${panel} flex flex-col lg:min-h-0 max-h-[440px] lg:max-h-none`}>
+          <PanelHead title="Class-wise pending" count={classes.length} icon={Users} t="red" action="Reports" onAction={() => navigate("/fees/reports")} />
+          <div className="p-2 space-y-1 overflow-auto flex-1 min-h-0">
+            {!classes.length ? (
+              <Empty ok={!!data} text={loading && !data ? "Loading..." : "No pending fees in any class"} />
+            ) : classes.map((cls, idx) => (
+              <button key={cls.className + idx} onClick={() => navigate("/fees/reports")} title="Open fee reports" className="w-full text-left rounded-lg border border-gray-200 dark:border-slate-700 px-2.5 py-2 hover:bg-gray-50 dark:hover:bg-slate-700/50">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-[15px] font-bold truncate">{cls.className}</span>
+                  <span className="text-[15px] font-bold text-red-600 dark:text-red-400 flex-none">{inr(cls.outstanding)}</span>
+                </div>
+                <div className="h-2 rounded-full bg-gray-100 dark:bg-slate-700 overflow-hidden">
+                  <div className={`h-full rounded-full ${BAR_COLORS[idx % BAR_COLORS.length]}`} style={{ width: `${Math.max(3, Math.round((cls.outstanding / maxOut) * 100))}%` }} />
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Column 2: progress + monthly chart */}
+        <div className="flex flex-col gap-3 lg:min-h-0">
+          <div className={`${panel} flex-none`}>
+            <PanelHead title="Collection progress" count={`${Math.round(paidPct)}%`} icon={Wallet} t="green" action="Receipts" onAction={() => navigate("/fees/receipts")} />
+            <div className="p-3">
+              <div className="grid grid-cols-3 gap-2 mb-2">
+                <button onClick={() => navigate("/fees/reports")} className="text-left min-w-0"><p className="text-[12px] text-gray-500 dark:text-gray-400 truncate">Total (school)</p><p className="text-[15px] font-bold truncate">{inr(total)}</p></button>
+                <button onClick={() => navigate("/fees/receipts")} className="text-left min-w-0"><p className="text-[12px] text-gray-500 dark:text-gray-400 truncate">Paid</p><p className="text-[15px] font-bold text-emerald-600 dark:text-emerald-400 truncate">{inr(paid)}</p></button>
+                <button onClick={() => navigate("/fees/collection")} className="text-left min-w-0"><p className="text-[12px] text-gray-500 dark:text-gray-400 truncate">Pending</p><p className="text-[15px] font-bold text-red-600 dark:text-red-400 truncate">{inr(outstanding)}</p></button>
+              </div>
+              <div className="h-3 rounded-full overflow-hidden flex bg-gray-100 dark:bg-slate-700">
+                <div className="h-full bg-emerald-500" style={{ width: `${paidPct}%` }} title={`Collected ${paidPct.toFixed(1)}%`} />
+                <div className="h-full bg-red-500" style={{ width: `${overduePct}%` }} title={`Overdue ${overduePct.toFixed(1)}%`} />
+                <div className="h-full bg-amber-400" style={{ width: `${otherPct}%` }} title={`Pending ${otherPct.toFixed(1)}%`} />
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-2 text-[13px]">
+                <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />Collected <b>{paidPct.toFixed(0)}%</b></span>
+                <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-red-500" />Overdue <b>{overduePct.toFixed(0)}%</b></span>
+                <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-400" />Upcoming <b>{otherPct.toFixed(0)}%</b></span>
+              </div>
+            </div>
+          </div>
+          <div className={`${panel} flex flex-col lg:flex-1 lg:min-h-0`}>
+            <PanelHead title="Monthly collection" icon={TrendingUp} t="indigo" action="Reports" onAction={() => navigate("/fees/reports")} />
+            <div className="flex-none flex items-center gap-3 px-3 pt-2 text-[13px] text-gray-600 dark:text-gray-300">
+              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-indigo-400" />Receivable</span>
+              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />Collected</span>
+            </div>
+            <div className="h-[220px] lg:h-auto lg:flex-1 lg:min-h-[140px] p-2">
+              {barData.length ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={barData} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" vertical={false} />
+                    <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#6b7280" }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+                    <YAxis tick={{ fontSize: 10, fill: "#6b7280" }} axisLine={false} tickLine={false} tickFormatter={(x) => `₹${(x / 1000).toFixed(0)}k`} />
+                    <Tooltip content={<ChartTip />} />
+                    <Bar dataKey="Receivable" fill="#818cf8" radius={[3, 3, 0, 0]} maxBarSize={18} />
+                    <Bar dataKey="Collected" fill="#10b981" radius={[3, 3, 0, 0]} maxBarSize={18} />
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : <Empty text={loading && !data ? "Loading..." : "No monthly data yet"} />}
+            </div>
+          </div>
+        </div>
+
+        {/* Column 3: recent payments + top defaulters */}
+        <div className="flex flex-col gap-3 lg:min-h-0">
+          <div className={`${panel} flex flex-col lg:flex-1 lg:min-h-0 max-h-[440px] lg:max-h-none`}>
+            <PanelHead title="Recent payments" count={recent.length || undefined} icon={Receipt} t="green" action="All receipts" onAction={() => navigate("/fees/receipts")} />
+            <div className="p-2 space-y-1 overflow-auto flex-1 min-h-0">
+              {!recent.length ? (
+                <Empty text={loading && !data ? "Loading..." : "No payments yet"} action={!loading ? "Collect Fee" : undefined} onAction={() => navigate("/fees/collection")} />
+              ) : recent.map((r, i) => (
+                <button key={`${r.receiptNo}-${i}`} onClick={() => navigate(`/fees/collection?student=${encodeURIComponent(r.studentName)}`)} title="Open this student's fees"
+                  className="w-full flex items-center gap-2 rounded-lg border border-gray-200 dark:border-slate-700 px-2.5 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-slate-700/50">
+                  <span className="w-8 h-8 flex-none rounded-full flex items-center justify-center text-[13px] font-bold bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300">{(r.studentName || "?")[0]?.toUpperCase()}</span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[15px] font-semibold truncate">{r.studentName}</p>
+                    <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate">{[r.className, r.method, r.receiptNo].filter(Boolean).join(" • ")}</p>
+                  </div>
+                  <div className="flex-none text-right">
+                    <span className="block text-[15px] font-bold text-emerald-600 dark:text-emerald-400">{inr(r.amount)}</span>
+                    <span className="block text-[11px] text-gray-500 dark:text-gray-400">{fmtDate(r.date)}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className={`${panel} flex flex-col flex-none max-h-[230px]`}>
+            <PanelHead title="Top defaulters" count={classes.length || undefined} icon={AlertTriangle} t="red" action="Reminders" onAction={() => navigate("/fees/reminders")} />
+            <div className="p-2 space-y-1 overflow-auto flex-1 min-h-0">
+              {!classes.length ? <Empty ok={!!data} text={loading && !data ? "Loading..." : "No defaulters"} /> : classes.slice(0, 8).map((cls, i) => {
+                const [lv, lc] = level(cls.outstanding);
+                return (
+                  <div key={cls.className + i} className="flex items-center gap-2 rounded-lg border border-gray-200 dark:border-slate-700 px-2.5 py-1.5">
+                    <button onClick={() => navigate("/fees/reports")} className="flex-1 min-w-0 flex items-center gap-2 text-left">
+                      <span className="w-6 h-6 flex-none rounded-full flex items-center justify-center text-[12px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">{i + 1}</span>
+                      <span className="min-w-0">
+                        <span className="block text-[15px] font-semibold truncate">{cls.className}</span>
+                        <span className={`inline-block text-[11px] font-semibold px-1.5 rounded-full ${lc}`}>{lv}</span>
+                      </span>
+                    </button>
+                    <span className="text-[14px] font-bold text-red-600 dark:text-red-400 flex-none">{inr(cls.outstanding)}</span>
+                    <button onClick={() => navigate("/fees/reminders")} className="flex-none inline-flex items-center gap-1 text-[13px] font-bold px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white"><Bell className="w-3.5 h-3.5" />Remind</button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

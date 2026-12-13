@@ -9,6 +9,7 @@ import {
   cancelLeave,
 } from "./leave.service";
 import logger from "../../config/logger";
+import prisma from "../../utils/prisma";
 
 // ✅ APPLY LEAVE
 export const apply = async (req: any, res: Response) => {
@@ -20,7 +21,32 @@ export const apply = async (req: any, res: Response) => {
 
     // Use middleware-injected academicYearId as primary, fallback to body
     const academicYearId = (req as any).academicYearId || req.body.academicYearId;
-    const leave = await applyLeave({ ...req.body, academicYearId }, tenantId);
+    const body: any = { ...req.body, academicYearId };
+
+    // Teacher Portal: a logged-in TEACHER can only apply for THEMSELVES.
+    // The teacher is found from the login email (same rule as teacher.me.controller),
+    // so the body's teacherId (missing from the Portal form) is ignored.
+    if (req.user?.role === "TEACHER") {
+      const login = await prisma.user.findFirst({ where: { id: req.user.userId, tenantId }, select: { email: true } });
+      const me = login?.email
+        ? await prisma.teacher.findFirst({
+            where: { email: { equals: login.email, mode: "insensitive" }, tenantId, isDeleted: false },
+            select: { id: true },
+          })
+        : null;
+      if (!me) return res.status(404).json({ success: false, message: "Teacher record not found for this login" });
+      body.teacherId = me.id;
+    }
+
+    // Portal sends leaveTypeId; the leave row stores the type name.
+    if (!body.leaveType && body.leaveTypeId) {
+      const lt = await prisma.leaveType.findFirst({ where: { id: String(body.leaveTypeId), tenantId }, select: { name: true } });
+      if (!lt) return res.status(400).json({ success: false, message: "Invalid leave type" });
+      body.leaveType = lt.name;
+    }
+    if (!body.leaveType) return res.status(400).json({ success: false, message: "Leave type is required" });
+
+    const leave = await applyLeave(body, tenantId);
     return res.status(201).json({ success: true, data: leave });
   } catch (e: any) {
     logger.error("APPLY LEAVE ERROR:", e);

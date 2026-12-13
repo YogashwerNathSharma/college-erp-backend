@@ -2,7 +2,32 @@ import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import prisma from ".././utils/prisma";
 
-export const authMiddleware = (
+// C2: a deactivated / deleted user must not keep working until the token expires.
+// Result is cached 45s per user so this adds ~no DB load. It is deliberately
+// fail-open: if the user row can't be read (DB hiccup, token for a non-User
+// record) the request continues exactly as before.
+const userStateCache = new Map<string, { blocked: boolean; expires: number }>();
+const USER_STATE_TTL_MS = 45 * 1000;
+const USER_STATE_MAX = 5000;
+
+const isUserBlocked = async (userId: string): Promise<boolean> => {
+  const hit = userStateCache.get(userId);
+  if (hit && hit.expires > Date.now()) return hit.blocked;
+  try {
+    const u = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { isActive: true, isDeleted: true },
+    });
+    const blocked = !!u && (u.isActive === false || u.isDeleted === true);
+    if (userStateCache.size >= USER_STATE_MAX) userStateCache.clear();
+    userStateCache.set(userId, { blocked, expires: Date.now() + USER_STATE_TTL_MS });
+    return blocked;
+  } catch {
+    return false;
+  }
+};
+
+export const authMiddleware = async (
   req: Request,
   res: Response,
   next: NextFunction

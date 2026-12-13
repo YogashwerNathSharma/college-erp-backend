@@ -25,3 +25,8 @@ dist-ssr
 
 # Local backup copies
 *.bak-before-*
+
+# Backup copies (M1)
+*.bak
+*.bak-*
+*.bak[0-9]*

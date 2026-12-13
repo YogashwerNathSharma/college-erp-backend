@@ -11,6 +11,7 @@ import {
   collectPayment,
   collectAutoSplitPayment,
   getCombinedReceipt,
+  getStudentFeeCard,
   applyDiscount,
   setItemConcessions,
   setInstallmentTransport,
@@ -332,6 +333,19 @@ export const getCombinedReceiptController = async (req: any, res: any) => {
     return res.json({ success: true, data });
   } catch (error: any) {
     return res.status(404).json({ error: error.message || "Receipt not found" });
+  }
+};
+
+// GET /fee-card?enrollmentId=... — ek student ki poore session ki ek Fee Card receipt
+export const getStudentFeeCardController = async (req: any, res: any) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    const enrollmentId = String(req.query.enrollmentId || "");
+    if (!enrollmentId) return res.status(400).json({ error: "enrollmentId is required" });
+    const data = await getStudentFeeCard(enrollmentId, tenantId);
+    return res.json({ success: true, data });
+  } catch (error: any) {
+    return res.status(404).json({ error: error.message || "Fee card not found" });
   }
 };
 

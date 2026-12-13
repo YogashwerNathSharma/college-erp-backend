@@ -1229,6 +1229,74 @@ export const splitPaymentOverItems = (fee: any, paidBefore: number, paidNow: num
   return out.length ? out : [{ name: `${label} - ${fee?.feeStructure?.name || "Fee"}`, amount: r2c(paidNow) }];
 };
 
+// ═══════════════════════════════════════════════════════════════════════
+// DETAILED LINES — receipt / fee card ke liye har mahine ka poora hisaab
+// Har fee head (Tuition, Transport ...): Fee | Concession | Payable | Pehle jama | Abhi jama | Baki
+// Order aur rule bilkul splitPaymentOverItems jaisa (items order, purana jama pehle adjust)
+// ═══════════════════════════════════════════════════════════════════════
+export const detailedItemBreakup = (fee: any, paidBefore: number, paidNow: number) => {
+  const items: any[] = Array.isArray(fee?.items) ? fee.items : [];
+  const rows = items.length
+    ? items.map((i: any) => ({ name: i.name || i.feeHead?.name || "Fee", amount: r2c(i.amount || 0), concession: r2c(Math.min(i.concession || 0, i.amount || 0)) }))
+    : [{ name: fee?.feeStructure?.name || "Fee", amount: r2c(fee?.totalAmount || 0), concession: 0 }];
+  // FeeDiscount (item concession ke alawa) — proportion me baant do
+  const own = rows.reduce((t: number, x: any) => t + x.concession, 0);
+  let extra = r2c((fee?.discountAmount || 0) - own);
+  if (extra > 0.009) {
+    const total = extra;
+    const base = rows.reduce((t: number, x: any) => t + (x.amount - x.concession), 0);
+    rows.forEach((x: any, k: number) => {
+      const cap = r2c(x.amount - x.concession);
+      const cut = k === rows.length - 1 ? extra : Math.min(cap, r2c((total * cap) / (base || 1)));
+      const put = Math.min(cut, cap, extra);
+      x.concession = r2c(x.concession + put); extra = r2c(extra - put);
+    });
+  }
+  const out: { name: string; amount: number; concession: number; payable: number; paidBefore: number; paidNow: number; due: number }[] =
+    rows.map((x: any) => ({ ...x, payable: r2c(Math.max(0, x.amount - x.concession)), paidBefore: 0, paidNow: 0, due: 0 }));
+  if ((fee?.fineAmount || 0) > 0) out.push({ name: "Late Fine", amount: r2c(fee.fineAmount), concession: 0, payable: r2c(fee.fineAmount), paidBefore: 0, paidNow: 0, due: 0 });
+  let prev = r2c(paidBefore || 0), now = r2c(paidNow || 0);
+  out.forEach((x, k) => {
+    const p = Math.min(prev, x.payable); x.paidBefore = r2c(p); prev = r2c(prev - p);
+    let n = Math.min(now, r2c(x.payable - x.paidBefore));
+    if (k === out.length - 1) n = now; // rounding / bacha hua aakhri line me
+    x.paidNow = r2c(Math.max(0, n)); now = r2c(now - x.paidNow);
+    x.due = r2c(Math.max(0, x.payable - x.paidBefore - x.paidNow));
+  });
+  return out;
+};
+
+const installmentMonthLabel = (f: any) => {
+  const fs = f?.feeStructure || {};
+  return fs.academicYear?.startDate
+    ? getMonthForInstallment(new Date(fs.academicYear.startDate), f.installmentNo, fs.installmentType || "MONTHLY", fs.totalInstallments || 12)
+    : `Installment #${f?.installmentNo}`;
+};
+
+// Ek mahine (installment) ka poora hisaab: kitni fee, discount, pehle jama, abhi jama, baki + head-wise lines
+export const buildMonthDetail = (f: any, paidBefore: number, paidNow: number, month?: string) => {
+  const net = r2c((f?.totalAmount || 0) - (f?.discountAmount || 0) + (f?.fineAmount || 0));
+  const pb = r2c(paidBefore || 0), pn = r2c(paidNow || 0);
+  const balanceAfter = r2c(Math.max(0, net - pb - pn));
+  return {
+    studentFeeId: f?.id,
+    installmentNo: f?.installmentNo,
+    month: month || installmentMonthLabel(f),
+    dueDate: f?.dueDate || null,
+    feeName: f?.feeStructure?.name || "Fee",
+    totalAmount: r2c(f?.totalAmount || 0),
+    discountAmount: r2c(f?.discountAmount || 0),
+    fineAmount: r2c(f?.fineAmount || 0),
+    netAmount: net,
+    paidBefore: pb,
+    paidNow: pn,
+    balanceAfter,
+    status: balanceAfter <= 0.009 ? "PAID" : pb + pn > 0.009 ? "PARTIAL" : "PENDING",
+    discountNames: (f?.discounts || []).map((d: any) => d?.feeDiscount?.name).filter(Boolean),
+    heads: detailedItemBreakup(f, pb, pn),
+  };
+};
+
 export const collectAutoSplitPayment = async (data: {
   enrollmentId: string;
   amount: number;
@@ -1250,6 +1318,7 @@ export const collectAutoSplitPayment = async (data: {
       include: {
         feeStructure: { include: { academicYear: { select: { startDate: true } } } },
         items: { include: { feeHead: true } },
+        discounts: { include: { feeDiscount: true } },
       },
       orderBy: [{ dueDate: "asc" }, { installmentNo: "asc" }],
     });
@@ -1415,6 +1484,8 @@ export const collectAutoSplitPayment = async (data: {
     annualDiscount: allFees.reduce((t: number, f: any) => t + (f.discountAmount || 0), 0),
     totalPaidTillDate: allFees.reduce((t: number, f: any) => t + f.paidAmount, 0),
     annualBalance: allFees.reduce((t: number, f: any) => t + f.balanceAmount, 0),
+    // Mahine-wise poora hisaab (fee, discount, pehle jama, abhi jama, baki — head wise)
+    months: rows.map((r: any) => buildMonthDetail(feesNow.find((x: any) => x.id === r.studentFeeId), r.alreadyPaid || 0, r.paidNow, r.month)),
   };
 
   return {
@@ -1488,6 +1559,7 @@ export const getCombinedReceipt = async (receiptNo: string, tenantId: string) =>
       studentFee: {
         include: {
           items: { include: { feeHead: true } },
+          discounts: { include: { feeDiscount: true } },
           feeStructure: { include: { academicYear: { select: { startDate: true } } } },
           enrollment: {
             include: {
@@ -1537,6 +1609,18 @@ export const getCombinedReceipt = async (receiptNo: string, tenantId: string) =>
     };
   });
 
+  // Mahine-wise detail. Manual fine seedha paidAmount me judta hai (Payment me nahi) — use bhi jama maano
+  const months = mine.map((p: any) => {
+    const f = p.studentFee;
+    const onFee = allPays.filter((x: any) => x.studentFeeId === f.id);
+    const upToNow = onFee
+      .filter((x: any) => new Date(x.createdAt).getTime() <= new Date(p.createdAt).getTime())
+      .reduce((s2: number, x: any) => s2 + x.amount, 0);
+    const viaPayments = onFee.reduce((s2: number, x: any) => s2 + x.amount, 0);
+    const outside = Math.max(0, r2c((f.paidAmount || 0) - viaPayments));
+    return buildMonthDetail(f, Math.max(0, r2c(upToNow - p.amount)) + outside, p.amount);
+  });
+
   const full = rows.filter((r: any) => r.status === "PAID");
   const partial = rows.find((r: any) => r.status === "PARTIAL") || null;
   const parts: string[] = [];
@@ -1568,12 +1652,82 @@ export const getCombinedReceipt = async (receiptNo: string, tenantId: string) =>
     feeItems: rows.flatMap((r: any) => r.lines),
     feePeriod: parts.join(" | "),
     allocation: rows,
+    months,
     balance: partial ? partial.balanceAfter : 0,
     // Annual figures are as of TODAY (current balance), not as of the payment date
     annualFee: enrollmentFees.reduce((s2: number, f: any) => s2 + f.totalAmount, 0),
     annualDiscount: enrollmentFees.reduce((s2: number, f: any) => s2 + (f.discountAmount || 0), 0),
     totalPaidTillDate: enrollmentFees.reduce((s2: number, f: any) => s2 + f.paidAmount, 0),
     annualBalance: enrollmentFees.reduce((s2: number, f: any) => s2 + f.balanceAmount, 0),
+  };
+};
+
+// ═══════════════════════════════════════════════════════════════════════
+// STUDENT FEE CARD — ek student ki poore session ki EK receipt (har mahine ki ek line)
+// Read-only: kuch change nahi hota.
+// ═══════════════════════════════════════════════════════════════════════
+export const getStudentFeeCard = async (enrollmentId: string, tenantId: string) => {
+  if (!enrollmentId) throw new Error("enrollmentId is required");
+  const [enr, fees] = await Promise.all([
+    prisma.enrollment.findFirst({
+      where: { id: enrollmentId, tenantId },
+      include: {
+        student: { select: { firstName: true, lastName: true, admissionNo: true, fatherName: true, rollNumber: true, phone: true } },
+        class: { select: { name: true } },
+        section: { select: { name: true } },
+        academicYear: { select: { name: true } },
+      },
+    }),
+    prisma.studentFee.findMany({
+      where: { enrollmentId, tenantId, isDeleted: false },
+      include: {
+        feeStructure: { include: { academicYear: { select: { startDate: true } } } },
+        items: { include: { feeHead: true } },
+        discounts: { include: { feeDiscount: true } },
+        payments: { where: { isDeleted: false }, orderBy: { paymentDate: "asc" } },
+      },
+      orderBy: [{ dueDate: "asc" }, { installmentNo: "asc" }],
+    }),
+  ]);
+  if (!enr) throw new Error("Enrollment not found");
+
+  const months = fees.map((f: any) => buildMonthDetail(f, 0, f.paidAmount || 0));
+
+  // Payment history — auto-split (RCP/..00012, -2, -3) ko EK receipt dikhao
+  const groups: Record<string, any> = {};
+  fees.forEach((f: any) => (f.payments || []).forEach((p: any) => {
+    const base = String(p.receiptNo || "").replace(/-\d+$/, "") || p.id;
+    const g = (groups[base] ||= { receiptNo: base, paymentDate: p.paymentDate, method: p.method, reference: p.reference || null, amount: 0, months: [] as string[] });
+    g.amount = r2c(g.amount + (p.amount || 0));
+    if (new Date(p.paymentDate).getTime() < new Date(g.paymentDate).getTime()) g.paymentDate = p.paymentDate;
+    const m = installmentMonthLabel(f);
+    if (!g.months.includes(m)) g.months.push(m);
+  }));
+  const payments = Object.values(groups).sort((a: any, b: any) => new Date(a.paymentDate).getTime() - new Date(b.paymentDate).getTime());
+
+  const sum = (k: string) => r2c(months.reduce((s2: number, m: any) => s2 + (m[k] || 0), 0));
+  const fn = enr.student?.firstName ?? "";
+  const ln = enr.student?.lastName ?? "";
+  return {
+    studentName: fn.toLowerCase() === ln.toLowerCase() ? fn : `${fn} ${ln}`.trim(),
+    admissionNo: enr.student?.admissionNo || "",
+    fatherName: enr.student?.fatherName || "",
+    rollNumber: (enr as any).rollNumber || (enr as any).student?.rollNumber || "",
+    phone: (enr as any).student?.phone || "",
+    className: enr.class?.name || "",
+    section: enr.section?.name || "",
+    session: (enr as any).academicYear?.name || "",
+    months,
+    payments,
+    totals: {
+      totalAmount: sum("totalAmount"),
+      discountAmount: sum("discountAmount"),
+      fineAmount: sum("fineAmount"),
+      netAmount: sum("netAmount"),
+      paidAmount: r2c(months.reduce((s2: number, m: any) => s2 + m.paidBefore + m.paidNow, 0)),
+      balanceAmount: sum("balanceAfter"),
+    },
+    generatedAt: new Date(),
   };
 };
 

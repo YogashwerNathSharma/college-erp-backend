@@ -187,16 +187,28 @@ const FeeReceiptsPage: React.FC = () => {
     return result;
   }, [receipts, filterClass, filterSearch]);
 
+  // ─── Ek payment = ek line: auto-split (RCP/..00040, -2, -3) ko jod kar EK receipt ───
+  const displayReceipts = useMemo(() => {
+    const m = new Map<string, ReceiptRecord & { _parts: number }>();
+    for (const r of filteredReceipts) {
+      const b = (r.receiptNo || "").replace(/-\d+$/, "") || r.id;
+      const g = m.get(b);
+      if (g) { g.amount = Math.round((g.amount + r.amount) * 100) / 100; g._parts += 1; }
+      else m.set(b, { ...r, receiptNo: b, _parts: 1 });
+    }
+    return Array.from(m.values());
+  }, [filteredReceipts]);
+
   // ─── Group by date ───────────────────────────────────────────
   const groupedByDate = useMemo(() => {
-    const groups: Record<string, ReceiptRecord[]> = {};
-    for (const r of filteredReceipts) {
+    const groups: Record<string, (ReceiptRecord & { _parts: number })[]> = {};
+    for (const r of displayReceipts) {
       const key = r.date || "Unknown";
       if (!groups[key]) groups[key] = [];
       groups[key].push(r);
     }
     return groups;
-  }, [filteredReceipts]);
+  }, [displayReceipts]);
 
   const dateKeys = Object.keys(groupedByDate);
 
@@ -213,10 +225,10 @@ const FeeReceiptsPage: React.FC = () => {
   };
 
   const selectAll = () => {
-    if (selectedReceipts.length === filteredReceipts.length) {
+    if (selectedReceipts.length === displayReceipts.length) {
       setSelectedReceipts([]);
     } else {
-      setSelectedReceipts(filteredReceipts.map((r) => r.receiptNo));
+      setSelectedReceipts(displayReceipts.map((r) => r.receiptNo));
     }
   };
 
@@ -234,7 +246,34 @@ const FeeReceiptsPage: React.FC = () => {
   const entryNote = filteredReceipts.length > receiptCount ? ` (${filteredReceipts.length} entries)` : "";
 
   const printingRef = React.useRef(false);
-  const printCombined = async (receiptNo: string) => {
+  // Server receipt data -> print data (months[] = mahine-wise jama / baki, head wise)
+  const combinedToPrint = (d: any) => ({
+    receiptNo: d.receiptNo,
+    paymentDate: d.paymentDate,
+    studentName: d.studentName,
+    admissionNo: d.admissionNo,
+    fatherName: d.fatherName,
+    className: d.className,
+    section: d.section,
+    rollNumber: d.rollNumber,
+    session: d.session,
+    feeHead: d.feeHead,
+    feeItems: d.feeItems,
+    amount: d.amount,
+    method: d.method,
+    reference: d.reference,
+    installmentNet: d.amount,
+    balance: d.balance,
+    annualFee: d.annualFee,
+    annualDiscount: d.annualDiscount,
+    totalPaidTillDate: d.totalPaidTillDate,
+    annualBalance: d.annualBalance,
+    feePeriod: d.feePeriod,
+    months: d.months || [],
+  });
+
+  // fallback: server se detail na mile to purani (simple) receipt usi window me
+  const printCombined = async (receiptNo: string, fallback?: ReceiptRecord) => {
     // Double-click / repeat clicks: ignore while one print is loading
     if (printingRef.current) return;
     printingRef.current = true;
@@ -249,30 +288,13 @@ const FeeReceiptsPage: React.FC = () => {
         params: { receiptNo },
       });
       const d = res.data?.data;
-      if (!d) { win?.close(); toast.error("Receipt not found"); return; }
-      printDocument("fee_receipt", {
-        receiptNo: d.receiptNo,
-        paymentDate: d.paymentDate,
-        studentName: d.studentName,
-        admissionNo: d.admissionNo,
-        fatherName: d.fatherName,
-        className: d.className,
-        section: d.section,
-        rollNumber: d.rollNumber,
-        session: d.session,
-        feeHead: d.feeHead,
-        feeItems: d.feeItems,
-        amount: d.amount,
-        method: d.method,
-        installmentNet: d.amount,
-        balance: d.balance,
-        annualFee: d.annualFee,
-        annualDiscount: d.annualDiscount,
-        totalPaidTillDate: d.totalPaidTillDate,
-        annualBalance: d.annualBalance,
-        feePeriod: d.feePeriod,
-      }, win);
+      if (!d) {
+        if (fallback) { printSingle(fallback, win); return; }
+        win?.close(); toast.error("Receipt not found"); return;
+      }
+      printDocument("fee_receipt", combinedToPrint(d), win);
     } catch (e: any) {
+      if (fallback) { printSingle(fallback, win); return; }
       win?.close();
       toast.error(e?.response?.data?.error || "Could not load combined receipt");
     } finally {
@@ -280,8 +302,7 @@ const FeeReceiptsPage: React.FC = () => {
     }
   };
 
-  const printSingle = (r: ReceiptRecord) => {
-    printDocument("fee_receipt", {
+  const legacyPrintData = (r: ReceiptRecord) => ({
       receiptNo: r.receiptNo,
       paymentDate: r.paymentDate,
       studentName: r.studentName,
@@ -302,34 +323,29 @@ const FeeReceiptsPage: React.FC = () => {
       rollNumber: r.rollNumber,
       session: r.session,
       dueDate: r.dueDate,
-    });
+  });
+  const printSingle = (r: ReceiptRecord, win?: Window | null) => {
+    printDocument("fee_receipt", legacyPrintData(r), win);
   };
 
-  const bulkPrint = () => {
+  const bulkPrint = async () => {
     if (selectedReceipts.length === 0) { toast.error("Select receipts to print"); return; }
-    const selected = filteredReceipts.filter((r) => selectedReceipts.includes(r.receiptNo));
-    printMultipleReceipts(selected.map((r) => ({
-      receiptNo: r.receiptNo,
-      paymentDate: r.paymentDate,
-      studentName: r.studentName,
-      admissionNo: r.admissionNo,
-      fatherName: r.fatherName,
-      className: r.className,
-      section: r.section,
-      feeHead: r.feeHead,
-      feeItems: r.feeItems,
-      installmentNo: r.installmentNo,
-      amount: r.amount,
-      method: r.method,
-      totalDue: r.totalFee,
-      annualFee: r.totalFee,
-      annualBalance: r.balance,
-      balance: r.balance,
-      totalPaidTillDate: r.totalPaidTillDate,
-      rollNumber: r.rollNumber,
-      session: r.session,
-      dueDate: r.dueDate,
-    })));
+    const selected = displayReceipts.filter((r) => selectedReceipts.includes(r.receiptNo));
+    // window click par hi kholo, warna popup block ho jata hai
+    const win = window.open("", "_blank", "width=900,height=700");
+    if (win) win.document.write('<p style="font-family:sans-serif;padding:24px">Receipts load ho rahi hain…</p>');
+    const token = localStorage.getItem("token");
+    const items = await Promise.all(selected.map(async (r) => {
+      try {
+        const res = await axios.get(`${API}/fees/collection/combined-receipt`, {
+          headers: { Authorization: `Bearer ${token}` },
+          params: { receiptNo: r.receiptNo },
+        });
+        if (res.data?.data) return combinedToPrint(res.data.data);
+      } catch { /* purani receipt */ }
+      return legacyPrintData(r);
+    }));
+    printMultipleReceipts(items, win);
   };
 
   const toggleDateGroup = (date: string) => {
@@ -473,7 +489,7 @@ const FeeReceiptsPage: React.FC = () => {
               onClick={selectAll}
               className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
             >
-              {selectedReceipts.length === filteredReceipts.length ? "Deselect All" : "Select All"}
+              {selectedReceipts.length === displayReceipts.length ? "Deselect All" : "Select All"}
             </button>
             <span className="text-xs text-slate-500">{selectedReceipts.length} selected</span>
           </div>
@@ -516,7 +532,7 @@ const FeeReceiptsPage: React.FC = () => {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
-                  <th className="py-2.5 px-2 w-8"><input type="checkbox" checked={selectedReceipts.length === filteredReceipts.length && filteredReceipts.length > 0} onChange={selectAll} className="rounded border-slate-300" /></th>
+                  <th className="py-2.5 px-2 w-8"><input type="checkbox" checked={selectedReceipts.length === displayReceipts.length && displayReceipts.length > 0} onChange={selectAll} className="rounded border-slate-300" /></th>
                   <th className="text-left py-2.5 px-2 text-xs font-semibold text-slate-500">Receipt No</th>
                   <th className="text-left py-2.5 px-2 text-xs font-semibold text-slate-500">Student</th>
                   <th className="text-left py-2.5 px-2 text-xs font-semibold text-slate-500">Class</th>
@@ -526,12 +542,12 @@ const FeeReceiptsPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {filteredReceipts.map((r, idx) => (
+                {displayReceipts.map((r, idx) => (
                   <tr key={r.id || idx} className="border-b border-slate-50 dark:border-slate-700/50 hover:bg-slate-50 dark:hover:bg-slate-700/30">
                     <td className="py-2.5 px-2">
                       <input type="checkbox" checked={selectedReceipts.includes(r.receiptNo)} onChange={() => toggleReceipt(r.receiptNo)} className="rounded border-slate-300" />
                     </td>
-                    <td className="py-2.5 px-2 font-mono text-xs font-medium text-slate-800 dark:text-slate-200">{r.receiptNo}</td>
+                    <td className="py-2.5 px-2 font-mono text-xs font-medium text-slate-800 dark:text-slate-200">{r.receiptNo}{r._parts > 1 && <span className="ml-1 font-sans text-[10px] font-normal text-slate-400">({r._parts} mahine)</span>}</td>
                     <td className="py-2.5 px-2">
                       <p className="text-sm font-medium text-slate-800 dark:text-slate-200">{r.studentName}</p>
                       <p className="text-[11px] text-slate-400">{r.admissionNo}{r.fatherName ? ` • F/O: ${r.fatherName}` : ""}</p>
@@ -544,14 +560,9 @@ const FeeReceiptsPage: React.FC = () => {
                       }`}>{r.method}</span>
                     </td>
                     <td className="py-2.5 px-2 text-center">
-                      <button onClick={() => printSingle(r)} className="px-2.5 py-1 bg-indigo-600 text-white text-[10px] font-medium rounded-md hover:bg-indigo-700 inline-flex items-center gap-1">
+                      <button onClick={() => printCombined(r.receiptNo, r)} className="px-2.5 py-1 bg-indigo-600 text-white text-[10px] font-medium rounded-md hover:bg-indigo-700 inline-flex items-center gap-1">
                         <Printer size={10} /> Print
                       </button>
-                      {isSplit(r) && (
-                        <button onClick={() => printCombined(r.receiptNo)} title="Ek saath jama poori payment ki ek receipt" className="ml-1 px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-medium rounded-md hover:bg-emerald-700 inline-flex items-center gap-1">
-                          <Printer size={10} /> Poori Receipt
-                        </button>
-                      )}
                     </td>
                   </tr>
                 ))}
@@ -613,7 +624,7 @@ const FeeReceiptsPage: React.FC = () => {
                             <td className="py-2.5 px-2">
                               <input type="checkbox" checked={selectedReceipts.includes(r.receiptNo)} onChange={() => toggleReceipt(r.receiptNo)} className="rounded border-slate-300" />
                             </td>
-                            <td className="py-2.5 px-2 font-mono text-xs font-medium text-slate-800 dark:text-slate-200">{r.receiptNo}</td>
+                            <td className="py-2.5 px-2 font-mono text-xs font-medium text-slate-800 dark:text-slate-200">{r.receiptNo}{r._parts > 1 && <span className="ml-1 font-sans text-[10px] font-normal text-slate-400">({r._parts} mahine)</span>}</td>
                             <td className="py-2.5 px-2">
                               <p className="text-sm font-medium text-slate-800 dark:text-slate-200">{r.studentName}</p>
                               <p className="text-[11px] text-slate-400">{r.admissionNo}</p>
@@ -626,14 +637,9 @@ const FeeReceiptsPage: React.FC = () => {
                               }`}>{r.method}</span>
                             </td>
                             <td className="py-2.5 px-2 text-center">
-                              <button onClick={() => printSingle(r)} className="px-2.5 py-1 bg-indigo-600 text-white text-[10px] font-medium rounded-md hover:bg-indigo-700 inline-flex items-center gap-1">
+                              <button onClick={() => printCombined(r.receiptNo, r)} className="px-2.5 py-1 bg-indigo-600 text-white text-[10px] font-medium rounded-md hover:bg-indigo-700 inline-flex items-center gap-1">
                                 <Printer size={10} /> Print
                               </button>
-                              {isSplit(r) && (
-                                <button onClick={() => printCombined(r.receiptNo)} title="Ek saath jama poori payment ki ek receipt" className="ml-1 px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-medium rounded-md hover:bg-emerald-700 inline-flex items-center gap-1">
-                                  <Printer size={10} /> Poori Receipt
-                                </button>
-                              )}
                             </td>
                           </tr>
                         ))}

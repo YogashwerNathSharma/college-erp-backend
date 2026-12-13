@@ -83,7 +83,7 @@ export const getLibraryOverview = async (tenantId: string) => {
   const fineRunning = overdue.reduce((s, x) => s + x.fine, 0);
 
   // category-wise copies
-  const catName = new Map(categories.map((c) => [String(c.id), c.name]));
+  const catName = new Map<string, string>(categories.map((c) => [String(c.id), c.name] as [string, string]));
   const byCat = new Map<string, { titles: number; copies: number; available: number }>();
   for (const b of books) {
     const n = catName.get(String(b.categoryId)) || "No category";
@@ -95,7 +95,7 @@ export const getLibraryOverview = async (tenantId: string) => {
   // popular books (last 6 months, real issue count)
   const pop = new Map<string, number>();
   for (const r of trendRows) if (r.issueDate >= sixMonthsAgo) pop.set(String(r.bookId), (pop.get(String(r.bookId)) || 0) + 1);
-  const bookById = new Map(books.map((b) => [String(b.id), b]));
+  const bookById = new Map<string, (typeof books)[number]>(books.map((b) => [String(b.id), b] as [string, (typeof books)[number]]));
   const popular = [...pop.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
     .map(([id, count]) => ({ id, title: bookById.get(id)?.title || "—", author: bookById.get(id)?.author || "", count, available: bookById.get(id)?.availableCopies ?? 0 }));
 

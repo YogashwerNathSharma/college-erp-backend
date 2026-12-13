@@ -714,7 +714,7 @@ export const getCategoryStats = async (tenantId: string) => {
 export const getLibrarySettings = async (tenantId: string) => {
   console.log("⚙️ Library settings fetch ho rahi hain");
 
-  let settings = await prisma.librarySetting.findUnique({
+  let settings = await prisma.librarySetting.findFirst({
     where: { tenantId },
   });
 
@@ -744,11 +744,13 @@ export const updateLibrarySettings = async (tenantId: string, data: any) => {
   console.log("⚙️ Library settings update ho rahi hain");
 
   // Pehle ensure karo ki settings exist kare
-  await getLibrarySettings(tenantId);
+  // tenantId is not @unique in the schema → update by the record's id
+  const current = await getLibrarySettings(tenantId);
+  const { id: _id, tenantId: _t, createdAt: _c, updatedAt: _u, ...clean } = data || {};
 
   const settings = await prisma.librarySetting.update({
-    where: { tenantId },
-    data,
+    where: { id: current.id },
+    data: clean,
   });
 
   return settings;

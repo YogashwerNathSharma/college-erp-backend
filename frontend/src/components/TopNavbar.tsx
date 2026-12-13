@@ -224,12 +224,12 @@ export default function TopNavbar({ tenant }: TopNavbarProps) {
                 const idx = (window.history.state as any)?.idx ?? 0;
                 if (idx > 0) navigate(-1); else navigate("/dashboard");
               }}
-              className="flex-shrink-0 h-8 px-2 inline-flex items-center gap-1 rounded-lg border border-gray-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors"
-              title="Pichhle page par wapas (Alt + ←)"
+              className="group flex-shrink-0 h-9 pl-2 pr-3 inline-flex items-center gap-1.5 rounded-xl text-white font-bold bg-gradient-to-b from-indigo-500 to-indigo-700 border border-indigo-800/60 shadow-[0_4px_0_0_#312e81,0_6px_12px_rgba(49,46,129,0.35)] hover:from-indigo-400 hover:to-indigo-600 hover:-translate-y-px hover:shadow-[0_5px_0_0_#312e81,0_8px_14px_rgba(49,46,129,0.4)] active:translate-y-[3px] active:shadow-[0_1px_0_0_#312e81,0_2px_4px_rgba(49,46,129,0.3)] transition-all duration-100"
+              title="Go back to the previous page (Alt + ←)"
               aria-label="Go back"
             >
-              <ArrowLeft size={18} />
-              <span className="hidden md:inline text-sm font-semibold">Back</span>
+              <span className="w-6 h-6 rounded-lg bg-white/20 inline-flex items-center justify-center group-hover:-translate-x-0.5 transition-transform"><ArrowLeft size={16} strokeWidth={2.8} /></span>
+              <span className="hidden md:inline text-sm">Back</span>
             </button>
           )}
 

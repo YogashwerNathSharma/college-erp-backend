@@ -16,12 +16,12 @@ import { useAcademicYear } from "../../context/AcademicYearContext";
 //////////////////////////////////////////////////////
 
 type Item = { key: string; label: string; desc: string; icon: any; to: string };
-type Theme = { head: string; border: string; icon: string; chip: string; badge: string };
+type Theme = { head: string; border: string; icon: string; chip: string; badge: string; body: string; hover: string };
 const TH: Record<string, Theme> = {
-  blue: { head: "bg-blue-50 dark:bg-blue-500/10", border: "border-blue-200 dark:border-blue-500/30", icon: "text-blue-600 dark:text-blue-400", chip: "bg-blue-100 dark:bg-blue-500/15", badge: "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" },
-  violet: { head: "bg-violet-50 dark:bg-violet-500/10", border: "border-violet-200 dark:border-violet-500/30", icon: "text-violet-600 dark:text-violet-400", chip: "bg-violet-100 dark:bg-violet-500/15", badge: "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300" },
-  emerald: { head: "bg-emerald-50 dark:bg-emerald-500/10", border: "border-emerald-200 dark:border-emerald-500/30", icon: "text-emerald-600 dark:text-emerald-400", chip: "bg-emerald-100 dark:bg-emerald-500/15", badge: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300" },
-  amber: { head: "bg-amber-50 dark:bg-amber-500/10", border: "border-amber-200 dark:border-amber-500/30", icon: "text-amber-600 dark:text-amber-400", chip: "bg-amber-100 dark:bg-amber-500/15", badge: "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300" },
+  blue: { head: "bg-blue-100/80 dark:bg-blue-500/15", border: "border-blue-200 dark:border-blue-500/30", icon: "text-blue-600 dark:text-blue-400", chip: "bg-white dark:bg-blue-500/15 shadow-sm", badge: "bg-blue-500 text-white", body: "bg-gradient-to-br from-sky-50 via-blue-50/60 to-white dark:from-blue-500/10 dark:via-slate-900 dark:to-slate-900", hover: "hover:bg-blue-100/70 dark:hover:bg-blue-500/10" },
+  violet: { head: "bg-violet-100/80 dark:bg-violet-500/15", border: "border-violet-200 dark:border-violet-500/30", icon: "text-violet-600 dark:text-violet-400", chip: "bg-white dark:bg-violet-500/15 shadow-sm", badge: "bg-violet-500 text-white", body: "bg-gradient-to-br from-violet-50 via-fuchsia-50/60 to-white dark:from-violet-500/10 dark:via-slate-900 dark:to-slate-900", hover: "hover:bg-violet-100/70 dark:hover:bg-violet-500/10" },
+  emerald: { head: "bg-emerald-100/80 dark:bg-emerald-500/15", border: "border-emerald-200 dark:border-emerald-500/30", icon: "text-emerald-600 dark:text-emerald-400", chip: "bg-white dark:bg-emerald-500/15 shadow-sm", badge: "bg-emerald-500 text-white", body: "bg-gradient-to-br from-emerald-50 via-teal-50/60 to-white dark:from-emerald-500/10 dark:via-slate-900 dark:to-slate-900", hover: "hover:bg-emerald-100/70 dark:hover:bg-emerald-500/10" },
+  amber: { head: "bg-amber-100/80 dark:bg-amber-500/15", border: "border-amber-200 dark:border-amber-500/30", icon: "text-amber-600 dark:text-amber-400", chip: "bg-white dark:bg-amber-500/15 shadow-sm", badge: "bg-amber-500 text-white", body: "bg-gradient-to-br from-amber-50 via-orange-50/60 to-white dark:from-amber-500/10 dark:via-slate-900 dark:to-slate-900", hover: "hover:bg-amber-100/70 dark:hover:bg-amber-500/10" },
 };
 
 // Organization masters that belong to the academic calendar / timing
@@ -153,20 +153,21 @@ export default function AcademicSetupPage() {
       {!shown.length ? (
         <p className="py-10 text-center text-[15px] text-gray-500 dark:text-gray-400">Nothing found for "{q}"</p>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 items-start">
           {shown.map((g) => {
             const th = TH[g.t];
+            const wide = g.id === "academic-masters" && g.items.length > 5;
             return (
-              <div key={g.id} className={`rounded-xl border ${th.border} bg-white dark:bg-slate-900 shadow-sm overflow-hidden`}>
+              <div key={g.id} className={`rounded-xl border ${th.border} ${th.body} shadow-sm overflow-hidden ${wide ? "md:col-span-2" : ""}`}>
                 <div className={`flex items-center justify-between gap-2 px-3 py-2.5 border-b ${th.border} ${th.head}`}>
                   <div className="flex items-center gap-2 min-w-0"><g.icon size={18} className={th.icon} /><h2 className="text-[15px] font-bold truncate">{g.title}</h2></div>
                   <span className={`flex-none text-[12px] font-bold min-w-[22px] h-[22px] px-1.5 rounded-full inline-flex items-center justify-center ${th.badge}`}>{g.items.length}</span>
                 </div>
-                <div className="p-1.5 space-y-0.5">
+                <div className={`p-1.5 ${wide ? "grid grid-cols-1 sm:grid-cols-2 gap-0.5" : "space-y-0.5"}`}>
                   {g.items.length === 0 && loading && <div className="h-24 rounded-lg bg-gray-100 dark:bg-slate-800 animate-pulse" />}
                   {g.items.map((i) => (
                     <button key={i.key} onClick={() => navigate(i.to)} title={i.desc}
-                      className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left hover:bg-gray-50 dark:hover:bg-slate-800 active:bg-gray-100 dark:active:bg-slate-700 group">
+                      className={`w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left ${th.hover} active:scale-[0.99] transition group`}>
                       <span className={`w-8 h-8 flex-none rounded-lg flex items-center justify-center ${th.chip}`}><i.icon size={15} className={th.icon} /></span>
                       <span className="flex-1 min-w-0">
                         <span className="block text-[14px] font-semibold truncate">{i.label}</span>

@@ -108,18 +108,9 @@ const tenantMenu: SectionGroup[] = [
     section: "MASTER DATA",
     items: [
       { name: "Masters", icon: <Database size={20} />, path: "/masters" },
-      {
-        name: "Academic Setup",
-        icon: <School size={20} />,
-        children: [
-          { name: "Academic Year", icon: <Calendar size={16} />, path: "/academic-years" },
-          { name: "Classes", icon: <School size={16} />, path: "/classes" },
-          { name: "Sections", icon: <Layers size={16} />, path: "/sections" },
-          { name: "Subjects", icon: <BookOpen size={16} />, path: "/subjects" },
-          { name: "Signature Master", icon: <PenTool size={16} />, path: "/signature-master" },
-          { name: "Rooms", icon: <School size={16} />, path: "/rooms" },
-        ],
-      },
+      // One page for the whole academic structure (Year, Classes, Sections, Subjects, Rooms,
+      // Signatures, Time Table + academic masters). Old pages still open from there.
+      { name: "Academic Setup", icon: <School size={20} />, path: "/academic-setup" },
     ],
   },
   {

@@ -383,6 +383,7 @@ const LanguageManager = lazyWithRetry(() => import("./pages/i18n/LanguageManager
 const AIAssistant = lazyWithRetry(() => import("./pages/ai-assistant/AIAssistant"));
 // Master Module
 const MasterModule = lazyWithRetry(() => import("./pages/masters/MasterModule"));
+const AcademicSetupPage = lazyWithRetry(() => import("./pages/academic-setup/AcademicSetupPage"));
 
 //////////////////////////////////////////////////////
 // AXIOS GLOBAL CONFIG
@@ -1095,6 +1096,7 @@ export default function App() {
               <Route path="/ai-assistant" element={<AIAssistant />} />
 
               {/* MASTER MODULE */}
+              <Route path="/academic-setup" element={<AcademicSetupPage />} />
               <Route path="/masters" element={<MasterModule />} />
               <Route path="/masters/:category" element={<MasterModule />} />
               <Route path="/masters/:category/:model" element={<MasterModule />} />

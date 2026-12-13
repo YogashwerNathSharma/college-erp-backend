@@ -228,6 +228,10 @@ const FeeReceiptsPage: React.FC = () => {
     return m;
   }, [receipts]);
   const isSplit = (r: ReceiptRecord) => /-\d+$/.test(r.receiptNo) || (splitCount[baseNo(r.receiptNo)] || 0) > 1;
+  // Ek payment kai mahino/installments me split hoti hai (RCP/..00040, -2, -3) — woh EK receipt hai.
+  // Dashboard bhi aise hi ginta hai, isliye count yahan bhi same.
+  const receiptCount = useMemo(() => new Set(filteredReceipts.map((r) => baseNo(r.receiptNo))).size, [filteredReceipts]);
+  const entryNote = filteredReceipts.length > receiptCount ? ` (${filteredReceipts.length} entries)` : "";
 
   const printingRef = React.useRef(false);
   const printCombined = async (receiptNo: string) => {
@@ -444,7 +448,8 @@ const FeeReceiptsPage: React.FC = () => {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-center">
           <p className="text-xs text-slate-500">Total Receipts</p>
-          <p className="text-lg sm:text-xl font-bold text-indigo-600">{filteredReceipts.length}</p>
+          <p className="text-lg sm:text-xl font-bold text-indigo-600">{receiptCount}</p>
+          {entryNote && <p className="text-[11px] text-slate-400" title="Ek payment kai installments me split hui hai">{filteredReceipts.length} entries</p>}
         </div>
         <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-center">
           <p className="text-xs text-slate-500">Total Collection</p>
@@ -504,7 +509,7 @@ const FeeReceiptsPage: React.FC = () => {
           <div className="px-4 py-3 bg-indigo-50 dark:bg-indigo-950/30 border-b border-slate-200 dark:border-slate-700">
             <h3 className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2">
               <Calendar size={16} className="text-indigo-500" />
-              {formatDate(filterDate)} — {filteredReceipts.length} receipt{filteredReceipts.length !== 1 ? "s" : ""}
+              {formatDate(filterDate)} — {receiptCount} receipt{receiptCount !== 1 ? "s" : ""}{entryNote}
             </h3>
           </div>
           <div className="overflow-x-auto">

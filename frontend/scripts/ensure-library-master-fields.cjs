@@ -71,7 +71,10 @@ if (source.includes(fetchOld)) {
 const clickOld = 'const handleModelClick = (model: MasterModel) => { setSelectedModel(model.key); setSelectedModelLabel(model.label); setSearch("");';
 const clickNew = 'const handleModelClick = (model: MasterModel) => { setFields(getEffectiveFields(model.key, [])); setSelectedModel(model.key); setSelectedModelLabel(model.label); setSearch("");';
 if (source.includes(clickOld)) source = source.replace(clickOld, clickNew);
-else if (!source.includes('const handleModelClick = (model: MasterModel) => { setFields(getEffectiveFields(model.key, []));')) throw new Error("MasterModule model click marker not found; refusing unrelated modification.");
+else if (
+  !source.includes('const handleModelClick = (model: MasterModel) => { setFields(getEffectiveFields(model.key, []));') &&
+  !source.includes('const openModelState = (category: MasterCategory, model: MasterModel) => { setSelectedCategory(category); setFields(getEffectiveFields(model.key, []));')
+) throw new Error("MasterModule model click marker not found; refusing unrelated modification.");
 
 const required = [
   '"language-master"',

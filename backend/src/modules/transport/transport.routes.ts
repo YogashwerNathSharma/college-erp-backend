@@ -5,6 +5,7 @@ import * as academicYearController from "./transport.academicYear.controller";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
 import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
+import { getTransportOverview } from "./transport-overview.service";
 
 const router = Router();
 
@@ -13,6 +14,25 @@ router.use(authMiddleware, resolveTenant, resolveAcademicYear);
 
 // Dashboard
 router.get("/dashboard", academicYearController.getDashboard);
+
+// NEW one-screen Transport Overview (transport + transport fee) — GET /api/transport/overview?fresh=1
+const overviewCache = new Map<string, { data: any; expiry: number }>();
+router.get("/overview", async (req: any, res) => {
+  try {
+    const tenantId = req.tenantId || req.user?.tenantId;
+    if (!tenantId) return res.status(403).json({ success: false, message: "Tenant context is missing." });
+    const yearId = req.academicYearId || (req.query.academicYearId as string) || "";
+    const key = `${tenantId}|${yearId || "all"}`;
+    const hit = overviewCache.get(key);
+    if (!req.query.fresh && hit && hit.expiry > Date.now()) return res.json({ success: true, data: hit.data, _cached: true });
+    const data = await getTransportOverview(tenantId, yearId || undefined);
+    overviewCache.set(key, { data, expiry: Date.now() + 30000 });
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error("Transport overview error:", err?.message);
+    return res.status(500).json({ success: false, message: err?.message || "Could not load transport dashboard" });
+  }
+});
 
 // Vehicles
 router.post("/vehicles", transportController.createVehicle.bind(transportController));

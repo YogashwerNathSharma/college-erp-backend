@@ -6,6 +6,7 @@ import {
   Bus, MapPin, Users, Plus, Pencil, Trash2, Search, X, RefreshCw, AlertTriangle, CheckCircle, UsersRound,
 } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
+import TransportOverview from "./TransportOverview";
 
 //////////////////////////////////////////////////////
 // 🚌 TRANSPORT MODULE — Vehicles, Routes & Stops, Student Assignment
@@ -105,8 +106,10 @@ export default function TransportDashboard() {
       toast.error(errMsg(e, "Transport data load nahi hua"));
     } finally {
       setLoading(false);
+      setOvKey((k) => k + 1); // Overview refetches after any save
     }
   };
+  const [ovKey, setOvKey] = useState(0);
   useEffect(() => { loadAll(); }, []);
 
   const active = assignments.filter((a) => a.status === "ACTIVE");
@@ -418,64 +421,24 @@ export default function TransportDashboard() {
         ))}
       </div>
 
-      {loading && <div className="p-8 text-center text-sm text-gray-500">Loading…</div>}
+      {loading && tab !== "overview" && <div className="p-8 text-center text-sm text-gray-500">Loading…</div>}
 
-      {/* ═════ OVERVIEW ═════ */}
-      {!loading && tab === "overview" && (
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Stat icon={Users} label="Transport wale students" value={active.length} tone="bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30" />
-            <Stat icon={MapPin} label="Active routes" value={routes.filter((r) => r.status === "ACTIVE").length} tone="bg-blue-50 text-blue-600 dark:bg-blue-900/30" />
-            <Stat icon={Bus} label="Vehicles" value={vehicles.length} tone="bg-amber-50 text-amber-600 dark:bg-amber-900/30" />
-            <Stat icon={CheckCircle} label="Monthly transport fee" value={rupee(monthlyDemand)} tone="bg-green-50 text-green-600 dark:bg-green-900/30" />
-          </div>
-
-          {(routes.length === 0 || vehicles.length === 0) && (
-            <div className={`${panelCls} p-4`}>
-              <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-2">Shuru kaise karein — 3 steps</h3>
-              <ol className="text-sm space-y-1.5 text-gray-700 dark:text-gray-200">
-                <li className={vehicles.length ? "line-through text-gray-400" : ""}>1. <button className="text-amber-700 font-semibold underline" onClick={() => { setTab("vehicles"); openVehicle(); }}>Vehicle jodein</button> (Bus/Van, driver, seats)</li>
-                <li className={routes.length ? "line-through text-gray-400" : ""}>2. <button className="text-amber-700 font-semibold underline" onClick={() => { setTab("routes"); openRoute(); }}>Route banayein</button> — stops aur monthly fee ke saath</li>
-                <li>3. <button className="text-amber-700 font-semibold underline" onClick={() => { setTab("assignments"); openAssign(); }}>Student ko transport dein</button> — fee apne aap Fee Collection me judegi</li>
-              </ol>
-            </div>
-          )}
-
-          {docAlerts.length > 0 && (
-            <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/60 rounded-lg p-3">
-              <p className="text-sm font-bold text-red-700 dark:text-red-400 flex items-center gap-1.5 mb-1"><AlertTriangle className="w-4 h-4" /> Documents ki expiry (30 din ke andar)</p>
-              <ul className="text-xs text-red-700 dark:text-red-300 space-y-0.5">
-                {docAlerts.map((x, i) => <li key={i}>{x.v.vehicleNo} — {x.k}: {showDate(x.d)} {x.left < 0 ? "(expire ho chuka)" : `(${x.left} din baki)`}</li>)}
-              </ul>
-            </div>
-          )}
-
-          <div className={panelCls}>
-            <div className="px-3 py-2 border-b border-gray-200 dark:border-slate-700 text-sm font-bold text-gray-800 dark:text-gray-100">Route-wise summary</div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-xs">
-                <thead className="bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 text-left">
-                  <tr><th className="px-2 py-1.5">Route</th><th className="px-2 py-1.5">Stops</th><th className="px-2 py-1.5 text-right">Fee / mahina</th><th className="px-2 py-1.5 text-right">Students</th><th className="px-2 py-1.5 text-right">Monthly fee total</th></tr>
-                </thead>
-                <tbody className="text-gray-900 dark:text-gray-100">
-                  {routes.map((r) => {
-                    const st = active.filter((a) => a.routeId === r.id);
-                    return (
-                      <tr key={r.id} className="border-t border-gray-100 dark:border-slate-700">
-                        <td className="px-2 py-1.5 font-semibold">{r.name} <span className="text-gray-500 font-normal">({r.startLocation} → {r.endLocation})</span></td>
-                        <td className="px-2 py-1.5">{r.stops?.length || 0}</td>
-                        <td className="px-2 py-1.5 text-right">{rupee(r.monthlyFee)}</td>
-                        <td className="px-2 py-1.5 text-right">{st.length}</td>
-                        <td className="px-2 py-1.5 text-right font-semibold">{rupee(st.reduce((s, a) => s + (a.monthlyFee || 0), 0))}</td>
-                      </tr>
-                    );
-                  })}
-                  {routes.length === 0 && <tr><td colSpan={5} className="px-2 py-4 text-center text-gray-500">Abhi koi route nahi hai</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+      {/* ═════ OVERVIEW (dashboard: transport + transport fee) ═════ */}
+      {tab === "overview" && (
+        <TransportOverview
+          refreshKey={ovKey}
+          onTab={(t, f) => {
+            if (t === "assignments") { setFRoute(f?.routeId || ""); setFSearch(f?.search || ""); setFStatus("ACTIVE"); }
+            setTab(t);
+          }}
+          onAddStudent={() => { setTab("assignments"); openAssign(); }}
+          onBulk={() => { setTab("assignments"); openBulk(); }}
+          onAddRoute={() => { setTab("routes"); openRoute(); }}
+          onAddVehicle={() => { setTab("vehicles"); openVehicle(); }}
+          onEditVehicle={(id) => { const v = vehicles.find((x) => x.id === id); setTab("vehicles"); if (v) openVehicle(v); }}
+          onEditRoute={(id) => { const r = routes.find((x) => x.id === id); setTab("routes"); if (r) openRoute(r); }}
+          onChanged={loadAll}
+        />
       )}
 
       {/* ═════ STUDENTS / ASSIGNMENTS ═════ */}

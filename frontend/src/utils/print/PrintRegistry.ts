@@ -124,6 +124,26 @@ const getFeePeriod = (installmentNo: number, dueDate?: string, session?: string)
   return `${months[monthIdx]} ${displayYear} (Installment #${installmentNo} of 12)`;
 };
 
+// Lagatar mahino ki same fee ko EK line me jodo (receipt chhoti rahe):
+// "April 2026 to January 2027 – Tuition Fee (10 × 950)" = 9,500
+const fmAmt = (n: any) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("en-IN");
+const groupMonthHeads = (ml: any[]): { name: string; amount: number }[] => {
+  const runs: { name: string; unit: number; first: string; last: string; lastIdx: number; count: number; start: number; order: number }[] = [];
+  let order = 0;
+  ml.forEach((m, i) => (m.heads || []).forEach((h: any) => {
+    const unit = Number(h.amount) || 0;
+    const run = runs.find((r) => r.name === h.name && r.unit === unit && r.lastIdx === i - 1);
+    if (run) { run.last = m.month; run.lastIdx = i; run.count += 1; }
+    else runs.push({ name: h.name, unit, first: m.month, last: m.month, lastIdx: i, count: 1, start: i, order: order++ });
+  }));
+  runs.sort((a, b) => a.start - b.start || a.order - b.order);
+  return runs.map((r) => ({
+    name: r.count === 1 ? `${r.first} – ${r.name}` : `${r.first} to ${r.last} – ${r.name} (${r.count} × ${fmAmt(r.unit)})`,
+    amount: Math.round(r.unit * r.count * 100) / 100,
+  }));
+};
+const monthRange = (ml: any[]) => ml.length > 2 ? `${ml[0].month} to ${ml[ml.length - 1].month}` : ml.map((m) => m.month).join(" | ");
+
 // ═══════════════════════════════════════════════════════════════
 // TEMPLATE: FEE RECEIPT (Dual Copy — Student + School)
 // ═══════════════════════════════════════════════════════════════
@@ -163,20 +183,22 @@ const feeReceiptTemplate = (data: any): string => {
   const stText = (m: any) => m.status === "PAID"
     ? `<strong style="color:green;">(FULL PAID)</strong>`
     : `<strong style="color:#b45309;">(PARTIAL - Balance ${fm(m.balance)})</strong>`;
-  const mlMonth = ml.map((m) => `${m.month} ${stText(m)}`).join(", ");
+  const mlMonth = ml.length > 2
+    ? `${monthRange(ml)} ${mlBal > 0.009 ? `<strong style="color:#b45309;">(PARTIAL - Balance ${fm(mlBal)})</strong>` : `<strong style="color:green;">(FULL PAID)</strong>`}`
+    : ml.map((m) => `${m.month} ${stText(m)}`).join(", ");
   let mlSn = 0;
   const mlLine = (label: string, amt: string, bg: string, color: string) =>
     `<tr style="background:${bg};">${td("")}${td(label, `font-weight:bold;color:${color};`)}${td(amt, `text-align:right;font-weight:bold;color:${color};`)}</tr>`;
   const mlUpper = !useMl ? "" :
-    ml.map((m) => (m.heads || []).map((h: any) =>
-      `<tr>${td(String(++mlSn))}${td(`${m.month} - ${h.name}`)}${td(fm(h.amount), "text-align:right;")}</tr>`).join("")).join("")
+    groupMonthHeads(ml).map((l) =>
+      `<tr>${td(String(++mlSn))}${td(l.name)}${td(fm(l.amount), "text-align:right;")}</tr>`).join("")
     + mlLine(one ? "Total Fee (This Month)" : "Total Fee (These Months)", fm(mlFee), "#f0f0f0", "#000")
     + (mlDisc > 0 ? mlLine("(-) Discount / Concession", "- " + fm(mlDisc), "#fef3c7", "#92400e") : "")
     + mlLine(one ? "Net Payable (This Month)" : "Net Payable (These Months)", fm(mlNet), "#e0e7ff", "#1e3a8a")
     + (mlPrev > 0 ? mlLine("(-) Previously Paid", "- " + fm(mlPrev), "#f1f5f9", "#334155") : "")
     + mlLine("(-) Paid Amount (This Receipt)", fm(mlNow), "#d4edda", "green")
-    + mlLine(one ? "Balance This Month" : "Balance (These Months)", fm(mlBal), mlBal > 0 ? "#fff3cd" : "#dcfce7", mlBal > 0 ? "#b45309" : "green")
-    + `<tr><td colspan="3" style="border:1px solid #000;padding:3px;font-size:9px;background:#f8fafc;"><strong>Calculation:</strong> ${fm(mlFee)} Fee${mlDisc > 0 ? ` - ${fm(mlDisc)} Discount` : ""} = ${fm(mlNet)} Payable${mlPrev > 0 ? ` - ${fm(mlPrev)} Previously Paid` : ""} - ${fm(mlNow)} Paid Now = <strong style="color:${mlBal > 0 ? "#b45309" : "green"};">${fm(mlBal)} Balance</strong>${ml.length > 1 ? "<br/>" + ml.map((m) => `${m.month}: ${m.status === "PAID" ? "Full Paid" : `Paid ${fm((m.paidBefore || 0) + (m.paidNow || 0))} of ${fm(m.net)}, Balance ${fm(m.balance)}`}`).join(" | ") : ""}</td></tr>`;
+    + (mlBal > 0.009 ? mlLine(one ? "Balance Due (This Month)" : "Balance Due (These Months)", fm(mlBal), "#fff3cd", "#b45309") : "")
+    + `<tr><td colspan="3" style="border:1px solid #000;padding:3px;font-size:9px;background:#f8fafc;"><strong>Calculation:</strong> ${fm(mlFee)} Fee${mlDisc > 0 ? ` - ${fm(mlDisc)} Discount` : ""} = ${fm(mlNet)} Payable${mlPrev > 0 ? ` - ${fm(mlPrev)} Previously Paid` : ""} - ${fm(mlNow)} Paid Now${mlBal > 0.009 ? ` = <strong style="color:#b45309;">${fm(mlBal)} Balance Due</strong>` : ""}</td></tr>`;
 
   const singleCopy = (copyType: string) => `
     <div style="width:49%;border:1px solid #000;padding:8px;font-size:11px;font-family:'Courier New',monospace;box-sizing:border-box;">
@@ -273,10 +295,10 @@ const modernReceiptTemplate = (data: any): string => {
   let lines: { name: string; amount: number }[];
   let fee = 0, disc = 0, net = 0, prev = 0, now = 0, bal = 0, monthText = "";
   if (ml.length) {
-    lines = ml.flatMap((m) => (m.heads || []).map((h: any) => ({ name: `${m.month} – ${h.name}`, amount: Number(h.amount) || 0 })));
+    lines = groupMonthHeads(ml);
     const s = (k: string) => r2(ml.reduce((a, m) => a + (Number(m[k]) || 0), 0));
     fee = s("fee"); disc = s("discount"); net = s("net"); prev = s("paidBefore"); now = s("paidNow"); bal = s("balance");
-    monthText = ml.map((m) => esc(m.month)).join(" &nbsp;|&nbsp; ");
+    monthText = esc(monthRange(ml));
   } else {
     lines = (data.feeItems?.length ? data.feeItems : [{ name: data.feeHead || "Fee", amount: data.amount || 0 }])
       .map((i: any) => ({ name: i.name || "Fee", amount: Number(i.amount) || 0 }));
@@ -316,7 +338,7 @@ const modernReceiptTemplate = (data: any): string => {
   const photo = resolveUrl(data.photoUrl || "");
   const initials = String(data.studentName || "S").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   const check = (sz: number, bg = "#16a34a") => `<span style="display:inline-flex;align-items:center;justify-content:center;width:${sz}px;height:${sz}px;border-radius:50%;background:${bg};color:#fff;font-weight:bold;font-size:${Math.round(sz * 0.62)}px;vertical-align:middle;">✓</span>`;
-  const td = (v: string, st = "") => `<td style="padding:3px 6px;border-bottom:1px solid #d7deea;${st}">${v}</td>`;
+  const td = (v: string, st = "") => `<td style="padding:2px 6px;border-bottom:1px solid #d7deea;${st}">${v}</td>`;
 
   let sn = 0;
   const lineRows = lines.map((l) => `<tr>${td(String(++sn), "text-align:center;border-right:1px solid #d7deea;")}${td(esc(l.name), "border-right:1px solid #d7deea;")}${td(fm(l.amount), "text-align:right;")}</tr>`).join("");
@@ -333,20 +355,20 @@ const modernReceiptTemplate = (data: any): string => {
   <div style="width:49%;box-sizing:border-box;border:1.5px solid #9db8e6;border-radius:10px;padding:8px;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
     <!-- Header -->
     <div style="display:flex;align-items:center;gap:8px;">
-      ${school.logoUrl ? `<img src="${school.logoUrl}" style="width:58px;height:58px;object-fit:contain;" />` : `<div style="width:58px;height:58px;border-radius:50%;background:${NAVY};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:bold;">LOGO</div>`}
+      ${school.logoUrl ? `<img src="${school.logoUrl}" style="width:48px;height:48px;object-fit:contain;" />` : `<div style="width:58px;height:58px;border-radius:50%;background:${NAVY};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:bold;">LOGO</div>`}
       <div style="flex:1;text-align:center;">
-        <div style="font-size:21px;font-weight:900;color:${NAVY};letter-spacing:.5px;line-height:1.1;">${esc(school.name)}</div>
+        <div style="font-size:18px;font-weight:900;color:${NAVY};letter-spacing:.5px;line-height:1.1;">${esc(school.name)}</div>
         <div style="font-size:9.5px;margin-top:2px;">${esc(school.address)}</div>
         <div style="font-size:9.5px;margin-top:2px;">${school.phone ? `&#9742; ${esc(school.phone)}` : ""}${school.phone && school.email ? " &nbsp;|&nbsp; " : ""}${school.email ? `&#9993; ${esc(school.email)}` : ""}</div>
       </div>
-      <img src="${qr}" style="width:56px;height:56px;" onerror="this.style.display='none'" />
+      <img src="${qr}" style="width:48px;height:48px;" onerror="this.style.display='none'" />
     </div>
     <div style="background:${BAR};color:${BAR_TXT};border:1px solid ${NAVY};text-align:center;border-radius:6px;padding:4px;margin:6px 0;font-size:13px;font-weight:bold;">FEE RECEIPT <span style="font-weight:normal;">(${copyType})</span></div>
     <div style="text-align:center;font-size:9.5px;color:#334155;margin:-2px 0 4px;">Session : ${esc(session)}</div>
 
     <!-- Student info -->
     <div style="display:flex;gap:6px;background:${LB};border:1px solid #bcd0f0;border-radius:8px;padding:5px;">
-      <div style="width:64px;height:76px;border-radius:6px;overflow:hidden;border:1px solid #9db8e6;background:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+      <div style="width:54px;height:64px;border-radius:6px;overflow:hidden;border:1px solid #9db8e6;background:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
         ${photo ? `<img src="${photo}" style="width:100%;height:100%;object-fit:cover;" onerror="this.outerHTML='<span style=&quot;font-size:22px;font-weight:bold;color:${NAVY};&quot;>${esc(initials)}</span>'" />` : `<span style="font-size:22px;font-weight:bold;color:${NAVY};">${esc(initials)}</span>`}
       </div>
       <table style="flex:1;border-collapse:collapse;font-size:10.5px;">
@@ -371,10 +393,9 @@ const modernReceiptTemplate = (data: any): string => {
       </tr></thead>
       <tbody>${lineRows}${calcRows}</tbody>
     </table>
-    <div style="margin-top:-1px;border:1px solid #9db8e6;border-top:none;background:${full ? LG : ORG};text-align:center;padding:5px;font-size:12.5px;font-weight:bold;color:${full ? "#15803d" : "#b45309"};border-radius:0 0 6px 6px;">
-      ${full ? check(18) : check(18, "#f59e0b").replace("✓", "!")} &nbsp;Balance (${span}) : ${fm(bal)}
-    </div>
-    ${multi ? `<div style="font-size:9px;color:#334155;margin-top:3px;">${ml.map((m) => `${esc(m.month)}: ${m.status === "PAID" ? "Full Paid" : `Paid ${fm((m.paidBefore || 0) + (m.paidNow || 0))} of ${fm(m.net)}, Balance ${fm(m.balance)}`}`).join(" &nbsp;|&nbsp; ")}</div>` : ""}
+    ${full ? "" : `<div style="margin-top:-1px;border:1px solid #9db8e6;border-top:none;background:${ORG};text-align:center;padding:5px;font-size:12.5px;font-weight:bold;color:#b45309;border-radius:0 0 6px 6px;">
+      Balance Due (${span}) : ${fm(bal)}
+    </div>`}
 
     <!-- Annual (same figures as classic) -->
     <table style="width:100%;border-collapse:collapse;border:1px solid #9db8e6;margin-top:6px;font-size:10.5px;">
@@ -397,7 +418,7 @@ const modernReceiptTemplate = (data: any): string => {
           <div style="font-size:9px;font-style:italic;color:#334155;">Together for a Better Tomorrow...</div>
         </div>
       </div>
-      <div style="width:32%;text-align:center;padding-top:18px;">
+      <div style="width:32%;text-align:center;padding-top:12px;">
         <div style="border-top:1px solid #111;margin:0 12px;padding-top:2px;font-size:10px;">Authorized Sign.</div>
       </div>
     </div>

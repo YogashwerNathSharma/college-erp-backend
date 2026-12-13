@@ -204,7 +204,7 @@ export const deleteBook = async (tenantId: string, bookId: string) => {
   });
 
   if (activeIssue) {
-    throw new Error("Cannot delete book — it has active issues. Pehle return karwao!");
+    throw new Error("Cannot delete book — some copies are issued. Get them returned first!");
   }
 
   const book = await prisma.book.update({
@@ -296,9 +296,10 @@ const generateMembershipId = async (tenantId: string): Promise<string> => {
 
   if (!lastMember) return "LIB-001";
 
-  const lastNumber = parseInt(lastMember.membershipId.split("-")[1]);
-  const newNumber = lastNumber + 1;
-  return `LIB-${String(newNumber).padStart(3, "0")}`;
+  // Robust: highest LIB-number + 1 (old code gave LIB-NaN for odd IDs)
+  const all = await prisma.libraryMember.findMany({ where: { tenantId }, select: { membershipId: true } });
+  const max = all.reduce((m, x) => Math.max(m, parseInt(String(x.membershipId || "").replace(/\D/g, "")) || 0), 0);
+  return `LIB-${String(max + 1).padStart(3, "0")}`;
 };
 
 // Saare members fetch karo
@@ -413,23 +414,23 @@ export const issueBook = async (tenantId: string, input: IssueBookInput) => {
     where: { id: bookId, tenantId, isDeleted: false },
   });
   if (!book) throw new Error("Book not found!");
-  if (book.availableCopies <= 0) throw new Error("Book available nahi hai — sab copies issued hain!");
+  if (book.availableCopies <= 0) throw new Error("No copy available — all copies are issued!");
 
   // Member verify karo
   const member = await prisma.libraryMember.findFirst({
     where: { id: memberId, tenantId, isDeleted: false },
   });
   if (!member) throw new Error("Member not found!");
-  if (member.status !== "ACTIVE") throw new Error("Member ka account ACTIVE nahi hai!");
+  if (member.status !== "ACTIVE") throw new Error("Member account is not active!");
   if (member.currentBooksIssued >= member.maxBooksAllowed) {
-    throw new Error(`Member ki limit reach ho gayi hai! (${member.currentBooksIssued}/${member.maxBooksAllowed})`);
+    throw new Error(`Book limit reached for this member (${member.currentBooksIssued}/${member.maxBooksAllowed}) — return a book first`);
   }
 
   // Check if same book already issued to this member
   const alreadyIssued = await prisma.bookIssue.findFirst({
     where: { bookId, memberId, status: "ISSUED", tenantId, isDeleted: false },
   });
-  if (alreadyIssued) throw new Error("Ye book already is member ko issue hai!");
+  if (alreadyIssued) throw new Error("This book is already issued to this member!");
 
   // Due date calculate karo
   const dueDate = new Date();
@@ -485,7 +486,7 @@ export const returnBook = async (tenantId: string, input: ReturnBookInput) => {
   });
 
   if (!issue) throw new Error("Issue record not found!");
-  if (issue.status === "RETURNED") throw new Error("Ye book already return ho chuki hai!");
+  if (issue.status === "RETURNED") throw new Error("This book is already returned!");
 
   // Fine calculate karo agar overdue hai
   const settings = await getLibrarySettings(tenantId);
@@ -542,18 +543,18 @@ export const renewBook = async (tenantId: string, issueId: string) => {
   console.log("🔄 Book renew ho rahi hai — Issue ID:", issueId);
 
   const settings = await getLibrarySettings(tenantId);
-  if (!settings.allowRenewal) throw new Error("Renewal allowed nahi hai library settings mein!");
+  if (!settings.allowRenewal) throw new Error("Renewal is turned off in library settings!");
 
   const issue = await prisma.bookIssue.findFirst({
     where: { id: issueId, tenantId, status: "ISSUED", isDeleted: false },
   });
 
-  if (!issue) throw new Error("Active issue record nahi mila!");
+  if (!issue) throw new Error("Active issue record not found!");
 
   // Check renewal count (remarks mein track karte hain)
   const renewalCount = issue.remarks?.match(/\[RENEWED:/g)?.length || 0;
   if (renewalCount >= settings.maxRenewals) {
-    throw new Error(`Maximum renewals (${settings.maxRenewals}) ho chuki hain!`);
+    throw new Error(`Maximum renewals (${settings.maxRenewals}) already done!`);
   }
 
   // Due date extend karo

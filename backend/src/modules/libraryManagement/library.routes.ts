@@ -12,12 +12,25 @@ import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
 import { allowRoles } from "../../middleware/role.middleware";
 import * as libraryController from "./library.controller";
 import { requirePermission } from "../../middleware/permission.middleware";
+import * as overview from "./library-overview.service";
 
 const router = Router();
 
 // Har route pe auth aur tenant middleware lagao
 router.use(authMiddleware);
 router.use(resolveTenant, resolveAcademicYear);
+
+// ==================== ONE-PAGE LIBRARY SCREEN ====================
+const send = (fn: (req: any) => Promise<any>, code = 200) => async (req: any, res: any) => {
+  try { res.status(code).json({ success: true, data: await fn(req) }); }
+  catch (e: any) { res.status(400).json({ success: false, message: e?.message || "Something went wrong" }); }
+};
+const tid = (req: any) => req.tenantId || req.user?.tenantId;
+router.get("/overview", requirePermission("library.view"), send((req) => overview.getLibraryOverview(tid(req))));
+router.get("/issue-list", requirePermission("library.view"), send((req) => overview.getIssueList(tid(req), req.query)));
+router.get("/people", requirePermission("library.manage"), send((req) => overview.searchPeople(tid(req), req.academicYearId, String(req.query.q || ""))));
+router.post("/quick-issue", requirePermission("library.manage"), send((req) => overview.quickIssue(tid(req), req.academicYearId, req.body, req.user?.name || "Admin"), 201));
+router.post("/fine/:issueId/paid", requirePermission("library.manage"), send((req) => overview.markFinePaid(tid(req), req.params.issueId)));
 
 // ==================== DASHBOARD ====================
 // GET /api/library/dashboard — Stats dikhao (Admin, Teacher, Principal)

@@ -174,7 +174,7 @@ export default function AdminStudentDashboard() {
     { label: "New admissions", value: v(num(c.newThisMonth)), sub: "this month (this session)", t: "green", link: "Add", to: "/students/new-admission" },
     { label: "Approval pending", value: v(num(c.pendingApproval)), sub: c.pendingApproval ? "Admissions waiting for approval" : "All approved", t: c.pendingApproval ? "red" : "teal", link: "Review", to: "/students/admission-approval" },
     { label: "Classes / sections", value: v(`${c.classes ?? 0} / ${c.sections ?? 0}`), sub: c.sectionsWithoutTeacher ? `${c.sectionsWithoutTeacher} sections without a class teacher` : "All sections have a class teacher", t: "indigo", link: "Sections", to: "/Sections" },
-    { label: "Transport / Hostel", value: v(`${num(c.transport)} / ${num(c.hostel)}`), sub: "Active students this session", t: "amber", link: "Transport", to: "/transport" },
+    { label: "Transport", value: v(num(c.transport)), sub: `students on bus • ${num(c.hostel)} in hostel`, t: "amber", link: "View", to: "/transport" },
     { label: "Inactive / left", value: v(num(c.inactive)), sub: "TC / left / inactive this session", t: "purple", link: "View", to: "/students?status=inactive" },
   ];
 

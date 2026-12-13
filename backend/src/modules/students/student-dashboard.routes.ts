@@ -82,8 +82,15 @@ router.get("/overview", async (req: any, res: Response) => {
       prisma.section.findMany({ where: { tenantId, ...ay }, select: { id: true, name: true, classId: true, classTeacherId: true, isActive: true, isDeleted: true } }),
       prisma.category.findMany({ where: { tenantId }, select: { id: true, name: true } }),
       prisma.student.count({ where: { tenantId, isDeleted: false, status: "pending" } }),
-      (prisma as any).transportAssignment.findMany({ where: { tenantId, status: "ACTIVE" }, select: { studentId: true } }).catch(() => []),
-      (prisma as any).hostelAllocation.findMany({ where: { tenantId, status: "ACTIVE", ...ay }, select: { studentId: true } }).catch(() => []),
+      // Transport: sirf ACTIVE + not-deleted assignments, is session ke (purane records bina academicYearId ke bhi)
+      (prisma as any).transportAssignment.findMany({
+        where: {
+          tenantId, isDeleted: false, status: "ACTIVE",
+          ...(yearId ? { OR: [{ academicYearId: yearId }, { academicYearId: null }, { academicYearId: { isSet: false } }] } : {}),
+        },
+        select: { studentId: true },
+      }).catch(() => []),
+      (prisma as any).hostelAllocation.findMany({ where: { tenantId, status: "ACTIVE", isActive: true, ...ay }, select: { studentId: true } }).catch(() => []),
     ]);
 
     const ids = [...new Set(enrollments.map((e) => e.studentId))];

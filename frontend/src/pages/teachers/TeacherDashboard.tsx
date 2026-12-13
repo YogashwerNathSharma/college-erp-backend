@@ -1,806 +1,418 @@
-import { useEffect, useState } from "react";
-import axios from "axios";
-import { getFullUrl } from "../../utils/url";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { useAcademicYear } from "../../context/AcademicYearContext";
+import axios from "axios";
 import {
-  UserCog, Users, UserCheck, Clock,
-  BookOpen, Calendar,
-  Plus, ClipboardCheck, Wallet, ArrowRight, TrendingUp,
-  LayoutDashboard, IdCard, FolderOpen, BarChart3, Star, CalendarClock,
-  TrendingDown, Award, Building2, RefreshCw, AlertCircle,
+  Users, UserPlus, BookOpen, CalendarClock, ClipboardCheck, Clock, Wallet, Star, FolderOpen, BarChart3, IdCard,
+  RefreshCw, ChevronRight, AlertCircle, CheckCircle2, Cake, MessageCircle, Phone, Camera, Building2, History,
+  BellRing, UserX, Repeat, Lightbulb,
 } from "lucide-react";
-import {
-  PieChart, Pie, Cell, BarChart, Bar, AreaChart, Area,
-  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  Legend,
-} from "recharts";
+import { getFullUrl } from "../../utils/url";
+import { getMenuIndex } from "../../utils/menuIndex";
 
-// ─────────────────────────────────────────────────────
-// TYPES
-// ─────────────────────────────────────────────────────
+//////////////////////////////////////////////////////
+// TEACHER DASHBOARD — same look as Student / Today Dashboard
+// Data: GET /api/teacher/admin-overview (tenant-wide, same list as "All Teachers")
+// Every card / row is clickable and opens the page where the work is done.
+//////////////////////////////////////////////////////
 
-interface TeacherStats {
-  totalTeachers: number;
-  activeTeachers: number;
-  onLeave: number;
-  newJoinings: number;
-  departments: number;
-  maleTeachers: number;
-  femaleTeachers: number;
-}
+type Tone = "orange" | "green" | "blue" | "red" | "purple" | "amber" | "teal" | "pink" | "indigo" | "cyan";
+const tone: Record<Tone, { icon: string; text: string; bar: string }> = {
+  orange: { icon: "text-orange-600 dark:text-orange-400", text: "text-orange-700 dark:text-orange-300", bar: "bg-orange-500" },
+  green: { icon: "text-green-600 dark:text-green-400", text: "text-green-700 dark:text-green-300", bar: "bg-green-600" },
+  blue: { icon: "text-blue-600 dark:text-blue-400", text: "text-blue-700 dark:text-blue-300", bar: "bg-blue-600" },
+  red: { icon: "text-red-600 dark:text-red-400", text: "text-red-700 dark:text-red-300", bar: "bg-red-600" },
+  purple: { icon: "text-violet-600 dark:text-violet-400", text: "text-violet-700 dark:text-violet-300", bar: "bg-violet-600" },
+  amber: { icon: "text-amber-600 dark:text-amber-400", text: "text-amber-700 dark:text-amber-300", bar: "bg-amber-500" },
+  teal: { icon: "text-teal-600 dark:text-teal-400", text: "text-teal-700 dark:text-teal-300", bar: "bg-teal-600" },
+  pink: { icon: "text-pink-600 dark:text-pink-400", text: "text-pink-700 dark:text-pink-300", bar: "bg-pink-600" },
+  indigo: { icon: "text-indigo-600 dark:text-indigo-400", text: "text-indigo-700 dark:text-indigo-300", bar: "bg-indigo-600" },
+  cyan: { icon: "text-cyan-600 dark:text-cyan-400", text: "text-cyan-700 dark:text-cyan-300", bar: "bg-cyan-600" },
+};
+const kpiTint: Record<Tone, string> = {
+  orange: "from-orange-50 via-white to-white border-orange-200 hover:border-orange-300 dark:from-orange-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-orange-500/30",
+  green: "from-emerald-50 via-white to-white border-emerald-200 hover:border-emerald-300 dark:from-emerald-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-emerald-500/30",
+  blue: "from-sky-50 via-white to-white border-sky-200 hover:border-sky-300 dark:from-sky-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-sky-500/30",
+  red: "from-rose-50 via-white to-white border-rose-200 hover:border-rose-300 dark:from-rose-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-rose-500/30",
+  purple: "from-violet-50 via-white to-white border-violet-200 hover:border-violet-300 dark:from-violet-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-violet-500/30",
+  amber: "from-amber-50 via-white to-white border-amber-200 hover:border-amber-300 dark:from-amber-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-amber-500/30",
+  teal: "from-teal-50 via-white to-white border-teal-200 hover:border-teal-300 dark:from-teal-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-teal-500/30",
+  pink: "from-pink-50 via-white to-white border-pink-200 hover:border-pink-300 dark:from-pink-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-pink-500/30",
+  indigo: "from-indigo-50 via-white to-white border-indigo-200 hover:border-indigo-300 dark:from-indigo-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-indigo-500/30",
+  cyan: "from-cyan-50 via-white to-white border-cyan-200 hover:border-cyan-300 dark:from-cyan-500/10 dark:via-slate-800 dark:to-slate-800 dark:border-cyan-500/30",
+};
+const tileStyle: Record<Tone, { card: string; chip: string }> = {
+  orange: { card: "bg-gradient-to-br from-orange-100 via-orange-50 to-amber-50 border-orange-200 hover:border-orange-400 dark:from-orange-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-orange-500/40", chip: "bg-gradient-to-br from-orange-500 to-amber-500 shadow-orange-500/40" },
+  green: { card: "bg-gradient-to-br from-emerald-100 via-emerald-50 to-lime-50 border-emerald-200 hover:border-emerald-400 dark:from-emerald-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-emerald-500/40", chip: "bg-gradient-to-br from-emerald-500 to-green-600 shadow-emerald-500/40" },
+  blue: { card: "bg-gradient-to-br from-sky-100 via-blue-50 to-indigo-50 border-blue-200 hover:border-blue-400 dark:from-blue-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-blue-500/40", chip: "bg-gradient-to-br from-sky-500 to-blue-600 shadow-blue-500/40" },
+  red: { card: "bg-gradient-to-br from-rose-100 via-red-50 to-orange-50 border-rose-200 hover:border-rose-400 dark:from-rose-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-rose-500/40", chip: "bg-gradient-to-br from-rose-500 to-red-600 shadow-rose-500/40" },
+  purple: { card: "bg-gradient-to-br from-violet-100 via-purple-50 to-fuchsia-50 border-violet-200 hover:border-violet-400 dark:from-violet-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-violet-500/40", chip: "bg-gradient-to-br from-violet-500 to-purple-600 shadow-violet-500/40" },
+  amber: { card: "bg-gradient-to-br from-amber-100 via-yellow-50 to-orange-50 border-amber-200 hover:border-amber-400 dark:from-amber-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-amber-500/40", chip: "bg-gradient-to-br from-amber-400 to-orange-500 shadow-amber-500/40" },
+  teal: { card: "bg-gradient-to-br from-teal-100 via-teal-50 to-cyan-50 border-teal-200 hover:border-teal-400 dark:from-teal-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-teal-500/40", chip: "bg-gradient-to-br from-teal-500 to-emerald-600 shadow-teal-500/40" },
+  pink: { card: "bg-gradient-to-br from-pink-100 via-pink-50 to-rose-50 border-pink-200 hover:border-pink-400 dark:from-pink-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-pink-500/40", chip: "bg-gradient-to-br from-pink-500 to-fuchsia-600 shadow-pink-500/40" },
+  indigo: { card: "bg-gradient-to-br from-indigo-100 via-indigo-50 to-violet-50 border-indigo-200 hover:border-indigo-400 dark:from-indigo-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-indigo-500/40", chip: "bg-gradient-to-br from-indigo-500 to-violet-600 shadow-indigo-500/40" },
+  cyan: { card: "bg-gradient-to-br from-cyan-100 via-cyan-50 to-sky-50 border-cyan-200 hover:border-cyan-400 dark:from-cyan-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-cyan-500/40", chip: "bg-gradient-to-br from-cyan-500 to-sky-600 shadow-cyan-500/40" },
+};
 
-interface TeacherOnLeave {
-  id: string;
-  name: string;
-  department: string;
-  leaveType: string;
-  fromDate: string;
-  toDate: string;
-  status: string;
-}
+const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0";
+const num = (n: any) => Number(n || 0).toLocaleString("en-IN");
+const inr = (n: any) => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
+const dShort = (d: any) => {
+  if (!d) return "--";
+  const x = new Date(d);
+  return isNaN(x.getTime()) ? "--" : x.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+};
+const waLink = (phone: string, text: string) => {
+  const d = (phone || "").replace(/\D/g, "");
+  return `https://wa.me/${d.length === 10 ? "91" + d : d}?text=${encodeURIComponent(text)}`;
+};
+const canOpen = (to: string) => {
+  let role = "";
+  try { role = String(JSON.parse(localStorage.getItem("user") || "{}")?.role || "").toUpperCase(); } catch {}
+  if (role === "ADMIN" || role === "SUPER_ADMIN") return true;
+  const menu = getMenuIndex().map((m: any) => m.path);
+  if (!menu.length) return true;
+  return menu.includes(to) || menu.some((m: string) => m.split("/")[1] === to.split("/")[1]);
+};
 
-interface SalaryInfo {
-  id: string;
-  name: string;
-  department: string;
-  gross: number;
-  deductions: number;
-  net: number;
-}
+const DAY_NAME: Record<string, string> = { MON: "Monday", TUE: "Tuesday", WED: "Wednesday", THU: "Thursday", FRI: "Friday", SAT: "Saturday", SUN: "Sunday" };
 
-// ─────────────────────────────────────────────────────
-// HELPERS
-// ─────────────────────────────────────────────────────
+const WORK_TABS: { id: "pending" | "leave" | "sub"; label: string; hint: string; icon: any }[] = [
+  { id: "pending", label: "Leave requests", hint: "Teachers asked for leave — open Leave page to Approve / Reject", icon: BellRing },
+  { id: "leave", label: "On leave today", hint: "These teachers are not in school today", icon: UserX },
+  { id: "sub", label: "Need substitute", hint: "On leave today but have classes in today's timetable — arrange another teacher", icon: Repeat },
+];
+const ISSUES: { id: string; label: string; hint: string; icon: any; action: string }[] = [
+  { id: "subject", label: "No subject", hint: "No subject assigned — they will not appear in timetable / marks entry", icon: BookOpen, action: "Assign" },
+  { id: "phone", label: "No phone", hint: "No valid mobile number — SMS / WhatsApp will not reach", icon: Phone, action: "Edit" },
+  { id: "photo", label: "No photo", hint: "No photo — ID card will be blank", icon: Camera, action: "Edit" },
+  { id: "department", label: "No department", hint: "Department not set — department reports will be wrong", icon: Building2, action: "Edit" },
+];
+const DEPT_COLORS = ["bg-indigo-500", "bg-emerald-500", "bg-amber-500", "bg-sky-500", "bg-pink-500", "bg-violet-500", "bg-teal-500", "bg-orange-500"];
 
-function formatINR(amount: number): string {
-  if (!amount && amount !== 0) return "₹0";
-  return "₹" + amount.toLocaleString("en-IN");
-}
-
-/** Safe date formatter — returns "--" if the date is invalid */
-function formatDateShort(dateStr: string): string {
-  if (!dateStr) return "--";
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return "--";
-  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
-}
-
-// ─────────────────────────────────────────────────────
-// CHART COLORS
-// ─────────────────────────────────────────────────────
-
-const DEPT_COLORS = ["#4f46e5", "#10b981", "#f59e0b", "#06b6d4", "#8b5cf6", "#ec4899"];
-const QUALIFICATION_COLORS = ["#6366f1", "#22c55e", "#eab308", "#ef4444"];
-const GENDER_COLORS = ["#4f46e5", "#ec4899", "#94a3b8"]; // male, female, other/unset
-
-// ─────────────────────────────────────────────────────
-// EMPTY CHART PLACEHOLDER
-// ─────────────────────────────────────────────────────
-
-function EmptyChartPlaceholder({ message }: { message?: string }) {
+function PanelHead({ title, count, action, onAction, icon: Icon, t }: { title: string; count?: number | string; action?: string; onAction?: () => void; icon: any; t: Tone }) {
   return (
-    <div className="flex flex-col items-center justify-center h-[260px] text-gray-400 dark:text-gray-500">
-      <AlertCircle className="w-10 h-10 mb-2 opacity-40" />
-      <p className="text-sm font-medium">{message || "No data available"}</p>
+    <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-gray-200 dark:border-slate-700 flex-none">
+      <h2 className="flex items-center gap-2 text-[15px] font-bold text-gray-900 dark:text-white min-w-0">
+        <Icon className={`w-4 h-4 flex-none ${tone[t].icon}`} />
+        <span className="truncate">{title}</span>
+        {count !== undefined && <span className="text-[13px] font-semibold px-1.5 rounded-full bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300">{count}</span>}
+      </h2>
+      {action && (
+        <button onClick={onAction} className="flex items-center gap-0.5 text-[13px] font-semibold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap">
+          {action} <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      )}
     </div>
   );
 }
-
-// ─────────────────────────────────────────────────────
-// MAIN COMPONENT
-// ─────────────────────────────────────────────────────
+function Empty({ text, ok, action, onAction }: { text: string; ok?: boolean; action?: string; onAction?: () => void }) {
+  return (
+    <div className="h-full min-h-[90px] flex flex-col items-center justify-center gap-1.5 text-[15px] text-gray-500 dark:text-gray-400 p-3 text-center">
+      {ok && <CheckCircle2 className="w-6 h-6 text-green-500" />}
+      {text}
+      {action && <button onClick={onAction} className="mt-1 text-[13px] font-bold px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white">{action}</button>}
+    </div>
+  );
+}
+function Avatar({ name, photoUrl, t = "blue" }: { name: string; photoUrl?: string; t?: "blue" | "green" | "amber" | "red" }) {
+  const [bad, setBad] = useState(false);
+  const cls = { blue: "bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300", green: "bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300", amber: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300", red: "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300" }[t];
+  if (photoUrl && !bad) return <img src={getFullUrl(photoUrl)} alt="" onError={() => setBad(true)} className="w-8 h-8 flex-none rounded-full object-cover" />;
+  return <span className={`w-8 h-8 flex-none rounded-full flex items-center justify-center text-[13px] font-bold ${cls}`}>{(name || "?")[0]?.toUpperCase()}</span>;
+}
 
 export default function TeacherDashboard() {
   const navigate = useNavigate();
-  const { selectedAcademicYearId, loading: academicYearLoading } = useAcademicYear();
+  const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState<TeacherStats>({
-    totalTeachers: 0,
-    activeTeachers: 0,
-    onLeave: 0,
-    newJoinings: 0,
-    departments: 0,
-    maleTeachers: 0,
-    femaleTeachers: 0,
-  });
-  const [departmentData, setDepartmentData] = useState<any[]>([]);
-  const [experienceData, setExperienceData] = useState<any[]>([]);
-  const [attendanceData, setAttendanceData] = useState<any[]>([]);
-  const [qualificationData, setQualificationData] = useState<any[]>([]);
-  const [teachersOnLeave, setTeachersOnLeave] = useState<TeacherOnLeave[]>([]);
-  const [salaryData, setSalaryData] = useState<SalaryInfo[]>([]);
+  const [error, setError] = useState("");
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [workTab, setWorkTab] = useState<"pending" | "leave" | "sub">("pending");
+  const [issueTab, setIssueTab] = useState("subject");
+  const [navSlot, setNavSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setNavSlot(document.getElementById("navbar-page-actions")); }, []);
 
-  useEffect(() => {
-    // Detect page refresh to bust cache (use modern PerformanceNavigationTiming API)
-    let isPageRefresh = false;
+  const reqId = useRef(0);
+  const load = useCallback(async (silent = false, fresh = false) => {
+    const id = ++reqId.current;
+    if (!silent) setLoading(true);
     try {
-      const navEntries = performance.getEntriesByType?.("navigation");
-      if (navEntries && navEntries.length > 0) {
-        isPageRefresh = (navEntries[0] as PerformanceNavigationTiming).type === "reload";
-      }
-    } catch {
-      // Fallback: don't force refresh
-    }
-    if (!academicYearLoading && selectedAcademicYearId) {
-      fetchDashboardData(isPageRefresh);
-    }
-  }, [academicYearLoading, selectedAcademicYearId]);
-
-  const fetchDashboardData = async (refresh: boolean = false) => {
-    setLoading(true);
-    try {
-      const token = localStorage.getItem("token");
-      const headers = { Authorization: `Bearer ${token}` };
-
-      // ⚡ PERF: Pass refresh=true to bust 30-min backend cache
-      const params = { academicYearId: selectedAcademicYearId, ...(refresh ? { refresh: "true" } : {}) };
-      const res = await axios.get(getFullUrl("/api/teacher/dashboard"), { headers, params });
-      const data = res.data?.data || res.data;
-
-      setStats(data.stats || {
-        totalTeachers: 0,
-        activeTeachers: 0,
-        onLeave: 0,
-        newJoinings: 0,
-        departments: 0,
-        maleTeachers: 0,
-        femaleTeachers: 0,
+      const res = await axios.get(getFullUrl("/api/teacher/admin-overview"), {
+        params: fresh ? { fresh: 1 } : {},
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+        timeout: 30000,
       });
-
-      setDepartmentData(data.departmentDistribution || []);
-      setExperienceData(data.experienceDistribution || []);
-      setAttendanceData(data.attendanceTrend || []);
-      setQualificationData(data.qualificationDistribution || []);
-      setTeachersOnLeave(data.teachersOnLeave || []);
-      setSalaryData(data.upcomingSalary || []);
-    } catch (err) {
-      console.error("Failed to fetch teacher dashboard:", err);
+      if (id !== reqId.current) return;
+      if (res.data?.success === false) throw { response: { data: res.data } };
+      setData(res.data?.data || null);
+      setError("");
+      setUpdatedAt(new Date());
+    } catch (e: any) {
+      if (id !== reqId.current) return;
+      setError(e?.response?.data?.message || (e?.code === "ECONNABORTED" ? "Server is taking too long" : e?.message) || "Could not load teacher dashboard");
     } finally {
-      setLoading(false);
+      if (id === reqId.current) setLoading(false);
     }
-  };
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") load(true); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [load]);
 
-  // ─────────────────────────────────────────────────────
-  // COMPUTED VALUES (dynamic, not hardcoded)
-  // ─────────────────────────────────────────────────────
+  const c = data?.counts || {};
+  const pending: any[] = data?.pendingLeaves || [];
+  const onLeave: any[] = data?.onLeaveToday || [];
+  const needSub: any[] = data?.needSubstitute || [];
+  const workList = workTab === "pending" ? pending : workTab === "leave" ? onLeave : needSub;
+  const workMeta = WORK_TABS.find((x) => x.id === workTab)!;
+  const issues = data?.issues || {};
+  const curIssue = issues[issueTab] || { count: 0, list: [] };
+  const issueMeta = ISSUES.find((x) => x.id === issueTab)!;
+  const totalIssues = ISSUES.reduce((s, x) => s + (issues[x.id]?.count || 0), 0);
+  const depts: any[] = data?.departmentDistribution || [];
+  const deptTotal = depts.reduce((s, x) => s + x.count, 0) || 1;
+  const recent: any[] = data?.recent || [];
+  const bdays: any[] = data?.birthdays || [];
+  const sk = <span className="inline-block w-16 h-6 rounded bg-gray-200 dark:bg-slate-700 animate-pulse" />;
+  const v = (x: any) => (loading && !data ? sk : x);
+  const salaryTotal = (c.salaryPaid || 0) + (c.salaryPending || 0) + (c.salaryNotGenerated || 0);
+  const monthName = new Date().toLocaleDateString("en-IN", { month: "long" });
 
-  /** Active percentage — shown only when total > 0 */
-  const activePercent = stats.totalTeachers > 0
-    ? Math.round((stats.activeTeachers / stats.totalTeachers) * 100)
-    : null;
+  const tiles: { label: string; hint: string; icon: any; t: Tone; to: string; alert?: boolean }[] = [
+    { label: "Add Teacher", hint: "New teacher form", icon: UserPlus, t: "blue", to: "/teachers/add" },
+    { label: "All Teachers", hint: "Search & edit", icon: Users, t: "green", to: "/teachers" },
+    { label: "Assign Subject", hint: c.withoutSubject ? `${c.withoutSubject} without subject` : "Subjects & classes", icon: BookOpen, t: "indigo", to: "/assign-subject", alert: (c.withoutSubject || 0) > 0 },
+    { label: "Timetable", hint: "Period-wise plan", icon: CalendarClock, t: "purple", to: "/teacher-timetable" },
+    { label: "Attendance", hint: "Teacher attendance", icon: ClipboardCheck, t: "amber", to: "/teacher-attendance" },
+    { label: "Leave", hint: c.pendingLeaves ? `${c.pendingLeaves} to approve` : "Apply / approve", icon: Clock, t: "cyan", to: "/teacher-leave", alert: (c.pendingLeaves || 0) > 0 },
+    { label: "Salary", hint: "Monthly salary", icon: Wallet, t: "teal", to: "/teacher-salary" },
+    { label: "Performance", hint: "Ratings", icon: Star, t: "orange", to: "/teacher-performance" },
+    { label: "Documents", hint: "Certificates, IDs", icon: FolderOpen, t: "pink", to: "/teacher-documents" },
+    { label: "Reports", hint: "Teacher reports", icon: BarChart3, t: "indigo", to: "/teacher-reports" },
+    { label: "ID Card", hint: "Print ID cards", icon: IdCard, t: "red", to: "/teacher-id-card" },
+  ].filter((x) => canOpen(x.to));
 
-  /** Gender distribution pie data — built from API stats */
-  const genderData = (() => {
-    const slices: { name: string; value: number }[] = [];
-    if (stats.maleTeachers > 0) slices.push({ name: "Male", value: stats.maleTeachers });
-    if (stats.femaleTeachers > 0) slices.push({ name: "Female", value: stats.femaleTeachers });
-    const otherCount = stats.totalTeachers - stats.maleTeachers - stats.femaleTeachers;
-    if (otherCount > 0) slices.push({ name: "Other", value: otherCount });
-    return slices;
-  })();
+  const kpis: { label: string; value: any; sub: string; t: Tone; link: string; to: string }[] = [
+    { label: "Total teachers", value: v(num(c.total)), sub: `${num(c.male)} male • ${num(c.female)} female${c.other ? ` • ${c.other} not set` : ""}`, t: "blue", link: "All", to: "/teachers" },
+    { label: "In school today", value: v(num(c.presentToday)), sub: c.teachingToday ? `${c.teachingToday} have classes • ${c.periodsToday} periods` : "No timetable for today", t: "green", link: "Attendance", to: "/teacher-attendance" },
+    { label: "On leave today", value: v(num(c.onLeaveToday)), sub: c.needSubstitute ? `${c.needSubstitute} need a substitute` : "No class is left empty", t: c.needSubstitute ? "red" : "amber", link: "Leave", to: "/teacher-leave" },
+    { label: "Leave requests", value: v(num(c.pendingLeaves)), sub: c.pendingLeaves ? "Waiting for your approval" : "Nothing to approve", t: c.pendingLeaves ? "red" : "teal", link: "Review", to: "/teacher-leave" },
+    { label: "Without subject", value: v(num(c.withoutSubject)), sub: c.withoutSubject ? "Assign subjects to them" : "Everyone has a subject", t: c.withoutSubject ? "red" : "indigo", link: "Assign", to: "/assign-subject" },
+    { label: `Salary — ${monthName}`, value: v(`${num(c.salaryPaid)} / ${num(salaryTotal)}`), sub: c.salaryPending ? `paid • ${inr(c.salaryPendingAmount)} still to pay` : c.salaryNotGenerated ? `paid • ${c.salaryNotGenerated} not generated yet` : "paid • all done", t: "purple", link: "Salary", to: "/teacher-salary" },
+  ];
 
-  // ─────────────────────────────────────────────────────
-  // CLICKABLE STAT CARD COMPONENT
-  // ─────────────────────────────────────────────────────
+  // Plain-language "to do today" line for untrained users
+  const todo: { text: string; to: string }[] = [];
+  if (c.pendingLeaves) todo.push({ text: `Approve ${c.pendingLeaves} leave request${c.pendingLeaves > 1 ? "s" : ""}`, to: "/teacher-leave" });
+  if (c.needSubstitute) todo.push({ text: `Arrange substitute for ${c.needSubstitute} teacher${c.needSubstitute > 1 ? "s" : ""}`, to: "/teacher-timetable" });
+  if (c.withoutSubject) todo.push({ text: `Assign subject to ${c.withoutSubject} teacher${c.withoutSubject > 1 ? "s" : ""}`, to: "/assign-subject" });
+  if (c.salaryPending) todo.push({ text: `Pay salary of ${c.salaryPending} teacher${c.salaryPending > 1 ? "s" : ""}`, to: "/teacher-salary" });
 
-  const StatCard = ({
-    title,
-    value,
-    icon: Icon,
-    color,
-    trend,
-    trendValue,
-    onClick,
-  }: {
-    title: string;
-    value: string | number;
-    icon: any;
-    color: string;
-    trend?: "up" | "down" | "neutral";
-    trendValue?: string;
-    onClick?: () => void;
-  }) => {
-    const colorMap: Record<string, { bg: string; text: string; iconBg: string }> = {
-      blue: { bg: "bg-blue-50 dark:bg-blue-950/30", text: "text-blue-600 dark:text-blue-400", iconBg: "bg-blue-100 dark:bg-blue-900/50" },
-      green: { bg: "bg-green-50 dark:bg-green-950/30", text: "text-green-600 dark:text-green-400", iconBg: "bg-green-100 dark:bg-green-900/50" },
-      amber: { bg: "bg-amber-50 dark:bg-amber-950/30", text: "text-amber-600 dark:text-amber-400", iconBg: "bg-amber-100 dark:bg-amber-900/50" },
-      red: { bg: "bg-red-50 dark:bg-red-950/30", text: "text-red-600 dark:text-red-400", iconBg: "bg-red-100 dark:bg-red-900/50" },
-      purple: { bg: "bg-purple-50 dark:bg-purple-950/30", text: "text-purple-600 dark:text-purple-400", iconBg: "bg-purple-100 dark:bg-purple-900/50" },
-      cyan: { bg: "bg-cyan-50 dark:bg-cyan-950/30", text: "text-cyan-600 dark:text-cyan-400", iconBg: "bg-cyan-100 dark:bg-cyan-900/50" },
-      indigo: { bg: "bg-indigo-50 dark:bg-indigo-950/30", text: "text-indigo-600 dark:text-indigo-400", iconBg: "bg-indigo-100 dark:bg-indigo-900/50" },
-    };
-    const c = colorMap[color] || colorMap.blue;
-
-    return (
-      <div
-        role={onClick ? "button" : undefined}
-        tabIndex={onClick ? 0 : undefined}
-        onClick={onClick}
-        onKeyDown={onClick ? (e) => { if (e.key === "Enter" || e.key === " ") onClick(); } : undefined}
-        className={`bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 p-5 transition-all duration-200 ${
-          onClick
-            ? "cursor-pointer hover:shadow-md hover:border-gray-200 dark:hover:border-slate-600 hover:-translate-y-0.5 active:translate-y-0"
-            : "hover:shadow-md"
-        }`}
-      >
-        <div className="flex items-center gap-4">
-          <div className={`w-12 h-12 rounded-xl ${c.iconBg} flex items-center justify-center`}>
-            <Icon className={`w-6 h-6 ${c.text}`} />
-          </div>
-          <div className="flex-1">
-            <p className="text-sm text-gray-500 dark:text-gray-400 font-medium">{title}</p>
-            <p className="text-2xl font-bold text-gray-900 dark:text-white mt-0.5">{value}</p>
-          </div>
-          {trend && trendValue && (
-            <div className={`flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-full ${
-              trend === "up" ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" :
-              trend === "down" ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" :
-              "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
-            }`}>
-              {trend === "up" ? <TrendingUp className="w-3 h-3" /> : trend === "down" ? <TrendingDown className="w-3 h-3" /> : null}
-              {trendValue}
-            </div>
-          )}
-          {onClick && (
-            <ArrowRight className="w-4 h-4 text-gray-300 dark:text-gray-600 group-hover:text-gray-500" />
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  // ─────────────────────────────────────────────────────
-  // LEAVE TYPE BADGE (dynamic — no hardcoded string matching)
-  // ─────────────────────────────────────────────────────
-
-  /** Render leave-type badge with a stable color based on the string hash */
-  const LeaveTypeBadge = ({ leaveType }: { leaveType: string }) => {
-    if (!leaveType) return <span className="text-xs text-gray-400">—</span>;
-
-    // Deterministic color from the leaveType string so the same type always gets the same color
-    const palettes = [
-      "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
-      "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
-      "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
-      "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
-      "bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400",
-      "bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400",
-    ];
-    const hash = leaveType.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-    const cls = palettes[hash % palettes.length];
-
-    // Humanize — capitalize first letter, truncate long IDs
-    const label = leaveType.length > 20 ? leaveType.slice(0, 18) + "…" : leaveType;
-
-    return (
-      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${cls}`}>
-        {label}
-      </span>
-    );
-  };
-
-  // ─────────────────────────────────────────────────────
-  // STATUS BADGE (dynamic — no hardcoded string matching)
-  // ─────────────────────────────────────────────────────
-
-  const StatusBadge = ({ status }: { status: string }) => {
-    const upper = (status || "").toUpperCase();
-    const isApproved = upper === "APPROVED";
-    const cls = isApproved
-      ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
-      : "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400";
-
-    return (
-      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${cls}`}>
-        {status || "—"}
-      </span>
-    );
-  };
-
-  // ─────────────────────────────────────────────────────
-  // LOADING STATE
-  // ─────────────────────────────────────────────────────
-
-  if (loading) {
-    return (
-      <div className="p-6 space-y-6">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-gray-200 dark:bg-slate-700 rounded-xl animate-pulse" />
-          <div className="h-6 w-48 bg-gray-200 dark:bg-slate-700 rounded animate-pulse" />
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-          {[...Array(5)].map((_, i) => (
-            <div key={i} className="h-24 bg-white dark:bg-slate-800 rounded-xl shadow-sm animate-pulse" />
-          ))}
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="h-72 bg-white dark:bg-slate-800 rounded-xl shadow-sm animate-pulse" />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  // ─────────────────────────────────────────────────────
-  // RENDER
-  // ─────────────────────────────────────────────────────
+  const bar = (
+    <div className="flex items-center gap-2 flex-none">
+      <button onClick={() => load(false, true)} title="Refresh" className="h-10 px-3 inline-flex items-center gap-1.5 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-[15px] font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-700">
+        <span className={`w-2 h-2 rounded-full ${error ? "bg-red-500" : updatedAt ? "bg-green-500" : "bg-gray-400"}`} />
+        <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+        <span className="hidden xl:inline">{updatedAt ? updatedAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "Refresh"}</span>
+      </button>
+      {canOpen("/teachers/add") && (
+        <button onClick={() => navigate("/teachers/add")} className="h-10 px-3 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[15px] font-semibold">
+          <UserPlus className="w-4 h-4" /><span className="hidden sm:inline">Add Teacher</span>
+        </button>
+      )}
+    </div>
+  );
 
   return (
-    <div className="p-6 space-y-6 bg-gray-50 dark:bg-slate-900 min-h-screen">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-green-100 dark:bg-green-900/30 rounded-xl flex items-center justify-center">
-            <UserCog className="w-5 h-5 text-green-600 dark:text-green-400" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Teacher Dashboard</h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400">Manage and monitor your teaching staff</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => fetchDashboardData(true)}
-            className="p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
-            title="Refresh dashboard"
-          >
-            <RefreshCw className="w-5 h-5" />
-          </button>
-          <button
-            onClick={() => navigate("/teachers/add")}
-            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium text-sm transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Add Teacher
-          </button>
-        </div>
+    <div className="flex flex-col gap-3 text-gray-900 dark:text-gray-100 lg:h-[calc(100dvh-7.5rem)] lg:overflow-hidden">
+      {navSlot && createPortal(bar, navSlot)}
+      <div className={`${navSlot ? "md:hidden" : ""} flex items-center justify-between gap-2 flex-wrap`}>
+        <h1 className="text-lg font-bold">Teacher Dashboard</h1>
+        {bar}
       </div>
 
-      {/* ━━━━ Quick Actions (sidebar menu items) ━━━━ */}
-      <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-11 gap-1.5 sm:gap-2">
-        {[
-          { label: "Dashboard", icon: LayoutDashboard, route: "/teacher-dashboard", color: "bg-teal-500", lightBg: "bg-teal-50 dark:bg-teal-950/50" },
-          { label: "All Teachers", icon: UserCog, route: "/teachers", color: "bg-blue-500", lightBg: "bg-blue-50 dark:bg-blue-950/50" },
-          { label: "Assign Subject", icon: BookOpen, route: "/assign-subject", color: "bg-green-500", lightBg: "bg-green-50 dark:bg-green-950/50" },
-          { label: "Timetable", icon: CalendarClock, route: "/teacher-timetable", color: "bg-purple-500", lightBg: "bg-purple-50 dark:bg-purple-950/50" },
-          { label: "Attendance", icon: ClipboardCheck, route: "/teacher-attendance", color: "bg-amber-500", lightBg: "bg-amber-50 dark:bg-amber-950/50" },
-          { label: "Leave", icon: Clock, route: "/teacher-leave", color: "bg-cyan-500", lightBg: "bg-cyan-50 dark:bg-cyan-950/50" },
-          { label: "Salary", icon: Wallet, route: "/teacher-salary", color: "bg-emerald-500", lightBg: "bg-emerald-50 dark:bg-emerald-950/50" },
-          { label: "Performance", icon: Star, route: "/teacher-performance", color: "bg-orange-500", lightBg: "bg-orange-50 dark:bg-orange-950/50" },
-          { label: "Documents", icon: FolderOpen, route: "/teacher-documents", color: "bg-rose-500", lightBg: "bg-rose-50 dark:bg-rose-950/50" },
-          { label: "Teacher Reports", icon: BarChart3, route: "/teacher-reports", color: "bg-indigo-500", lightBg: "bg-indigo-50 dark:bg-indigo-950/50" },
-          { label: "ID Card", icon: IdCard, route: "/teacher-id-card", color: "bg-red-500", lightBg: "bg-red-50 dark:bg-red-950/50" },
-        ].map((action) => (
-          <button
-            key={action.label}
-            onClick={() => navigate(action.route)}
-            className={`flex flex-col items-center gap-1 py-2 sm:py-2.5 px-1 rounded-lg ${action.lightBg} hover:scale-105 transition-all duration-200 group active:scale-95`}
-          >
-            <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-md ${action.color} flex items-center justify-center`}>
-              <action.icon size={14} className="text-white" />
+      {/* ═════ Quick actions ═════ */}
+      <section className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-11 gap-2 flex-none">
+        {tiles.map((a) => (
+          <button key={a.label} onClick={() => navigate(a.to)} title={`${a.label} — ${a.hint}`}
+            className={`group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${tileStyle[a.t].card}`}>
+            <div className="flex items-center gap-2 xl:flex-col xl:gap-1 xl:text-center">
+              <span className={`w-9 h-9 flex-none rounded-xl flex items-center justify-center shadow-md group-hover:scale-110 transition-transform ${tileStyle[a.t].chip}`}><a.icon className="w-5 h-5 text-white" strokeWidth={2.3} /></span>
+              <div className="min-w-0 xl:w-full">
+                <p className="text-[15px] xl:text-[13px] font-bold leading-tight truncate text-gray-900 dark:text-white">{a.label}</p>
+                <p className={`text-[13px] xl:text-[12px] truncate ${a.alert ? "text-red-600 dark:text-red-400 font-semibold" : "text-gray-600 dark:text-gray-300"}`}>
+                  {a.alert && <span className="inline-block w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse mr-1 align-middle" />}{a.hint}
+                </p>
+              </div>
             </div>
-            <span className="text-[9px] sm:text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate w-full text-center">{action.label}</span>
           </button>
         ))}
-      </div>
+      </section>
 
-      {/* ━━━━ Stat Cards (ALL CLICKABLE — navigate to relevant pages) ━━━━ */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard
-          title="Total Teachers"
-          value={stats.totalTeachers}
-          icon={Users}
-          color="blue"
-          onClick={() => navigate("/teachers")}
-        />
-        <StatCard
-          title="Active"
-          value={stats.activeTeachers}
-          icon={UserCheck}
-          color="green"
-          /* Dynamic: show active percentage only when there are teachers */
-          trend={activePercent !== null ? "up" : undefined}
-          trendValue={activePercent !== null ? `${activePercent}%` : undefined}
-          onClick={() => navigate("/teachers")}
-        />
-        <StatCard
-          title="On Leave"
-          value={stats.onLeave}
-          icon={Clock}
-          color="amber"
-          onClick={() => navigate("/teacher-leave")}
-        />
-        <StatCard
-          title="New Joinings"
-          value={stats.newJoinings}
-          icon={UserCog}
-          color="purple"
-          trend={stats.newJoinings > 0 ? "up" : undefined}
-          trendValue={stats.newJoinings > 0 ? "This month" : undefined}
-          onClick={() => navigate("/teachers")}
-        />
-        <StatCard
-          title="Departments"
-          value={stats.departments}
-          icon={Building2}
-          color="cyan"
-          onClick={() => {
-            /* Scroll to department chart on same page */
-            document.getElementById("dept-chart")?.scrollIntoView({ behavior: "smooth" });
-          }}
-        />
-      </div>
-
-      {/* ━━━━ Charts Row 1 ━━━━ */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Department Distribution - Donut */}
-        <div id="dept-chart" className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Department Distribution</h3>
-          {departmentData.length === 0 ? (
-            <EmptyChartPlaceholder message="No department data available" />
-          ) : (
-            <ResponsiveContainer width="100%" height={260}>
-              <PieChart>
-                <Pie
-                  data={departmentData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={100}
-                  paddingAngle={3}
-                  dataKey="value"
-                >
-                  {departmentData.map((_, index) => (
-                    <Cell key={`dept-${index}`} fill={DEPT_COLORS[index % DEPT_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "rgba(255,255,255,0.95)",
-                    border: "1px solid #e5e7eb",
-                    borderRadius: "8px",
-                    fontSize: "13px",
-                  }}
-                />
-                <Legend
-                  verticalAlign="bottom"
-                  height={36}
-                  iconType="circle"
-                  iconSize={10}
-                  formatter={(value) => <span className="text-sm text-gray-600 dark:text-gray-300">{value}</span>}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-
-        {/* Experience Distribution - Bar Chart */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Experience Distribution</h3>
-          {experienceData.length === 0 || experienceData.every((d) => d.count === 0) ? (
-            <EmptyChartPlaceholder message="No experience data available" />
-          ) : (
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={experienceData} barCategoryGap="30%">
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis
-                  dataKey="range"
-                  tick={{ fontSize: 12, fill: "#6b7280" }}
-                  axisLine={{ stroke: "#e5e7eb" }}
-                />
-                <YAxis
-                  tick={{ fontSize: 12, fill: "#6b7280" }}
-                  axisLine={{ stroke: "#e5e7eb" }}
-                  allowDecimals={false}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "rgba(255,255,255,0.95)",
-                    border: "1px solid #e5e7eb",
-                    borderRadius: "8px",
-                    fontSize: "13px",
-                  }}
-                />
-                <Bar dataKey="count" fill="#6366f1" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-      </div>
-
-      {/* ━━━━ Charts Row 2 ━━━━ */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Monthly Attendance - Area Chart */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Monthly Attendance Trend</h3>
-          {attendanceData.length === 0 ? (
-            <EmptyChartPlaceholder message="No attendance trend data available" />
-          ) : (
-            <ResponsiveContainer width="100%" height={260}>
-              <AreaChart data={attendanceData}>
-                <defs>
-                  <linearGradient id="attendGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis
-                  dataKey="month"
-                  tick={{ fontSize: 12, fill: "#6b7280" }}
-                  axisLine={{ stroke: "#e5e7eb" }}
-                />
-                <YAxis
-                  domain={[80, 100]}
-                  tick={{ fontSize: 12, fill: "#6b7280" }}
-                  axisLine={{ stroke: "#e5e7eb" }}
-                  tickFormatter={(val) => `${val}%`}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "rgba(255,255,255,0.95)",
-                    border: "1px solid #e5e7eb",
-                    borderRadius: "8px",
-                    fontSize: "13px",
-                  }}
-                  formatter={(val: any) => [`${val}%`, "Attendance"]}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="percentage"
-                  stroke="#10b981"
-                  strokeWidth={2.5}
-                  fill="url(#attendGradient)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-
-        {/* Gender Distribution - Donut (built from API stats) */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Gender Distribution</h3>
-          {genderData.length === 0 ? (
-            <EmptyChartPlaceholder message="No gender data available" />
-          ) : (
-            <ResponsiveContainer width="100%" height={260}>
-              <PieChart>
-                <Pie
-                  data={genderData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={55}
-                  outerRadius={95}
-                  paddingAngle={4}
-                  dataKey="value"
-                >
-                  {genderData.map((_, index) => (
-                    <Cell key={`gender-${index}`} fill={GENDER_COLORS[index % GENDER_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "rgba(255,255,255,0.95)",
-                    border: "1px solid #e5e7eb",
-                    borderRadius: "8px",
-                    fontSize: "13px",
-                  }}
-                  formatter={(val: any, name: string) => [`${val} teachers`, name]}
-                />
-                <Legend
-                  verticalAlign="bottom"
-                  height={36}
-                  iconType="circle"
-                  iconSize={10}
-                  formatter={(value) => <span className="text-sm text-gray-600 dark:text-gray-300">{value}</span>}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-      </div>
-
-      {/* ━━━━ Charts Row 3 (Qualification — only if API returns data) ━━━━ */}
-      {qualificationData.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 p-6">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Qualification Distribution</h3>
-            <ResponsiveContainer width="100%" height={260}>
-              <PieChart>
-                <Pie
-                  data={qualificationData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={55}
-                  outerRadius={95}
-                  paddingAngle={4}
-                  dataKey="value"
-                >
-                  {qualificationData.map((_, index) => (
-                    <Cell key={`qual-${index}`} fill={QUALIFICATION_COLORS[index % QUALIFICATION_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "rgba(255,255,255,0.95)",
-                    border: "1px solid #e5e7eb",
-                    borderRadius: "8px",
-                    fontSize: "13px",
-                  }}
-                />
-                <Legend
-                  verticalAlign="bottom"
-                  height={36}
-                  iconType="circle"
-                  iconSize={10}
-                  formatter={(value) => <span className="text-sm text-gray-600 dark:text-gray-300">{value}</span>}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
+      {error && (
+        <div className="flex-none rounded-lg border border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 px-3 py-2 text-[15px] flex items-center justify-between gap-3">
+          <span className="min-w-0 truncate" title={error}>{data ? "Update failed — showing last data. " : ""}{error}</span>
+          <button onClick={() => load(false, true)} className="font-bold underline flex-none">Try again</button>
         </div>
       )}
 
-      {/* ━━━━ Tables + Quick Actions Row ━━━━ */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Teachers on Leave */}
-        <div className="lg:col-span-2 bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700">
-          <div className="p-5 border-b border-gray-100 dark:border-slate-700 flex items-center justify-between">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Teachers on Leave</h3>
-            <button
-              onClick={() => navigate("/teacher-leave")}
-              className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
-            >
-              View All <ArrowRight className="w-3 h-3" />
+      {/* ═════ Today's to-do (plain language) ═════ */}
+      {data && (
+        <div className={`flex-none rounded-xl border px-3 py-2 flex items-center gap-2 flex-wrap text-[14px] ${todo.length ? "border-amber-300 bg-amber-50 dark:bg-amber-500/10 dark:border-amber-500/40" : "border-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 dark:border-emerald-500/40"}`}>
+          {todo.length ? <Lightbulb className="w-4 h-4 text-amber-600 flex-none" /> : <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-none" />}
+          <b className="flex-none">{todo.length ? `Today (${DAY_NAME[data.today] || ""}) — please do:` : `Today (${DAY_NAME[data.today] || ""}) — all teacher work is done 👍`}</b>
+          {todo.map((x) => (
+            <button key={x.text} onClick={() => navigate(x.to)} className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-500/40 font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-slate-700">
+              {x.text}<ChevronRight className="w-3.5 h-3.5" />
             </button>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-gray-100 dark:border-slate-700">
-                  <th className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-5 py-3">Name</th>
-                  <th className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-5 py-3">Department</th>
-                  <th className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-5 py-3">Type</th>
-                  <th className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-5 py-3">Duration</th>
-                  <th className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-5 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {teachersOnLeave.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="text-center text-gray-400 dark:text-gray-500 py-8">
-                      No teachers on leave today
-                    </td>
-                  </tr>
-                ) : (
-                  teachersOnLeave.map((teacher) => (
-                    <tr key={teacher.id} className="border-b border-gray-50 dark:border-slate-700/50 hover:bg-gray-50 dark:hover:bg-slate-700/30 transition-colors">
-                      <td className="px-5 py-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center text-sm font-medium text-indigo-600 dark:text-indigo-400">
-                            {teacher.name?.charAt(0) || "?"}
-                          </div>
-                          <span className="text-sm font-medium text-gray-900 dark:text-white">{teacher.name}</span>
-                        </div>
-                      </td>
-                      <td className="px-5 py-3 text-sm text-gray-600 dark:text-gray-300">{teacher.department || "—"}</td>
-                      <td className="px-5 py-3">
-                        <LeaveTypeBadge leaveType={teacher.leaveType} />
-                      </td>
-                      <td className="px-5 py-3 text-sm text-gray-600 dark:text-gray-300">
-                        {formatDateShort(teacher.fromDate)} – {formatDateShort(teacher.toDate)}
-                      </td>
-                      <td className="px-5 py-3">
-                        <StatusBadge status={teacher.status} />
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          ))}
         </div>
+      )}
 
-        {/* Quick Actions */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 p-5">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Quick Actions</h3>
-          <div className="grid grid-cols-2 gap-3">
-            {[
-              { label: "Add Teacher", icon: Plus, color: "blue", path: "/teachers/add" },
-              { label: "Mark Attendance", icon: ClipboardCheck, color: "green", path: "/teacher-attendance" },
-              { label: "Process Salary", icon: Wallet, color: "purple", path: "/teacher-salary" },
-              { label: "Assign Subject", icon: BookOpen, color: "amber", path: "/assign-subject" },
-              { label: "Leave Requests", icon: Clock, color: "red", path: "/teacher-leave" },
-              { label: "View Reports", icon: Award, color: "cyan", path: "/teacher-reports" },
-            ].map((action) => (
-              <button
-                key={action.label}
-                onClick={() => navigate(action.path)}
-                className="flex flex-col items-center gap-2 p-4 rounded-xl border border-gray-100 dark:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-700/50 hover:border-gray-200 dark:hover:border-slate-500 transition-all group"
-              >
-                <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                  action.color === "blue" ? "bg-blue-100 dark:bg-blue-900/30" :
-                  action.color === "green" ? "bg-green-100 dark:bg-green-900/30" :
-                  action.color === "purple" ? "bg-purple-100 dark:bg-purple-900/30" :
-                  action.color === "amber" ? "bg-amber-100 dark:bg-amber-900/30" :
-                  action.color === "red" ? "bg-red-100 dark:bg-red-900/30" :
-                  "bg-cyan-100 dark:bg-cyan-900/30"
-                }`}>
-                  <action.icon className={`w-5 h-5 ${
-                    action.color === "blue" ? "text-blue-600 dark:text-blue-400" :
-                    action.color === "green" ? "text-green-600 dark:text-green-400" :
-                    action.color === "purple" ? "text-purple-600 dark:text-purple-400" :
-                    action.color === "amber" ? "text-amber-600 dark:text-amber-400" :
-                    action.color === "red" ? "text-red-600 dark:text-red-400" :
-                    "text-cyan-600 dark:text-cyan-400"
-                  }`} />
-                </div>
-                <span className="text-xs font-medium text-gray-700 dark:text-gray-300 text-center group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                  {action.label}
-                </span>
-              </button>
+      {/* ═════ KPIs ═════ */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2 flex-none">
+        {kpis.map((k) => (
+          <button key={k.label} onClick={() => navigate(k.to)} className={`relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
+            <span className={`absolute left-0 top-0 bottom-0 w-1 ${tone[k.t].bar}`} />
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate" title={k.label}>{k.label}</p>
+              <span className={`text-[13px] font-bold flex items-center whitespace-nowrap ${tone[k.t].text}`}>{k.link}<ChevronRight className="w-3.5 h-3.5" /></span>
+            </div>
+            <p className={`text-2xl font-bold leading-tight ${k.t === "red" ? tone.red.text : "text-gray-900 dark:text-white"}`}>{k.value}</p>
+            <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate" title={k.sub}>{k.sub || "\u00A0"}</p>
+          </button>
+        ))}
+      </section>
+
+      {/* ═════ Work panels ═════ */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:flex-1 lg:min-h-0">
+        {/* Column 1: Needs attention */}
+        <div className={`${panel} flex flex-col lg:min-h-0 max-h-[440px] lg:max-h-none`}>
+          <PanelHead title="Needs your attention" count={pending.length + needSub.length} icon={BellRing} t="orange" action="Leave page" onAction={() => navigate("/teacher-leave")} />
+          <div className="flex-none flex gap-1 px-2 pt-2 overflow-x-auto">
+            {WORK_TABS.map((x) => {
+              const n = x.id === "pending" ? pending.length : x.id === "leave" ? onLeave.length : needSub.length;
+              return (
+                <button key={x.id} onClick={() => setWorkTab(x.id)}
+                  className={`flex-none inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[13px] font-semibold border ${workTab === x.id ? "bg-orange-500 border-orange-500 text-white" : "border-gray-300 dark:border-slate-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-700"}`}>
+                  <x.icon className="w-3.5 h-3.5" />{x.label} ({n})
+                </button>
+              );
+            })}
+          </div>
+          <p className="flex-none px-3 pt-1.5 text-[12px] text-gray-500 dark:text-gray-400">{workMeta.hint}</p>
+          <div className="p-2 space-y-1 overflow-auto flex-1 min-h-0">
+            {!workList.length ? (
+              <Empty ok text={loading && !data ? "Loading..." : workTab === "pending" ? "No leave request pending" : workTab === "leave" ? "All teachers are in school today" : "No class needs a substitute"} />
+            ) : workList.map((s: any) => (
+              <div key={`${s.id}-${s.leaveId || ""}`} className="flex items-center gap-2 rounded-lg border border-gray-200 dark:border-slate-700 px-2.5 py-1.5">
+                <button onClick={() => navigate(`/teachers/profile/${s.id}`)} className="flex-1 min-w-0 flex items-center gap-2 text-left" title="Open teacher profile">
+                  <Avatar name={s.name} photoUrl={s.photoUrl} t={workTab === "sub" ? "red" : "amber"} />
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-semibold truncate">{s.name}</p>
+                    <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate">
+                      {workTab === "sub" ? `${s.periods} period${s.periods > 1 ? "s" : ""} today • ${s.department}` : `${s.leaveType || "Leave"} • ${dShort(s.fromDate)} – ${dShort(s.toDate)}${s.days ? ` (${s.days}d)` : ""}`}
+                    </p>
+                  </div>
+                </button>
+                {workTab === "pending" && <button onClick={() => navigate("/teacher-leave")} className="flex-none text-[13px] font-bold px-2.5 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white">Approve</button>}
+                {workTab === "sub" && <button onClick={() => navigate("/teacher-timetable")} className="flex-none text-[13px] font-bold px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white">Timetable</button>}
+                {workTab === "leave" && s.phone && <a href={`tel:${s.phone}`} className="flex-none p-1.5 rounded text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-500/10" title="Call"><Phone className="w-4 h-4" /></a>}
+              </div>
             ))}
           </div>
         </div>
-      </div>
 
-      {/* ━━━━ Upcoming Salary Table ━━━━ */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700">
-        <div className="p-5 border-b border-gray-100 dark:border-slate-700 flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Upcoming Salary Processing</h3>
-          <button
-            onClick={() => navigate("/teacher-salary")}
-            className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
-          >
-            Process All <ArrowRight className="w-3 h-3" />
-          </button>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-gray-100 dark:border-slate-700">
-                <th className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-5 py-3">Name</th>
-                <th className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-5 py-3">Department</th>
-                <th className="text-right text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-5 py-3">Gross</th>
-                <th className="text-right text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-5 py-3">Deductions</th>
-                <th className="text-right text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider px-5 py-3">Net Salary</th>
-              </tr>
-            </thead>
-            <tbody>
-              {salaryData.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="text-center py-8">
-                    <div className="flex flex-col items-center text-gray-400 dark:text-gray-500">
-                      <Wallet className="w-8 h-8 mb-2 opacity-40" />
-                      <p className="text-sm font-medium">No salary data available</p>
-                      <p className="text-xs mt-1">Salary records will appear here once processed</p>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                salaryData.map((teacher) => (
-                  <tr key={teacher.id} className="border-b border-gray-50 dark:border-slate-700/50 hover:bg-gray-50 dark:hover:bg-slate-700/30 transition-colors">
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center text-sm font-medium text-green-600 dark:text-green-400">
-                          {teacher.name?.charAt(0) || "?"}
-                        </div>
-                        <span className="text-sm font-medium text-gray-900 dark:text-white">{teacher.name}</span>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3 text-sm text-gray-600 dark:text-gray-300">{teacher.department || "—"}</td>
-                    <td className="px-5 py-3 text-sm text-gray-900 dark:text-white text-right font-medium">{formatINR(teacher.gross)}</td>
-                    <td className="px-5 py-3 text-sm text-red-600 dark:text-red-400 text-right">-{formatINR(teacher.deductions)}</td>
-                    <td className="px-5 py-3 text-sm text-green-600 dark:text-green-400 text-right font-bold">{formatINR(teacher.net)}</td>
-                  </tr>
-                ))
+        {/* Column 2: Fix data + departments */}
+        <div className="flex flex-col gap-3 lg:min-h-0">
+          <div className={`${panel} flex flex-col lg:flex-1 lg:min-h-0 max-h-[440px] lg:max-h-none`}>
+            <PanelHead title="Fix teacher data" count={totalIssues} icon={AlertCircle} t="red" />
+            <div className="flex-none flex gap-1 px-2 pt-2 overflow-x-auto">
+              {ISSUES.map((x) => (
+                <button key={x.id} onClick={() => setIssueTab(x.id)}
+                  className={`flex-none inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-[13px] font-semibold border ${issueTab === x.id ? "bg-red-600 border-red-600 text-white" : "border-gray-300 dark:border-slate-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-700"}`}>
+                  <x.icon className="w-3.5 h-3.5" />{x.label} ({issues[x.id]?.count || 0})
+                </button>
+              ))}
+            </div>
+            <p className="flex-none px-3 pt-1.5 text-[12px] text-gray-500 dark:text-gray-400">{issueMeta.hint}</p>
+            <div className="p-2 space-y-1 overflow-auto flex-1 min-h-0">
+              {!curIssue.count ? (
+                <Empty ok={!!c.total} text={loading && !data ? "Loading..." : c.total ? "All teacher data is complete" : "No teacher added yet"} action={!loading && !c.total ? "Add first teacher" : undefined} onAction={() => navigate("/teachers/add")} />
+              ) : curIssue.list.map((s: any) => (
+                <div key={s.id} className="flex items-center gap-2 rounded-lg border border-gray-200 dark:border-slate-700 px-2.5 py-1.5">
+                  <button onClick={() => navigate(`/teachers/profile/${s.id}`)} className="flex-1 min-w-0 text-left">
+                    <p className="text-[15px] font-semibold truncate">{s.name}</p>
+                    <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate">{[s.employeeId, s.department !== "—" ? s.department : "", s.phone].filter(Boolean).join(" • ") || "—"}</p>
+                  </button>
+                  <button onClick={() => navigate(issueMeta.action === "Assign" ? "/assign-subject" : `/teachers/edit/${s.id}`)} className="flex-none text-[13px] font-bold px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white">{issueMeta.action}</button>
+                </div>
+              ))}
+              {curIssue.count > curIssue.list.length && <p className="text-[12px] text-center text-gray-500 dark:text-gray-400 py-1">Showing first {curIssue.list.length} of {curIssue.count}</p>}
+            </div>
+          </div>
+          <div className={`${panel} flex-none`}>
+            <PanelHead title="Department-wise teachers" count={c.departments ?? 0} icon={Building2} t="purple" action="Reports" onAction={() => navigate("/teacher-reports")} />
+            <div className="p-3">
+              {!depts.length ? <Empty text={loading && !data ? "Loading..." : "—"} /> : (
+                <>
+                  <div className="h-3 rounded-full overflow-hidden flex bg-gray-100 dark:bg-slate-700">
+                    {depts.map((x, i) => <div key={x.name} title={`${x.name}: ${x.count}`} className={x.name === "Not set" ? "bg-gray-300 dark:bg-slate-500" : DEPT_COLORS[i % DEPT_COLORS.length]} style={{ width: `${(x.count / deptTotal) * 100}%` }} />)}
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-[13px] max-h-[64px] overflow-auto">
+                    {depts.map((x, i) => (
+                      <span key={x.name} className="inline-flex items-center gap-1">
+                        <span className={`w-2.5 h-2.5 rounded-full ${x.name === "Not set" ? "bg-gray-300 dark:bg-slate-500" : DEPT_COLORS[i % DEPT_COLORS.length]}`} />
+                        <b>{x.name}</b> {x.count}
+                      </span>
+                    ))}
+                  </div>
+                </>
               )}
-            </tbody>
-          </table>
+            </div>
+          </div>
         </div>
-      </div>
+
+        {/* Column 3: Recent teachers + birthdays */}
+        <div className="flex flex-col gap-3 lg:min-h-0">
+          <div className={`${panel} flex flex-col lg:flex-1 lg:min-h-0 max-h-[440px] lg:max-h-none`}>
+            <PanelHead title="Recently added teachers" count={c.newThisMonth ? `${c.newThisMonth} this month` : undefined} icon={History} t="green" action="All teachers" onAction={() => navigate("/teachers")} />
+            <div className="p-2 space-y-1 overflow-auto flex-1 min-h-0">
+              {!recent.length ? <Empty text={loading && !data ? "Loading..." : "No teacher added yet"} action={!loading ? "Add Teacher" : undefined} onAction={() => navigate("/teachers/add")} /> : recent.map((s) => (
+                <button key={s.id} onClick={() => navigate(`/teachers/profile/${s.id}`)} className="w-full flex items-center gap-2 rounded-lg border border-gray-200 dark:border-slate-700 px-2.5 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-slate-700/50">
+                  <Avatar name={s.name} photoUrl={s.photoUrl} t="green" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[15px] font-semibold truncate">{s.name}</p>
+                    <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate">
+                      {[s.designation, s.department !== "—" ? s.department : ""].filter(Boolean).join(" • ") || s.employeeId || "—"}
+                    </p>
+                  </div>
+                  <div className="flex-none text-right">
+                    <span className={`block text-[12px] font-semibold ${s.subjects ? "text-indigo-600 dark:text-indigo-400" : "text-red-600 dark:text-red-400"}`}>{s.subjects ? `${s.subjects} subject${s.subjects > 1 ? "s" : ""}` : "No subject"}</span>
+                    <span className="block text-[11px] text-gray-500 dark:text-gray-400">{dShort(s.joinedAt)}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+          {bdays.length > 0 && (
+            <div className={`${panel} flex-none`}>
+              <PanelHead title="Birthdays today" count={bdays.length} icon={Cake} t="pink" />
+              <div className="p-2 space-y-1 max-h-[120px] overflow-auto">
+                {bdays.map((s) => (
+                  <div key={s.id} className="flex items-center gap-2 px-1">
+                    <button onClick={() => navigate(`/teachers/profile/${s.id}`)} className="flex-1 min-w-0 text-left text-[14px] truncate hover:underline"><b>{s.name}</b> <span className="text-gray-500 dark:text-gray-400">· {s.department}</span></button>
+                    {s.phone && <a href={waLink(s.phone, `Happy Birthday ${s.name}! 🎂`)} target="_blank" rel="noreferrer" className="flex-none p-1 rounded text-green-600 hover:bg-green-50 dark:hover:bg-green-500/10" title="WhatsApp wish"><MessageCircle className="w-4 h-4" /></a>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

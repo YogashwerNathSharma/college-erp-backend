@@ -162,7 +162,7 @@ const feeReceiptTemplate = (data: any): string => {
   const one = ml.length === 1;
   const stText = (m: any) => m.status === "PAID"
     ? `<strong style="color:green;">(FULL PAID)</strong>`
-    : `<strong style="color:#b45309;">(PARTIAL - ${fm(m.balance)} baki)</strong>`;
+    : `<strong style="color:#b45309;">(PARTIAL - Balance ${fm(m.balance)})</strong>`;
   const mlMonth = ml.map((m) => `${m.month} ${stText(m)}`).join(", ");
   let mlSn = 0;
   const mlLine = (label: string, amt: string, bg: string, color: string) =>
@@ -170,13 +170,13 @@ const feeReceiptTemplate = (data: any): string => {
   const mlUpper = !useMl ? "" :
     ml.map((m) => (m.heads || []).map((h: any) =>
       `<tr>${td(String(++mlSn))}${td(`${m.month} - ${h.name}`)}${td(fm(h.amount), "text-align:right;")}</tr>`).join("")).join("")
-    + mlLine(one ? "Total Fee (This Month)" : "Total Fee (In Mahino ki)", fm(mlFee), "#f0f0f0", "#000")
+    + mlLine(one ? "Total Fee (This Month)" : "Total Fee (These Months)", fm(mlFee), "#f0f0f0", "#000")
     + (mlDisc > 0 ? mlLine("(-) Discount / Concession", "- " + fm(mlDisc), "#fef3c7", "#92400e") : "")
-    + mlLine(one ? "Net Payable (This Month)" : "Net Payable (In Mahino ka)", fm(mlNet), "#e0e7ff", "#1e3a8a")
-    + (mlPrev > 0 ? mlLine("(-) Pehle Jama (Previous Receipt)", "- " + fm(mlPrev), "#f1f5f9", "#334155") : "")
+    + mlLine(one ? "Net Payable (This Month)" : "Net Payable (These Months)", fm(mlNet), "#e0e7ff", "#1e3a8a")
+    + (mlPrev > 0 ? mlLine("(-) Previously Paid", "- " + fm(mlPrev), "#f1f5f9", "#334155") : "")
     + mlLine("(-) Paid Amount (This Receipt)", fm(mlNow), "#d4edda", "green")
-    + mlLine(one ? "Balance This Month" : "Balance (In Mahino ka)", fm(mlBal), mlBal > 0 ? "#fff3cd" : "#dcfce7", mlBal > 0 ? "#b45309" : "green")
-    + `<tr><td colspan="3" style="border:1px solid #000;padding:3px;font-size:9px;background:#f8fafc;"><strong>Hisaab:</strong> ${fm(mlFee)} Fee${mlDisc > 0 ? ` - ${fm(mlDisc)} Discount` : ""} = ${fm(mlNet)} Payable${mlPrev > 0 ? ` - ${fm(mlPrev)} Pehle Jama` : ""} - ${fm(mlNow)} Abhi Jama = <strong style="color:${mlBal > 0 ? "#b45309" : "green"};">${fm(mlBal)} Baki</strong>${ml.length > 1 ? "<br/>" + ml.map((m) => `${m.month}: ${m.status === "PAID" ? "Full Paid" : `${fm(m.net)} me se ${fm((m.paidBefore || 0) + (m.paidNow || 0))} jama, ${fm(m.balance)} baki`}`).join(" | ") : ""}</td></tr>`;
+    + mlLine(one ? "Balance This Month" : "Balance (These Months)", fm(mlBal), mlBal > 0 ? "#fff3cd" : "#dcfce7", mlBal > 0 ? "#b45309" : "green")
+    + `<tr><td colspan="3" style="border:1px solid #000;padding:3px;font-size:9px;background:#f8fafc;"><strong>Calculation:</strong> ${fm(mlFee)} Fee${mlDisc > 0 ? ` - ${fm(mlDisc)} Discount` : ""} = ${fm(mlNet)} Payable${mlPrev > 0 ? ` - ${fm(mlPrev)} Previously Paid` : ""} - ${fm(mlNow)} Paid Now = <strong style="color:${mlBal > 0 ? "#b45309" : "green"};">${fm(mlBal)} Balance</strong>${ml.length > 1 ? "<br/>" + ml.map((m) => `${m.month}: ${m.status === "PAID" ? "Full Paid" : `Paid ${fm((m.paidBefore || 0) + (m.paidNow || 0))} of ${fm(m.net)}, Balance ${fm(m.balance)}`}`).join(" | ") : ""}</td></tr>`;
 
   const singleCopy = (copyType: string) => `
     <div style="width:49%;border:1px solid #000;padding:8px;font-size:11px;font-family:'Courier New',monospace;box-sizing:border-box;">

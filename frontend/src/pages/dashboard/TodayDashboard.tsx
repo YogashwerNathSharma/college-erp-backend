@@ -340,7 +340,32 @@ export default function TodayDashboard() {
   const [navSlot, setNavSlot] = useState<HTMLElement | null>(null);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [customizing, setCustomizing] = useState(false);
-  const savePrefs = (p: Prefs) => { setPrefs(p); try { localStorage.setItem(prefsKey(), JSON.stringify(p)); } catch {} setCustomizing(false); };
+  const savePrefs = (p: Prefs) => {
+    setPrefs(p);
+    try { localStorage.setItem(prefsKey(), JSON.stringify(p)); } catch {}
+    setCustomizing(false);
+    // Save on server too → same layout after logout/login, on any device
+    axios.put(`${API}/dashboard/prefs`, p).catch(() => {});
+  };
+  // Load saved layout from server (server wins). If server has none yet, upload this browser's choice.
+  useEffect(() => {
+    let alive = true;
+    axios.get(`${API}/dashboard/prefs`, { timeout: 15000 }).then((r) => {
+      if (!alive) return;
+      const sp = r.data?.data;
+      if (sp && Array.isArray(sp.actions) && Array.isArray(sp.widgets)) {
+        const clean: Prefs = {
+          actions: sp.actions.filter((id: string) => ACTIONS.some((a) => a.id === id)).slice(0, MAX_ACTIONS),
+          widgets: sp.widgets.filter((id: string) => WIDGETS.some((w) => w.id === id)),
+        };
+        setPrefs(clean);
+        try { localStorage.setItem(prefsKey(), JSON.stringify(clean)); } catch {}
+      } else {
+        try { const local = localStorage.getItem(prefsKey()); if (local) axios.put(`${API}/dashboard/prefs`, JSON.parse(local)).catch(() => {}); } catch {}
+      }
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   const show = (id: string) => prefs.widgets.includes(id);
   // re-render once after the sidebar has published the user's menu (for permission checks)
   const [, setMenuTick] = useState(0);

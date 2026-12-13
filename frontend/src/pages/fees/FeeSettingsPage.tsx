@@ -64,6 +64,8 @@ const FeeSettingsPage: React.FC = () => {
   const [settings, setSettings] = useState<FeeSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Payment mode dropdown: master list (abhi khaali) — khaali ho to built-in modes dikhte hain
+  const [masterPaymentModes] = useState<{ id: string; name: string }[]>([]);
 
   useEffect(() => {
     fetchSettings();

@@ -1854,7 +1854,8 @@ model Teacher {
   invigilatorAssignments InvigilatorAssignment[]
 
   // Deactivated teacher: hidden from lists, subjects / class-teacher / timetable freed, login blocked
-  isActive      Boolean   @default(true)
+  // Optional on purpose: old records don't have it, and Prisma allows `isSet` only on optional fields
+  isActive      Boolean?  @default(true)
   deactivatedAt DateTime?
 
   isDeleted Boolean   @default(false)

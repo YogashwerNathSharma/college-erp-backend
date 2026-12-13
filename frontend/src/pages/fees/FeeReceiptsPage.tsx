@@ -316,10 +316,7 @@ const FeeReceiptsPage: React.FC = () => {
     }, win);
   };
 
-  const bulkPrint = () => {
-    if (selectedReceipts.length === 0) { toast.error("Select receipts to print"); return; }
-    const selected = filteredReceipts.filter((r) => selectedReceipts.includes(r.receiptNo));
-    printMultipleReceipts(selected.map((r) => ({
+  const legacyData = (r: ReceiptRecord) => ({
       receiptNo: r.receiptNo,
       paymentDate: r.paymentDate,
       studentName: r.studentName,
@@ -340,8 +337,163 @@ const FeeReceiptsPage: React.FC = () => {
       rollNumber: r.rollNumber,
       session: r.session,
       dueDate: r.dueDate,
-    })));
+    });
+  const bulkPrint = async () => {
+    if (selectedReceipts.length === 0) { toast.error("Select receipts to print"); return; }
+    // ek payment = ek receipt (RCP/..00040, -2, -3 ko jod kar)
+    const firstOf = new Map<string, ReceiptRecord>();
+    filteredReceipts.filter((r) => selectedReceipts.includes(r.receiptNo)).forEach((r) => { const b = baseNo(r.receiptNo); if (!firstOf.has(b)) firstOf.set(b, r); });
+    const win = window.open("", "_blank", "width=900,height=700");
+    if (win) win.document.write('<p style="font-family:sans-serif;padding:24px">Receipts load ho rahi hain…</p>');
+    const token = localStorage.getItem("token");
+    const items = await Promise.all(Array.from(firstOf.entries()).map(async ([b, r]) => {
+      try {
+        const res = await axios.get(`${API}/fees/collection/combined-receipt`, { headers: { Authorization: `Bearer ${token}` }, params: { receiptNo: b } });
+        const d = res.data?.data;
+        if (d) return {
+          receiptNo: d.receiptNo, paymentDate: d.paymentDate, studentName: d.studentName, admissionNo: d.admissionNo,
+          fatherName: d.fatherName, className: d.className, section: d.section, rollNumber: d.rollNumber, session: d.session,
+          feeHead: d.feeHead, feeItems: d.feeItems, amount: d.amount, method: d.method, installmentNet: d.amount, balance: d.balance,
+          annualFee: d.annualFee, annualDiscount: d.annualDiscount, totalPaidTillDate: d.totalPaidTillDate, annualBalance: d.annualBalance,
+          feePeriod: d.feePeriod, monthLines: d.monthLines, photoUrl: d.photoUrl,
+        };
+      } catch { /* purani receipt */ }
+      return legacyData(r);
+    }));
+    printMultipleReceipts(items, win);
   };
+
+  // ─── Student-wise rows: ek student = ek line (uski saari receipts / mahine jod kar) ───
+  type StudentRow = {
+    key: string; studentName: string; admissionNo: string; fatherName: string; className: string; section: string;
+    amount: number; entries: number; entryNos: string[]; methods: string[];
+    receipts: { receiptNo: string; amount: number; months: number; first: ReceiptRecord }[];
+  };
+  const groupStudents = (list: ReceiptRecord[]): StudentRow[] => {
+    const m = new Map<string, StudentRow>();
+    for (const r of list) {
+      const key = `${r.admissionNo}|${r.studentName}|${r.className}|${r.section}`;
+      let g = m.get(key);
+      if (!g) {
+        g = { key, studentName: r.studentName, admissionNo: r.admissionNo, fatherName: r.fatherName, className: r.className, section: r.section, amount: 0, entries: 0, entryNos: [], methods: [], receipts: [] };
+        m.set(key, g);
+      }
+      g.amount = Math.round((g.amount + (r.amount || 0)) * 100) / 100;
+      g.entries += 1;
+      g.entryNos.push(r.receiptNo);
+      if (r.method && !g.methods.includes(r.method)) g.methods.push(r.method);
+      const b = baseNo(r.receiptNo);
+      const rc = g.receipts.find((x) => x.receiptNo === b);
+      if (rc) { rc.amount = Math.round((rc.amount + (r.amount || 0)) * 100) / 100; rc.months += 1; }
+      else g.receipts.push({ receiptNo: b, amount: r.amount || 0, months: 1, first: r });
+    }
+    return Array.from(m.values());
+  };
+  const studentRows = useMemo(() => groupStudents(filteredReceipts), [filteredReceipts]);
+  const toggleStudent = (g: StudentRow) => {
+    const all = g.entryNos.every((n) => selectedReceipts.includes(n));
+    setSelectedReceipts((prev) => all ? prev.filter((n) => !g.entryNos.includes(n)) : [...new Set([...prev, ...g.entryNos])]);
+  };
+  const selectedStudents = studentRows.filter((g) => g.entryNos.some((n) => selectedReceipts.includes(n))).length;
+
+  // ─── Ek student ki us din ki saari receipts ki EK combined receipt ───
+  const fetchReceiptData = async (b: string, r: ReceiptRecord) => {
+    try {
+      const token = localStorage.getItem("token");
+      const res = await axios.get(`${API}/fees/collection/combined-receipt`, { headers: { Authorization: `Bearer ${token}` }, params: { receiptNo: b } });
+      if (res.data?.data) return res.data.data;
+    } catch { /* fallback */ }
+    return { ...legacyData(r), receiptNo: b, monthLines: [] };
+  };
+  const printStudentDay = async (g: StudentRow) => {
+    if (printingRef.current) return;
+    printingRef.current = true;
+    const win = window.open("", "_blank", "width=900,height=700");
+    if (win) win.document.write('<p style="font-family:sans-serif;padding:24px">Combined receipt load ho rahi hai…</p>');
+    try {
+      const list = [...g.receipts].sort((a, b) => a.receiptNo.localeCompare(b.receiptNo, undefined, { numeric: true }));
+      const parts = await Promise.all(list.map((rc) => fetchReceiptData(rc.receiptNo, rc.first)));
+      if (parts.length === 1) { printDocument("fee_receipt", parts[0], win); return; }
+      const last = parts[parts.length - 1];
+      // Mahine jodo: pehle ka jama = pehli receipt se pehle ka, abhi jama = sab receipts ka jod, baki = aakhri receipt ke baad
+      const byMonth = new Map<string, any>();
+      parts.forEach((p: any) => (p.monthLines || []).forEach((m: any) => {
+        const x = byMonth.get(m.month);
+        if (!x) byMonth.set(m.month, { ...m });
+        else byMonth.set(m.month, { ...m, paidBefore: x.paidBefore, paidNow: Math.round((x.paidNow + m.paidNow) * 100) / 100 });
+      }));
+      const allHaveLines = parts.every((p: any) => (p.monthLines || []).length > 0);
+      const amount = Math.round(parts.reduce((s: number, p: any) => s + (Number(p.amount) || 0), 0) * 100) / 100;
+      const methods = [...new Set(parts.map((p: any) => p.method).filter(Boolean))];
+      printDocument("fee_receipt", {
+        ...last,
+        receiptNo: list.map((rc) => rc.receiptNo).join(", "),
+        paymentDate: parts[0].paymentDate || last.paymentDate,
+        amount, installmentNet: amount,
+        method: methods.join(" + "),
+        feeItems: parts.flatMap((p: any) => p.feeItems || []),
+        feePeriod: parts.map((p: any) => p.feePeriod).filter(Boolean).join(" | "),
+        monthLines: allHaveLines ? Array.from(byMonth.values()) : undefined,
+      }, win);
+    } catch (e: any) {
+      win?.close();
+      toast.error("Combined receipt load nahi hui");
+    } finally {
+      printingRef.current = false;
+    }
+  };
+
+  const renderStudentRows = (rows: StudentRow[]) => rows.map((g, idx) => (
+    <tr key={g.key} className="border-b border-slate-50 dark:border-slate-700/50 hover:bg-slate-50 dark:hover:bg-slate-700/30 align-top">
+      <td className="py-2.5 px-2">
+        <input type="checkbox" checked={g.entryNos.every((n) => selectedReceipts.includes(n))} onChange={() => toggleStudent(g)} className="rounded border-slate-300" />
+      </td>
+      <td className="py-2.5 px-2 text-xs text-slate-500">{idx + 1}</td>
+      <td className="py-2.5 px-2">
+        <p className="text-sm font-medium text-slate-800 dark:text-slate-200">{g.studentName}</p>
+        <p className="text-[11px] text-slate-400">{g.admissionNo}{g.fatherName ? ` • F/O: ${g.fatherName}` : ""}</p>
+      </td>
+      <td className="py-2.5 px-2 text-sm text-slate-600 dark:text-slate-300">{g.className}{g.section ? ` - ${g.section}` : ""}</td>
+      <td className="py-2.5 px-2">
+        <div className="flex flex-col gap-1">
+          {g.receipts.map((rc) => (
+            <div key={rc.receiptNo} className="flex items-center gap-2">
+              <span className="font-mono text-[11px] text-slate-700 dark:text-slate-200">{rc.receiptNo}</span>
+              <span className="text-[10px] text-slate-400">{rc.months} month{rc.months !== 1 ? "s" : ""} • ₹{rc.amount.toLocaleString("en-IN")}</span>
+              <button onClick={() => printCombined(rc.receiptNo, rc.first)} title="Print this receipt" className="px-2 py-0.5 bg-indigo-600 text-white text-[10px] font-medium rounded hover:bg-indigo-700 inline-flex items-center gap-1">
+                <Printer size={10} /> Print
+              </button>
+            </div>
+          ))}
+        </div>
+      </td>
+      <td className="py-2.5 px-2 text-center text-xs text-slate-600 dark:text-slate-300">{g.entries}</td>
+      <td className="py-2.5 px-2 text-right font-bold text-emerald-600">₹{g.amount.toLocaleString("en-IN")}</td>
+      <td className="py-2.5 px-2 text-center">
+        {g.methods.map((md) => (
+          <span key={md} className={`inline-block m-0.5 px-2 py-0.5 rounded-full text-[10px] font-medium ${md === "CASH" ? "bg-green-100 text-green-700" : "bg-blue-100 text-blue-700"}`}>{md}</span>
+        ))}
+      </td>
+      <td className="py-2.5 px-2 text-center">
+        <button onClick={() => printStudentDay(g)} title="Is student ki is din ki saari payments ki ek receipt" className="px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-bold rounded-md hover:bg-emerald-700 inline-flex items-center gap-1 whitespace-nowrap">
+          <Printer size={10} /> {g.receipts.length > 1 ? "Combined Receipt" : "Print"}
+        </button>
+      </td>
+    </tr>
+  ));
+  const studentHead = (checkbox: React.ReactNode) => (
+    <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
+      <th className="py-2.5 px-2 w-8">{checkbox}</th>
+      <th className="text-left py-2.5 px-2 text-xs font-semibold text-slate-500 w-10">#</th>
+      <th className="text-left py-2.5 px-2 text-xs font-semibold text-slate-500">Student</th>
+      <th className="text-left py-2.5 px-2 text-xs font-semibold text-slate-500">Class</th>
+      <th className="text-left py-2.5 px-2 text-xs font-semibold text-slate-500">Receipt No(s)</th>
+      <th className="text-center py-2.5 px-2 text-xs font-semibold text-slate-500">Months</th>
+      <th className="text-right py-2.5 px-2 text-xs font-semibold text-slate-500">Total Paid</th>
+      <th className="text-center py-2.5 px-2 text-xs font-semibold text-slate-500">Mode</th>
+      <th className="text-center py-2.5 px-2 text-xs font-semibold text-slate-500">Action</th>
+    </tr>
+  );
 
   const toggleDateGroup = (date: string) => {
     setExpandedDates((prev) => {
@@ -456,11 +608,14 @@ const FeeReceiptsPage: React.FC = () => {
       </div>
 
       {/* ═══ SUMMARY CARDS ═══ */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-center">
+          <p className="text-xs text-slate-500">Students Paid</p>
+          <p className="text-lg sm:text-xl font-bold text-violet-600">{studentRows.length}</p>
+        </div>
         <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-center">
           <p className="text-xs text-slate-500">Total Receipts</p>
           <p className="text-lg sm:text-xl font-bold text-indigo-600">{receiptCount}</p>
-          {entryNote && <p className="text-[11px] text-slate-400" title="One payment split into several installments">{filteredReceipts.length} entries</p>}
         </div>
         <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-center">
           <p className="text-xs text-slate-500">Total Collection</p>
@@ -486,14 +641,14 @@ const FeeReceiptsPage: React.FC = () => {
             >
               {selectedReceipts.length === filteredReceipts.length ? "Deselect All" : "Select All"}
             </button>
-            <span className="text-xs text-slate-500">{selectedReceipts.length} selected</span>
+            <span className="text-xs text-slate-500">{selectedStudents} student{selectedStudents !== 1 ? "s" : ""} selected</span>
           </div>
           <button
             onClick={bulkPrint}
             disabled={selectedReceipts.length === 0}
             className="px-4 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
           >
-            <Printer size={12} /> Bulk Print ({selectedReceipts.length})
+            <Printer size={12} /> Bulk Print ({new Set(selectedReceipts.map(baseNo)).size})
           </button>
         </div>
       )}
@@ -520,52 +675,16 @@ const FeeReceiptsPage: React.FC = () => {
           <div className="px-4 py-3 bg-indigo-50 dark:bg-indigo-950/30 border-b border-slate-200 dark:border-slate-700">
             <h3 className="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2">
               <Calendar size={16} className="text-indigo-500" />
-              {formatDate(filterDate)} — {receiptCount} receipt{receiptCount !== 1 ? "s" : ""}{entryNote}
+              {formatDate(filterDate)} — {studentRows.length} student{studentRows.length !== 1 ? "s" : ""} • {receiptCount} receipt{receiptCount !== 1 ? "s" : ""}
             </h3>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50">
-                  <th className="py-2.5 px-2 w-8"><input type="checkbox" checked={selectedReceipts.length === filteredReceipts.length && filteredReceipts.length > 0} onChange={selectAll} className="rounded border-slate-300" /></th>
-                  <th className="text-left py-2.5 px-2 text-xs font-semibold text-slate-500">Receipt No</th>
-                  <th className="text-left py-2.5 px-2 text-xs font-semibold text-slate-500">Student</th>
-                  <th className="text-left py-2.5 px-2 text-xs font-semibold text-slate-500">Class</th>
-                  <th className="text-right py-2.5 px-2 text-xs font-semibold text-slate-500">Amount</th>
-                  <th className="text-center py-2.5 px-2 text-xs font-semibold text-slate-500">Mode</th>
-                  <th className="text-center py-2.5 px-2 text-xs font-semibold text-slate-500">Action</th>
-                </tr>
+                {studentHead(<input type="checkbox" checked={selectedReceipts.length === filteredReceipts.length && filteredReceipts.length > 0} onChange={selectAll} className="rounded border-slate-300" />)}
               </thead>
               <tbody>
-                {filteredReceipts.map((r, idx) => (
-                  <tr key={r.id || idx} className="border-b border-slate-50 dark:border-slate-700/50 hover:bg-slate-50 dark:hover:bg-slate-700/30">
-                    <td className="py-2.5 px-2">
-                      <input type="checkbox" checked={selectedReceipts.includes(r.receiptNo)} onChange={() => toggleReceipt(r.receiptNo)} className="rounded border-slate-300" />
-                    </td>
-                    <td className="py-2.5 px-2 font-mono text-xs font-medium text-slate-800 dark:text-slate-200">{r.receiptNo}</td>
-                    <td className="py-2.5 px-2">
-                      <p className="text-sm font-medium text-slate-800 dark:text-slate-200">{r.studentName}</p>
-                      <p className="text-[11px] text-slate-400">{r.admissionNo}{r.fatherName ? ` • F/O: ${r.fatherName}` : ""}</p>
-                    </td>
-                    <td className="py-2.5 px-2 text-sm text-slate-600 dark:text-slate-300">{r.className}{r.section ? ` - ${r.section}` : ""}</td>
-                    <td className="py-2.5 px-2 text-right font-bold text-emerald-600">₹{r.amount.toLocaleString("en-IN")}</td>
-                    <td className="py-2.5 px-2 text-center">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
-                        r.method === "CASH" ? "bg-green-100 text-green-700" : "bg-blue-100 text-blue-700"
-                      }`}>{r.method}</span>
-                    </td>
-                    <td className="py-2.5 px-2 text-center">
-                      <button onClick={() => printCombined(r.receiptNo, r)} className="px-2.5 py-1 bg-indigo-600 text-white text-[10px] font-medium rounded-md hover:bg-indigo-700 inline-flex items-center gap-1">
-                        <Printer size={10} /> Print
-                      </button>
-                      {isSplit(r) && (
-                        <button onClick={() => printCombined(r.receiptNo)} title="Ek saath jama poori payment ki ek receipt" className="ml-1 px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-medium rounded-md hover:bg-emerald-700 inline-flex items-center gap-1">
-                          <Printer size={10} /> Poori Receipt
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {renderStudentRows(studentRows)}
               </tbody>
             </table>
           </div>
@@ -577,6 +696,8 @@ const FeeReceiptsPage: React.FC = () => {
             const group = groupedByDate[dateKey];
             const isExpanded = expandedDates.has(dateKey);
             const groupTotal = group.reduce((s, r) => s + r.amount, 0);
+            const groupRows = groupStudents(group);
+            const groupReceipts = new Set(group.map((r) => baseNo(r.receiptNo))).size;
 
             return (
               <div key={dateKey} className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden">
@@ -589,7 +710,7 @@ const FeeReceiptsPage: React.FC = () => {
                     <Calendar size={16} className="text-indigo-500" />
                     <span className="text-sm font-bold text-slate-800 dark:text-white">{dateKey}</span>
                     <span className="px-2 py-0.5 bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 rounded-full text-xs font-medium">
-                      {group.length} receipt{group.length !== 1 ? "s" : ""}
+                      {groupRows.length} student{groupRows.length !== 1 ? "s" : ""} • {groupReceipts} receipt{groupReceipts !== 1 ? "s" : ""}
                     </span>
                   </div>
                   <div className="flex items-center gap-3">
@@ -603,51 +724,15 @@ const FeeReceiptsPage: React.FC = () => {
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
-                        <tr className="border-b border-slate-200 dark:border-slate-700">
-                          <th className="py-2 px-2 w-8"><input type="checkbox" onChange={() => {
-                            const groupNos = group.map(r => r.receiptNo);
-                            const allSelected = groupNos.every(n => selectedReceipts.includes(n));
-                            if (allSelected) setSelectedReceipts(prev => prev.filter(n => !groupNos.includes(n)));
-                            else setSelectedReceipts(prev => [...new Set([...prev, ...groupNos])]);
-                          }} checked={group.every(r => selectedReceipts.includes(r.receiptNo))} className="rounded border-slate-300" /></th>
-                          <th className="text-left py-2 px-2 text-xs font-semibold text-slate-500">Receipt</th>
-                          <th className="text-left py-2 px-2 text-xs font-semibold text-slate-500">Student</th>
-                          <th className="text-left py-2 px-2 text-xs font-semibold text-slate-500">Class</th>
-                          <th className="text-right py-2 px-2 text-xs font-semibold text-slate-500">Amount</th>
-                          <th className="text-center py-2 px-2 text-xs font-semibold text-slate-500">Mode</th>
-                          <th className="text-center py-2 px-2 text-xs font-semibold text-slate-500">Action</th>
-                        </tr>
+                        {studentHead(<input type="checkbox" onChange={() => {
+                          const groupNos = group.map(r => r.receiptNo);
+                          const allSelected = groupNos.every(n => selectedReceipts.includes(n));
+                          if (allSelected) setSelectedReceipts(prev => prev.filter(n => !groupNos.includes(n)));
+                          else setSelectedReceipts(prev => [...new Set([...prev, ...groupNos])]);
+                        }} checked={group.every(r => selectedReceipts.includes(r.receiptNo))} className="rounded border-slate-300" />)}
                       </thead>
                       <tbody>
-                        {group.map((r, idx) => (
-                          <tr key={r.id || idx} className="border-b border-slate-50 dark:border-slate-700/50 hover:bg-slate-50 dark:hover:bg-slate-700/30">
-                            <td className="py-2.5 px-2">
-                              <input type="checkbox" checked={selectedReceipts.includes(r.receiptNo)} onChange={() => toggleReceipt(r.receiptNo)} className="rounded border-slate-300" />
-                            </td>
-                            <td className="py-2.5 px-2 font-mono text-xs font-medium text-slate-800 dark:text-slate-200">{r.receiptNo}</td>
-                            <td className="py-2.5 px-2">
-                              <p className="text-sm font-medium text-slate-800 dark:text-slate-200">{r.studentName}</p>
-                              <p className="text-[11px] text-slate-400">{r.admissionNo}</p>
-                            </td>
-                            <td className="py-2.5 px-2 text-sm text-slate-600 dark:text-slate-300">{r.className}{r.section ? ` - ${r.section}` : ""}</td>
-                            <td className="py-2.5 px-2 text-right font-bold text-emerald-600">₹{r.amount.toLocaleString("en-IN")}</td>
-                            <td className="py-2.5 px-2 text-center">
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
-                                r.method === "CASH" ? "bg-green-100 text-green-700" : "bg-blue-100 text-blue-700"
-                              }`}>{r.method}</span>
-                            </td>
-                            <td className="py-2.5 px-2 text-center">
-                              <button onClick={() => printCombined(r.receiptNo, r)} className="px-2.5 py-1 bg-indigo-600 text-white text-[10px] font-medium rounded-md hover:bg-indigo-700 inline-flex items-center gap-1">
-                                <Printer size={10} /> Print
-                              </button>
-                              {isSplit(r) && (
-                                <button onClick={() => printCombined(r.receiptNo)} title="Ek saath jama poori payment ki ek receipt" className="ml-1 px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-medium rounded-md hover:bg-emerald-700 inline-flex items-center gap-1">
-                                  <Printer size={10} /> Poori Receipt
-                                </button>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
+                        {renderStudentRows(groupRows)}
                       </tbody>
                     </table>
                   </div>

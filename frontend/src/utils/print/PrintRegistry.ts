@@ -461,9 +461,10 @@ export const printDocument = (type: PrintDocumentType, data: any, targetWindow?:
 // ═══════════════════════════════════════════════════════════════
 // PRINT MULTIPLE RECEIPTS — All in one window with page breaks
 // ═══════════════════════════════════════════════════════════════
-export const printMultipleReceipts = (items: any[]) => {
+export const printMultipleReceipts = (items: any[], targetWindow?: Window | null) => {
   const config = getPrintConfig("fee_receipt");
-  const printWindow = window.open("", "_blank", "width=900,height=700");
+  const printWindow = targetWindow && !targetWindow.closed ? targetWindow : window.open("", "_blank", "width=900,height=700");
+  if (printWindow && printWindow === targetWindow) printWindow.document.open();
   if (!printWindow) { alert("Please allow popups to print"); return; }
 
   // 2 receipts per A4 page — each receipt is a dual-copy (student+school) row

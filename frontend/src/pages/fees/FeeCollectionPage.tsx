@@ -959,6 +959,16 @@ const FeeCollectionPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Global search se "Collect Fee" (page pehle se khula ho): URL ka ?enr= badalta hai
+  // lekin page dobara mount nahi hota — naya student yahan load karo.
+  const enrFirstRun = React.useRef(true);
+  useEffect(() => {
+    if (enrFirstRun.current) { enrFirstRun.current = false; return; }
+    const enr = urlFilters.enr;
+    if (enr && enr !== currentEnr) handleSearchByEnrollment(enr);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlFilters.enr]);
+
   const fetchClasses = async (yearId?: string) => {
 
 

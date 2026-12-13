@@ -113,7 +113,13 @@ export default function StudentAuditLog() {
           }),
         ]);
         setStudent(studentRes.data.data);
-        setLogs(auditRes.data.data || []);
+        // backend sends { auditLogs, history } - the page needs one list
+        const d: any = auditRes.data.data;
+        const js = (v: any) => (v == null ? null : typeof v === "string" ? v : JSON.stringify(v));
+        setLogs(Array.isArray(d) ? d : [
+          ...(d?.auditLogs || []).map((a: any) => ({ id: a.id, action: a.action, entityType: a.entityType || a.entity || "Student", module: a.module || "Students", previousData: js(a.oldValue), newData: js(a.newValue), performedBy: a.performedBy || a.userId || "", performedByName: a.userName || "", ipAddress: a.ipAddress || "", createdAt: a.createdAt, details: a.type || "" })),
+          ...(d?.history || []).map((h: any) => ({ id: h.id, action: h.action, entityType: "Student", module: "Students", previousData: null, newData: null, performedBy: h.performedBy || "", performedByName: h.performedBy || "", ipAddress: "", createdAt: h.createdAt, details: h.message || h.details || "" })),
+        ].sort((x: any, y: any) => new Date(y.createdAt).getTime() - new Date(x.createdAt).getTime()));
       } catch (err: any) {
         toast.error("Failed to load audit log");
       } finally {

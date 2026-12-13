@@ -7,6 +7,7 @@ import {
   bulkCreateSubjectsService,
   softDeleteSubjectService,
   restoreSubjectService,
+  permanentDeleteSubjectService,
   getDeletedSubjectsService,
   moveSubjectService,
 } from "./subject.service";
@@ -189,6 +190,20 @@ export const restoreSubject = async (req: Request, res: Response) => {
     return res.status(200).json({ success: true, data: restored, message: "Subject restored" });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: error.message || "Failed to restore subject" });
+  }
+};
+
+/////////////////////////
+// PERMANENT DELETE SUBJECT (from recycle bin)
+/////////////////////////
+export const permanentDeleteSubject = async (req: Request, res: Response) => {
+  try {
+    const tenantId = (req as any).tenantId;
+    const id = req.params.id as string;
+    const done = await permanentDeleteSubjectService(id, tenantId);
+    return res.status(200).json({ success: true, data: done, message: "Subject deleted permanently" });
+  } catch (error: any) {
+    return res.status(400).json({ success: false, message: error.message || "Failed to delete subject" });
   }
 };
 

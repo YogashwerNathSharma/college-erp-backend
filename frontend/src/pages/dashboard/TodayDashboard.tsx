@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { getMenuIndex } from "../../utils/menuIndex";
 import { API_BASE_URL } from "../../config/api";
+import { printDocument } from "../../utils/print";
 import { useAcademicYear } from "../../context/AcademicYearContext";
 
 //////////////////////////////////////////////////////
@@ -16,6 +17,32 @@ import { useAcademicYear } from "../../context/AcademicYearContext";
 //////////////////////////////////////////////////////
 
 const API = `${API_BASE_URL}/api`;
+
+// Same receipt as Fee Collection / Receipts pages: full (combined) receipt by receipt number
+const printReceiptByNo = async (receiptNo: string) => {
+  if (!receiptNo) return;
+  const win = window.open("", "_blank", "width=900,height=700");
+  win?.document.write("<p style='font-family:sans-serif;padding:24px'>Receipt load ho rahi hai...</p>");
+  try {
+    try {
+      const st = await axios.get(`${API}/fees/settings`, { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
+      if (st.data?.data) localStorage.setItem("feeSettings", JSON.stringify(st.data.data));
+    } catch { /* design cache is optional */ }
+    const res = await axios.get(`${API}/fees/collection/combined-receipt`, { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` }, params: { receiptNo } });
+    const d = res.data?.data;
+    if (!d) { win?.close(); alert("Receipt not found"); return; }
+    printDocument("fee_receipt", {
+      receiptNo: d.receiptNo, paymentDate: d.paymentDate, studentName: d.studentName, admissionNo: d.admissionNo,
+      fatherName: d.fatherName, className: d.className, section: d.section, rollNumber: d.rollNumber, session: d.session,
+      feeHead: d.feeHead, feeItems: d.feeItems, amount: d.amount, method: d.method, installmentNet: d.amount, balance: d.balance,
+      annualFee: d.annualFee, annualDiscount: d.annualDiscount, totalPaidTillDate: d.totalPaidTillDate, annualBalance: d.annualBalance,
+      feePeriod: d.feePeriod, monthLines: d.monthLines, photoUrl: d.photoUrl,
+    }, win);
+  } catch (e: any) {
+    win?.close();
+    alert(e?.response?.data?.error || e?.response?.data?.message || "Receipt load nahi hui");
+  }
+};
 
 type Tone = "orange" | "green" | "blue" | "red" | "purple" | "amber" | "teal" | "pink" | "indigo" | "cyan";
 const tone: Record<Tone, { icon: string; text: string; soft: string; border: string; solid: string }> = {
@@ -666,7 +693,7 @@ export default function TodayDashboard() {
                     <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate">{timeOf(r.time)} • {r.method} • {r.receiptNo}</p>
                   </button>
                   <span className="text-[15px] font-bold text-green-700 dark:text-green-400">{inr(r.amount)}</span>
-                  <button onClick={() => window.open(`/print/fee-receipt-pdf/${r.paymentId}`, "_blank")} className="p-1.5 rounded-md border border-gray-300 dark:border-slate-600" title="Print receipt"><Printer className="w-4 h-4" /></button>
+                  <button onClick={() => printReceiptByNo(String(r.receiptNo || ""))} className="p-1.5 rounded-md border border-gray-300 dark:border-slate-600" title="Print receipt"><Printer className="w-4 h-4" /></button>
                 </div>
               ))}
               {data && !data.receipts?.length && <Empty text="No fee collected yet today" />}

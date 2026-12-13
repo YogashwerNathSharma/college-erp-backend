@@ -127,7 +127,7 @@ const StudentFeesMobilePage = lazyWithRetry(() => import("./pages/students/Stude
 const StudentAttendanceMobilePage = lazyWithRetry(() => import("./pages/students/StudentAttendanceMobilePage"));
 
 // Student Module - Extended Pages
-const BulkAdmission = lazy
+const BulkAdmission = lazyWithRetry(() => import("./pages/students/BulkAdmission"));
 const StudentTimeline = lazyWithRetry(() => import("./pages/students/StudentTimeline"));
 const MedicalHistory = lazyWithRetry(() => import("./pages/students/MedicalHistory"));
 const AchievementsPage = lazyWithRetry(() => import("./pages/students/AchievementsPage"));

@@ -74,6 +74,8 @@ import studentDashboardRoutes from "./modules/students/student-dashboard.routes"
 import studentSearchRoutes from "./modules/students/student-search.routes";
 import studentCommunicationRoutes from "./modules/students/student-communication.routes";
 import studentOperationsRoutes from "./modules/students/student-operations.routes";
+import studentExtraRoutes from "./modules/students/student-extra.routes";
+import studentCertificateRoutes from "./modules/students/student-certificate.routes";
 import studentReportsRoutes from "./modules/students/student-reports.routes";
 
 import attendanceRoutes from "./modules/attendance/attendance.routes";
@@ -92,6 +94,7 @@ import teacherSettingsRoutes from "./modules/teacher/settings.routes";
 
 // ADMISSION
 import admissionRoutes from "./modules/admission/admission.routes";
+import admissionViewRoutes from "./modules/admission/admission-view.routes";
 import enrollmentRoutes from "./modules/enrollment/enrollment.routes";
 
 // FEES
@@ -294,8 +297,22 @@ app.use("/api/students", moduleGate("students"), studentDashboardRoutes);
 app.use("/api/students", moduleGate("students"), studentSearchRoutes);
 app.use("/api/students", moduleGate("students"), studentCommunicationRoutes);
 app.use("/api/students", moduleGate("students"), studentOperationsRoutes);
+// medical / achievements / disciplinary / timeline / identification / academic-record / bulk-old-entry (tenant-safe; must be before studentRoutes)
+app.use("/api/students", moduleGate("students"), studentExtraRoutes);
+// Certificates page (/api/students/certificates/...). Controller checks tenantId on every student;
+// students / parents must not generate certificates, so they are blocked here.
+app.use("/api/students/certificates", moduleGate("students"), (req: any, res: any, next: any) => {
+  const h = String(req.headers.authorization || "");
+  try {
+    const role = h.startsWith("Bearer ") ? String((JSON.parse(Buffer.from(h.split(".")[1] || "", "base64url").toString("utf8")) || {}).role || "").toUpperCase() : "";
+    if (role === "STUDENT" || role === "PARENT") return res.status(403).json({ success: false, message: "Not allowed" });
+  } catch { /* unreadable token: the router's own authMiddleware rejects it */ }
+  next();
+}, studentCertificateRoutes);
 // Many pages call /api/students/operations/... (BulkAdmission, Transfer, Siblings, Audit log, Vaccination, Duplicates)
 app.use("/api/students/operations", moduleGate("students"), studentOperationsRoutes);
+// pages call /api/students/reports/promotion etc. - keep the old path too
+app.use("/api/students/reports", moduleGate("students"), studentReportsRoutes);
 app.use("/api/students", moduleGate("students"), studentReportsRoutes);
 app.use("/api/students", moduleGate("students"), studentRoutes);
 
@@ -346,6 +363,9 @@ app.use("/api/timetable", moduleGate("timetable"), timetableRoutes);
 //////////////////////////////////////////////////////
 // ADMISSION
 //////////////////////////////////////////////////////
+// read-only Admission Dashboard / List / Detail (GET only; POST / stays in admissionRoutes)
+app.use("/api/admission", moduleGate("students"), admissionViewRoutes);
+app.use("/api/admissions", moduleGate("students"), admissionViewRoutes);
 app.use("/api/admission", moduleGate("students"), admissionRoutes);
 app.use("/api/enrollment", moduleGate("students"), enrollmentRoutes);
 

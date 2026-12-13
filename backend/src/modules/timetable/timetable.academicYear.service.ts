@@ -6,7 +6,7 @@ const classInYear = (classId: string, tenantId: string, academicYearId: string) 
   prisma.class.findFirst({ where: { id: classId, tenantId, academicYearId, isDeleted: false } });
 
 const sectionInYear = (sectionId: string, classId: string, tenantId: string, academicYearId: string) =>
-  prisma.section.findFirst({ where: { id: sectionId, classId, tenantId, academicYearId, isDeleted: false } });
+  prisma.section.findFirst({ where: { id: sectionId, classId, tenantId, academicYearId } });
 
 export const createTimetableService = async (data: CreateTimetableInput, tenantId: string, academicYearId: string) => {
   const { classId, sectionId, day, period, teacherId, subjectId } = data;
@@ -116,7 +116,8 @@ export const bulkSaveTimetableService = async (teacherId: string, entries: any[]
   return { message: "Timetable saved successfully" };
 };
 
-export const autoGenerateTimetableService = async (classId: string, sectionId: string, tenantId: string, academicYearId: string) => {
+export const autoGenerateTimetableService = async (classId: string, sectionId: string, tenantId: string, academicYearId: string, maxPerDay = 0) => {
+  { const sec = await prisma.section.findFirst({ where: { id: sectionId, tenantId }, select: { isActive: true } }); if (sec && sec.isActive === false) throw new Error("Section is inactive"); }
   const DAYS: DayOfWeek[] = [DayOfWeek.MON, DayOfWeek.TUE, DayOfWeek.WED, DayOfWeek.THU, DayOfWeek.FRI, DayOfWeek.SAT];
   const PERIODS_PER_DAY = 8;
   const TOTAL_SLOTS = DAYS.length * PERIODS_PER_DAY;
@@ -161,6 +162,11 @@ export const autoGenerateTimetableService = async (classId: string, sectionId: s
     select: { teacherId: true, day: true, period: true },
   });
   const teacherBusySet = new Set(globalTeacherBusy.map((t) => `${t.teacherId}-${t.day}-${t.period}`));
+  // maxPerDay (set by the user, 0 = no limit): max periods one teacher may take in a day, counting already saved periods
+  const teacherDayCount = new Map<string, number>();
+  for (const t of globalTeacherBusy) { const k = `${t.teacherId}-${t.day}`; teacherDayCount.set(k, (teacherDayCount.get(k) || 0) + 1); }
+  const canTake = (tid: string, day: string, period: number) => !teacherBusySet.has(`${tid}-${day}-${period}`) && (!maxPerDay || (teacherDayCount.get(`${tid}-${day}`) || 0) < maxPerDay);
+  const markTaken = (tid: string, day: string) => teacherDayCount.set(`${tid}-${day}`, (teacherDayCount.get(`${tid}-${day}`) || 0) + 1);
   const entries: { day: DayOfWeek; period: number; subjectId: string; teacherId: string }[] = [];
   const lastSubjectByDay: Record<string, string> = {};
 
@@ -176,40 +182,39 @@ export const autoGenerateTimetableService = async (classId: string, sectionId: s
       let assigned = false;
       for (const alloc of sorted) {
         // One teacher can be in only ONE class at a time: pick a teacher of this subject who is free now
-        const freeTeacher = (alloc.teacherIds as string[]).find((tid) => !teacherBusySet.has(`${tid}-${day}-${period}`));
+        const freeTeacher = (alloc.teacherIds as string[]).find((tid) => canTake(tid, day, period));
         if (freeTeacher) {
           entries.push({ day, period, subjectId: alloc.subjectId, teacherId: freeTeacher });
-          teacherBusySet.add(`${freeTeacher}-${day}-${period}`); alloc.assigned++; lastSubjectByDay[day] = alloc.subjectId; assigned = true; break;
+          teacherBusySet.add(`${freeTeacher}-${day}-${period}`); markTaken(freeTeacher, day); alloc.assigned++; lastSubjectByDay[day] = alloc.subjectId; assigned = true; break;
         }
       }
       if (!assigned) {
         for (const alloc of allocations.filter((a) => a.assigned < a.totalPeriods)) {
-          const freeTeacher = (alloc.teacherIds as string[]).find((tid) => !teacherBusySet.has(`${tid}-${day}-${period}`));
+          const freeTeacher = (alloc.teacherIds as string[]).find((tid) => canTake(tid, day, period));
           if (freeTeacher) {
             entries.push({ day, period, subjectId: alloc.subjectId, teacherId: freeTeacher });
-            teacherBusySet.add(`${freeTeacher}-${day}-${period}`); alloc.assigned++; lastSubjectByDay[day] = alloc.subjectId; break;
+            teacherBusySet.add(`${freeTeacher}-${day}-${period}`); markTaken(freeTeacher, day); alloc.assigned++; lastSubjectByDay[day] = alloc.subjectId; break;
           }
         }
       }
     }
   }
 
-  const created = [];
-  for (const entry of entries) {
-    const result = await prisma.timetable.create({
-      data: { day: entry.day, period: entry.period, class: { connect: { id: classId } }, section: { connect: { id: sectionId } }, subject: { connect: { id: entry.subjectId } }, teacher: { connect: { id: entry.teacherId } }, tenant: { connect: { id: tenantId } } },
-      include: { subject: { select: { id: true, name: true } }, teacher: { select: { id: true, name: true } } },
+  // One batch insert instead of one database call per period (remote DB made this very slow)
+  if (entries.length) {
+    await prisma.timetable.createMany({
+      data: entries.map((e) => ({ day: e.day, period: e.period, classId, sectionId, subjectId: e.subjectId, teacherId: e.teacherId, tenantId })),
     });
-    created.push(result);
   }
+  const created = entries;
   return { message: `Timetable generated! ${created.length} entries created.`, totalSlots: TOTAL_SLOTS, filledSlots: created.length, emptySlots: TOTAL_SLOTS - created.length, entries: created };
 };
 
-export const bulkGenerateTimetableService = async (classIds: string[], tenantId: string, academicYearId: string) => {
+export const bulkGenerateTimetableService = async (classIds: string[], tenantId: string, academicYearId: string, maxPerDay = 0) => {
   const validClasses = await prisma.class.findMany({ where: { id: { in: classIds }, tenantId, academicYearId, isDeleted: false }, select: { id: true } });
   if (validClasses.length !== classIds.length) throw new Error("One or more selected classes do not belong to the selected academic year");
   const validClassIds = new Set(validClasses.map((c) => c.id));
-  const sections = await prisma.section.findMany({ where: { classId: { in: [...validClassIds] }, tenantId, academicYearId, isDeleted: false }, include: { class: true } });
+  const sections = await prisma.section.findMany({ where: { classId: { in: [...validClassIds] }, tenantId, academicYearId, isActive: { not: false } }, include: { class: true } });
   if (!sections.length) throw new Error("No sections found for selected classes.");
 
   const results: any[] = [];
@@ -220,7 +225,7 @@ export const bulkGenerateTimetableService = async (classIds: string[], tenantId:
         results.push({ classId: section.classId, className: section.class?.name || "", sectionId: section.id, sectionName: section.name, status: "skipped", message: "Timetable already exists" });
         continue;
       }
-      const result = await autoGenerateTimetableService(section.classId, section.id, tenantId, academicYearId);
+      const result = await autoGenerateTimetableService(section.classId, section.id, tenantId, academicYearId, maxPerDay);
       results.push({ classId: section.classId, className: section.class?.name || "", sectionId: section.id, sectionName: section.name, status: "success", message: result.message, filledSlots: result.filledSlots });
     } catch (error: any) {
       results.push({ classId: section.classId, className: section.class?.name || "", sectionId: section.id, sectionName: section.name, status: "error", message: error.message });

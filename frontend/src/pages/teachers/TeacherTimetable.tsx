@@ -272,6 +272,7 @@ const TeacherTimetable = () => {
   const [autoOpen, setAutoOpen] = useState(false);
   const [autoClasses, setAutoClasses] = useState<string[]>([]);
   const [autoReplace, setAutoReplace] = useState(false);
+  const [autoMaxPerDay, setAutoMaxPerDay] = useState<string>(() => localStorage.getItem("ttMaxPerDay") || "");
   const [autoBusy, setAutoBusy] = useState(false);
   const [autoResult, setAutoResult] = useState<any>(null);
   const openAuto = () => { setAutoClasses(classes.map((c: any) => c.id)); setAutoReplace(false); setAutoResult(null); setAutoOpen(true); };
@@ -282,7 +283,9 @@ const TeacherTimetable = () => {
     try {
       const cfg = { headers: { Authorization: `Bearer ${token}` } };
       if (autoReplace) await axios.post(`${API}/timetable/bulk-clear`, { classIds: autoClasses }, cfg);
-      const res = await axios.post(`${API}/timetable/bulk-generate`, { classIds: autoClasses }, cfg);
+      const maxPerDay = Math.max(0, Math.floor(Number(autoMaxPerDay) || 0));
+      localStorage.setItem("ttMaxPerDay", maxPerDay ? String(maxPerDay) : "");
+      const res = await axios.post(`${API}/timetable/bulk-generate`, { classIds: autoClasses, maxPerDay }, cfg);
       setAutoResult(res.data);
       const sm = res.data?.summary || {};
       toast.success(`Timetable generated: ${sm.success || 0} done, ${sm.skipped || 0} skipped, ${sm.errors || 0} errors`, { id: "auto-tt", duration: 5000 });
@@ -338,7 +341,7 @@ const TeacherTimetable = () => {
 
       {autoOpen && (
         <div className="fixed inset-0 z-[1000] bg-black/40 flex items-center justify-center p-3" onClick={() => !autoBusy && setAutoOpen(false)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white text-gray-800 rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-4 py-3 border-b">
               <h2 className="font-bold text-gray-800 flex items-center gap-2"><FiZap className="text-amber-500" /> Auto Generate Timetable</h2>
               <button onClick={() => !autoBusy && setAutoOpen(false)} className="p-1 text-gray-500"><FiX /></button>
@@ -356,10 +359,14 @@ const TeacherTimetable = () => {
                 {classes.map((c: any) => (
                   <label key={c.id} className={`flex items-center gap-1.5 px-2 py-1.5 border rounded-lg cursor-pointer ${autoClasses.includes(c.id) ? "bg-primary-50 border-primary-400" : "border-gray-200"}`}>
                     <input type="checkbox" checked={autoClasses.includes(c.id)} onChange={() => setAutoClasses((p) => p.includes(c.id) ? p.filter((x) => x !== c.id) : [...p, c.id])} />
-                    <span className="truncate">{c.name}</span>
+                    <span className="truncate text-gray-800">{c.name}</span>
                   </label>
                 ))}
               </div>
+              <label className="flex items-center justify-between gap-3 p-2 rounded-lg bg-blue-50 border border-blue-200">
+                <span><b className="text-blue-800">Max periods per teacher per day</b><br /><span className="text-gray-600">Empty or 0 = no limit. Extra periods stay free so you can fill them by hand.</span></span>
+                <input type="number" min={0} max={12} value={autoMaxPerDay} onChange={(e) => setAutoMaxPerDay(e.target.value)} placeholder="No limit" className="w-24 px-2 py-1.5 border border-gray-300 rounded-lg text-gray-800 bg-white" />
+              </label>
               <label className="flex items-start gap-2 p-2 rounded-lg bg-red-50 border border-red-200 cursor-pointer">
                 <input type="checkbox" className="mt-0.5" checked={autoReplace} onChange={(e) => setAutoReplace(e.target.checked)} />
                 <span><b className="text-red-700">Replace existing timetable</b><br /><span className="text-gray-600">Off = classes that already have a timetable are skipped (safe). On = their old timetable is deleted and made again.</span></span>

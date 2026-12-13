@@ -654,18 +654,18 @@ export const getPromotionReportHandler = async (req: any, res: Response) => {
     const { classId } = req.query;
 
     const where: any = { tenantId };
-    if (academicYearId) where.academicYearId = academicYearId;
+    // Promotion has no academicYearId column (that filter made Prisma throw -> 500): use from/to year
+    if (academicYearId) where.OR = [{ fromAcademicYearId: academicYearId }, { toAcademicYearId: academicYearId }];
     if (classId) where.fromClassId = classId;
 
-    const promotions = await prisma.promotion.findMany({
-      where,
-      include: {
-        student: {
-          select: { firstName: true, lastName: true, fullName: true, admissionNo: true },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    });
+    const promotions: any[] = await prisma.promotion.findMany({ where, orderBy: { createdAt: "desc" } });
+    // students read separately: a deleted student must not crash the whole report
+    const stuIds = [...new Set(promotions.map((p: any) => p.studentId))];
+    const stuRows = stuIds.length
+      ? await prisma.student.findMany({ where: { id: { in: stuIds as string[] }, tenantId }, select: { id: true, firstName: true, lastName: true, fullName: true, admissionNo: true } })
+      : [];
+    const stuMap = new Map<string, any>(stuRows.map((x: any) => [x.id, x]));
+    promotions.forEach((p: any) => { p.student = stuMap.get(p.studentId); });
 
     // Fetch class/section names for display
     const classIds = [...new Set(promotions.flatMap((p: any) => [p.fromClassId, p.toClassId]))];

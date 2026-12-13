@@ -17,3 +17,7 @@ scripts/output/load-test-*.json
 *.bak
 *.bak-*
 *.bak[0-9]*
+
+# Student tester - local login + reports
+tests/student-tester/config.local.json
+tests/student-tester/reports/

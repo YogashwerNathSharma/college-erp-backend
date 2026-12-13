@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { createSubject, getSubjects, updateSubject, toggleSubject, bulkCreateSubjects, deleteSubject, restoreSubject, getDeletedSubjects, moveSubject } from "./subject.controller";
+import { createSubject, getSubjects, updateSubject, toggleSubject, bulkCreateSubjects, deleteSubject, restoreSubject, permanentDeleteSubject, getDeletedSubjects, moveSubject } from "./subject.controller";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { allowRoles } from "../../middleware/role.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
@@ -17,6 +17,7 @@ router.put("/:id", authMiddleware, allowRoles("ADMIN"), resolveTenant, resolveAc
 router.patch("/:id/toggle", authMiddleware, allowRoles("ADMIN"), resolveTenant, resolveAcademicYear, toggleSubject);
 router.patch("/:id/move", authMiddleware, allowRoles("ADMIN"), resolveTenant, moveSubject);
 router.patch("/:id/restore", authMiddleware, allowRoles("ADMIN"), resolveTenant, restoreSubject);
+router.delete("/:id/permanent", authMiddleware, allowRoles("ADMIN"), resolveTenant, permanentDeleteSubject);
 router.delete("/:id", authMiddleware, allowRoles("ADMIN"), resolveTenant, deleteSubject);
 
 export default router;

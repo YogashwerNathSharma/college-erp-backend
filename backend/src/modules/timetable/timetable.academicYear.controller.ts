@@ -60,18 +60,18 @@ export const getTeachersBySubject = async (req: any, res: Response): Promise<voi
 export const autoGenerateTimetable = async (req: any, res: Response): Promise<void> => {
   try {
     const ctx = requireContext(req, res); if (!ctx) return;
-    const { classId, sectionId } = req.body;
+    const { classId, sectionId, maxPerDay } = req.body;
     if (!classId || !sectionId) { res.status(400).json({ message: "classId and sectionId are required" }); return; }
-    res.json({ success: true, ...(await autoGenerateTimetableService(classId, sectionId, ctx.tenantId, ctx.academicYearId)) });
+    res.json({ success: true, ...(await autoGenerateTimetableService(classId, sectionId, ctx.tenantId, ctx.academicYearId, Number(maxPerDay) || 0)) });
   } catch (error: any) { console.error("AUTO GENERATE ERROR:", error.message); res.status(400).json({ message: error.message }); }
 };
 
 export const bulkGenerateTimetable = async (req: any, res: Response): Promise<void> => {
   try {
     const ctx = requireContext(req, res); if (!ctx) return;
-    const { classIds } = req.body;
+    const { classIds, maxPerDay } = req.body;
     if (!Array.isArray(classIds) || !classIds.length) { res.status(400).json({ message: "classIds array is required" }); return; }
-    res.json({ success: true, ...(await bulkGenerateTimetableService(classIds, ctx.tenantId, ctx.academicYearId)) });
+    res.json({ success: true, ...(await bulkGenerateTimetableService(classIds, ctx.tenantId, ctx.academicYearId, Number(maxPerDay) || 0)) });
   } catch (error: any) { console.error("BULK GENERATE ERROR:", error.message); res.status(400).json({ message: error.message }); }
 };
 

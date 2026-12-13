@@ -1,0 +1,19 @@
+{
+  "baseUrl": "http://localhost:5000",
+  "frontendUrl": "http://localhost:5173",
+  "email": "admin@yourschool.com",
+  "password": "your-admin-password",
+
+  "studentEmail": "",
+  "studentPassword": "",
+
+  "studentId": "",
+  "admissionId": "",
+  "chromePath": "",
+
+  "maxClicks": 30,
+  "slowMs": 1500,
+  "verySlowMs": 5000,
+  "slowPageMs": 4000,
+  "pageTimeoutMs": 30000
+}

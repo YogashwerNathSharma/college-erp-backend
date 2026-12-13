@@ -53,6 +53,17 @@ export default function SubjectRecycleBinPage() {
     }
   };
 
+  const handlePermanentDelete = async (id: string, name: string) => {
+    if (!window.confirm(`Permanently delete "${name}"?\n\nThis cannot be undone.`)) return;
+    try {
+      await axios.delete(`${API_BASE}/api/subjects/${id}/permanent`, getAuthHeaders());
+      toast.success("Subject deleted permanently");
+      fetchDeletedSubjects();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to delete");
+    }
+  };
+
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return "-";
     try {
@@ -71,7 +82,7 @@ export default function SubjectRecycleBinPage() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">🗑️ Subjects Recycle Bin</h1>
-          <p className="text-sm text-gray-500 mt-1">Deleted subjects can be restored from here</p>
+          <p className="text-sm text-gray-500 mt-1">Restore a subject, or delete it permanently if it is not used anywhere</p>
         </div>
         <button
           onClick={() => navigate("/subjects")}
@@ -108,6 +119,12 @@ export default function SubjectRecycleBinPage() {
                       className="px-3 py-1.5 bg-green-50 text-green-600 rounded-lg hover:bg-green-100 text-xs font-medium"
                     >
                       ♻️ Restore
+                    </button>
+                    <button
+                      onClick={() => handlePermanentDelete(subject.id, subject.name)}
+                      className="ml-2 px-3 py-1.5 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 text-xs font-medium"
+                    >
+                      🗑️ Delete Permanently
                     </button>
                   </td>
                 </tr>

@@ -26,14 +26,20 @@ router.get("/house-assign/options", allowRoles("ADMIN", "SUPER_ADMIN", "PRINCIPA
     // isActive may be missing on old rows → filter in JS (missing = active).
     const houseRows = await prisma.house.findMany({ where: { tenantId }, select: { id: true, name: true, isActive: true } as any, orderBy: { name: "asc" } });
     const houses = houseRows.filter((h: any) => h.isActive !== false).map((h: any) => ({ id: h.id, name: h.name }));
-    const secSelect = { id: true, name: true, class: { select: { id: true, name: true } } };
+    // class is a required relation: a section whose class was deleted makes Prisma throw -> read classes separately
+    const secSelect = { id: true, name: true, classId: true };
+    const base: any = { tenantId, isDeleted: false };
     let sections: any[] = academicYearId
-      ? await prisma.section.findMany({ where: { tenantId, academicYearId }, select: secSelect })
+      ? await prisma.section.findMany({ where: { ...base, academicYearId }, select: secSelect })
       : [];
-    // No section for the selected year (or no year sent) → show all sections of the school.
-    if (!sections.length) sections = await prisma.section.findMany({ where: { tenantId }, select: secSelect });
+    // No section for the selected year (or no year sent) -> show all sections of the school.
+    if (!sections.length) sections = await prisma.section.findMany({ where: base, select: secSelect });
+    const classIds = [...new Set(sections.map((s: any) => s.classId))];
+    const classRows = classIds.length ? await prisma.class.findMany({ where: { id: { in: classIds as string[] }, tenantId }, select: { id: true, name: true } }) : [];
+    const clsName = new Map<string, string>(classRows.map((c: any) => [c.id, c.name]));
     const sectionList = sections
-      .map((s: any) => ({ id: s.id, label: `${s.class?.name || ""} ${s.name}`.trim() }))
+      .filter((s: any) => clsName.has(s.classId))
+      .map((s: any) => ({ id: s.id, label: `${clsName.get(s.classId) || ""} ${s.name}`.trim() }))
       .sort((a: any, b: any) => a.label.localeCompare(b.label, undefined, { numeric: true }));
     res.json({ success: true, data: { houses, sections: sectionList } });
   } catch (e: any) {

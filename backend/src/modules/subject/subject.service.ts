@@ -137,6 +137,51 @@ export const restoreSubjectService = async (id: string, tenantId: string) => {
 };
 
 /////////////////////////
+// PERMANENT DELETE SUBJECT (only from recycle bin)
+// Blocked while the subject is still used anywhere (timetable, exam, marks,
+// teacher assignment ...), so no report / mark list is ever left half-empty.
+/////////////////////////
+export const permanentDeleteSubjectService = async (id: string, tenantId: string) => {
+  const subject = await prisma.subject.findFirst({ where: { id, tenantId, isDeleted: true } });
+  if (!subject) throw new Error("Subject not found in recycle bin");
+
+  const db: any = prisma;
+  // [label, delegate, where for rows that still count as "in use"]
+  const inUse: Array<[string, string, any]> = [
+    ["Timetable", "timetable", { subjectId: id, isDeleted: false }],
+    ["Teacher assignment", "teacherSubject", { subjectId: id, isDeleted: false }],
+    ["Exam subject", "examSubject", { subjectId: id }],
+    ["Exam schedule", "examSchedule", { subjectId: id }],
+    ["Marks", "marksEntry", { subjectId: id }],
+    ["Exam result", "examResult", { subjectId: id }],
+    ["Question paper", "questionPaper", { subjectId: id }],
+    ["Chapter test", "chapterTest", { subjectId: id }],
+    ["Syllabus", "syllabus", { subjectId: id }],
+    ["Elective subject", "electiveSubject", { subjectId: id }],
+    ["Timetable slot", "timetableSlot", { subjectId: id }],
+  ];
+
+  const used: string[] = [];
+  for (const [label, delegate, where] of inUse) {
+    if (!db[delegate]?.count) continue;
+    const n = await db[delegate].count({ where });
+    if (n > 0) used.push(`${label} (${n})`);
+  }
+  if (used.length) {
+    throw new Error(`Cannot delete permanently - still used in: ${used.join(", ")}`);
+  }
+
+  // Only already-removed (soft deleted) links are left: clear them with the subject.
+  await prisma.$transaction([
+    db.teacherSubject.deleteMany({ where: { subjectId: id } }),
+    db.timetable.deleteMany({ where: { subjectId: id, tenantId } }),
+    db.subject.deleteMany({ where: { id, tenantId, isDeleted: true } }),
+  ]);
+
+  return { id, name: subject.name };
+};
+
+/////////////////////////
 // GET DELETED SUBJECTS (Recycle Bin)
 /////////////////////////
 export const getDeletedSubjectsService = async (tenantId: string) => {

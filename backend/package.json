@@ -21,6 +21,9 @@
     "test:exam:write": "node tests/exam-tester/index.cjs --write",
     "test:exam:screens": "node tests/exam-tester/index.cjs --screens",
     "test:exam:browser": "node tests/exam-tester/index.cjs --browser --screens",
+    "test:student": "node tests/student-tester/index.cjs",
+    "test:student:static": "node tests/student-tester/index.cjs --static",
+    "test:student:pages": "node tests/student-tester/index.cjs --pages",
     "lint:fix": "eslint \"src/**/*.ts\" --fix"
   },
   "prisma": {

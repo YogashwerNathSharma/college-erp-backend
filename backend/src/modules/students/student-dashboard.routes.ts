@@ -78,8 +78,8 @@ router.get("/overview", async (req: any, res: Response) => {
         select: { id: true, studentId: true, classId: true, sectionId: true, rollNumber: true, createdAt: true },
       }),
       prisma.enrollment.count({ where: { ...enrBase, status: { not: "active" } } }),
-      prisma.class.findMany({ where: { tenantId, ...ay }, select: { id: true, name: true } }),
-      prisma.section.findMany({ where: { tenantId, ...ay }, select: { id: true, name: true, classId: true, classTeacherId: true } }),
+      prisma.class.findMany({ where: { tenantId, ...ay }, select: { id: true, name: true, isActive: true, isDeleted: true } }),
+      prisma.section.findMany({ where: { tenantId, ...ay }, select: { id: true, name: true, classId: true, classTeacherId: true, isActive: true, isDeleted: true } }),
       prisma.category.findMany({ where: { tenantId }, select: { id: true, name: true } }),
       prisma.student.count({ where: { tenantId, isDeleted: false, status: "pending" } }),
       (prisma as any).transportAssignment.findMany({ where: { tenantId, status: "ACTIVE" }, select: { studentId: true } }).catch(() => []),
@@ -155,7 +155,12 @@ router.get("/overview", async (req: any, res: Response) => {
       .map((c) => ({ ...c, sections: [...c.sections.values()].sort((a: any, b: any) => a.name.localeCompare(b.name)) }))
       .sort((a, b) => a.className.localeCompare(b.className, undefined, { numeric: true }));
     const emptySections = sections.filter((x) => !classStrength.some((c) => c.sections.some((y: any) => y.sectionId === x.id)) && className.has(x.classId)).length;
-    const noTeacher = sections.filter((x) => !x.classTeacherId && className.has(x.classId)).length;
+    // Card par sirf ACTIVE classes / sections: active + not deleted + jisme is session ke active students hain
+    const activeClassIds = new Set(classes.filter((c: any) => c.isActive !== false && !c.isDeleted).map((c) => c.id));
+    const usedSectionIds = new Set(classStrength.flatMap((c: any) => c.sections.map((y: any) => y.sectionId)));
+    const activeSections = sections.filter((x: any) => x.isActive !== false && !x.isDeleted && activeClassIds.has(x.classId) && usedSectionIds.has(x.id));
+    const activeClassCount = classStrength.filter((c: any) => activeClassIds.has(c.classId)).length;
+    const noTeacher = activeSections.filter((x) => !x.classTeacherId).length;
 
     // last 6 months of admissions (IST)
     const trend: any[] = [];
@@ -170,7 +175,7 @@ router.get("/overview", async (req: any, res: Response) => {
       generatedAt: new Date().toISOString(),
       counts: {
         active: inSet.size, boys, girls, other, inactive: otherEnr, newThisMonth: newMonth, pendingApproval,
-        transport, hostel, birthdays: birthdays.length, classes: classStrength.length, sections: sections.length, emptySections, sectionsWithoutTeacher: noTeacher,
+        transport, hostel, birthdays: birthdays.length, classes: activeClassCount, sections: activeSections.length, emptySections, sectionsWithoutTeacher: noTeacher,
       },
       classStrength,
       categories: [...byCat.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => (a.name === "Not set" ? 1 : 0) - (b.name === "Not set" ? 1 : 0) || b.count - a.count),

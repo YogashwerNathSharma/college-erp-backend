@@ -234,7 +234,8 @@ const FeeReceiptsPage: React.FC = () => {
   const entryNote = filteredReceipts.length > receiptCount ? ` (${filteredReceipts.length} entries)` : "";
 
   const printingRef = React.useRef(false);
-  const printCombined = async (receiptNo: string) => {
+  // fallback: server se hisaab na mile to purani receipt usi window me
+  const printCombined = async (receiptNo: string, fallback?: ReceiptRecord) => {
     // Double-click / repeat clicks: ignore while one print is loading
     if (printingRef.current) return;
     printingRef.current = true;
@@ -249,7 +250,7 @@ const FeeReceiptsPage: React.FC = () => {
         params: { receiptNo },
       });
       const d = res.data?.data;
-      if (!d) { win?.close(); toast.error("Receipt not found"); return; }
+      if (!d) { if (fallback) { printSingle(fallback, win); return; } win?.close(); toast.error("Receipt not found"); return; }
       printDocument("fee_receipt", {
         receiptNo: d.receiptNo,
         paymentDate: d.paymentDate,
@@ -271,8 +272,10 @@ const FeeReceiptsPage: React.FC = () => {
         totalPaidTillDate: d.totalPaidTillDate,
         annualBalance: d.annualBalance,
         feePeriod: d.feePeriod,
+        monthLines: d.monthLines,
       }, win);
     } catch (e: any) {
+      if (fallback) { printSingle(fallback, win); return; }
       win?.close();
       toast.error(e?.response?.data?.error || "Could not load combined receipt");
     } finally {
@@ -280,7 +283,7 @@ const FeeReceiptsPage: React.FC = () => {
     }
   };
 
-  const printSingle = (r: ReceiptRecord) => {
+  const printSingle = (r: ReceiptRecord, win?: Window | null) => {
     printDocument("fee_receipt", {
       receiptNo: r.receiptNo,
       paymentDate: r.paymentDate,
@@ -302,7 +305,7 @@ const FeeReceiptsPage: React.FC = () => {
       rollNumber: r.rollNumber,
       session: r.session,
       dueDate: r.dueDate,
-    });
+    }, win);
   };
 
   const bulkPrint = () => {
@@ -544,7 +547,7 @@ const FeeReceiptsPage: React.FC = () => {
                       }`}>{r.method}</span>
                     </td>
                     <td className="py-2.5 px-2 text-center">
-                      <button onClick={() => printSingle(r)} className="px-2.5 py-1 bg-indigo-600 text-white text-[10px] font-medium rounded-md hover:bg-indigo-700 inline-flex items-center gap-1">
+                      <button onClick={() => printCombined(r.receiptNo, r)} className="px-2.5 py-1 bg-indigo-600 text-white text-[10px] font-medium rounded-md hover:bg-indigo-700 inline-flex items-center gap-1">
                         <Printer size={10} /> Print
                       </button>
                       {isSplit(r) && (
@@ -626,7 +629,7 @@ const FeeReceiptsPage: React.FC = () => {
                               }`}>{r.method}</span>
                             </td>
                             <td className="py-2.5 px-2 text-center">
-                              <button onClick={() => printSingle(r)} className="px-2.5 py-1 bg-indigo-600 text-white text-[10px] font-medium rounded-md hover:bg-indigo-700 inline-flex items-center gap-1">
+                              <button onClick={() => printCombined(r.receiptNo, r)} className="px-2.5 py-1 bg-indigo-600 text-white text-[10px] font-medium rounded-md hover:bg-indigo-700 inline-flex items-center gap-1">
                                 <Printer size={10} /> Print
                               </button>
                               {isSplit(r) && (

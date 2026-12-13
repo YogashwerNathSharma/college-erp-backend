@@ -2536,11 +2536,12 @@ const FeeCollectionPage: React.FC = () => {
   };
 
   // Reprint ONE combined receipt for an auto-split payment (e.g. Rs 5000 spread over months)
-  const printCombinedReceipt = async (receiptNo: string, win?: Window | null) => {
+  // silent = true: error par window band / toast nahi (caller purani receipt dikha dega)
+  const printCombinedReceipt = async (receiptNo: string, win?: Window | null, silent = false): Promise<boolean> => {
     try {
       const res = await axios.get(`${API}/fees/collection/combined-receipt`, { params: { receiptNo } });
       const d = res.data?.data;
-      if (!d) { win?.close(); toast.error("Receipt not found"); return; }
+      if (!d) { if (!silent) { win?.close(); toast.error("Receipt not found"); } return false; }
       printDocument("fee_receipt", {
         receiptNo: d.receiptNo, paymentDate: d.paymentDate,
         studentName: d.studentName, admissionNo: d.admissionNo, fatherName: d.fatherName,
@@ -2549,11 +2550,12 @@ const FeeCollectionPage: React.FC = () => {
         installmentNet: d.amount, balance: d.balance,
         annualFee: d.annualFee, annualDiscount: d.annualDiscount,
         totalPaidTillDate: d.totalPaidTillDate, annualBalance: d.annualBalance,
-        feePeriod: d.feePeriod,
+        feePeriod: d.feePeriod, monthLines: d.monthLines,
       }, win);
+      return true;
     } catch (e: any) {
-      win?.close();
-      toast.error(e?.response?.data?.error || "Could not load combined receipt");
+      if (!silent) { win?.close(); toast.error(e?.response?.data?.error || "Could not load combined receipt"); }
+      return false;
     }
   };
   const isSplitReceipt = (p: any) =>
@@ -2566,6 +2568,10 @@ const FeeCollectionPage: React.FC = () => {
 
 
     if (!lastReceipt || !student) return;
+    // Server se poora hisaab (fee, discount, payable, jama, baki) — na mile to purani receipt
+    const win = window.open("", "_blank", "width=900,height=700");
+    win?.document.write("<p style='font-family:sans-serif;padding:24px'>Receipt load ho rahi hai...</p>");
+    if (lastReceipt.receiptNo && (await printCombinedReceipt(String(lastReceipt.receiptNo), win, true))) return;
 
 
 
@@ -2735,7 +2741,7 @@ const FeeCollectionPage: React.FC = () => {
 
 
 
-    });
+    }, win);
 
 
 
@@ -3109,7 +3115,7 @@ const FeeCollectionPage: React.FC = () => {
           installmentNet: rc.amount, balance: rc.balance,
           annualFee: rc.annualFee, annualDiscount: rc.annualDiscount,
           totalPaidTillDate: rc.totalPaidTillDate, annualBalance: rc.annualBalance,
-          feePeriod: rc.feePeriod,
+          feePeriod: rc.feePeriod, monthLines: rc.monthLines,
         }, win);
       } else {
         await printCombinedReceipt(d.receiptNo, win);

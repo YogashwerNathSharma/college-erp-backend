@@ -151,6 +151,33 @@ const feeReceiptTemplate = (data: any): string => {
   
   const payDate = data.paymentDate ? new Date(data.paymentDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
+  // ═══ NAYA UPAR WALA HISSA: Fee -> Discount -> Net Payable -> (Pehle Jama) -> Abhi Jama -> Baki ═══
+  // Sirf tab jab server monthLines bheje; warna purana format (kuch nahi tootega)
+  const ml: any[] = Array.isArray(data.monthLines) ? data.monthLines : [];
+  const useMl = ml.length > 0;
+  const fm = (n: any) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("en-IN");
+  const td = (v: string, st = "") => `<td style="border:1px solid #000;padding:2px;font-size:10px;${st}">${v}</td>`;
+  const mlSum = (k: string) => Math.round(ml.reduce((s, m) => s + (Number(m[k]) || 0), 0) * 100) / 100;
+  const mlFee = mlSum("fee"), mlDisc = mlSum("discount"), mlNet = mlSum("net"), mlPrev = mlSum("paidBefore"), mlNow = mlSum("paidNow"), mlBal = mlSum("balance");
+  const one = ml.length === 1;
+  const stText = (m: any) => m.status === "PAID"
+    ? `<strong style="color:green;">(FULL PAID)</strong>`
+    : `<strong style="color:#b45309;">(PARTIAL - ${fm(m.balance)} baki)</strong>`;
+  const mlMonth = ml.map((m) => `${m.month} ${stText(m)}`).join(", ");
+  let mlSn = 0;
+  const mlLine = (label: string, amt: string, bg: string, color: string) =>
+    `<tr style="background:${bg};">${td("")}${td(label, `font-weight:bold;color:${color};`)}${td(amt, `text-align:right;font-weight:bold;color:${color};`)}</tr>`;
+  const mlUpper = !useMl ? "" :
+    ml.map((m) => (m.heads || []).map((h: any) =>
+      `<tr>${td(String(++mlSn))}${td(`${m.month} - ${h.name}`)}${td(fm(h.amount), "text-align:right;")}</tr>`).join("")).join("")
+    + mlLine(one ? "Total Fee (This Month)" : "Total Fee (In Mahino ki)", fm(mlFee), "#f0f0f0", "#000")
+    + (mlDisc > 0 ? mlLine("(-) Discount / Concession", "- " + fm(mlDisc), "#fef3c7", "#92400e") : "")
+    + mlLine(one ? "Net Payable (This Month)" : "Net Payable (In Mahino ka)", fm(mlNet), "#e0e7ff", "#1e3a8a")
+    + (mlPrev > 0 ? mlLine("(-) Pehle Jama (Previous Receipt)", "- " + fm(mlPrev), "#f1f5f9", "#334155") : "")
+    + mlLine("(-) Paid Amount (This Receipt)", fm(mlNow), "#d4edda", "green")
+    + mlLine(one ? "Balance This Month" : "Balance (In Mahino ka)", fm(mlBal), mlBal > 0 ? "#fff3cd" : "#dcfce7", mlBal > 0 ? "#b45309" : "green")
+    + `<tr><td colspan="3" style="border:1px solid #000;padding:3px;font-size:9px;background:#f8fafc;"><strong>Hisaab:</strong> ${fm(mlFee)} Fee${mlDisc > 0 ? ` - ${fm(mlDisc)} Discount` : ""} = ${fm(mlNet)} Payable${mlPrev > 0 ? ` - ${fm(mlPrev)} Pehle Jama` : ""} - ${fm(mlNow)} Abhi Jama = <strong style="color:${mlBal > 0 ? "#b45309" : "green"};">${fm(mlBal)} Baki</strong>${ml.length > 1 ? "<br/>" + ml.map((m) => `${m.month}: ${m.status === "PAID" ? "Full Paid" : `${fm(m.net)} me se ${fm((m.paidBefore || 0) + (m.paidNow || 0))} jama, ${fm(m.balance)} baki`}`).join(" | ") : ""}</td></tr>`;
+
   const singleCopy = (copyType: string) => `
     <div style="width:49%;border:1px solid #000;padding:8px;font-size:11px;font-family:'Courier New',monospace;box-sizing:border-box;">
       <div style="text-align:center;border-bottom:1px solid #000;padding-bottom:5px;margin-bottom:5px;">
@@ -168,11 +195,12 @@ const feeReceiptTemplate = (data: any): string => {
         <tr><td style="padding:1px 0;"><strong>Student.</strong> ${data.studentName || "—"}</td><td style="padding:1px 0;text-align:right;"><strong>Adm.No.</strong> ${data.admissionNo || "—"}</td></tr>
         <tr><td style="padding:1px 0;" colspan="2"><strong>Father.</strong> ${data.fatherName || "—"}</td></tr>
         <tr><td style="padding:1px 0;white-space:nowrap;"><strong>Class.</strong> ${data.className || "—"} ${data.section || ""}  &nbsp; <strong>Roll.</strong> ${data.rollNumber || "—"}</td><td style="padding:1px 0;text-align:right;white-space:nowrap;"><strong>Mode.</strong> ${data.method || "CASH"}</td></tr>
-        <tr><td style="padding:1px 0;" colspan="2"><strong>Month.</strong> ${period}</td></tr>
+        <tr><td style="padding:1px 0;" colspan="2"><strong>Month.</strong> ${useMl ? mlMonth : period}</td></tr>
       </table>
       <table style="width:100%;border-collapse:collapse;border:1px solid #000;margin-bottom:5px;">
         <thead><tr style="background:#f0f0f0;"><th style="border:1px solid #000;padding:2px;text-align:left;font-size:10px;">S.No</th><th style="border:1px solid #000;padding:2px;text-align:left;font-size:10px;">Particulars</th><th style="border:1px solid #000;padding:2px;text-align:right;font-size:10px;">Amount (Rs)</th></tr></thead>
         <tbody>
+          ${useMl ? mlUpper : `
           ${data.feeItems && data.feeItems.length > 0
             ? data.feeItems.map((item: any, idx: number) =>
                 `<tr><td style="border:1px solid #000;padding:2px;font-size:10px;">${idx + 1}</td><td style="border:1px solid #000;padding:2px;font-size:10px;">${item.name || "Fee"}</td><td style="border:1px solid #000;padding:2px;text-align:right;font-size:10px;">${(item.amount || 0).toLocaleString("en-IN")}</td></tr>`
@@ -184,6 +212,7 @@ const feeReceiptTemplate = (data: any): string => {
           ${discountAmount > 0 ? `<tr style="background:#f0f0f0;"><td style="border:1px solid #000;padding:2px;"></td><td style="border:1px solid #000;padding:2px;font-weight:bold;font-size:10px;">Net Payable</td><td style="border:1px solid #000;padding:2px;text-align:right;font-weight:bold;font-size:10px;">${(totalItemsAmount - discountAmount).toLocaleString("en-IN")}</td></tr>` : ""}
           <tr style="background:#d4edda;"><td style="border:1px solid #000;padding:2px;"></td><td style="border:1px solid #000;padding:2px;font-weight:bold;color:green;font-size:10px;">Paid Amount (This Receipt)</td><td style="border:1px solid #000;padding:2px;text-align:right;font-weight:bold;color:green;font-size:10px;">${paidAmount.toLocaleString("en-IN")}</td></tr>
           ${installmentBalance > 0 ? `<tr style="background:#fff3cd;"><td style="border:1px solid #000;padding:2px;"></td><td style="border:1px solid #000;padding:2px;font-weight:bold;color:#b45309;font-size:10px;">Installment Balance</td><td style="border:1px solid #000;padding:2px;text-align:right;font-weight:bold;color:#b45309;font-size:10px;">${installmentBalance.toLocaleString("en-IN")}</td></tr>` : ""}
+          `}
           <tr style="border-top:2px solid #000;"><td style="border:1px solid #000;padding:2px;" colspan="3"><hr style="border:none;border-top:1px dashed #999;margin:0;"/></td></tr>
           <tr style="background:#e8f4fd;"><td style="border:1px solid #000;padding:2px;"></td><td style="border:1px solid #000;padding:2px;font-weight:bold;font-size:10px;">Annual Fee (Full Year)</td><td style="border:1px solid #000;padding:2px;text-align:right;font-weight:bold;font-size:10px;">${annualFee.toLocaleString("en-IN")}</td></tr>
           ${annualDiscount > 0 ? `<tr style="background:#fef3c7;"><td style="border:1px solid #000;padding:2px;"></td><td style="border:1px solid #000;padding:2px;font-size:10px;color:#92400e;">Total Discount</td><td style="border:1px solid #000;padding:2px;text-align:right;font-size:10px;color:#92400e;">- ${annualDiscount.toLocaleString("en-IN")}</td></tr>` : ""}

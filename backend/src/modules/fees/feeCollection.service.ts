@@ -1229,6 +1229,25 @@ export const splitPaymentOverItems = (fee: any, paidBefore: number, paidNow: num
   return out.length ? out : [{ name: `${label} - ${fee?.feeStructure?.name || "Fee"}`, amount: r2c(paidNow) }];
 };
 
+// RECEIPT MONTH LINE — receipt ke upar wale hisse ke liye ek mahine ka seedha hisaab:
+// Fee (head wise) | Discount | Net Payable | Pehle Jama | Abhi Jama | Baki
+const receiptMonthLine = (f: any, paidBefore: number, paidNow: number, month: string) => {
+  const items: any[] = Array.isArray(f?.items) ? f.items : [];
+  const heads: { name: string; amount: number }[] = items.length
+    ? items.map((i: any) => ({ name: i.name || i.feeHead?.name || "Fee", amount: r2c(i.amount || 0) }))
+    : [{ name: f?.feeStructure?.name || "Fee", amount: r2c(f?.totalAmount || 0) }];
+  const diff = r2c((f?.totalAmount || 0) - heads.reduce((s, h) => s + h.amount, 0));
+  if (diff > 0.01) heads.push({ name: "Other", amount: diff });
+  if ((f?.fineAmount || 0) > 0) heads.push({ name: "Late Fine", amount: r2c(f.fineAmount) });
+  const fee = r2c((f?.totalAmount || 0) + (f?.fineAmount || 0));
+  const discount = r2c(f?.discountAmount || 0);
+  const net = r2c(Math.max(0, fee - discount));
+  const pb = r2c(Math.max(0, paidBefore || 0));
+  const pn = r2c(paidNow || 0);
+  const balance = r2c(Math.max(0, net - pb - pn));
+  return { month, heads, fee, discount, net, paidBefore: pb, paidNow: pn, balance, status: balance <= 0.009 ? "PAID" : "PARTIAL" };
+};
+
 export const collectAutoSplitPayment = async (data: {
   enrollmentId: string;
   amount: number;
@@ -1415,6 +1434,7 @@ export const collectAutoSplitPayment = async (data: {
     annualDiscount: allFees.reduce((t: number, f: any) => t + (f.discountAmount || 0), 0),
     totalPaidTillDate: allFees.reduce((t: number, f: any) => t + f.paidAmount, 0),
     annualBalance: allFees.reduce((t: number, f: any) => t + f.balanceAmount, 0),
+    monthLines: rows.map((r: any) => receiptMonthLine(feesNow.find((x: any) => x.id === r.studentFeeId), r.alreadyPaid || 0, r.paidNow, r.month)),
   };
 
   return {
@@ -1537,6 +1557,15 @@ export const getCombinedReceipt = async (receiptNo: string, tenantId: string) =>
     };
   });
 
+  // Receipt ke upar wala hisaab (is receipt ke time tak). Manual fine paidAmount me judta hai, Payment me nahi.
+  const monthLines = mine.map((p: any, k: number) => {
+    const f = p.studentFee;
+    const onFee = allPays.filter((x: any) => x.studentFeeId === f.id);
+    const upToNow = onFee.filter((x: any) => new Date(x.createdAt).getTime() <= new Date(p.createdAt).getTime()).reduce((s2: number, x: any) => s2 + x.amount, 0);
+    const outside = Math.max(0, r2c((f.paidAmount || 0) - onFee.reduce((s2: number, x: any) => s2 + x.amount, 0)));
+    return receiptMonthLine(f, r2c(upToNow - p.amount) + outside, p.amount, rows[k].month);
+  });
+
   const full = rows.filter((r: any) => r.status === "PAID");
   const partial = rows.find((r: any) => r.status === "PARTIAL") || null;
   const parts: string[] = [];
@@ -1568,6 +1597,7 @@ export const getCombinedReceipt = async (receiptNo: string, tenantId: string) =>
     feeItems: rows.flatMap((r: any) => r.lines),
     feePeriod: parts.join(" | "),
     allocation: rows,
+    monthLines,
     balance: partial ? partial.balanceAfter : 0,
     // Annual figures are as of TODAY (current balance), not as of the payment date
     annualFee: enrollmentFees.reduce((s2: number, f: any) => s2 + f.totalAmount, 0),

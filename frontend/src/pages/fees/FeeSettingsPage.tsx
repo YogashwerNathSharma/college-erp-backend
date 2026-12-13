@@ -4,6 +4,7 @@ import { API_BASE_URL } from "../../config/api";
 import axios from "axios";
 import { getFullUrl } from "../../utils/url";
 import toast from "react-hot-toast";
+import { printDocument } from "../../utils/print";
 
 const API = `${API_BASE_URL}/api`;
 
@@ -21,6 +22,7 @@ interface FeeSettings {
     showSchoolLogo: boolean;
     showStudentPhoto: boolean;
     receiptNote: string;
+    receiptDesign: "classic" | "modern";
   };
   paymentModes: Record<string, boolean>;
 }
@@ -39,6 +41,7 @@ const DEFAULT_SETTINGS: FeeSettings = {
     showSchoolLogo: true,
     showStudentPhoto: false,
     receiptNote: "This is a computer generated receipt.",
+    receiptDesign: "classic",
   },
   paymentModes: {
     CASH: true,
@@ -104,6 +107,24 @@ const FeeSettingsPage: React.FC = () => {
       ...prev,
       general: { ...prev.general, [key]: value },
     }));
+  };
+
+  // Sample receipt — chuna hua design dekhne ke liye (kuch save nahi hota)
+  const previewReceipt = (design: "classic" | "modern") => {
+    printDocument("fee_receipt", {
+      _design: design,
+      receiptNo: "RCP/2026/00063", paymentDate: new Date().toISOString(),
+      studentName: "VARSHA", admissionNo: "656", fatherName: "NARENDRA KUMAR",
+      className: "VIII", section: "A", rollNumber: "38", session: "2026-27", method: "CASH",
+      amount: 2350, feePeriod: "July 2026 to September 2026 (Full)",
+      feeItems: [{ name: "July 2026 - Tuition Fee", amount: 950 }, { name: "August 2026 - Tuition Fee", amount: 950 }, { name: "September 2026 - Tuition Fee", amount: 450 }],
+      monthLines: [
+        { month: "July 2026", heads: [{ name: "Tuition Fee", amount: 950 }], fee: 950, discount: 0, net: 950, paidBefore: 500, paidNow: 450, balance: 0, status: "PAID" },
+        { month: "August 2026", heads: [{ name: "Tuition Fee", amount: 950 }], fee: 950, discount: 0, net: 950, paidBefore: 0, paidNow: 950, balance: 0, status: "PAID" },
+        { month: "September 2026", heads: [{ name: "Tuition Fee", amount: 950 }], fee: 950, discount: 0, net: 950, paidBefore: 0, paidNow: 950, balance: 0, status: "PAID" },
+      ],
+      annualFee: 11400, annualDiscount: 300, totalPaidTillDate: 5400, annualBalance: 5700,
+    });
   };
 
   const updateReceipt = (key: string, value: any) => {
@@ -234,6 +255,31 @@ const FeeSettingsPage: React.FC = () => {
           {/* Receipt Settings */}
           {activeTab === "receipt" && (
             <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Receipt Design</label>
+                <p className="text-xs text-gray-400 mb-2">Choose which design prints for every fee receipt. Click "Save Settings" after changing.</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+                  {([
+                    { key: "classic", title: "Classic", desc: "Simple black & white receipt (current design)" },
+                    { key: "modern", title: "Modern Design", desc: "Coloured receipt with student photo, QR code & thank-you note" },
+                  ] as const).map((d) => {
+                    const on = (settings.receipt.receiptDesign || "classic") === d.key;
+                    return (
+                      <div key={d.key} onClick={() => updateReceipt("receiptDesign", d.key)} className={`cursor-pointer rounded-lg border-2 p-3 transition-colors ${on ? "border-primary-600 bg-primary-50" : "border-gray-200 hover:border-gray-300"}`}>
+                        <div className="flex items-center justify-between">
+                          <p className="text-sm font-bold text-gray-800">{d.title}</p>
+                          <span className={`w-4 h-4 rounded-full border-2 ${on ? "border-primary-600 bg-primary-600" : "border-gray-300"}`}></span>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-1">{d.desc}</p>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); previewReceipt(d.key); }} className="mt-2 px-3 py-1 text-xs font-medium rounded border border-gray-300 text-gray-700 hover:bg-white">
+                          Preview
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Receipt Prefix</label>
                 <input type="text" value={settings.receipt.receiptPrefix} onChange={(e) => updateReceipt("receiptPrefix", e.target.value)} className="w-full max-w-xs border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500" placeholder="e.g. RCP" />

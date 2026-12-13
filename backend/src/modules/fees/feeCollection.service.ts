@@ -1390,7 +1390,7 @@ export const collectAutoSplitPayment = async (data: {
     prisma.enrollment.findFirst({
       where: { id: enrollmentId, tenantId },
       include: {
-        student: { select: { firstName: true, lastName: true, admissionNo: true, fatherName: true, rollNumber: true } },
+        student: { select: { firstName: true, lastName: true, admissionNo: true, fatherName: true, rollNumber: true, photoUrl: true } },
         class: { select: { name: true } },
         section: { select: { name: true } },
         academicYear: { select: { name: true } },
@@ -1423,6 +1423,7 @@ export const collectAutoSplitPayment = async (data: {
     admissionNo: enr?.student?.admissionNo || "",
     fatherName: enr?.student?.fatherName || "",
     rollNumber: (enr as any)?.student?.rollNumber || (enr as any)?.rollNumber || "",
+    photoUrl: (enr as any)?.student?.photoUrl || "",
     className: enr?.class?.name || "",
     section: enr?.section?.name || "",
     session: (enr as any)?.academicYear?.name || "",
@@ -1511,7 +1512,7 @@ export const getCombinedReceipt = async (receiptNo: string, tenantId: string) =>
           feeStructure: { include: { academicYear: { select: { startDate: true } } } },
           enrollment: {
             include: {
-              student: { select: { firstName: true, lastName: true, admissionNo: true, fatherName: true, rollNumber: true } },
+              student: { select: { firstName: true, lastName: true, admissionNo: true, fatherName: true, rollNumber: true, photoUrl: true } },
               class: { select: { name: true } },
               section: { select: { name: true } },
               academicYear: { select: { name: true } },
@@ -1590,6 +1591,7 @@ export const getCombinedReceipt = async (receiptNo: string, tenantId: string) =>
     admissionNo: enr?.student?.admissionNo || "",
     fatherName: enr?.student?.fatherName || "",
     rollNumber: enr?.student?.rollNumber || "",
+    photoUrl: (enr as any)?.student?.photoUrl || "",
     className: enr?.class?.name || "",
     section: enr?.section?.name || "",
     session: enr?.academicYear?.name || "",

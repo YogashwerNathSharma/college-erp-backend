@@ -69,6 +69,13 @@ const FeeReceiptsPage: React.FC = () => {
   const [expandedDates, setExpandedDates] = useState<Set<string>>(new Set());
 
   // ─── Fetch classes on mount ──────────────────────────────────
+  // Receipt design (Classic / Modern) — Fee Settings se, print ke liye cache
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    axios.get(`${API}/fees/settings`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => { if (r.data?.data) localStorage.setItem("feeSettings", JSON.stringify(r.data.data)); }).catch(() => {});
+  }, []);
+
   useEffect(() => {
     const fetchClasses = async () => {
       try {
@@ -273,6 +280,7 @@ const FeeReceiptsPage: React.FC = () => {
         annualBalance: d.annualBalance,
         feePeriod: d.feePeriod,
         monthLines: d.monthLines,
+        photoUrl: d.photoUrl,
       }, win);
     } catch (e: any) {
       if (fallback) { printSingle(fallback, win); return; }

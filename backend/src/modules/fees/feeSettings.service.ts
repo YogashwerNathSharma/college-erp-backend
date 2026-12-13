@@ -16,6 +16,7 @@ const DEFAULT_SETTINGS = {
     showSchoolLogo: true,
     showStudentPhoto: false,
     receiptNote: "This is a computer generated receipt.",
+    receiptDesign: "classic", // "classic" | "modern"
   },
   paymentModes: {
     CASH: true,
@@ -41,9 +42,15 @@ export const getFeeSettings = async (tenantId: string) => {
 
     if (!tenant) throw new Error("Tenant not found");
 
-    // For now, we return defaults (in production, store in a FeeSettings collection or tenant metadata)
-    // Check if there's a stored setting (you can add a FeeSettings model later)
-    return { ...DEFAULT_SETTINGS };
+    // Saved settings (system_settings: module "fees", key "settings")
+    const row = await prisma.systemSetting.findFirst({ where: { tenantId, module: "fees", key: "settings" }, select: { value: true } });
+    let saved: any = {};
+    try { saved = row?.value ? JSON.parse(row.value) : {}; } catch { saved = {}; }
+    return {
+      general: { ...DEFAULT_SETTINGS.general, ...(saved.general || {}) },
+      receipt: { ...DEFAULT_SETTINGS.receipt, ...(saved.receipt || {}) },
+      paymentModes: { ...DEFAULT_SETTINGS.paymentModes, ...(saved.paymentModes || {}) },
+    };
   } catch (error) {
     return { ...DEFAULT_SETTINGS };
   }
@@ -61,8 +68,17 @@ export const updateFeeSettings = async (tenantId: string, settings: any) => {
     paymentModes: { ...DEFAULT_SETTINGS.paymentModes, ...(settings.paymentModes || {}) },
   };
 
-  // In production: Save to DB
-  // await prisma.feeSettings.upsert({ where: { tenantId }, create: { tenantId, ...merged }, update: merged });
+  if (!["classic", "modern"].includes(merged.receipt.receiptDesign)) merged.receipt.receiptDesign = "classic";
+
+  // Save to DB (system_settings) — har computer par same design / settings
+  if (tenantId) {
+    const value = JSON.stringify(merged);
+    await prisma.systemSetting.upsert({
+      where: { tenantId_module_key: { tenantId, module: "fees", key: "settings" } },
+      create: { tenantId, module: "fees", key: "settings", value, type: "JSON", description: "Fee module settings (receipt design etc.)" },
+      update: { value, type: "JSON" },
+    });
+  }
 
   console.log(`[FEE SETTINGS] Updated for tenant ${tenantId}:`, JSON.stringify(merged).substring(0, 100));
 

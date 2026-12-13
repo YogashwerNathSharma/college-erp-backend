@@ -2494,6 +2494,10 @@ const FeeCollectionPage: React.FC = () => {
   const [autoPreview, setAutoPreview] = useState<any>(null);
   const [autoPreviewErr, setAutoPreviewErr] = useState("");
   const [autoSaving, setAutoSaving] = useState(false);
+  // Receipt design (Classic / Modern) — Fee Settings se, print ke liye cache
+  useEffect(() => {
+    axios.get(`${API}/fees/settings`).then((r) => { if (r.data?.data) localStorage.setItem("feeSettings", JSON.stringify(r.data.data)); }).catch(() => {});
+  }, []);
   useEffect(() => {
     if (!autoPay || !student?.enrollmentId) return;
     const amt = parseFloat(autoPay.amount) || 0;
@@ -2550,7 +2554,7 @@ const FeeCollectionPage: React.FC = () => {
         installmentNet: d.amount, balance: d.balance,
         annualFee: d.annualFee, annualDiscount: d.annualDiscount,
         totalPaidTillDate: d.totalPaidTillDate, annualBalance: d.annualBalance,
-        feePeriod: d.feePeriod, monthLines: d.monthLines,
+        feePeriod: d.feePeriod, monthLines: d.monthLines, photoUrl: d.photoUrl,
       }, win);
       return true;
     } catch (e: any) {
@@ -3115,7 +3119,7 @@ const FeeCollectionPage: React.FC = () => {
           installmentNet: rc.amount, balance: rc.balance,
           annualFee: rc.annualFee, annualDiscount: rc.annualDiscount,
           totalPaidTillDate: rc.totalPaidTillDate, annualBalance: rc.annualBalance,
-          feePeriod: rc.feePeriod, monthLines: rc.monthLines,
+          feePeriod: rc.feePeriod, monthLines: rc.monthLines, photoUrl: rc.photoUrl,
         }, win);
       } else {
         await printCombinedReceipt(d.receiptNo, win);

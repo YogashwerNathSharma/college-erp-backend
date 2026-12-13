@@ -237,6 +237,162 @@ const feeReceiptTemplate = (data: any): string => {
 };
 
 // ═══════════════════════════════════════════════════════════════
+// RECEIPT DESIGN — "classic" (purana) ya "modern" — Fee Settings > Receipt se
+// ═══════════════════════════════════════════════════════════════
+export type ReceiptDesign = "classic" | "modern";
+export const getReceiptDesign = (): ReceiptDesign => {
+  try {
+    const s = JSON.parse(localStorage.getItem("feeSettings") || "{}");
+    return s?.receipt?.receiptDesign === "modern" ? "modern" : "classic";
+  } catch { return "classic"; }
+};
+const pickReceiptTemplate = (data: any) =>
+  ((data?._design as ReceiptDesign) || getReceiptDesign()) === "modern" ? modernReceiptTemplate(data) : feeReceiptTemplate(data);
+
+// ═══════════════════════════════════════════════════════════════
+// TEMPLATE: FEE RECEIPT — MODERN DESIGN (Dual Copy — Student + School)
+// Same numbers as classic: Fee -> Discount -> Net Payable -> Previously Paid -> Paid Now -> Balance
+// ═══════════════════════════════════════════════════════════════
+const modernReceiptTemplate = (data: any): string => {
+  const school = getSchoolInfo();
+  const esc = (s: any) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" } as any)[c]);
+  const fm = (n: any) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("en-IN");
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const API_BASE = (import.meta as any).env?.VITE_API_URL || (window.location.hostname !== 'localhost' ? 'https://college-erp-backend-91zi.onrender.com' : '');
+  const resolveUrl = (u: string) => !u ? "" : u.startsWith("http") || u.startsWith("data:") ? u : u.startsWith("/") ? `${API_BASE}${u}` : `${API_BASE}/uploads/${u}`;
+
+  // ── Numbers (monthLines from server; warna purane receipt data se) ──
+  const ml: any[] = Array.isArray(data.monthLines) ? data.monthLines : [];
+  let lines: { name: string; amount: number }[];
+  let fee = 0, disc = 0, net = 0, prev = 0, now = 0, bal = 0, monthText = "";
+  if (ml.length) {
+    lines = ml.flatMap((m) => (m.heads || []).map((h: any) => ({ name: `${m.month} – ${h.name}`, amount: Number(h.amount) || 0 })));
+    const s = (k: string) => r2(ml.reduce((a, m) => a + (Number(m[k]) || 0), 0));
+    fee = s("fee"); disc = s("discount"); net = s("net"); prev = s("paidBefore"); now = s("paidNow"); bal = s("balance");
+    monthText = ml.map((m) => esc(m.month)).join(" &nbsp;|&nbsp; ");
+  } else {
+    lines = (data.feeItems?.length ? data.feeItems : [{ name: data.feeHead || "Fee", amount: data.amount || 0 }])
+      .map((i: any) => ({ name: i.name || "Fee", amount: Number(i.amount) || 0 }));
+    fee = r2(lines.reduce((a, l) => a + l.amount, 0));
+    disc = Number(data.discountAmount) || 0;
+    net = Number(data.installmentNet) || r2(fee - disc);
+    now = Number(data.amount) || 0;
+    bal = data.balance ?? Math.max(0, r2(net - now));
+    monthText = esc(data.feePeriod || getFeePeriod(data.installmentNo || 1, data.dueDate, data.session));
+  }
+  const multi = ml.length > 1;
+  const span = multi ? "These Months" : "This Month";
+  const full = bal <= 0.009;
+  const annualFee = data.annualFee || data.totalDue || 0;
+  const annualDiscount = data.annualDiscount || 0;
+  const totalPaidTillDate = data.totalPaidTillDate || now;
+  const annualBalance = data.annualBalance ?? (annualFee - totalPaidTillDate);
+  const payDate = data.paymentDate ? new Date(data.paymentDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+  const session = data.session || (() => { const d = new Date(); const y = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; return y + "-" + String(y + 1).slice(2); })();
+
+  // ── Colours ──
+  const NAVY = "#0b3a82", LB = "#e8f1fd", LAV = "#ecebfb", LG = "#eaf7e6", ORG = "#fde7c2";
+  const qrText = `${school.name}\nReceipt: ${data.receiptNo || ""}\nStudent: ${data.studentName || ""} (${data.admissionNo || ""})\nPaid: Rs ${fm(now)}\nDate: ${payDate}`;
+  const qr = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&margin=0&data=${encodeURIComponent(qrText)}`;
+  const photo = resolveUrl(data.photoUrl || "");
+  const initials = String(data.studentName || "S").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  const check = (sz: number, bg = "#16a34a") => `<span style="display:inline-flex;align-items:center;justify-content:center;width:${sz}px;height:${sz}px;border-radius:50%;background:${bg};color:#fff;font-weight:bold;font-size:${Math.round(sz * 0.62)}px;vertical-align:middle;">✓</span>`;
+  const td = (v: string, st = "") => `<td style="padding:3px 6px;border-bottom:1px solid #d7deea;${st}">${v}</td>`;
+
+  let sn = 0;
+  const lineRows = lines.map((l) => `<tr>${td(String(++sn), "text-align:center;border-right:1px solid #d7deea;")}${td(esc(l.name), "border-right:1px solid #d7deea;")}${td(fm(l.amount), "text-align:right;")}</tr>`).join("");
+  const sumRow = (no: string, label: string, amt: string, bg: string, color = "#111", bold = false) =>
+    `<tr style="background:${bg};">${td(no, "text-align:center;border-right:1px solid #d7deea;")}${td(label, `border-right:1px solid #d7deea;color:${color};${bold ? "font-weight:bold;" : ""}`)}${td(amt, `text-align:right;color:${color};${bold ? "font-weight:bold;font-size:12px;" : ""}`)}</tr>`;
+  const calcRows =
+    sumRow("", `Total Fee (${span})`, fm(fee), LB, "#111", true)
+    + (disc > 0 ? sumRow(String(++sn), "(–) Discount / Concession", fm(disc), "#fff7e6", "#b45309") : "")
+    + sumRow(String(++sn), `Net Payable (${span})`, fm(net), LAV)
+    + (prev > 0 ? sumRow(String(++sn), "(–) Previously Paid", fm(prev), "#f6fbf4") : "")
+    + sumRow(String(++sn), "(+) Paid Amount (This Receipt)", fm(now), LG, "#15803d", true);
+
+  const copy = (copyType: string) => `
+  <div style="width:49%;box-sizing:border-box;border:1.5px solid #9db8e6;border-radius:10px;padding:8px;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+    <!-- Header -->
+    <div style="display:flex;align-items:center;gap:8px;">
+      ${school.logoUrl ? `<img src="${school.logoUrl}" style="width:58px;height:58px;object-fit:contain;" />` : `<div style="width:58px;height:58px;border-radius:50%;background:${NAVY};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:bold;">LOGO</div>`}
+      <div style="flex:1;text-align:center;">
+        <div style="font-size:21px;font-weight:900;color:${NAVY};letter-spacing:.5px;line-height:1.1;">${esc(school.name)}</div>
+        <div style="font-size:9.5px;margin-top:2px;">${esc(school.address)}</div>
+        <div style="font-size:9.5px;margin-top:2px;">${school.phone ? `&#9742; ${esc(school.phone)}` : ""}${school.phone && school.email ? " &nbsp;|&nbsp; " : ""}${school.email ? `&#9993; ${esc(school.email)}` : ""}</div>
+      </div>
+      <img src="${qr}" style="width:56px;height:56px;" onerror="this.style.display='none'" />
+    </div>
+    <div style="background:${NAVY};color:#fff;text-align:center;border-radius:6px;padding:4px;margin:6px 0;font-size:13px;font-weight:bold;">FEE RECEIPT <span style="font-weight:normal;">(${copyType})</span></div>
+    <div style="text-align:center;font-size:9.5px;color:#334155;margin:-2px 0 4px;">Session : ${esc(session)}</div>
+
+    <!-- Student info -->
+    <div style="display:flex;gap:6px;background:${LB};border:1px solid #bcd0f0;border-radius:8px;padding:5px;">
+      <div style="width:64px;height:76px;border-radius:6px;overflow:hidden;border:1px solid #9db8e6;background:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+        ${photo ? `<img src="${photo}" style="width:100%;height:100%;object-fit:cover;" onerror="this.outerHTML='<span style=&quot;font-size:22px;font-weight:bold;color:${NAVY};&quot;>${esc(initials)}</span>'" />` : `<span style="font-size:22px;font-weight:bold;color:${NAVY};">${esc(initials)}</span>`}
+      </div>
+      <table style="flex:1;border-collapse:collapse;font-size:10.5px;">
+        <tr><td style="color:#1e3a8a;width:62px;">Receipt No.</td><td>: ${esc(data.receiptNo || "—")}</td><td style="text-align:right;white-space:nowrap;"><span style="color:#1e3a8a;">Date</span> : ${payDate}</td></tr>
+        <tr><td style="color:#1e3a8a;">Student</td><td>: <strong>${esc(data.studentName || "—")}</strong></td><td style="text-align:right;white-space:nowrap;color:#1e3a8a;">Adm. No. : ${esc(data.admissionNo || "—")}</td></tr>
+        <tr><td style="color:#1e3a8a;">Father</td><td colspan="2">: ${esc(data.fatherName || "—")}</td></tr>
+        <tr><td style="color:#1e3a8a;">Class</td><td colspan="2">: <strong>${esc(data.className || "—")} ${esc(data.section || "")}</strong> &nbsp;&nbsp; Roll : ${esc(data.rollNumber || "—")}</td></tr>
+        <tr><td style="color:#1e3a8a;">Mode</td><td colspan="2">: ${esc(data.method || "CASH")}${data.reference ? ` (Ref: ${esc(data.reference)})` : ""}</td></tr>
+      </table>
+    </div>
+    <div style="text-align:center;margin:5px 0;background:${LB};border:1px solid #bcd0f0;border-radius:14px;padding:3px 6px;font-size:10.5px;">
+      <strong>Month :</strong> ${monthText}
+      ${full
+        ? `<span style="margin-left:5px;background:#16a34a;color:#fff;border-radius:10px;padding:1px 8px;font-weight:bold;">(FULL PAID)</span>`
+        : `<span style="margin-left:5px;background:#f59e0b;color:#fff;border-radius:10px;padding:1px 8px;font-weight:bold;">(PARTIAL – Balance ${fm(bal)})</span>`}
+    </div>
+
+    <!-- Fee table -->
+    <table style="width:100%;border-collapse:collapse;border:1px solid #9db8e6;border-radius:6px;overflow:hidden;font-size:10.5px;">
+      <thead><tr style="background:${NAVY};color:#fff;">
+        <th style="padding:4px;width:34px;">S.No.</th><th style="padding:4px;text-align:left;">Particulars</th><th style="padding:4px;text-align:right;">Amount (Rs.)</th>
+      </tr></thead>
+      <tbody>${lineRows}${calcRows}</tbody>
+    </table>
+    <div style="margin-top:-1px;border:1px solid #9db8e6;border-top:none;background:${full ? LG : ORG};text-align:center;padding:5px;font-size:12.5px;font-weight:bold;color:${full ? "#15803d" : "#b45309"};border-radius:0 0 6px 6px;">
+      ${full ? check(18) : check(18, "#f59e0b").replace("✓", "!")} &nbsp;Balance (${span}) : ${fm(bal)}
+    </div>
+    ${multi ? `<div style="font-size:9px;color:#334155;margin-top:3px;">${ml.map((m) => `${esc(m.month)}: ${m.status === "PAID" ? "Full Paid" : `Paid ${fm((m.paidBefore || 0) + (m.paidNow || 0))} of ${fm(m.net)}, Balance ${fm(m.balance)}`}`).join(" &nbsp;|&nbsp; ")}</div>` : ""}
+
+    <!-- Annual (same figures as classic) -->
+    <table style="width:100%;border-collapse:collapse;border:1px solid #9db8e6;margin-top:6px;font-size:10.5px;">
+      <tr><td style="background:${NAVY};color:#fff;padding:4px 6px;font-weight:bold;">&#128197; Annual Fee (Full Year)</td><td style="background:${LB};padding:4px 6px;text-align:right;font-weight:bold;font-size:12px;width:34%;">${fm(annualFee)}</td></tr>
+      <tr><td style="padding:3px 6px 3px 24px;border-bottom:1px solid #d7deea;">Total Discount</td><td style="padding:3px 6px;text-align:right;color:#15803d;font-weight:bold;border-bottom:1px solid #d7deea;">${fm(annualDiscount)}</td></tr>
+      <tr><td style="padding:3px 6px 3px 24px;border-bottom:1px solid #d7deea;">Total Paid Till Date</td><td style="padding:3px 6px;text-align:right;border-bottom:1px solid #d7deea;">${fm(totalPaidTillDate)}</td></tr>
+      <tr style="background:${ORG};"><td style="padding:4px 6px 4px 24px;color:#c2410c;font-weight:bold;font-size:12px;">Annual Balance Remaining</td><td style="padding:4px 6px;text-align:right;color:#c2410c;font-weight:bold;font-size:12px;">${annualBalance > 0 ? fm(annualBalance) : "0"}</td></tr>
+    </table>
+    <div style="margin-top:5px;background:${LB};border:1px solid #bcd0f0;border-radius:6px;padding:3px 6px;font-size:10px;">
+      <span style="display:inline-flex;width:14px;height:14px;border-radius:50%;background:${NAVY};color:#fff;align-items:center;justify-content:center;font-size:9px;font-weight:bold;">i</span>
+      <strong style="color:${NAVY};">In Words</strong> : ${numberToWords(now).replace(" only.", " Only.")}
+    </div>
+
+    <!-- Footer -->
+    <div style="display:flex;align-items:center;margin-top:8px;">
+      <div style="flex:1;display:flex;align-items:center;gap:6px;justify-content:center;border-right:1px solid #9db8e6;">
+        ${check(24)}
+        <div style="text-align:center;">
+          <div style="font-family:'Brush Script MT','Segoe Script','Lucida Handwriting',cursive;font-size:18px;color:${NAVY};font-weight:bold;">Thank you for your Payment!</div>
+          <div style="font-size:9px;font-style:italic;color:#334155;">Together for a Better Tomorrow...</div>
+        </div>
+      </div>
+      <div style="width:32%;text-align:center;padding-top:18px;">
+        <div style="border-top:1px solid #111;margin:0 12px;padding-top:2px;font-size:10px;">Authorized Sign.</div>
+      </div>
+    </div>
+  </div>`;
+
+  return `
+    <div style="display:flex;gap:2%;width:100%;">
+      ${copy("Student Copy")}
+      ${copy("School Copy")}
+    </div>
+  `;
+};
+
+// ═══════════════════════════════════════════════════════════════
 // MAIN PRINT FUNCTION — SINGLE ENTRY POINT
 // ═══════════════════════════════════════════════════════════════
 export const printDocument = (type: PrintDocumentType, data: any, targetWindow?: Window | null) => {
@@ -247,7 +403,7 @@ export const printDocument = (type: PrintDocumentType, data: any, targetWindow?:
 
   switch (type) {
     case "fee_receipt":
-      bodyHTML = feeReceiptTemplate(data);
+      bodyHTML = pickReceiptTemplate(data);
       break;
     // Future templates will be added here:
     // case "report_card": bodyHTML = reportCardTemplate(data); break;
@@ -295,7 +451,7 @@ export const printMultipleReceipts = (items: any[]) => {
   // Group items in pairs: [0,1], [2,3], [4,5]...
   let pages = "";
   for (let i = 0; i < items.length; i++) {
-    pages += `<div style="margin-bottom: 10px;">${feeReceiptTemplate(items[i])}</div>`;
+    pages += `<div style="margin-bottom: 10px;page-break-inside:avoid;">${pickReceiptTemplate(items[i])}</div>`;
     // After every 2nd receipt, add page break
     if ((i + 1) % 2 === 0 && i < items.length - 1) {
       pages += '<div style="page-break-after: always;"></div>';

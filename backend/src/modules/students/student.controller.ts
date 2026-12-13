@@ -89,8 +89,15 @@ export const getAllStudentsHandler = async (req: any, res: any) => {
       return res.json({ success: true, data: { students: result.students, total: result.total, page: result.page, totalPages: result.totalPages } });
     }
 
+    // Admission Approval page sends ?admissionStatus=pending|verified|approved|rejected (+ search / dateFrom / dateTo)
+    const ADM: Record<string, string[]> = { pending: ["pending"], verified: ["verified"], approved: ["active"], rejected: ["rejected"] };
+    const adm = String(req.query.admissionStatus || "").toLowerCase();
+    const extra = ADM[adm]
+      ? { statuses: ADM[adm], search: req.query.search as string, dateFrom: req.query.dateFrom as string, dateTo: req.query.dateTo as string }
+      : undefined;
+
     // Use simple service with academic year filtering
-    const result = await getStudentsSimple(req.tenantId, parseInt(limit) || 50, parseInt(page) || 1, academicYearId, classId, sectionId);
+    const result = await getStudentsSimple(req.tenantId, parseInt(limit) || 50, parseInt(page) || 1, academicYearId, classId, sectionId, undefined, extra);
     
     console.log("✅ Students found:", result.total);
     res.json({ success: true, data: { students: result.students, total: result.total, page: result.page, totalPages: result.totalPages } });

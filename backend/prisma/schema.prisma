@@ -1853,6 +1853,10 @@ model Teacher {
   documents     TeacherDocument[]
   invigilatorAssignments InvigilatorAssignment[]
 
+  // Deactivated teacher: hidden from lists, subjects / class-teacher / timetable freed, login blocked
+  isActive      Boolean   @default(true)
+  deactivatedAt DateTime?
+
   isDeleted Boolean   @default(false)
   deletedAt DateTime?
   createdAt DateTime  @default(now())

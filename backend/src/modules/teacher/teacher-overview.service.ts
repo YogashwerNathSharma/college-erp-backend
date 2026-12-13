@@ -4,9 +4,7 @@ import prisma from "../../utils/prisma";
 // TEACHER DASHBOARD (admin) — one call, everything the screen shows
 // GET /api/teacher/admin-overview
 //
-// Teachers are STAFF, not per-session: count every non-deleted teacher of the
-// tenant — exactly the same list "All Teachers" shows. (The old dashboard
-// filtered by academicYearId, so teachers added in an older session showed 0.)
+// Counts only ACTIVE teachers of the selected session — the same list "All Teachers" shows.
 //////////////////////////////////////////////////////
 
 const IST = 5.5 * 3600000;
@@ -17,7 +15,7 @@ const safe = async <T>(p: Promise<T> | undefined, fallback: T): Promise<T> => {
   try { return (await p) ?? fallback; } catch { return fallback; }
 };
 
-export const getTeacherAdminOverview = async (tenantId: string) => {
+export const getTeacherAdminOverview = async (tenantId: string, academicYearId?: string) => {
   const now = new Date();
   const nowI = new Date(now.getTime() + IST);
   // IST day + month boundaries (as real UTC instants)
@@ -29,7 +27,8 @@ export const getTeacherAdminOverview = async (tenantId: string) => {
   const year = nowI.getUTCFullYear();
 
   const teachers = await prisma.teacher.findMany({
-    where: { tenantId, isDeleted: false },
+    // Same list as "All Teachers": selected session + active only
+    where: { tenantId, isDeleted: false, ...(academicYearId ? { academicYearId } : {}), OR: [{ isActive: true }, { isActive: { isSet: false } }] } as any,
     select: {
       id: true, name: true, firstName: true, lastName: true, gender: true, dob: true, phone: true,
       email: true, photoUrl: true, employeeId: true, departmentId: true, designationId: true, createdAt: true,

@@ -5,7 +5,7 @@ import { useUrlFilters } from "../../hooks/useUrlFilters";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
-import { FiPlus, FiEdit2, FiTrash2, FiSearch, FiRefreshCw } from "react-icons/fi";
+import { FiPlus, FiEdit2, FiTrash2, FiSearch, FiRefreshCw, FiUserX, FiUserCheck } from "react-icons/fi";
 
 const API = `${API_BASE_URL}/api`;
 const PAGE_SIZE = 50;
@@ -28,6 +28,7 @@ interface Teacher {
   subjects: Subject[];
   classes: ClassItem[];
   createdAt: string;
+  isActive?: boolean;
 }
 
 interface Meta {
@@ -43,7 +44,8 @@ const Teachers = () => {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [loading, setLoading] = useState(false);
   // Filters live in the URL (audit 6.x) — refresh / Back keep them.
-  const [urlFilters, setUrlFilter] = useUrlFilters({ q: "", page: "1" });
+  const [urlFilters, setUrlFilter] = useUrlFilters({ q: "", page: "1", status: "active" });
+  const status = urlFilters.status || "active";
   const search = urlFilters.q;
   const setSearch = (v: string) => setUrlFilter("q", v);
   const page = Number(urlFilters.page);
@@ -57,7 +59,7 @@ const Teachers = () => {
     try {
       const res = await axios.get(`${API}/teacher`, {
         headers: { Authorization: `Bearer ${token}` },
-        params: { page, limit: PAGE_SIZE, search },
+        params: { page, limit: PAGE_SIZE, search, status },
       });
 
       if (res.data.success) {
@@ -73,7 +75,7 @@ const Teachers = () => {
 
   useEffect(() => {
     fetchTeachers();
-  }, [page]);
+  }, [page, status]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -125,6 +127,24 @@ const Teachers = () => {
     }
   };
 
+  // Deactivate: teacher leaves the list, subjects / class-teacher / timetable become free, login is blocked
+  const handleToggleActive = async (teacher: Teacher) => {
+    const makeActive = status === "inactive";
+    const msg = makeActive
+      ? `Activate ${teacher.name} again?\n\nLogin will work again. Subjects and class must be assigned again.`
+      : `Deactivate ${teacher.name}?\n\n• All subjects of this teacher will become FREE\n• If class teacher, that section will become FREE\n• Timetable periods will become FREE\n• Login will be blocked\n\nYou can then assign these to another teacher.`;
+    if (!confirm(msg)) return;
+    try {
+      const res = await axios.patch(`${API}/teacher/${teacher.id}/active`, { active: makeActive }, { headers: { Authorization: `Bearer ${token}` } });
+      const f = res.data?.data?.freed || {};
+      if (makeActive) toast.success(`${teacher.name} is active again`);
+      else toast.success(`${teacher.name} deactivated. Freed: ${f.subjects || 0} subject(s), ${f.classTeacherOf || 0} class-teacher section(s), ${f.periods || 0} period(s)`, { duration: 6000 });
+      fetchTeachers();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Could not change teacher status");
+    }
+  };
+
   const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to delete this teacher?")) return;
 
@@ -146,7 +166,17 @@ const Teachers = () => {
     <div className="p-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-        <h1 className="text-2xl font-bold text-gray-800">Teachers</h1>
+        <div className="flex items-center gap-3 flex-wrap">
+          <h1 className="text-2xl font-bold text-gray-800">Teachers</h1>
+          <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden text-sm font-semibold">
+            {[{ v: "active", l: "Active" }, { v: "inactive", l: "Deactivated" }].map((x) => (
+              <button key={x.v} onClick={() => { setUrlFilter("status", x.v); setPage(1); }}
+                className={`px-3 py-1.5 ${status === x.v ? (x.v === "active" ? "bg-green-600 text-white" : "bg-gray-700 text-white") : "bg-white text-gray-700 hover:bg-gray-50"}`}>
+                {x.l}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="flex items-center gap-2">
         <button
           onClick={handleMigrateEmails}
@@ -269,6 +299,13 @@ const Teachers = () => {
                         title="Edit"
                       >
                         <FiEdit2 size={16} />
+                      </button>
+                      <button
+                        onClick={() => handleToggleActive(teacher)}
+                        className={`p-2 rounded-lg transition ${status === "inactive" ? "text-green-600 hover:bg-green-50" : "text-amber-600 hover:bg-amber-50"}`}
+                        title={status === "inactive" ? "Activate again" : "Deactivate (free subjects & class)"}
+                      >
+                        {status === "inactive" ? <FiUserCheck size={16} /> : <FiUserX size={16} />}
                       </button>
                       <button
                         onClick={() => handleDelete(teacher.id)}

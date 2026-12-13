@@ -8,7 +8,8 @@ export const getStudentsSimple = async (
   academicYearId?: string,
   classId?: string,
   sectionId?: string,
-  scopedSectionIds?: string[]
+  scopedSectionIds?: string[],
+  extra?: { statuses?: string[]; search?: string; dateFrom?: string; dateTo?: string }
 ) => {
   try {
     const skip = (page - 1) * limit;
@@ -16,12 +17,29 @@ export const getStudentsSimple = async (
     const where: any = {
       tenantId,
       isDeleted: false,
-      status: { in: ["active", "pending", "verified"] },
+      status: { in: extra?.statuses?.length ? extra.statuses : ["active", "pending", "verified"] },
     };
+    if (extra?.search) {
+      const q = String(extra.search).trim();
+      where.OR = [
+        { firstName: { contains: q, mode: "insensitive" } },
+        { lastName: { contains: q, mode: "insensitive" } },
+        { admissionNo: { contains: q, mode: "insensitive" } },
+        { fatherName: { contains: q, mode: "insensitive" } },
+        { fatherPhone: { contains: q, mode: "insensitive" } },
+      ];
+    }
+    if (extra?.dateFrom || extra?.dateTo) {
+      where.admissionDate = {};
+      if (extra.dateFrom) where.admissionDate.gte = new Date(extra.dateFrom);
+      if (extra.dateTo) where.admissionDate.lte = new Date(new Date(extra.dateTo).getTime() + 86399999);
+    }
+    // Rejected students have inactive enrollments — do not hide them by enrollment status
+    const anyEnrollment = !!extra?.statuses?.some((x) => x === "rejected" || x === "inactive");
 
     // Build enrollment filter if any enrollment-related filter is provided
     const enrollmentFilter: any = {
-      status: { in: ["active", "pending", "verified"] },
+      ...(anyEnrollment ? {} : { status: { in: ["active", "pending", "verified"] } }),
       isDeleted: false,
     };
     let hasEnrollmentFilter = false;
@@ -74,7 +92,7 @@ export const getStudentsSimple = async (
         createdAt: true,
         enrollments: {
           where: {
-            status: { in: ["active", "pending", "verified"] },
+            ...(anyEnrollment ? {} : { status: { in: ["active", "pending", "verified"] } }),
             isDeleted: false,
             ...(academicYearId ? { academicYearId } : {}),
           },

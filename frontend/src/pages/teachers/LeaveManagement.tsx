@@ -61,7 +61,7 @@ const LeaveManagement = () => {
       const [leavesRes, statsRes, teacherRes, yearRes] = await Promise.all([
         axios.get(`${API}/teacher-leave`, { headers: { Authorization: `Bearer ${token}` } }),
         axios.get(`${API}/teacher-leave/stats`, { headers: { Authorization: `Bearer ${token}` } }),
-        axios.get(`${API}/teacher`, { headers: { Authorization: `Bearer ${token}` } }),
+        axios.get(`${API}/teacher?all=1`, { headers: { Authorization: `Bearer ${token}` } }),
         axios.get(`${API}/academic`, { headers: { Authorization: `Bearer ${token}` } }),
       ]);
 

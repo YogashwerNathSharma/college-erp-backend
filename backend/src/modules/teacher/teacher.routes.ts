@@ -1,5 +1,5 @@
 import express from "express";
-import { create, getAll, getById, update, partialUpdate, remove, upload, dashboard } from "./teacher.controller";
+import { create, getAll, getById, update, partialUpdate, remove, upload, dashboard, setActive } from "./teacher.controller";
 import { getTeacherAdminOverview } from "./teacher-overview.service";
 import { saveAssignments } from "./teacher.assignment.controller";
 import { uploadMyPhoto, getMyPhoto } from "./teacher.me.controller";
@@ -21,14 +21,16 @@ router.get("/dashboard", authMiddleware, resolveTenant, resolveAcademicYear, das
 // NEW admin Teacher Dashboard — one call for the whole screen (must be before /:id)
 // GET /api/teacher/admin-overview?fresh=1
 const teacherOverviewCache = new Map<string, { data: any; expiry: number }>();
-router.get("/admin-overview", authMiddleware, resolveTenant, async (req: any, res) => {
+router.get("/admin-overview", authMiddleware, resolveTenant, resolveAcademicYear, async (req: any, res) => {
   try {
     const tenantId = req.tenantId || req.user?.tenantId;
     if (!tenantId) return res.status(403).json({ success: false, message: "Tenant context is missing." });
-    const hit = teacherOverviewCache.get(tenantId);
+    const yearId = req.academicYearId || (req.query.academicYearId as string) || "";
+    const key = `${tenantId}|${yearId || "all"}`;
+    const hit = teacherOverviewCache.get(key);
     if (!req.query.fresh && hit && hit.expiry > Date.now()) return res.json({ success: true, data: hit.data, _cached: true });
-    const data = await getTeacherAdminOverview(tenantId);
-    teacherOverviewCache.set(tenantId, { data, expiry: Date.now() + 60000 });
+    const data = await getTeacherAdminOverview(tenantId, yearId || undefined);
+    teacherOverviewCache.set(key, { data, expiry: Date.now() + 60000 });
     return res.json({ success: true, data });
   } catch (err: any) {
     console.error("Teacher overview error:", err?.message);
@@ -123,5 +125,7 @@ router.patch(
 );
 
 router.delete("/:id", authMiddleware, teacherAdminRoles, resolveTenant, resolveAcademicYear, remove);
+// Deactivate / activate a teacher (frees subjects, class-teacher post, timetable on deactivate)
+router.patch("/:id/active", authMiddleware, teacherAdminRoles, resolveTenant, resolveAcademicYear, setActive);
 
 export default router;

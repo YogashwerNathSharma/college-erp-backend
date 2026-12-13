@@ -35,7 +35,7 @@ const TeacherAttendance = () => {
 
   const fetchTeachers = async () => {
     try {
-      const res = await axios.get(`${API}/teacher`, {
+      const res = await axios.get(`${API}/teacher?all=1`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.data.success) {

@@ -47,28 +47,46 @@ router.patch("/:id/status", allowRoles("ADMIN"), async (req: any, res: Response)
   }
 });
 
+// ── Admission approval helper ─────────────────────────────────────────────
+// Student has ONE status field. Admission flow: pending -> verified -> active (approved) | rejected.
+// "approved" is never stored — an approved student is simply "active".
+const ADMISSION_MAP: Record<string, string> = { pending: "pending", verified: "verified", approved: "active", active: "active", rejected: "rejected", inactive: "inactive" };
+const applyAdmissionStatus = async (tenantId: string, studentId: string, wanted: string, userId?: string, reason?: string | null) => {
+  const target = ADMISSION_MAP[String(wanted || "").toLowerCase()];
+  if (!target) throw new Error(`Invalid status. Must be one of: ${Object.keys(ADMISSION_MAP).join(", ")}`);
+  const student = await prisma.student.findFirst({ where: { id: studentId, tenantId, isDeleted: false }, select: { id: true, status: true } });
+  if (!student) throw new Error("Student not found");
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.student.update({
+      where: { id: student.id },
+      data: {
+        status: target,
+        ...(target === "verified" ? { verificationStatus: "verified" } : {}),
+        statusChangedAt: new Date(),
+        statusChangedBy: userId || null,
+        statusReason: reason || null,
+      },
+    });
+    // Keep enrollments in step, otherwise dashboards (which count ACTIVE enrollments) stay wrong
+    if (target === "active") {
+      await tx.enrollment.updateMany({ where: { studentId: student.id, tenantId, isDeleted: false, status: { in: ["pending", "verified"] } }, data: { status: "active" } });
+    } else if (target === "rejected" || target === "inactive") {
+      await tx.enrollment.updateMany({ where: { studentId: student.id, tenantId, isDeleted: false, status: { in: ["active", "pending", "verified"] } }, data: { status: "inactive" } });
+    }
+    await tx.studentHistory.create({
+      data: { studentId: student.id, tenantId, action: "STATUS_CHANGE", details: JSON.stringify({ fromStatus: student.status, toStatus: target, reason: reason || "Admission approval" }), performedBy: userId || "system" },
+    }).catch(() => {});
+    return updated;
+  });
+};
+
 // Admission status update (POST - used by Admission Approval page)
 router.post("/:id/status", allowRoles("ADMIN"), async (req: any, res: Response) => {
   try {
     const { admissionStatus, status, statusReason, reason } = req.body;
     const finalStatus = admissionStatus || status;
-    if (!finalStatus) {
-      return res.status(400).json({ success: false, message: "Status is required" });
-    }
-    const validStatuses = ["pending", "verified", "approved", "rejected", "active", "inactive"];
-    if (!validStatuses.includes(finalStatus)) {
-      return res.status(400).json({ success: false, message: `Invalid status. Must be one of: ${validStatuses.join(", ")}` });
-    }
-    // Direct update without full status change service (simpler for admission flow)
-    const updated = await prisma.student.update({
-      where: { id: req.params.id },
-      data: {
-        status: finalStatus,
-        statusChangedAt: new Date(),
-        statusChangedBy: req.user?.userId,
-        statusReason: statusReason || reason || null,
-      },
-    });
+    if (!finalStatus) return res.status(400).json({ success: false, message: "Status is required" });
+    const updated = await applyAdmissionStatus(req.tenantId, req.params.id, finalStatus, req.user?.userId, statusReason || reason);
     res.json({ success: true, data: updated });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });
@@ -147,7 +165,17 @@ router.post("/merge", allowRoles("ADMIN"), async (req: any, res: Response) => {
 // Bulk status change
 router.post("/bulk-status", allowRoles("ADMIN"), async (req: any, res: Response) => {
   try {
-    const { studentIds, status, reason } = req.body;
+    const { studentIds, status, reason, admissionStatus } = req.body;
+    // Admission Approval page: { studentIds, admissionStatus: "approved" } — no reason needed
+    if (admissionStatus) {
+      if (!Array.isArray(studentIds) || !studentIds.length) return res.status(400).json({ success: false, message: "Select at least one student" });
+      let success = 0; const errors: Array<{ id: string; error: string }> = [];
+      for (const id of studentIds) {
+        try { await applyAdmissionStatus(req.tenantId, String(id), admissionStatus, req.user?.userId, reason); success++; }
+        catch (e: any) { errors.push({ id: String(id), error: e?.message || "failed" }); }
+      }
+      return res.json({ success: true, data: { success, failed: errors.length, errors } });
+    }
     if (!studentIds?.length || !status || !reason) {
       return res.status(400).json({ success: false, message: "studentIds, status, and reason are required" });
     }

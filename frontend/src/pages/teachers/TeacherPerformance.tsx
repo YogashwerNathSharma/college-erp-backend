@@ -42,7 +42,7 @@ const TeacherPerformance = () => {
   const fetchOptions = async () => {
     try {
       const [teacherRes, yearRes] = await Promise.all([
-        axios.get(`${API}/teacher`, { headers: { Authorization: `Bearer ${token}` } }),
+        axios.get(`${API}/teacher?all=1`, { headers: { Authorization: `Bearer ${token}` } }),
         axios.get(`${API}/academic`, { headers: { Authorization: `Bearer ${token}` } }),
       ]);
       if (teacherRes.data.success) setTeachers(teacherRes.data.data?.data || []);

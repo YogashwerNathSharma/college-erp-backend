@@ -16,7 +16,8 @@ export const changeStatus = async (
   input: StatusChangeInput,
   userId: string
 ): Promise<any> => {
-  const { newStatus, reason, effectiveDate } = input;
+  const { reason, effectiveDate } = input;
+  const newStatus = (input.newStatus || input.status) as any;
 
   // Get current student
   const student = await prisma.student.findFirst({

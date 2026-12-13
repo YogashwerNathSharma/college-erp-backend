@@ -86,9 +86,16 @@ export const createTeacher = async (data: any, tenantId: string) => {
 };
 
 export const getTeachers = async (query: any, tenantId: string) => {
-  const { skip, limit, page } = getPagination(query), search = query.search?.trim() || "";
+  // ?all=1 → full list for dropdowns (Assign Subject, Leave, Salary, Timetable...). Default page size is only 10.
+  const wantAll = ["1", "true", "yes"].includes(String(query.all || "").toLowerCase());
+  const { skip, limit, page } = wantAll ? { skip: 0, limit: 2000, page: 1 } : getPagination(query), search = query.search?.trim() || "";
   const whereClause: any = { tenantId, isDeleted: false };
+  // Only teachers of the selected session
   if (query.academicYearId) whereClause.academicYearId = query.academicYearId;
+  // ?status=active (default) | inactive | all — old records have no isActive field = active
+  const st = String(query.status || "active").toLowerCase();
+  if (st === "inactive") whereClause.isActive = false;
+  else if (st !== "all") whereClause.AND = [ACTIVE_TEACHER];
   if (search) whereClause.OR = [
     { name: { contains: search, mode: "insensitive" } }, { firstName: { contains: search, mode: "insensitive" } },
     { lastName: { contains: search, mode: "insensitive" } }, { email: { contains: search, mode: "insensitive" } },
@@ -172,12 +179,41 @@ export const updateTeacher = async (id: string, data: any, tenantId: string) => 
   });
 };
 
+// Old teacher records were saved before isActive existed — treat "not set" as active
+export const ACTIVE_TEACHER: any = { OR: [{ isActive: true }, { isActive: { isSet: false } }] };
+
+// Free everything a teacher holds so another teacher can be assigned:
+// subjects, class/section links, class-teacher post, timetable periods.
+const freeTeacherWork = async (tx: any, id: string, tenantId: string) => {
+  const now = new Date();
+  const [subjects, classes, classTeacherOf, periods, slots] = await Promise.all([
+    tx.teacherSubject.updateMany({ where: { teacherId: id, isDeleted: false }, data: { isDeleted: true, deletedAt: now } }),
+    tx.teacherClass.updateMany({ where: { teacherId: id, isDeleted: false }, data: { isDeleted: true, deletedAt: now } }),
+    tx.section.updateMany({ where: { tenantId, classTeacherId: id }, data: { classTeacherId: null } }),
+    tx.timetable.updateMany({ where: { tenantId, teacherId: id, isDeleted: false }, data: { isDeleted: true, deletedAt: now } }),
+    tx.timetableSlot.updateMany({ where: { tenantId, teacherId: id }, data: { teacherId: null } }),
+  ]);
+  return { subjects: subjects.count, classes: classes.count, classTeacherOf: classTeacherOf.count, periods: periods.count + slots.count };
+};
+
+export const setTeacherActive = async (id: string, tenantId: string, active: boolean) => {
+  const existing = await prisma.teacher.findFirst({ where: { id, tenantId, isDeleted: false }, select: { id: true, email: true, isActive: true } });
+  if (!existing) throw new Error("Teacher not found");
+  return prisma.$transaction(async (tx: any) => {
+    await tx.teacher.update({ where: { id }, data: { isActive: active, deactivatedAt: active ? null : new Date() } });
+    // Block / allow this teacher's login
+    if (existing.email) await tx.user.updateMany({ where: { tenantId, email: existing.email }, data: { isActive: active } });
+    const freed = active ? { subjects: 0, classes: 0, classTeacherOf: 0, periods: 0 } : await freeTeacherWork(tx, id, tenantId);
+    return { id, isActive: active, freed };
+  });
+};
+
 export const deleteTeacher = async (id: string, tenantId: string, academicYearId?: string) => {
   const existing = await prisma.teacher.findFirst({ where: { id, tenantId, isDeleted: false, ...(academicYearId ? { academicYearId } : {}) } });
   if (!existing) throw new Error("Teacher not found");
   await prisma.$transaction(async tx => {
     await tx.teacher.update({ where: { id }, data: { isDeleted: true, deletedAt: new Date() } });
-    await tx.teacherSubject.updateMany({ where: { teacherId: id, isDeleted: false }, data: { isDeleted: true, deletedAt: new Date() } });
-    await tx.teacherClass.updateMany({ where: { teacherId: id, isDeleted: false }, data: { isDeleted: true, deletedAt: new Date() } });
+    await freeTeacherWork(tx, id, tenantId);
+    if (existing.email) await tx.user.updateMany({ where: { tenantId, email: existing.email }, data: { isActive: false } });
   });
 };

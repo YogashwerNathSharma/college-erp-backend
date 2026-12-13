@@ -294,6 +294,8 @@ app.use("/api/students", moduleGate("students"), studentDashboardRoutes);
 app.use("/api/students", moduleGate("students"), studentSearchRoutes);
 app.use("/api/students", moduleGate("students"), studentCommunicationRoutes);
 app.use("/api/students", moduleGate("students"), studentOperationsRoutes);
+// Many pages call /api/students/operations/... (BulkAdmission, Transfer, Siblings, Audit log, Vaccination, Duplicates)
+app.use("/api/students/operations", moduleGate("students"), studentOperationsRoutes);
 app.use("/api/students", moduleGate("students"), studentReportsRoutes);
 app.use("/api/students", moduleGate("students"), studentRoutes);
 

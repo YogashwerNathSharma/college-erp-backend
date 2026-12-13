@@ -290,3 +290,18 @@ export const dashboard = async (req: any, res: any) => {
     return res.status(500).json({ success: false, message: err.message });
   }
 };
+
+// PATCH /api/teacher/:id/active  { active: false }  -> deactivate + free subjects / class teacher / timetable
+export const setActive = async (req: any, res: Response) => {
+  try {
+    const tenantId = req.user?.tenantId || req.tenantId;
+    if (!tenantId) return res.status(401).json({ success: false, message: "Unauthorized" });
+    const active = req.body?.active === true || req.body?.active === "true";
+    const { setTeacherActive } = require("./teacher.service");
+    const data = await setTeacherActive(req.params.id, tenantId, active);
+    try { const { invalidateCache } = require("../../utils/cache"); await invalidateCache(`teacher:dashboard:${tenantId}:${req.academicYearId || "all"}`); } catch {}
+    return res.json({ success: true, data });
+  } catch (e: any) {
+    return res.status(400).json({ success: false, message: e.message });
+  }
+};

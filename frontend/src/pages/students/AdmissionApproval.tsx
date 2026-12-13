@@ -139,7 +139,8 @@ export default function AdmissionApproval() {
       // Map backend 'status' field to frontend 'admissionStatus'
       const studentsList = (data.students || []).map((s: any) => ({
         ...s,
-        admissionStatus: s.admissionStatus || s.status || "pending",
+        // DB stores approved students as "active"
+        admissionStatus: s.status === "active" ? "approved" : (s.status || "pending"),
       }));
       setStudents(studentsList);
       setTotalPages(data.totalPages || 1);
@@ -170,7 +171,7 @@ export default function AdmissionApproval() {
     setProcessing(studentId);
     try {
       await axios.post(
-        `${API_BASE_URL}/api/students/operations/${studentId}/status`,
+        `${API_BASE_URL}/api/students/${studentId}/status`,
         { admissionStatus: "approved", status: "active" },
         authHeaders()
       );
@@ -191,7 +192,7 @@ export default function AdmissionApproval() {
     setProcessing(rejectDialog.studentId);
     try {
       await axios.post(
-        `${API_BASE_URL}/api/students/operations/${rejectDialog.studentId}/status`,
+        `${API_BASE_URL}/api/students/${rejectDialog.studentId}/status`,
         { admissionStatus: "rejected", statusReason: rejectDialog.reason, status: "inactive" },
         authHeaders()
       );
@@ -209,7 +210,7 @@ export default function AdmissionApproval() {
     setProcessing(studentId);
     try {
       await axios.post(
-        `${API_BASE_URL}/api/students/operations/${studentId}/status`,
+        `${API_BASE_URL}/api/students/${studentId}/status`,
         { admissionStatus: "verified" },
         authHeaders()
       );
@@ -227,12 +228,14 @@ export default function AdmissionApproval() {
     setBulkApproveConfirm(false);
     setProcessing("bulk");
     try {
-      await axios.post(
-        `${API_BASE_URL}/api/students/operations/bulk-status`,
+      const bulkRes = await axios.post(
+        `${API_BASE_URL}/api/students/bulk-status`,
         { studentIds: Array.from(selectedIds), admissionStatus: "approved", status: "active" },
         authHeaders()
       );
-      toast.success(`${selectedIds.size} admissions approved!`);
+      const r = bulkRes?.data?.data || {};
+      if (r.failed) toast.error(`${r.success || 0} approved, ${r.failed} failed: ${r.errors?.[0]?.error || ""}`);
+      else toast.success(`${r.success ?? selectedIds.size} admissions approved!`);
       setSelectedIds(new Set());
       fetchStudents();
     } catch (err: any) {

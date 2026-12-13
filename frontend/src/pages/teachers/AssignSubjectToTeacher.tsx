@@ -25,7 +25,7 @@ const AssignSubjectToTeacher = () => {
 
   const fetchYearsAndTeachers = async () => {
     try {
-      const [teacherRes, yearRes] = await Promise.all([axios.get(`${API}/teacher`, auth()), axios.get(`${API}/academic`, auth())]);
+      const [teacherRes, yearRes] = await Promise.all([axios.get(`${API}/teacher?all=1`, auth()), axios.get(`${API}/academic`, auth())]);
       const years = unwrap(yearRes.data); setAcademicYears(years);
       const current = years.find((y:any)=>y.isCurrent) || years.find((y:any)=>y.isActive) || years[0];
       if (!selectedYear && current?.id) setSelectedYear(current.id);
@@ -39,7 +39,7 @@ const AssignSubjectToTeacher = () => {
       const cfg = { ...auth(yearId), params:{ academicYearId:yearId } };
       const [classRes, subjectRes] = await Promise.all([axios.get(`${API}/class`,cfg), axios.get(`${API}/subject`,cfg)]);
       setClasses(unwrap(classRes.data)); setSubjects(unwrap(subjectRes.data));
-      const teacherRes = await axios.get(`${API}/teacher`, auth(yearId));
+      const teacherRes = await axios.get(`${API}/teacher?all=1`, auth(yearId));
       setTeachers(unwrap(teacherRes.data));
     } catch(err){ console.error(err); setClasses([]); setSubjects([]); toast.error("Failed to load classes or subjects for selected year"); }
   };

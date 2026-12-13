@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { getFullUrl } from "../../utils/url";
 import { getMenuIndex } from "../../utils/menuIndex";
+import { useAcademicYear } from "../../context/AcademicYearContext";
 
 //////////////////////////////////////////////////////
 // TEACHER DASHBOARD — same look as Student / Today Dashboard
@@ -124,6 +125,7 @@ function Avatar({ name, photoUrl, t = "blue" }: { name: string; photoUrl?: strin
 
 export default function TeacherDashboard() {
   const navigate = useNavigate();
+  const { selectedAcademicYearId } = useAcademicYear() as any;
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -139,7 +141,7 @@ export default function TeacherDashboard() {
     if (!silent) setLoading(true);
     try {
       const res = await axios.get(getFullUrl("/api/teacher/admin-overview"), {
-        params: fresh ? { fresh: 1 } : {},
+        params: { ...(selectedAcademicYearId ? { academicYearId: selectedAcademicYearId } : {}), ...(fresh ? { fresh: 1 } : {}) },
         headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
         timeout: 30000,
       });
@@ -154,8 +156,8 @@ export default function TeacherDashboard() {
     } finally {
       if (id === reqId.current) setLoading(false);
     }
-  }, []);
-  useEffect(() => { load(); }, [load]);
+  }, [selectedAcademicYearId]);
+  useEffect(() => { setData(null); load(); }, [load]);
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === "visible") load(true); };
     document.addEventListener("visibilitychange", onVisible);

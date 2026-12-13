@@ -228,8 +228,8 @@ const FeeReceiptsPage: React.FC = () => {
     return m;
   }, [receipts]);
   const isSplit = (r: ReceiptRecord) => /-\d+$/.test(r.receiptNo) || (splitCount[baseNo(r.receiptNo)] || 0) > 1;
-  // Ek payment kai mahino/installments me split hoti hai (RCP/..00040, -2, -3) — woh EK receipt hai.
-  // Dashboard bhi aise hi ginta hai, isliye count yahan bhi same.
+  // One payment can be split into several months/installments (RCP/..00040, -2, -3) — it is ONE receipt.
+  // The dashboard counts it the same way, so the count matches here.
   const receiptCount = useMemo(() => new Set(filteredReceipts.map((r) => baseNo(r.receiptNo))).size, [filteredReceipts]);
   const entryNote = filteredReceipts.length > receiptCount ? ` (${filteredReceipts.length} entries)` : "";
 
@@ -449,7 +449,7 @@ const FeeReceiptsPage: React.FC = () => {
         <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-center">
           <p className="text-xs text-slate-500">Total Receipts</p>
           <p className="text-lg sm:text-xl font-bold text-indigo-600">{receiptCount}</p>
-          {entryNote && <p className="text-[11px] text-slate-400" title="Ek payment kai installments me split hui hai">{filteredReceipts.length} entries</p>}
+          {entryNote && <p className="text-[11px] text-slate-400" title="One payment split into several installments">{filteredReceipts.length} entries</p>}
         </div>
         <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-center">
           <p className="text-xs text-slate-500">Total Collection</p>

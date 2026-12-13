@@ -1739,9 +1739,8 @@ export const getDefaulters = async (
  * so it shows the cumulative month status at the time of this report.
  */
 export const getDailyCollection = async (tenantId: string, date: string) => {
-  // Day = IST midnight → midnight (same as Today Dashboard). Server runs in UTC,
-  // so setHours() made the "day" start at 5:30 AM IST and early-morning receipts
-  // showed under the previous date.
+  // Day = IST midnight to midnight (same as the Today Dashboard). The server runs in UTC,
+  // so setHours() made the day start at 5:30 AM IST and early-morning receipts fell on the previous date.
   const IST_MS = 5.5 * 3600000;
   const ymd = /^\d{4}-\d{2}-\d{2}$/.test(String(date || "")) ? String(date) : new Date(Date.now() + IST_MS).toISOString().slice(0, 10);
   const [yy, mm, dd] = ymd.split("-").map(Number);

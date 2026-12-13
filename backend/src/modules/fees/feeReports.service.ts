@@ -49,7 +49,7 @@ export const getDailyCollection = async (
   tenantId: string,
   options: { date?: string; fromDate?: string; toDate?: string; academicYearId?: string }
 ) => {
-  // IST day (midnight → midnight), same as Today Dashboard / receipts page
+  // IST day (midnight to midnight), same as the Today Dashboard / receipts page
   const IST_MS = 5.5 * 3600000;
   const targetDate = options.date || new Date(Date.now() + IST_MS).toISOString().split("T")[0];
   const [yy, mm, dd] = targetDate.split("-").map(Number);

@@ -20,7 +20,6 @@
 // ═══ TYPES ═══
 export type PrintDocumentType = 
   | "fee_receipt" 
-  | "fee_card"
   | "report_card" 
   | "transfer_certificate" 
   | "character_certificate"
@@ -66,7 +65,6 @@ const PAGE_SIZES: Record<string, { width: string; height: string }> = {
 // ═══ DEFAULT CONFIGS PER DOCUMENT TYPE ═══
 const DEFAULT_CONFIGS: Record<PrintDocumentType, PrintConfig> = {
   fee_receipt: { pageSize: "A4", orientation: "portrait", copies: 2, margins: { top: 10, right: 10, bottom: 10, left: 10 } },
-  fee_card: { pageSize: "A4", orientation: "portrait", copies: 1, margins: { top: 8, right: 8, bottom: 8, left: 8 } },
   report_card: { pageSize: "A4", orientation: "portrait", copies: 1, margins: { top: 15, right: 15, bottom: 15, left: 15 } },
   transfer_certificate: { pageSize: "A4", orientation: "portrait", copies: 1, margins: { top: 20, right: 20, bottom: 20, left: 20 } },
   character_certificate: { pageSize: "A4", orientation: "portrait", copies: 1, margins: { top: 20, right: 20, bottom: 20, left: 20 } },
@@ -210,206 +208,6 @@ const feeReceiptTemplate = (data: any): string => {
 };
 
 // ═══════════════════════════════════════════════════════════════
-// SHARED HELPERS (detailed receipt + fee card)
-// ═══════════════════════════════════════════════════════════════
-const fmtAmt = (n: any) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("en-IN");
-const escHtml = (s: any) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" } as any)[c]);
-const currentSession = () => { const now = new Date(); const y = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1; return y + "-" + String(y + 1).slice(2); };
-const fmtDate = (d: any) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—");
-const schoolHead = (title: string) => {
-  const school = getSchoolInfo();
-  return `
-    <div style="text-align:center;border-bottom:1px solid #000;padding-bottom:5px;margin-bottom:5px;">
-      ${school.logoUrl ? `<img src="${school.logoUrl}" style="width:40px;height:40px;float:left;" />` : ""}
-      <h2 style="margin:0;font-size:15px;letter-spacing:1px;">${escHtml(school.name)}</h2>
-      <p style="margin:0;font-size:9px;">${escHtml(school.address)}</p>
-      <p style="margin:0;font-size:9px;">${escHtml(school.phone)}${school.email ? " | " + escHtml(school.email) : ""}</p>
-    </div>
-    <div style="text-align:center;background:#000;color:#fff;padding:2px;font-size:10px;margin-bottom:5px;-webkit-print-color-adjust:exact;print-color-adjust:exact;">${title}</div>`;
-};
-const cell = (v: any, style = "") => `<td style="border:1px solid #000;padding:2px 3px;font-size:10px;${style}">${v}</td>`;
-const hcell = (v: any, style = "") => `<th style="border:1px solid #000;padding:2px 3px;font-size:10px;background:#f0f0f0;${style}">${v}</th>`;
-const RT = "text-align:right;";
-
-// ═══════════════════════════════════════════════════════════════
-// TEMPLATE: PAYMENT RECEIPT — DETAILED (month-wise)
-// Is payment me kis mahine ka, kis head (Tuition/Transport/...) ka kitna jama hua,
-// kitne me se partial hua aur us mahine ka kitna baki bacha. Discount bhi dikhta hai.
-// Used when data.months[] is present (combined-receipt / collect-auto se aata hai)
-// ═══════════════════════════════════════════════════════════════
-const detailedReceiptTemplate = (data: any): string => {
-  const months: any[] = Array.isArray(data.months) ? data.months : [];
-  const paidNow = Number(data.amount ?? months.reduce((s, m) => s + (m.paidNow || 0), 0)) || 0;
-  const monthsNet = months.reduce((s, m) => s + (m.netAmount || 0), 0);
-  const monthsDisc = months.reduce((s, m) => s + (m.discountAmount || 0), 0);
-  const monthsDue = months.reduce((s, m) => s + (m.balanceAfter || 0), 0);
-  const annualFee = data.annualFee || 0;
-  const annualDiscount = data.annualDiscount || 0;
-  const totalPaidTillDate = data.totalPaidTillDate || paidNow;
-  const annualBalance = data.annualBalance ?? Math.max(0, annualFee - annualDiscount - totalPaidTillDate);
-
-  const monthRows = months.map((m: any, mi: number) => {
-    const paidTotal = (m.paidBefore || 0) + (m.paidNow || 0);
-    const status = m.status === "PAID"
-      ? `<span style="color:green;font-weight:bold;">FULL PAID</span>`
-      : `<span style="color:#b45309;font-weight:bold;">PARTIAL</span> — ${fmtAmt(m.netAmount)} me se ${fmtAmt(paidTotal)} jama, <span style="color:red;font-weight:bold;">${fmtAmt(m.balanceAfter)} baki</span>`;
-    const disc = (m.discountNames || []).length ? ` <span style="color:#92400e;">(Discount: ${escHtml(m.discountNames.join(", "))})</span>` : "";
-    const heads = (m.heads || []).map((h: any) => {
-      const partial = h.due > 0.009 && (h.paidBefore + h.paidNow) > 0.009;
-      const tone = h.due > 0.009 ? (partial ? "background:#fff7ed;" : "") : "";
-      return `<tr style="${tone}">
-        ${cell("&nbsp;&nbsp;" + escHtml(h.name) + (partial ? ' <em style="color:#b45309;">(Partial)</em>' : ""))}
-        ${cell(fmtAmt(h.amount), RT)}
-        ${cell(h.concession > 0 ? "- " + fmtAmt(h.concession) : "—", RT + "color:#92400e;")}
-        ${cell(fmtAmt(h.payable), RT)}
-        ${cell(h.paidBefore > 0 ? fmtAmt(h.paidBefore) : "—", RT)}
-        ${cell(h.paidNow > 0 ? `<strong>${fmtAmt(h.paidNow)}</strong>` : "—", RT + "color:green;")}
-        ${cell(h.due > 0 ? `<strong>${fmtAmt(h.due)}</strong>` : "0", RT + (h.due > 0 ? "color:red;" : ""))}
-      </tr>`;
-    }).join("");
-    return `
-      <tr style="background:#eef2ff;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
-        <td colspan="7" style="border:1px solid #000;padding:3px;font-size:10px;"><strong>${mi + 1}. ${escHtml(m.month)}</strong>${disc} &nbsp;|&nbsp; ${status}</td>
-      </tr>
-      ${heads}
-      <tr style="background:#f8fafc;font-weight:bold;">
-        ${cell(escHtml(m.month) + " Total")}
-        ${cell(fmtAmt((m.totalAmount || 0) + (m.fineAmount || 0)), RT)}
-        ${cell(m.discountAmount > 0 ? "- " + fmtAmt(m.discountAmount) : "—", RT + "color:#92400e;")}
-        ${cell(fmtAmt(m.netAmount), RT)}
-        ${cell(m.paidBefore > 0 ? fmtAmt(m.paidBefore) : "—", RT)}
-        ${cell(fmtAmt(m.paidNow), RT + "color:green;")}
-        ${cell(fmtAmt(m.balanceAfter), RT + (m.balanceAfter > 0 ? "color:red;" : ""))}
-      </tr>`;
-  }).join("");
-
-  const copy = (copyType: string) => `
-    <div style="border:1px solid #000;padding:8px;font-family:'Courier New',monospace;page-break-inside:avoid;margin-bottom:6px;">
-      ${schoolHead(`FEE RECEIPT (${copyType})`)}
-      <div style="text-align:center;font-size:10px;margin-bottom:5px;">Session : ${escHtml(data.session || currentSession())}</div>
-      <table style="width:100%;font-size:10px;margin-bottom:5px;border-collapse:collapse;">
-        <tr><td><strong>Receipt No.</strong> ${escHtml(data.receiptNo || "—")}</td><td style="text-align:right;"><strong>Date.</strong> ${fmtDate(data.paymentDate)}</td></tr>
-        <tr><td><strong>Student.</strong> ${escHtml(data.studentName || "—")}</td><td style="text-align:right;"><strong>Adm.No.</strong> ${escHtml(data.admissionNo || "—")}</td></tr>
-        <tr><td><strong>Father.</strong> ${escHtml(data.fatherName || "—")}</td><td style="text-align:right;"><strong>Class.</strong> ${escHtml(data.className || "—")} ${escHtml(data.section || "")} &nbsp; <strong>Roll.</strong> ${escHtml(data.rollNumber || "—")}</td></tr>
-        <tr><td><strong>Mode.</strong> ${escHtml(data.method || "CASH")}${data.reference ? " (Ref: " + escHtml(data.reference) + ")" : ""}</td><td style="text-align:right;"><strong>Months.</strong> ${escHtml(data.feePeriod || months.map((m) => m.month).join(", "))}</td></tr>
-      </table>
-      <table style="width:100%;border-collapse:collapse;border:1px solid #000;margin-bottom:5px;">
-        <thead><tr>
-          ${hcell("Month / Particulars", "text-align:left;")}${hcell("Fee", RT)}${hcell("Discount", RT)}${hcell("Payable", RT)}${hcell("Pehle Jama", RT)}${hcell("Abhi Jama", RT)}${hcell("Baki", RT)}
-        </tr></thead>
-        <tbody>${monthRows}</tbody>
-      </table>
-      <table style="width:100%;border-collapse:collapse;border:1px solid #000;margin-bottom:5px;">
-        <tr style="background:#d4edda;">${cell("<strong>Is Receipt me Jama (Paid Now)</strong>", "color:green;")}${cell(`<strong>${fmtAmt(paidNow)}</strong>`, RT + "color:green;")}</tr>
-        <tr>${cell("In mahino ki Net Fee")}${cell(fmtAmt(monthsNet), RT)}</tr>
-        ${monthsDisc > 0 ? `<tr style="background:#fef3c7;">${cell("In mahino me Discount", "color:#92400e;")}${cell("- " + fmtAmt(monthsDisc), RT + "color:#92400e;")}</tr>` : ""}
-        <tr style="background:#fff3cd;">${cell("<strong>In mahino ka Baki</strong>", "color:#b45309;")}${cell(`<strong>${fmtAmt(monthsDue)}</strong>`, RT + "color:#b45309;")}</tr>
-        <tr style="background:#e8f4fd;">${cell("Annual Fee (Full Year)")}${cell(fmtAmt(annualFee), RT)}</tr>
-        ${annualDiscount > 0 ? `<tr style="background:#fef3c7;">${cell("Total Discount (Session)", "color:#92400e;")}${cell("- " + fmtAmt(annualDiscount), RT + "color:#92400e;")}</tr>` : ""}
-        <tr style="background:#e8f4fd;">${cell("Total Paid Till Date")}${cell(fmtAmt(totalPaidTillDate), RT)}</tr>
-        <tr style="background:#fff3cd;">${cell("<strong>Kul Baki (Session Balance)</strong>", "color:red;")}${cell(`<strong>${fmtAmt(Math.max(0, annualBalance))}</strong>`, RT + "color:red;")}</tr>
-      </table>
-      <p style="font-size:9px;margin-bottom:3px;"><strong>In Words:</strong> ${numberToWords(paidNow)}</p>
-      <div style="margin-top:12px;display:flex;justify-content:space-between;font-size:9px;">
-        <span style="border-top:1px solid #000;padding-top:3px;">Student/Guardian</span>
-        <span style="border-top:1px solid #000;padding-top:3px;">Authorised Sign.</span>
-      </div>
-    </div>`;
-
-  return `${copy("Student Copy")}<div style="border-top:1px dashed #666;margin:6px 0;"></div>${copy("School Copy")}`;
-};
-
-// ═══════════════════════════════════════════════════════════════
-// TEMPLATE: STUDENT FEE CARD — poore session ki EK receipt
-// Har mahine ki ek line: head-wise fee (Tuition, Transport ...), discount, fine,
-// net, jama, baki, status (partial ho to kitne me se kitna jama + kis head ka baki)
-// ═══════════════════════════════════════════════════════════════
-const feeCardTemplate = (data: any): string => {
-  const months: any[] = Array.isArray(data.months) ? data.months : [];
-  const allHeads: string[] = [];
-  months.forEach((m) => (m.heads || []).forEach((h: any) => { if (h.name !== "Late Fine" && !allHeads.includes(h.name)) allHeads.push(h.name); }));
-  // Bahut zyada heads ho to pehle 4 alag, baaki "Other" me
-  const shown = allHeads.length > 5 ? allHeads.slice(0, 4) : allHeads;
-  const hasOther = allHeads.length > shown.length;
-  const headAmt = (m: any, name: string) => (m.heads || []).filter((h: any) => h.name === name).reduce((s: number, h: any) => s + (h.amount || 0), 0);
-  const otherAmt = (m: any) => (m.heads || []).filter((h: any) => h.name !== "Late Fine" && !shown.includes(h.name)).reduce((s: number, h: any) => s + (h.amount || 0), 0);
-  const t = data.totals || {};
-
-  const rows = months.map((m: any, i: number) => {
-    const paid = (m.paidBefore || 0) + (m.paidNow || 0);
-    const dueHeads = (m.heads || []).filter((h: any) => h.due > 0.009);
-    let status = "";
-    if (m.status === "PAID") status = `<span style="color:green;font-weight:bold;">Paid</span>`;
-    else if (m.status === "PARTIAL") status = `<span style="color:#b45309;font-weight:bold;">Partial</span><br/><span style="font-size:9px;">${fmtAmt(m.netAmount)} me se ${fmtAmt(paid)} jama${dueHeads.length ? "<br/>Baki: " + dueHeads.map((h: any) => `${escHtml(h.name)} ${fmtAmt(h.due)}`).join(", ") : ""}</span>`;
-    else status = `<span style="color:red;font-weight:bold;">Due</span>`;
-    const tone = m.status === "PAID" ? "" : m.status === "PARTIAL" ? "background:#fff7ed;" : "";
-    return `<tr style="${tone}">
-      ${cell(i + 1)}
-      ${cell(escHtml(m.month) + ((m.discountNames || []).length ? `<br/><span style="font-size:8px;color:#92400e;">${escHtml(m.discountNames.join(", "))}</span>` : ""))}
-      ${shown.map((h) => cell(headAmt(m, h) ? fmtAmt(headAmt(m, h)) : "—", RT)).join("")}
-      ${hasOther ? cell(otherAmt(m) ? fmtAmt(otherAmt(m)) : "—", RT) : ""}
-      ${cell(m.discountAmount > 0 ? "- " + fmtAmt(m.discountAmount) : "—", RT + "color:#92400e;")}
-      ${cell(m.fineAmount > 0 ? fmtAmt(m.fineAmount) : "—", RT)}
-      ${cell(`<strong>${fmtAmt(m.netAmount)}</strong>`, RT)}
-      ${cell(paid > 0 ? fmtAmt(paid) : "—", RT + "color:green;")}
-      ${cell(m.balanceAfter > 0 ? `<strong>${fmtAmt(m.balanceAfter)}</strong>` : "0", RT + (m.balanceAfter > 0 ? "color:red;" : ""))}
-      ${cell(status)}
-    </tr>`;
-  }).join("");
-
-  const colTotal = (h: string) => months.reduce((s, m) => s + headAmt(m, h), 0);
-  const otherTotal = months.reduce((s, m) => s + otherAmt(m), 0);
-  const payments: any[] = Array.isArray(data.payments) ? data.payments : [];
-
-  return `
-    <div style="border:1px solid #000;padding:8px;font-family:'Courier New',monospace;">
-      ${schoolHead("STUDENT FEE CARD")}
-      <div style="text-align:center;font-size:10px;margin-bottom:5px;">Session : ${escHtml(data.session || currentSession())}</div>
-      <table style="width:100%;font-size:10px;margin-bottom:6px;border-collapse:collapse;">
-        <tr><td><strong>Student.</strong> ${escHtml(data.studentName || "—")}</td><td><strong>Adm.No.</strong> ${escHtml(data.admissionNo || "—")}</td><td style="text-align:right;"><strong>Date.</strong> ${fmtDate(data.generatedAt || new Date())}</td></tr>
-        <tr><td><strong>Father.</strong> ${escHtml(data.fatherName || "—")}</td><td><strong>Class.</strong> ${escHtml(data.className || "—")} ${escHtml(data.section || "")} &nbsp; <strong>Roll.</strong> ${escHtml(data.rollNumber || "—")}</td><td style="text-align:right;">${data.phone ? "<strong>Ph.</strong> " + escHtml(data.phone) : ""}</td></tr>
-      </table>
-      <table style="width:100%;border-collapse:collapse;border:1px solid #000;margin-bottom:6px;">
-        <thead><tr>
-          ${hcell("#")}${hcell("Month", "text-align:left;")}
-          ${shown.map((h) => hcell(escHtml(h), RT)).join("")}${hasOther ? hcell("Other", RT) : ""}
-          ${hcell("Discount", RT)}${hcell("Fine", RT)}${hcell("Net", RT)}${hcell("Paid", RT)}${hcell("Baki", RT)}${hcell("Status", "text-align:left;")}
-        </tr></thead>
-        <tbody>${rows}</tbody>
-        <tfoot><tr style="background:#f0f0f0;font-weight:bold;">
-          ${cell("")}${cell("TOTAL")}
-          ${shown.map((h) => cell(fmtAmt(colTotal(h)), RT)).join("")}${hasOther ? cell(fmtAmt(otherTotal), RT) : ""}
-          ${cell(t.discountAmount > 0 ? "- " + fmtAmt(t.discountAmount) : "—", RT + "color:#92400e;")}
-          ${cell(t.fineAmount > 0 ? fmtAmt(t.fineAmount) : "—", RT)}
-          ${cell(fmtAmt(t.netAmount), RT)}
-          ${cell(fmtAmt(t.paidAmount), RT + "color:green;")}
-          ${cell(fmtAmt(t.balanceAmount), RT + "color:red;")}
-          ${cell("")}
-        </tr></tfoot>
-      </table>
-      <div style="display:flex;gap:8px;align-items:flex-start;">
-        <table style="flex:1;border-collapse:collapse;border:1px solid #000;">
-          <thead><tr>${hcell("Receipt No", "text-align:left;")}${hcell("Date", "text-align:left;")}${hcell("Mode", "text-align:left;")}${hcell("Months", "text-align:left;")}${hcell("Amount", RT)}</tr></thead>
-          <tbody>${payments.length ? payments.map((p) => `<tr>${cell(escHtml(p.receiptNo))}${cell(fmtDate(p.paymentDate))}${cell(escHtml(p.method || ""))}${cell(escHtml((p.months || []).join(", ")))}${cell(fmtAmt(p.amount), RT)}</tr>`).join("") : `<tr>${cell("Abhi tak koi payment nahi", "text-align:center;")}${cell("")}${cell("")}${cell("")}${cell("")}</tr>`}</tbody>
-        </table>
-        <table style="width:42%;border-collapse:collapse;border:1px solid #000;">
-          <tr>${cell("Kul Fee (Session)")}${cell(fmtAmt(t.totalAmount), RT)}</tr>
-          ${t.discountAmount > 0 ? `<tr style="background:#fef3c7;">${cell("Kul Discount", "color:#92400e;")}${cell("- " + fmtAmt(t.discountAmount), RT + "color:#92400e;")}</tr>` : ""}
-          ${t.fineAmount > 0 ? `<tr>${cell("Fine")}${cell(fmtAmt(t.fineAmount), RT)}</tr>` : ""}
-          <tr style="background:#e8f4fd;">${cell("<strong>Net Payable</strong>")}${cell(`<strong>${fmtAmt(t.netAmount)}</strong>`, RT)}</tr>
-          <tr style="background:#d4edda;">${cell("<strong>Kul Jama</strong>", "color:green;")}${cell(`<strong>${fmtAmt(t.paidAmount)}</strong>`, RT + "color:green;")}</tr>
-          <tr style="background:#fff3cd;">${cell("<strong>Kul Baki</strong>", "color:red;")}${cell(`<strong>${fmtAmt(t.balanceAmount)}</strong>`, RT + "color:red;")}</tr>
-        </table>
-      </div>
-      <div style="margin-top:16px;display:flex;justify-content:space-between;font-size:9px;">
-        <span style="border-top:1px solid #000;padding-top:3px;">Student/Guardian</span>
-        <span style="border-top:1px solid #000;padding-top:3px;">Accountant</span>
-        <span style="border-top:1px solid #000;padding-top:3px;">Authorised Sign.</span>
-      </div>
-    </div>`;
-};
-
-// ═══════════════════════════════════════════════════════════════
 // MAIN PRINT FUNCTION — SINGLE ENTRY POINT
 // ═══════════════════════════════════════════════════════════════
 export const printDocument = (type: PrintDocumentType, data: any, targetWindow?: Window | null) => {
@@ -420,11 +218,7 @@ export const printDocument = (type: PrintDocumentType, data: any, targetWindow?:
 
   switch (type) {
     case "fee_receipt":
-      // Month-wise detail aaya ho to naya detailed receipt, warna purana wala (kuch nahi tootega)
-      bodyHTML = Array.isArray(data?.months) && data.months.length > 0 ? detailedReceiptTemplate(data) : feeReceiptTemplate(data);
-      break;
-    case "fee_card":
-      bodyHTML = feeCardTemplate(data);
+      bodyHTML = feeReceiptTemplate(data);
       break;
     // Future templates will be added here:
     // case "report_card": bodyHTML = reportCardTemplate(data); break;
@@ -453,7 +247,7 @@ export const printDocument = (type: PrintDocumentType, data: any, targetWindow?:
     </style>
   </head><body>
     <div class="no-print" style="text-align:center;padding:15px;background:#f8f9fa;margin-bottom:20px;">
-      <button onclick="window.print()" style="padding:10px 30px;font-size:16px;background:#4f46e5;color:#fff;border:none;border-radius:8px;cursor:pointer;">🖨️ ${type === "fee_card" ? "Print Fee Card" : "Print Receipt"}</button>
+      <button onclick="window.print()" style="padding:10px 30px;font-size:16px;background:#4f46e5;color:#fff;border:none;border-radius:8px;cursor:pointer;">🖨️ Print Receipt</button>
     </div>
     ${bodyHTML}
   </body></html>`);
@@ -463,27 +257,18 @@ export const printDocument = (type: PrintDocumentType, data: any, targetWindow?:
 // ═══════════════════════════════════════════════════════════════
 // PRINT MULTIPLE RECEIPTS — All in one window with page breaks
 // ═══════════════════════════════════════════════════════════════
-export const printMultipleReceipts = (items: any[], targetWindow?: Window | null) => {
+export const printMultipleReceipts = (items: any[]) => {
   const config = getPrintConfig("fee_receipt");
-  const printWindow = targetWindow && !targetWindow.closed ? targetWindow : window.open("", "_blank", "width=900,height=700");
-  if (printWindow && printWindow === targetWindow) printWindow.document.open();
+  const printWindow = window.open("", "_blank", "width=900,height=700");
   if (!printWindow) { alert("Please allow popups to print"); return; }
 
   // 2 receipts per A4 page — each receipt is a dual-copy (student+school) row
   // Group items in pairs: [0,1], [2,3], [4,5]...
   let pages = "";
-  let pair = 0;
   for (let i = 0; i < items.length; i++) {
-    if (Array.isArray(items[i]?.months) && items[i].months.length > 0) {
-      // Detailed (month-wise) receipt lamba hota hai — har receipt alag page par
-      pages += `<div style="${i < items.length - 1 ? "page-break-after: always;" : ""}">${detailedReceiptTemplate(items[i])}</div>`;
-      pair = 0;
-      continue;
-    }
     pages += `<div style="margin-bottom: 10px;">${feeReceiptTemplate(items[i])}</div>`;
-    pair++;
     // After every 2nd receipt, add page break
-    if (pair % 2 === 0 && i < items.length - 1) {
+    if ((i + 1) % 2 === 0 && i < items.length - 1) {
       pages += '<div style="page-break-after: always;"></div>';
     }
   }

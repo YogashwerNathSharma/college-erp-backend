@@ -2536,28 +2536,24 @@ const FeeCollectionPage: React.FC = () => {
   };
 
   // Reprint ONE combined receipt for an auto-split payment (e.g. Rs 5000 spread over months)
-  // Server receipt data -> print data (months[] = mahine-wise jama / baki, head wise)
-  const combinedToPrint = (d: any, rollNumber?: string) => ({
-    receiptNo: d.receiptNo, paymentDate: d.paymentDate,
-    studentName: d.studentName, admissionNo: d.admissionNo, fatherName: d.fatherName,
-    className: d.className, section: d.section, rollNumber: d.rollNumber || rollNumber, session: d.session,
-    feeHead: d.feeHead, feeItems: d.feeItems, amount: d.amount, method: d.method, reference: d.reference,
-    installmentNet: d.amount, balance: d.balance,
-    annualFee: d.annualFee, annualDiscount: d.annualDiscount,
-    totalPaidTillDate: d.totalPaidTillDate, annualBalance: d.annualBalance,
-    feePeriod: d.feePeriod, months: d.months || [],
-  });
-  // silent = true: error par window band / toast nahi (caller purani receipt dikha dega)
-  const printCombinedReceipt = async (receiptNo: string, win?: Window | null, silent = false): Promise<boolean> => {
+  const printCombinedReceipt = async (receiptNo: string, win?: Window | null) => {
     try {
       const res = await axios.get(`${API}/fees/collection/combined-receipt`, { params: { receiptNo } });
       const d = res.data?.data;
-      if (!d) { if (!silent) { win?.close(); toast.error("Receipt not found"); } return false; }
-      printDocument("fee_receipt", combinedToPrint(d, student?.rollNumber), win);
-      return true;
+      if (!d) { win?.close(); toast.error("Receipt not found"); return; }
+      printDocument("fee_receipt", {
+        receiptNo: d.receiptNo, paymentDate: d.paymentDate,
+        studentName: d.studentName, admissionNo: d.admissionNo, fatherName: d.fatherName,
+        className: d.className, section: d.section, rollNumber: d.rollNumber, session: d.session,
+        feeHead: d.feeHead, feeItems: d.feeItems, amount: d.amount, method: d.method,
+        installmentNet: d.amount, balance: d.balance,
+        annualFee: d.annualFee, annualDiscount: d.annualDiscount,
+        totalPaidTillDate: d.totalPaidTillDate, annualBalance: d.annualBalance,
+        feePeriod: d.feePeriod,
+      }, win);
     } catch (e: any) {
-      if (!silent) { win?.close(); toast.error(e?.response?.data?.error || "Could not load combined receipt"); }
-      return false;
+      win?.close();
+      toast.error(e?.response?.data?.error || "Could not load combined receipt");
     }
   };
   const isSplitReceipt = (p: any) =>
@@ -2570,10 +2566,6 @@ const FeeCollectionPage: React.FC = () => {
 
 
     if (!lastReceipt || !student) return;
-    // Pehle detailed receipt (mahine-wise fee, discount, jama, baki) — na mile to purani receipt
-    const win = window.open("", "_blank", "width=900,height=700");
-    win?.document.write("<p style='font-family:sans-serif;padding:24px'>Receipt load ho rahi hai...</p>");
-    if (lastReceipt.receiptNo && (await printCombinedReceipt(String(lastReceipt.receiptNo), win, true))) return;
 
 
 
@@ -2743,7 +2735,7 @@ const FeeCollectionPage: React.FC = () => {
 
 
 
-    }, win);
+    });
 
 
 
@@ -3109,7 +3101,16 @@ const FeeCollectionPage: React.FC = () => {
       setPayMode((m) => ({ ...m, reference: "" }));
       const rc = d.receipt;
       if (rc) {
-        printDocument("fee_receipt", combinedToPrint(rc, student.rollNumber), win);
+        printDocument("fee_receipt", {
+          receiptNo: rc.receiptNo, paymentDate: rc.paymentDate,
+          studentName: rc.studentName, admissionNo: rc.admissionNo, fatherName: rc.fatherName,
+          className: rc.className, section: rc.section, rollNumber: rc.rollNumber || student.rollNumber, session: rc.session,
+          feeHead: rc.feeHead, feeItems: rc.feeItems, amount: rc.amount, method: rc.method,
+          installmentNet: rc.amount, balance: rc.balance,
+          annualFee: rc.annualFee, annualDiscount: rc.annualDiscount,
+          totalPaidTillDate: rc.totalPaidTillDate, annualBalance: rc.annualBalance,
+          feePeriod: rc.feePeriod,
+        }, win);
       } else {
         await printCombinedReceipt(d.receiptNo, win);
       }
@@ -3157,34 +3158,6 @@ const FeeCollectionPage: React.FC = () => {
   const allPayments = fees
     .flatMap((f) => f.payments || [])
     .sort((a, b) => new Date(b.paymentDate).getTime() - new Date(a.paymentDate).getTime());
-
-  // Ek payment (auto-split) kai mahino me RCP/..00012, -2, -3 ban jati hai — history me EK hi receipt dikhe
-  const paymentGroups = (() => {
-    const m = new Map<string, { key: string; receiptNo: string; paymentDate: string; method: string; amount: number; parts: number; first: Payment }>();
-    for (const p of allPayments) {
-      const key = String(p.receiptNo || "").replace(/-\d+$/, "") || p.id;
-      const g = m.get(key);
-      if (g) { g.amount = Math.round((g.amount + (p.amount || 0)) * 100) / 100; g.parts += 1; }
-      else m.set(key, { key, receiptNo: key, paymentDate: p.paymentDate, method: p.method, amount: p.amount || 0, parts: 1, first: p });
-    }
-    return Array.from(m.values());
-  })();
-
-  // Poore session ka Fee Card — ek student ki EK receipt (har mahine ki ek line)
-  const printFeeCard = async () => {
-    if (!student?.enrollmentId) return;
-    const win = window.open("", "_blank", "width=1000,height=750");
-    win?.document.write("<p style='font-family:sans-serif;padding:24px'>Fee card load ho raha hai...</p>");
-    try {
-      const res = await axios.get(`${API}/fees/collection/fee-card`, { params: { enrollmentId: student.enrollmentId } });
-      const d = res.data?.data;
-      if (!d) { win?.close(); toast.error("Fee card nahi mila"); return; }
-      printDocument("fee_card", { ...d, rollNumber: d.rollNumber || student.rollNumber }, win);
-    } catch (e: any) {
-      win?.close();
-      toast.error(e?.response?.data?.error || "Fee card load nahi hua");
-    }
-  };
 
   const reprintPayment = (p: Payment) => {
     const parentFee = fees.find((f: any) => f.payments?.some((pay: any) => pay.id === p.id)) || fees[0];
@@ -3435,11 +3408,6 @@ const FeeCollectionPage: React.FC = () => {
                     </button>
                   )}
                   <button type="button" onClick={() => goTo(`/transport?tab=assignments&assignSr=${encodeURIComponent(student.admissionNo || "")}&back=1`)} title="Assign a bus/van route to this student — fee is added automatically" className="px-3 py-1 border border-amber-400 text-amber-700 dark:text-amber-300 text-xs rounded font-semibold hover:bg-amber-50 dark:hover:bg-amber-500/10">🚌 Transport</button>
-                  {fees.length > 0 && (
-                    <button type="button" onClick={printFeeCard} title="Poore session ki ek receipt — har mahine ka fee, discount, jama, baki" className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded">
-                      Fee Card
-                    </button>
-                  )}
                   <button type="button" onClick={closeStudent} className="px-3 py-1 border border-gray-300 dark:border-slate-600 text-xs rounded text-gray-700 dark:text-gray-200">
                     Close
                   </button>
@@ -3925,10 +3893,7 @@ const FeeCollectionPage: React.FC = () => {
               <div className={panelCls}>
                 <div className={panelHead}>
                   <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100">Payment History</h2>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-gray-500">{paymentGroups.length} receipts</span>
-                    <button type="button" onClick={printFeeCard} title="Poore session ki ek receipt" className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold">Fee Card</button>
-                  </div>
+                  <span className="text-[11px] text-gray-500">{allPayments.length} receipts</span>
                 </div>
                 <div className="max-h-[300px] overflow-auto">
                   <table className="w-full min-w-[480px] text-xs">
@@ -3943,18 +3908,18 @@ const FeeCollectionPage: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-slate-700 text-gray-900 dark:text-gray-100">
-                      {paymentGroups.map((g, idx) => (
-                        <tr key={g.key} className="hover:bg-gray-50 dark:hover:bg-slate-700/30">
+                      {allPayments.map((p, idx) => (
+                        <tr key={p.id} className="hover:bg-gray-50 dark:hover:bg-slate-700/30">
                           <td className="px-2 py-1.5 text-gray-500">{idx + 1}</td>
-                          <td className="px-2 py-1.5 font-semibold">
-                            {g.receiptNo}
-                            {g.parts > 1 && <span className="ml-1 text-[10px] font-normal text-gray-500">({g.parts} mahine)</span>}
-                          </td>
-                          <td className="px-2 py-1.5">{formatDate(g.paymentDate)}</td>
-                          <td className="px-2 py-1.5 text-right font-bold text-green-700 dark:text-green-400">{formatCurrency(g.amount)}</td>
-                          <td className="px-2 py-1.5">{g.method}</td>
+                          <td className="px-2 py-1.5 font-semibold">{p.receiptNo}</td>
+                          <td className="px-2 py-1.5">{formatDate(p.paymentDate)}</td>
+                          <td className="px-2 py-1.5 text-right font-bold text-green-700 dark:text-green-400">{formatCurrency(p.amount)}</td>
+                          <td className="px-2 py-1.5">{p.method}</td>
                           <td className="px-2 py-1.5 text-center whitespace-nowrap">
-                            <button onClick={() => reprintPayment(g.first)} title="Is payment ki receipt — kis mahine ka kitna jama, kitna baki" className="px-2 py-0.5 rounded border border-sky-300 text-sky-700 dark:text-sky-300 text-[10px] font-bold hover:bg-sky-50">Print</button>
+                            <button onClick={() => reprintPayment(p)} className="px-2 py-0.5 rounded border border-sky-300 text-sky-700 dark:text-sky-300 text-[10px] font-bold hover:bg-sky-50">Print</button>
+                            {isSplitReceipt(p) && (
+                              <button onClick={() => printCombinedReceipt(p.receiptNo)} title="Ek saath jama poori payment ki ek receipt" className="ml-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold">Poori Receipt</button>
+                            )}
                           </td>
                         </tr>
                       ))}

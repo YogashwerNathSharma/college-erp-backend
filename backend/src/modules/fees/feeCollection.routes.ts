@@ -9,7 +9,6 @@ import {
   collectPaymentController,
   collectAutoSplitPaymentController,
   getCombinedReceiptController,
-  getStudentFeeCardController,
   applyDiscountController,
   setItemConcessionController,
   setInstallmentTransportController,
@@ -40,7 +39,6 @@ router.get("/defaulters", getDefaultersController);
 router.get("/daily-collection", getDailyCollectionController);
 router.get("/all-payments", getAllPaymentsController);
 router.get("/combined-receipt", getCombinedReceiptController);
-router.get("/fee-card", getStudentFeeCardController);
 
 // GET dynamic routes
 router.get("/student/:enrollmentId", getStudentFeesController);

@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS = {
     showStudentPhoto: false,
     receiptNote: "This is a computer generated receipt.",
     receiptDesign: "classic", // "classic" | "modern"
+    receiptBgLevel: 40, // Modern receipt background: 0 (white) - 100 (full colour)
   },
   paymentModes: {
     CASH: true,
@@ -69,6 +70,8 @@ export const updateFeeSettings = async (tenantId: string, settings: any) => {
   };
 
   if (!["classic", "modern"].includes(merged.receipt.receiptDesign)) merged.receipt.receiptDesign = "classic";
+  const bg = Number(merged.receipt.receiptBgLevel);
+  merged.receipt.receiptBgLevel = Number.isFinite(bg) ? Math.min(100, Math.max(0, Math.round(bg))) : 40;
 
   // Save to DB (system_settings) — har computer par same design / settings
   if (tenantId) {

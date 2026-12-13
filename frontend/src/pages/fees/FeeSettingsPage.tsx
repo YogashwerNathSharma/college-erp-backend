@@ -23,6 +23,7 @@ interface FeeSettings {
     showStudentPhoto: boolean;
     receiptNote: string;
     receiptDesign: "classic" | "modern";
+    receiptBgLevel: number;
   };
   paymentModes: Record<string, boolean>;
 }
@@ -42,6 +43,7 @@ const DEFAULT_SETTINGS: FeeSettings = {
     showStudentPhoto: false,
     receiptNote: "This is a computer generated receipt.",
     receiptDesign: "classic",
+    receiptBgLevel: 40,
   },
   paymentModes: {
     CASH: true,
@@ -115,6 +117,7 @@ const FeeSettingsPage: React.FC = () => {
   const previewReceipt = (design: "classic" | "modern") => {
     printDocument("fee_receipt", {
       _design: design,
+      _bgLevel: settings.receipt.receiptBgLevel ?? 40,
       receiptNo: "RCP/2026/00063", paymentDate: new Date().toISOString(),
       studentName: "VARSHA", admissionNo: "656", fatherName: "NARENDRA KUMAR",
       className: "VIII", section: "A", rollNumber: "38", session: "2026-27", method: "CASH",
@@ -281,6 +284,26 @@ const FeeSettingsPage: React.FC = () => {
                   })}
                 </div>
               </div>
+
+              {(settings.receipt.receiptDesign || "classic") === "modern" && (
+                <div className="max-w-2xl p-3 bg-gray-50 rounded-lg border">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-sm font-medium text-gray-700">Background Colour (Modern Design)</label>
+                    <span className="text-sm font-bold text-primary-700">{settings.receipt.receiptBgLevel ?? 40}%</span>
+                  </div>
+                  <input type="range" min={0} max={100} step={10} value={settings.receipt.receiptBgLevel ?? 40}
+                    onChange={(e) => updateReceipt("receiptBgLevel", Number(e.target.value))} className="w-full accent-primary-600" />
+                  <div className="flex justify-between text-[11px] text-gray-500 mt-1">
+                    <button type="button" onClick={() => updateReceipt("receiptBgLevel", 0)} className="hover:underline">No background (0%)</button>
+                    <button type="button" onClick={() => updateReceipt("receiptBgLevel", 40)} className="hover:underline">Light (40%)</button>
+                    <button type="button" onClick={() => updateReceipt("receiptBgLevel", 100)} className="hover:underline">Full colour (100%)</button>
+                  </div>
+                  <div className="flex items-center gap-2 mt-2">
+                    <button type="button" onClick={() => previewReceipt("modern")} className="px-3 py-1 text-xs font-medium rounded border border-gray-300 text-gray-700 hover:bg-white">Preview</button>
+                    <p className="text-xs text-gray-400">Less colour saves printer ink. Click "Save Settings" after changing.</p>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Receipt Prefix</label>

@@ -64,15 +64,16 @@ const REPORTS: ReportDefinition[] = [
     filters: ["date"],
     columns: [
       { key: "sNo", label: "S.No", align: "center" },
-      { key: "receiptNo", label: "Receipt No" },
       { key: "studentName", label: "Student Name" },
       { key: "admissionNo", label: "Adm No" },
       { key: "class", label: "Class" },
-      { key: "amount", label: "Amount (₹)", align: "right", format: "currency" },
+      { key: "receiptNo", label: "Receipt No(s)" },
+      { key: "months", label: "Months", align: "center" },
+      { key: "amount", label: "Total Paid (₹)", align: "right", format: "currency" },
       { key: "method", label: "Mode" },
       { key: "reference", label: "Reference" },
     ],
-    summaryKeys: ["totalReceipts", "totalAmount", "totalCash", "totalOnline"],
+    summaryKeys: ["totalStudents", "totalReceipts", "totalAmount", "totalCash", "totalOnline"],
   },
   {
     id: "monthly-collection",
@@ -566,6 +567,41 @@ const FeeReportsPage: React.FC = () => {
   };
 
   // ─── Fetch Report Data ─────────────────────────────────────────
+  // Daily Collection — auto-split (RCP/..00040, -2, -3) aur ek hi student ki saari entries ko jod kar EK line
+  const groupDailyByStudent = (d: any) => {
+    const recs: any[] = d.records || d.entries || [];
+    const isCash = (m: any) => String(m || "").toUpperCase() === "CASH";
+    const map = new Map<string, any>();
+    for (const r of recs) {
+      const key = `${r.admissionNo || ""}|${r.studentName || ""}|${r.class || ""}`;
+      const base = String(r.receiptNo || "").replace(/-\d+$/, "");
+      const amt = Number(r.amount) || 0;
+      let g = map.get(key);
+      if (!g) { g = { studentName: r.studentName, admissionNo: r.admissionNo, class: r.class, _rc: [] as string[], _md: [] as string[], _rf: [] as string[], months: 0, amount: 0, cash: 0, online: 0 }; map.set(key, g); }
+      g.amount = Math.round((g.amount + amt) * 100) / 100;
+      if (isCash(r.method)) g.cash += amt; else g.online += amt;
+      g.months += 1;
+      if (base && !g._rc.includes(base)) g._rc.push(base);
+      if (r.method && !g._md.includes(r.method)) g._md.push(r.method);
+      if (r.reference && !g._rf.includes(String(r.reference))) g._rf.push(String(r.reference));
+    }
+    const rows = Array.from(map.values()).map((g, i) => ({
+      ...g, sNo: i + 1, receiptNo: g._rc.join(", "), method: g._md.join(", "), reference: g._rf.join(", "),
+    }));
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    return {
+      ...d,
+      records: rows,
+      summary: {
+        totalStudents: rows.length,
+        totalReceipts: new Set(recs.map((r) => String(r.receiptNo || "").replace(/-\d+$/, ""))).size,
+        totalAmount: r2(rows.reduce((s, g) => s + g.amount, 0)),
+        totalCash: r2(rows.reduce((s, g) => s + g.cash, 0)),
+        totalOnline: r2(rows.reduce((s, g) => s + g.online, 0)),
+      },
+    };
+  };
+
   const fetchReport = useCallback(async () => {
     if (!currentReport) return;
 
@@ -617,7 +653,9 @@ const FeeReportsPage: React.FC = () => {
       }
 
       const res = await axios.get(endpoint, { params });
-      const responseData = res.data.success ? res.data.data : res.data;
+      let responseData = res.data.success ? res.data.data : res.data;
+      // Daily Collection: ek student = ek line (month-wise split entries jod do)
+      if (currentReport.id === "daily-collection" && responseData) responseData = groupDailyByStudent(responseData);
       setData(responseData);
     } catch (error: any) {
       toast.error(error.response?.data?.error || "Failed to load report");
@@ -753,7 +791,8 @@ const FeeReportsPage: React.FC = () => {
       const summaryItems = Object.entries(data.summary)
         .map(([key, value]) => {
           const label = key.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase());
-          const formatted = typeof value === "number" ? "₹" + (value as number).toLocaleString("en-IN") : value;
+          const isCount = /students|receipts|defaulters|heads|categories|classes|concessions|scholarships|refunds|adjustments/i.test(key);
+          const formatted = typeof value === "number" ? (isCount ? (value as number).toLocaleString("en-IN") : "₹" + (value as number).toLocaleString("en-IN")) : value;
           return `<span style="margin-right:20px;"><strong>${label}:</strong> ${formatted}</span>`;
         })
         .join("");
@@ -1064,8 +1103,25 @@ const FeeReportsPage: React.FC = () => {
       );
     }
 
+    const s: any = data.summary || {};
     return (
       <div className="overflow-x-auto">
+        {currentReport.id === "daily-collection" && (
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 p-3 border-b border-gray-200 dark:border-slate-600">
+            {[
+              { l: "Students Paid", v: String(s.totalStudents ?? records.length), c: "text-indigo-600" },
+              { l: "Receipts", v: String(s.totalReceipts ?? 0), c: "text-slate-700 dark:text-slate-200" },
+              { l: "Total Collection", v: `₹${formatCurrency(Number(s.totalAmount) || 0)}`, c: "text-emerald-600" },
+              { l: "Cash", v: `₹${formatCurrency(Number(s.totalCash) || 0)}`, c: "text-green-600" },
+              { l: "Online / UPI", v: `₹${formatCurrency(Number(s.totalOnline) || 0)}`, c: "text-blue-600" },
+            ].map((k) => (
+              <div key={k.l} className="rounded-lg border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-800 p-2.5 text-center">
+                <p className="text-[11px] text-gray-500">{k.l}</p>
+                <p className={`text-lg font-bold ${k.c}`}>{k.v}</p>
+              </div>
+            ))}
+          </div>
+        )}
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="bg-gray-50 dark:bg-slate-700 border-b border-gray-200 dark:border-slate-600">
@@ -1117,7 +1173,8 @@ const FeeReportsPage: React.FC = () => {
             <div className="flex flex-wrap gap-4 text-xs">
               {Object.entries(data.summary).map(([key, value]) => {
                 const label = key.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase());
-                const formatted = typeof value === "number" && key.toLowerCase().includes("amount") || key.toLowerCase().includes("total") && typeof value === "number"
+                const isCount = /students|receipts|defaulters|heads|categories|classes|concessions|scholarships|refunds|adjustments/i.test(key);
+                const formatted = typeof value === "number" && !isCount && /amount|total|cash|online|paid|fee|pending|collected|balance|discount|demand|charged|advance/i.test(key)
                   ? `₹${formatCurrency(value as number)}`
                   : value;
                 return (

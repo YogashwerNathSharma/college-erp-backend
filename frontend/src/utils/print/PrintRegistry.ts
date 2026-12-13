@@ -246,6 +246,13 @@ export const getReceiptDesign = (): ReceiptDesign => {
     return s?.receipt?.receiptDesign === "modern" ? "modern" : "classic";
   } catch { return "classic"; }
 };
+// Modern receipt background: 0 = no colour (white), 100 = full colour. Default 40 (light)
+export const getReceiptBgLevel = (): number => {
+  try {
+    const v = Number(JSON.parse(localStorage.getItem("feeSettings") || "{}")?.receipt?.receiptBgLevel);
+    return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 40;
+  } catch { return 40; }
+};
 const pickReceiptTemplate = (data: any) =>
   ((data?._design as ReceiptDesign) || getReceiptDesign()) === "modern" ? modernReceiptTemplate(data) : feeReceiptTemplate(data);
 
@@ -291,7 +298,19 @@ const modernReceiptTemplate = (data: any): string => {
   const session = data.session || (() => { const d = new Date(); const y = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; return y + "-" + String(y + 1).slice(2); })();
 
   // ── Colours ──
-  const NAVY = "#0b3a82", LB = "#e8f1fd", LAV = "#ecebfb", LG = "#eaf7e6", ORG = "#fde7c2";
+  const NAVY = "#0b3a82";
+  // Background level (Fee Settings > Receipt): colour ko white ke saath mix karo
+  const lvlRaw = Number(data?._bgLevel ?? getReceiptBgLevel());
+  const lvl = (Number.isFinite(lvlRaw) ? Math.min(100, Math.max(0, lvlRaw)) : 40) / 100;
+  const mix = (hex: string) => {
+    const n = parseInt(hex.slice(1), 16);
+    const ch = (c: number) => Math.round(255 - (255 - c) * lvl).toString(16).padStart(2, "0");
+    return `#${ch((n >> 16) & 255)}${ch((n >> 8) & 255)}${ch(n & 255)}`;
+  };
+  const LB = mix("#e8f1fd"), LAV = mix("#ecebfb"), LG = mix("#eaf7e6"), ORG = mix("#fde7c2");
+  const LDISC = mix("#fff7e6"), LPREV = mix("#f6fbf4");
+  const BAR = mix(NAVY);                    // dark bars (heading, table head, annual fee)
+  const BAR_TXT = lvl < 0.45 ? NAVY : "#fff"; // halke bar par navy text
   const qrText = `${school.name}\nReceipt: ${data.receiptNo || ""}\nStudent: ${data.studentName || ""} (${data.admissionNo || ""})\nPaid: Rs ${fm(now)}\nDate: ${payDate}`;
   const qr = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&margin=0&data=${encodeURIComponent(qrText)}`;
   const photo = resolveUrl(data.photoUrl || "");
@@ -305,9 +324,9 @@ const modernReceiptTemplate = (data: any): string => {
     `<tr style="background:${bg};">${td(no, "text-align:center;border-right:1px solid #d7deea;")}${td(label, `border-right:1px solid #d7deea;color:${color};${bold ? "font-weight:bold;" : ""}`)}${td(amt, `text-align:right;color:${color};${bold ? "font-weight:bold;font-size:12px;" : ""}`)}</tr>`;
   const calcRows =
     sumRow("", `Total Fee (${span})`, fm(fee), LB, "#111", true)
-    + (disc > 0 ? sumRow(String(++sn), "(–) Discount / Concession", fm(disc), "#fff7e6", "#b45309") : "")
+    + (disc > 0 ? sumRow(String(++sn), "(–) Discount / Concession", fm(disc), LDISC, "#b45309") : "")
     + sumRow(String(++sn), `Net Payable (${span})`, fm(net), LAV)
-    + (prev > 0 ? sumRow(String(++sn), "(–) Previously Paid", fm(prev), "#f6fbf4") : "")
+    + (prev > 0 ? sumRow(String(++sn), "(–) Previously Paid", fm(prev), LPREV) : "")
     + sumRow(String(++sn), "(+) Paid Amount (This Receipt)", fm(now), LG, "#15803d", true);
 
   const copy = (copyType: string) => `
@@ -322,7 +341,7 @@ const modernReceiptTemplate = (data: any): string => {
       </div>
       <img src="${qr}" style="width:56px;height:56px;" onerror="this.style.display='none'" />
     </div>
-    <div style="background:${NAVY};color:#fff;text-align:center;border-radius:6px;padding:4px;margin:6px 0;font-size:13px;font-weight:bold;">FEE RECEIPT <span style="font-weight:normal;">(${copyType})</span></div>
+    <div style="background:${BAR};color:${BAR_TXT};border:1px solid ${NAVY};text-align:center;border-radius:6px;padding:4px;margin:6px 0;font-size:13px;font-weight:bold;">FEE RECEIPT <span style="font-weight:normal;">(${copyType})</span></div>
     <div style="text-align:center;font-size:9.5px;color:#334155;margin:-2px 0 4px;">Session : ${esc(session)}</div>
 
     <!-- Student info -->
@@ -347,7 +366,7 @@ const modernReceiptTemplate = (data: any): string => {
 
     <!-- Fee table -->
     <table style="width:100%;border-collapse:collapse;border:1px solid #9db8e6;border-radius:6px;overflow:hidden;font-size:10.5px;">
-      <thead><tr style="background:${NAVY};color:#fff;">
+      <thead><tr style="background:${BAR};color:${BAR_TXT};border-bottom:1px solid ${NAVY};">
         <th style="padding:4px;width:34px;">S.No.</th><th style="padding:4px;text-align:left;">Particulars</th><th style="padding:4px;text-align:right;">Amount (Rs.)</th>
       </tr></thead>
       <tbody>${lineRows}${calcRows}</tbody>
@@ -359,7 +378,7 @@ const modernReceiptTemplate = (data: any): string => {
 
     <!-- Annual (same figures as classic) -->
     <table style="width:100%;border-collapse:collapse;border:1px solid #9db8e6;margin-top:6px;font-size:10.5px;">
-      <tr><td style="background:${NAVY};color:#fff;padding:4px 6px;font-weight:bold;">&#128197; Annual Fee (Full Year)</td><td style="background:${LB};padding:4px 6px;text-align:right;font-weight:bold;font-size:12px;width:34%;">${fm(annualFee)}</td></tr>
+      <tr><td style="background:${BAR};color:${BAR_TXT};padding:4px 6px;font-weight:bold;">&#128197; Annual Fee (Full Year)</td><td style="background:${LB};padding:4px 6px;text-align:right;font-weight:bold;font-size:12px;width:34%;">${fm(annualFee)}</td></tr>
       <tr><td style="padding:3px 6px 3px 24px;border-bottom:1px solid #d7deea;">Total Discount</td><td style="padding:3px 6px;text-align:right;color:#15803d;font-weight:bold;border-bottom:1px solid #d7deea;">${fm(annualDiscount)}</td></tr>
       <tr><td style="padding:3px 6px 3px 24px;border-bottom:1px solid #d7deea;">Total Paid Till Date</td><td style="padding:3px 6px;text-align:right;border-bottom:1px solid #d7deea;">${fm(totalPaidTillDate)}</td></tr>
       <tr style="background:${ORG};"><td style="padding:4px 6px 4px 24px;color:#c2410c;font-weight:bold;font-size:12px;">Annual Balance Remaining</td><td style="padding:4px 6px;text-align:right;color:#c2410c;font-weight:bold;font-size:12px;">${annualBalance > 0 ? fm(annualBalance) : "0"}</td></tr>

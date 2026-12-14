@@ -69,7 +69,7 @@ export default function MyProfilePage() {
     if (passwords.newPass.length < 6) { toast.error("Password must be at least 6 characters"); return; }
     setChangingPassword(true);
     try {
-      await axios.put(getFullUrl("/api/auth/change-password"), { currentPassword: passwords.current, newPassword: passwords.newPass }, { headers: getAuthHeaders() });
+      await axios.post(getFullUrl("/api/auth/change-password"), { currentPassword: passwords.current, newPassword: passwords.newPass }, { headers: getAuthHeaders() });
       toast.success("Password changed successfully!");
       setPasswords({ current: "", newPass: "", confirm: "" });
     } catch (err: any) { toast.error(err?.response?.data?.message || "Failed to change password"); }

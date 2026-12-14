@@ -348,12 +348,15 @@ app.use("/api/teacher-salary", moduleGate("teachers"), teacherSalaryRoutes);
 app.use("/api/teacher-performance", moduleGate("teachers"), teacherPerformanceRoutes);
 app.use("/api/teacher-document", moduleGate("teachers"), teacherDocumentRoutes);
 app.use("/api/teacher-settings", moduleGate("teachers"), teacherSettingsRoutes);
+app.use("/api/teacher-communication", moduleGate("teachers"), communicationRoutes);
 
 //////////////////////////////////////////////////////
 // ATTENDANCE
 //////////////////////////////////////////////////////
 app.use("/api/attendance", moduleGate("attendance"), attendanceRoutes);
 app.use("/api/attendance", moduleGate("attendance"), attendanceReportRoutes);
+// Attendance Report page calls /api/attendance/report/{monthly,datewise,yearly,classwise,school} (old /api/attendance/monthly path stays)
+app.use("/api/attendance/report", moduleGate("attendance"), attendanceReportRoutes);
 
 //////////////////////////////////////////////////////
 // TIMETABLE

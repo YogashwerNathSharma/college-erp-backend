@@ -21,8 +21,7 @@ import {
   getLeaveBalanceHandler,
   markStaffAttendanceHandler,
   getStaffAttendanceHandler,
-  getStaffAttendanceReportHandler,
-} from "./hr.controller";
+  getStaffAttendanceReportHandler, markPayrollPaidHandler, updateLeaveStatusHandler } from "./hr.controller";
 import { getStaffLoginsHandler, setStaffLoginRoleHandler } from "./staffLogin.controller";
 
 const router = Router();
@@ -46,6 +45,7 @@ router.delete("/staff/:id", allowRoles("ADMIN"), deleteStaffHandler);
 // PAYROLL ROUTES
 // ============================================
 router.get("/payroll", allowRoles("ADMIN"), getPayrollListHandler);
+router.patch("/payroll/mark-paid", allowRoles("ADMIN"), markPayrollPaidHandler);
 router.get("/payroll/:id", allowRoles("ADMIN"), getPayslipHandler);
 router.post("/payroll/generate", allowRoles("ADMIN"), generatePayrollHandler);
 router.post("/payroll/:id/process", allowRoles("ADMIN"), processPayrollHandler);
@@ -56,6 +56,7 @@ router.post("/payroll/:id/process", allowRoles("ADMIN"), processPayrollHandler);
 router.get("/leave", getLeaveRequestsHandler);
 router.get("/leave/balance/:staffId", getLeaveBalanceHandler);
 router.post("/leave/apply", applyLeaveHandler);
+router.patch("/leave/:id", allowRoles("ADMIN"), updateLeaveStatusHandler);
 router.post("/leave/:id/approve", allowRoles("ADMIN"), approveLeaveHandler);
 router.post("/leave/:id/reject", allowRoles("ADMIN"), rejectLeaveHandler);
 

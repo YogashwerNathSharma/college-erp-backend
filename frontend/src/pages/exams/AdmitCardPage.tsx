@@ -62,6 +62,8 @@ const AdmitCardPage: React.FC = () => {
 
   // ── Configurable print layout (orientation + grid of columns × rows) ──
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait');
+  const [cardDesign, setCardDesign] = useState<'rms' | 'schedule'>(() => (localStorage.getItem('admitDesign') === 'schedule' ? 'schedule' : 'rms'));
+  const [bgLevel, setBgLevel] = useState<number>(() => { const v = localStorage.getItem('admitBgLevel'); return v === null ? 0 : Math.min(100, Math.max(0, Number(v) || 0)); });
   const [columns, setColumns] = useState(1);
   const [rows, setRows] = useState(3);
   // Authorized Principal signature (from Signature Master) shown on admit cards.
@@ -165,6 +167,21 @@ const AdmitCardPage: React.FC = () => {
     return admitCards;
   })();
 
+  // One-student search: type name / admission no, pick, preview opens with Print button
+  const [studentQuery, setStudentQuery] = useState('');
+  const [studentOpen, setStudentOpen] = useState(false);
+  const studentMatches = (() => {
+    const q = studentQuery.trim().toLowerCase();
+    if (!q) return [] as AdmitCardItem[];
+    return admitCards.filter((c: any) => String(c.student?.name || '').toLowerCase().includes(q) || String(c.student?.admissionNo || '').toLowerCase().includes(q)).slice(0, 10);
+  })();
+  const pickStudent = (c: any) => {
+    setSelectedStudent(c.studentId);
+    setStudentQuery(`${c.student?.name || ''} (${c.student?.admissionNo || '-'})`);
+    setStudentOpen(false);
+    handleView(c.examId, c.studentId);
+  };
+
   const handleView = async (examId: string, studentId: string) => {
     setViewLoading(true);
     setViewingCard(null);
@@ -182,7 +199,7 @@ const AdmitCardPage: React.FC = () => {
   // "Admit Card Register" report produce byte-identical output.
   // ─────────────────────────────────────────────────
   const printCards = (allCards: AdmitCardDetail[], title: string) => {
-    const layout: AdmitCardLayout = { orientation, columns, rows };
+    const layout: AdmitCardLayout = { orientation, columns, rows, design: cardDesign };
     // Attach the Principal signature to every card so it prints on each one.
     const cardsWithSig = allCards.map((c) => ({ ...c, principalSignatureUrl: c.principalSignatureUrl || principalSignatureUrl }));
     printAdmitCards(cardsWithSig, title, (msg) => toast.error(msg), layout);
@@ -313,9 +330,8 @@ const AdmitCardPage: React.FC = () => {
         </div>
         {/* ADMIT CARD title — full width centered */}
         <div className="bg-blue-900 text-white text-center rounded py-2 px-4 mb-3">
-          <div className="font-bold text-sm">ADMIT CARD</div>
-          <div className="text-xs">{data.exam?.name}</div>
-        </div>
+          <div className="font-bold text-sm">ADMIT CARD{data.exam?.name ? ` - ${data.exam.name} Exam` : ''}</div>
+                  </div>
         {/* Student Info — 3 rows with 2 columns + Photo on right */}
         <div className="flex gap-4 mb-4 items-start">
           <table className="flex-1 text-xs border-collapse">
@@ -408,6 +424,7 @@ const AdmitCardPage: React.FC = () => {
     );
   };
 
+  void setOrientation; void setColumns; void setRows;
   return (
     <>
       <div className="min-h-screen bg-gray-50">
@@ -422,130 +439,151 @@ const AdmitCardPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-gray-200 p-5 mb-5">
-            <div className="flex flex-wrap items-end gap-4">
-              <div className="flex-1 min-w-[180px]">
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Exam</label>
-                <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="w-full text-sm border-gray-300 rounded-lg shadow-sm">
-                  <option value="">-- Select Exam --</option>
-                  {[...new Map(exams.map(e => [e.name, e])).values()].map(exam => (
-                    <option key={exam.id} value={exam.id}>{exam.name}</option>
-                  ))}
-                </select>
+          {/* ═════ TOOLBOX ═════ */}
+          <div className="bg-white rounded-xl border border-gray-200 shadow-sm mb-5 overflow-hidden">
+            {/* 1. What to print */}
+            <div className="p-4 sm:p-5 border-b border-gray-100">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="w-7 h-7 rounded-full bg-indigo-600 text-white text-sm font-bold flex items-center justify-center">1</span>
+                <h2 className="text-base font-bold text-gray-800">Select exam &amp; students</h2>
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Print Mode</label>
-                <div className="flex gap-1">
-                  {(['school', 'class', 'single'] as PrintMode[]).map(m => (
-                    <button key={m} onClick={() => setPrintMode(m)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border capitalize ${printMode === m ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-300'}`}
-                    >{m}</button>
-                  ))}
-                </div>
-              </div>
-
-              {printMode === 'class' && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Class</label>
-                  <select value={selectedClass} onChange={e => setSelectedClass(e.target.value)} className="text-sm border-gray-300 rounded-lg">
-                    <option value="">All Classes</option>
-                    {classes.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
-                  </select>
-                </div>
-              )}
-
-              {printMode === 'single' && (
-                <div className="flex-1 min-w-[180px]">
-                  <label className="block text-xs font-semibold text-gray-600 mb-1">Student</label>
-                  <select value={selectedStudent} onChange={e => setSelectedStudent(e.target.value)} className="w-full text-sm border-gray-300 rounded-lg">
-                    <option value="">-- Select Student --</option>
-                    {admitCards.map(c => (
-                      <option key={c.studentId} value={c.studentId}>{c.student?.name || c.studentId}</option>
+                  <label className="block text-sm font-semibold text-gray-600 mb-1">Exam</label>
+                  <select value={selectedExam} onChange={e => setSelectedExam(e.target.value)} className="w-full h-12 text-base border border-gray-300 rounded-lg px-3 bg-white">
+                    <option value="">-- Select Exam --</option>
+                    {[...new Map(exams.map(e => [e.name, e])).values()].map(exam => (
+                      <option key={exam.id} value={exam.id}>{exam.name}</option>
                     ))}
                   </select>
                 </div>
-              )}
-
-              {/* ── Print Layout: orientation + columns × rows ── */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Orientation</label>
-                <div className="flex gap-1">
-                  {(['portrait', 'landscape'] as const).map(o => (
-                    <button key={o} onClick={() => setOrientation(o)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border capitalize ${orientation === o ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-300'}`}
-                    >{o}</button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Layout (per page)</label>
-                <div className="flex items-end gap-2">
-                  <div>
-                    <span className="block text-[10px] text-gray-400 mb-0.5">Columns</span>
-                    <input type="number" min={1} max={6} value={columns}
-                      onChange={e => setColumns(Math.min(6, Math.max(1, Number(e.target.value) || 1)))}
-                      className="w-16 text-sm border-gray-300 rounded-lg" />
+                <div>
+                  <label className="block text-sm font-semibold text-gray-600 mb-1">Print for</label>
+                  <div className="grid grid-cols-3 gap-1 p-1 bg-gray-100 rounded-lg">
+                    {([['school', 'Whole school'], ['class', 'One class'], ['single', 'One student']] as const).map(([m, t]) => (
+                      <button key={m} onClick={() => setPrintMode(m as PrintMode)}
+                        className={`h-10 rounded-md text-sm font-semibold transition ${printMode === m ? 'bg-white text-indigo-700 shadow' : 'text-gray-600 hover:text-gray-800'}`}>{t}</button>
+                    ))}
                   </div>
-                  <span className="pb-2 text-gray-400">×</span>
-                  <div>
-                    <span className="block text-[10px] text-gray-400 mb-0.5">Rows</span>
-                    <input type="number" min={1} max={10} value={rows}
-                      onChange={e => setRows(Math.min(10, Math.max(1, Number(e.target.value) || 1)))}
-                      className="w-16 text-sm border-gray-300 rounded-lg" />
-                  </div>
-                  <span className="pb-2 text-xs text-gray-500 whitespace-nowrap">= {columns * rows} / page</span>
                 </div>
-                {/* Quick presets */}
-                <div className="flex flex-wrap gap-1 mt-1.5">
-                  {([
-                    { label: '1×3 (Portrait)', o: 'portrait', c: 1, r: 3 },
-                    { label: '2×2 (Portrait)', o: 'portrait', c: 2, r: 2 },
-                    { label: '2×4 = 8', o: 'portrait', c: 2, r: 4 },
-                    { label: '3×4 = 12', o: 'portrait', c: 3, r: 4 },
-                    { label: '2 col (Landscape)', o: 'landscape', c: 2, r: 2 },
-                    { label: '3 col (Landscape)', o: 'landscape', c: 3, r: 2 },
-                  ] as const).map(preset => {
-                    const active = orientation === preset.o && columns === preset.c && rows === preset.r;
-                    return (
-                      <button key={preset.label}
-                        onClick={() => { setOrientation(preset.o); setColumns(preset.c); setRows(preset.r); }}
-                        className={`px-2 py-0.5 rounded-md text-[11px] border ${active ? 'bg-indigo-50 border-indigo-400 text-indigo-700' : 'bg-white border-gray-200 text-gray-500 hover:border-indigo-300'}`}
-                      >{preset.label}</button>
-                    );
-                  })}
+                <div>
+                  {printMode === 'class' && (
+                    <>
+                      <label className="block text-sm font-semibold text-gray-600 mb-1">Class</label>
+                      <select value={selectedClass} onChange={e => setSelectedClass(e.target.value)} className="w-full h-12 text-base border border-gray-300 rounded-lg px-3 bg-white">
+                        <option value="">All Classes</option>
+                        {classes.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+                      </select>
+                    </>
+                  )}
+                  {printMode === 'single' && (
+                    <>
+                      <label className="block text-sm font-semibold text-gray-600 mb-1">Student</label>
+                      <div className="relative">
+                        <input value={studentQuery} onChange={e => { setStudentQuery(e.target.value); setStudentOpen(true); if (!e.target.value) setSelectedStudent(''); }}
+                          onFocus={() => setStudentOpen(true)} onBlur={() => setTimeout(() => setStudentOpen(false), 150)}
+                          placeholder="Type student name or admission no."
+                          className="w-full h-12 text-base border border-gray-300 rounded-lg px-3 bg-white" />
+                        {studentOpen && studentQuery.trim() && (
+                          <div className="absolute z-30 left-0 right-0 mt-1 max-h-72 overflow-auto bg-white border border-gray-200 rounded-lg shadow-lg">
+                            {studentMatches.length === 0 ? (
+                              <div className="px-3 py-3 text-sm text-gray-500">{admitCards.length === 0 ? 'No admit cards yet — click Generate All first' : 'No student found'}</div>
+                            ) : studentMatches.map(c => (
+                              <button key={c.studentId} type="button" onMouseDown={e => e.preventDefault()} onClick={() => pickStudent(c)}
+                                className="w-full text-left px-3 py-2.5 border-b border-gray-100 last:border-0 hover:bg-indigo-50">
+                                <span className="block text-base font-semibold text-gray-900">{c.student?.name || c.studentId}</span>
+                                <span className="block text-sm text-gray-500">Adm. {(c.student as any)?.admissionNo || '-'} • {c.student?.className || ''} {c.student?.sectionName || ''} • Roll {c.student?.rollNo ?? c.rollNo ?? '-'}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                  {printMode === 'school' && (
+                    <p className="text-sm text-gray-500 md:pt-6">All students of the school will be printed.</p>
+                  )}
                 </div>
-              </div>
-
-              <div className="flex gap-2">
-                <button onClick={handleGenerateAll} disabled={generating || !selectedExam}
-                  className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700 disabled:opacity-50">
-                  {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-                  Generate All
-                </button>
-                {admitCards.length > 0 && (
-                  <button onClick={handleBulkPrint} disabled={bulkPrinting || (printMode === 'single' && !selectedStudent)}
-                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50">
-                    {bulkPrinting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
-                    {bulkPrinting ? 'Loading...' : `Print ${printMode === 'school' ? 'All' : printMode === 'class' ? 'Class' : 'Selected'} (${filteredCards.length})`}
-                  </button>
-                )}
-                {admitCards.length > 0 && (
-                  <button onClick={handleDeleteAll} className="flex items-center gap-2 px-3 py-2 bg-red-50 text-red-600 rounded-lg text-sm font-medium hover:bg-red-100">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
               </div>
             </div>
+
+            {/* 2. Card style */}
+            <div className="p-4 sm:p-5 border-b border-gray-100">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="w-7 h-7 rounded-full bg-indigo-600 text-white text-sm font-bold flex items-center justify-center">2</span>
+                <h2 className="text-base font-bold text-gray-800">Card style</h2>
+                <span className="text-sm text-gray-400">A4 Landscape</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {([
+                  ['rms', 'Only Admit Card', '4 cards on one page', 2, 2],
+                  ['schedule', 'Full Admit Card', 'With exam schedule — 2 cards on one page', 2, 1],
+                ] as const).map(([k, title, sub, c, r]) => {
+                  const on = cardDesign === k;
+                  return (
+                    <button key={k} onClick={() => { setCardDesign(k); localStorage.setItem('admitDesign', k); }}
+                      className={`text-left rounded-xl border-2 p-3 flex items-center gap-3 transition ${on ? 'border-indigo-600 bg-indigo-50' : 'border-gray-200 hover:border-indigo-300 bg-white'}`}>
+                      <span className="flex-none w-16 h-12 rounded border border-gray-300 bg-white p-1 grid gap-0.5" style={{ gridTemplateColumns: `repeat(${c}, 1fr)`, gridTemplateRows: `repeat(${r}, 1fr)` }}>
+                        {Array.from({ length: c * r }).map((_, i) => <span key={i} className={`rounded-sm ${on ? 'bg-indigo-400' : 'bg-gray-300'}`} />)}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-base font-bold text-gray-900">{title}</span>
+                        <span className="block text-sm text-gray-500">{sub}</span>
+                      </span>
+                      {on && <span className="ml-auto flex-none w-5 h-5 rounded-full bg-indigo-600 text-white text-sm flex items-center justify-center">✓</span>}
+                    </button>
+                  );
+                })}
+                <div className="rounded-xl border border-gray-200 p-3">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-sm font-semibold text-gray-700">Background colour</label>
+                    <span className="text-sm font-bold text-indigo-700 bg-indigo-50 rounded px-1.5">{bgLevel}%</span>
+                  </div>
+                  <input type="range" min={0} max={100} step={5} value={bgLevel}
+                    onChange={(e) => { const v = Number(e.target.value); setBgLevel(v); localStorage.setItem('admitBgLevel', String(v)); }}
+                    className="w-full accent-indigo-600" />
+                  <div className="flex justify-between text-sm text-gray-500"><span>White</span><span>Full colour</span></div>
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Actions */}
+            <div className="p-4 sm:p-5 bg-gray-50 flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2 mr-auto min-w-0">
+                <span className="w-7 h-7 rounded-full bg-indigo-600 text-white text-sm font-bold flex items-center justify-center flex-none">3</span>
+                <span className="text-base text-gray-700">
+                  {admitCards.length > 0
+                    ? <><b>{filteredCards.length}</b> admit card{filteredCards.length === 1 ? '' : 's'} ready to print</>
+                    : selectedExam ? 'No admit cards yet — click Generate' : 'Select an exam first'}
+                </span>
+              </div>
+              <button onClick={handleGenerateAll} disabled={generating || !selectedExam}
+                className="h-12 flex items-center gap-2 px-4 bg-emerald-600 text-white rounded-lg text-base font-semibold hover:bg-emerald-700 disabled:opacity-50">
+                {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                {generating ? 'Generating...' : 'Generate All'}
+              </button>
+              {admitCards.length > 0 && (
+                <button onClick={handleBulkPrint} disabled={bulkPrinting || (printMode === 'single' && !selectedStudent)}
+                  className="h-12 flex items-center gap-2 px-5 bg-indigo-600 text-white rounded-lg text-base font-semibold hover:bg-indigo-700 disabled:opacity-50">
+                  {bulkPrinting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
+                  {bulkPrinting ? 'Loading...' : `Print ${printMode === 'school' ? 'All' : printMode === 'class' ? 'Class' : 'Selected'} (${filteredCards.length})`}
+                </button>
+              )}
+              {admitCards.length > 0 && (
+                <button onClick={handleDeleteAll} title="Delete all admit cards of this exam" className="h-12 flex items-center gap-1.5 px-3 bg-red-50 text-red-600 border border-red-200 rounded-lg text-base font-semibold hover:bg-red-100">
+                  <Trash2 className="w-4 h-4" /> <span className="hidden sm:inline">Delete all</span>
+                </button>
+              )}
+            </div>
+            <p className="px-5 pb-3 bg-gray-50 text-sm text-gray-500">In the print window tick <b>Background graphics</b> and choose <b>Landscape</b>, so colours and photo print correctly.</p>
           </div>
 
           <div className="bg-white rounded-xl border border-gray-200">
             <div className="px-5 py-4 border-b">
-              <h2 className="text-base font-semibold text-gray-800">
+              <h2 className="text-lg font-semibold text-gray-800">
                 Student Admit Cards
                 {filteredCards.length !== admitCards.length && (
-                  <span className="ml-2 text-xs text-gray-400">(showing {filteredCards.length} of {admitCards.length})</span>
+                  <span className="ml-2 text-sm text-gray-400">(showing {filteredCards.length} of {admitCards.length})</span>
                 )}
               </h2>
             </div>
@@ -554,18 +592,18 @@ const AdmitCardPage: React.FC = () => {
               <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-indigo-400" /></div>
             ) : !selectedExam ? (
               <div className="text-center py-12 text-gray-400">
-                <CreditCard className="w-10 h-10 mx-auto mb-3 opacity-30" />
+                <CreditCard className="w-10 h-12 mx-auto mb-3 opacity-30" />
                 <div>Select an exam to view admit cards</div>
               </div>
             ) : admitCards.length === 0 ? (
               <div className="text-center py-12 text-gray-400">
-                <CreditCard className="w-10 h-10 mx-auto mb-3 opacity-30" />
+                <CreditCard className="w-10 h-12 mx-auto mb-3 opacity-30" />
                 <div>No admit cards found. Click &quot;Generate All&quot; to create them.</div>
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-gray-50 text-xs text-gray-600 uppercase">
+                <table className="w-full text-base">
+                  <thead className="bg-gray-50 text-sm text-gray-600 uppercase">
                     <tr>
                       <th className="px-4 py-3 text-left">#</th>
                       <th className="px-4 py-3 text-left">Student</th>
@@ -583,13 +621,13 @@ const AdmitCardPage: React.FC = () => {
                         <td className="px-4 py-3 text-gray-600">{card.student?.rollNo || card.rollNo}</td>
                         <td className="px-4 py-3 text-gray-600">{card.student?.className || '—'}</td>
                         <td className="px-4 py-3">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${card.isGenerated ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-sm font-medium ${card.isGenerated ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                             {card.isGenerated ? 'Generated' : 'Pending'}
                           </span>
                         </td>
                         <td className="px-4 py-3">
                           <button onClick={() => handleView(card.examId, card.student?.id || card.studentId)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-medium hover:bg-indigo-100">
+                            className="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg text-sm font-medium hover:bg-indigo-100">
                             <Eye className="w-3.5 h-3.5" /> View
                           </button>
                         </td>

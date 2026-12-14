@@ -24,6 +24,12 @@
     "test:student": "node tests/student-tester/index.cjs",
     "test:student:static": "node tests/student-tester/index.cjs --static",
     "test:student:pages": "node tests/student-tester/index.cjs --pages",
+    "test:all:static": "node tests/student-tester/index.cjs --module=all --static",
+    "test:all": "node tests/student-tester/index.cjs --module=all",
+    "test:all:pages": "node tests/student-tester/index.cjs --module=all --pages --desktop-only --no-clicks --no-print",
+    "test:fees": "node tests/student-tester/index.cjs --module=fees",
+    "test:fees:static": "node tests/student-tester/index.cjs --module=fees --static",
+    "test:fees:pages": "node tests/student-tester/index.cjs --module=fees --pages",
     "lint:fix": "eslint \"src/**/*.ts\" --fix"
   },
   "prisma": {

@@ -32,6 +32,7 @@ function loadConfig() {
     desktopOnly: flag("--desktop-only"), noPrint: flag("--no-print"), noPrintClick: flag("--no-print-click"),
     maxClicks: flag("--no-clicks") ? 0 : Number(opt("clicks") || c.maxClicks || 30),
     clickMobile: flag("--click-mobile"),
+    module: opt("module") || "students",
     only: only ? only.split(",").map((s) => s.trim()).filter(Boolean) : null,
     limit: Number(opt("limit") || 0) || null,
     slowMs: c.slowMs || 1500, verySlowMs: c.verySlowMs || 5000, timeoutMs: c.timeoutMs || 60000, delayMs: c.delayMs ?? 40,
@@ -46,9 +47,10 @@ const red = C("31"), yellow = C("33"), green = C("32"), dim = C("2"), bold = C("
 async function main() {
   const started = new Date();
   const cfg = loadConfig();
+  require("./lib/scope.cjs").setModule(cfg.module);
   const report = new Report();
   const log = (m) => console.log(dim("- " + m));
-  console.log(bold("Student module tester") + dim(`  (repo: ${ROOT})`));
+  console.log(bold(`${require("./lib/scope.cjs").getModule().label} module tester`) + dim(`  (repo: ${ROOT})`));
   console.log(dim(`  site: ${cfg.frontendUrl}   api: ${cfg.baseUrl}`));
 
   // 1. code scan
@@ -78,7 +80,7 @@ async function main() {
     }
     if (auths.admin && auths.admin.token) {
       try {
-        const q = await live.dataQuality(report, cfg, auths.admin.token, log);
+        const q = cfg.module === "students" ? await live.dataQuality(report, cfg, auths.admin.token, log) : null;
         if (q && q.studentId && !ids.studentId) ids.studentId = q.studentId;
         await live.apiHealth(report, cfg, auths.admin.token, ids, log);
       } catch (e) { report.add({ severity: "ERROR", category: "OTHER", title: "Tester crashed in live checks: " + e.message, file: "backend/tests/student-tester/lib/live.cjs", line: 1, detail: String(e.stack || "").slice(0, 500), fix: "Send this message to fix the tester." }); }

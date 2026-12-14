@@ -33,7 +33,7 @@ const Communication = () => {
 
   const fetchMessages = async () => {
     try {
-      const res = await axios.get(`${API}/communication`, {
+      const res = await axios.get(`${API}/teacher-communication`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.data.success) {
@@ -57,7 +57,7 @@ const Communication = () => {
 
     setSubmitting(true);
     try {
-      const res = await axios.post(`${API}/communication`, formData, {
+      const res = await axios.post(`${API}/teacher-communication`, formData, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.data.success) {
@@ -76,7 +76,7 @@ const Communication = () => {
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this message?")) return;
     try {
-      const res = await axios.delete(`${API}/communication/${id}`, {
+      const res = await axios.delete(`${API}/teacher-communication/${id}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.data.success) {

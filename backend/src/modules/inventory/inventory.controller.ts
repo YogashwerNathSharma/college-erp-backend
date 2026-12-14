@@ -69,6 +69,15 @@ export const createStockItemHandler = async (req: any, res: Response) => {
   }
 };
 
+export const updateStockItemHandler = async (req: any, res: Response) => {
+  try {
+    const result = await inventoryService.updateStockItem(req.params.id, req.body, req.tenantId);
+    res.json({ success: true, data: result });
+  } catch (err: any) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+};
+
 export const getAllStockItemsHandler = async (req: any, res: Response) => {
   try {
     const { category, lowStock, search, page, limit } = req.query;

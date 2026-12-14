@@ -2,6 +2,7 @@
 // Writes reports/latest.html (open this), latest.md (paste it to get help fixing) and latest.json
 const fs = require("fs");
 const path = require("path");
+const { reportsDir } = require("./scope.cjs");
 
 const H = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const SEV = { ERROR: 0, WARN: 1, INFO: 2 };
@@ -19,7 +20,7 @@ function status(v) { if (!v) return "-"; return v.ok ? "OK" : "BROKEN"; }
 
 function toMarkdown(report, all, started) {
   const L = [];
-  L.push("# Student module test report", "", `Run: ${started.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST - ${report.meta.files || 0} files - ${report.meta.routes || 0} routes - ${report.meta.apiCalls || 0} API calls read from the code`, "");
+  L.push(`# ${report.meta.label || "Student"} module test report`, "", `Run: ${started.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST - ${report.meta.files || 0} files - ${report.meta.routes || 0} routes - ${report.meta.apiCalls || 0} API calls read from the code`, "");
   L.push(`**${count(all, "ERROR")} errors - ${count(all, "WARN")} warnings - ${count(all, "INFO")} info - ${report.pages.length} pages opened in browser**`, "");
   if (report.dataStats) {
     const s = report.dataStats;
@@ -58,8 +59,8 @@ function toHtml(report, all, started, cfg) {
   .shots img{height:150px;border:1px solid #cbd2dc;border-radius:4px;margin-right:6px;background:#fff}.shots{white-space:nowrap;overflow-x:auto;padding:4px 0}details{background:#fff;border-radius:8px;margin:8px 0;box-shadow:0 1px 3px #0002}summary{padding:10px 14px;cursor:pointer;font-weight:600}details>div{padding:0 14px 12px}
   .small{font-size:12px;color:#667}`;
 
-  let h = `<!doctype html><html><head><meta charset="utf-8"><title>Student module test report</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body>
-<header><h1>Student module - test report</h1><div class="small" style="color:#cbd5e1">${H(started.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }))} IST - site: ${H(cfg.frontendUrl)} - ${report.meta.files || 0} files, ${report.meta.routes || 0} routes, ${report.meta.apiCalls || 0} API calls checked</div></header><main>`;
+  let h = `<!doctype html><html><head><meta charset="utf-8"><title>${report.meta.label || "Student"} module test report</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body>
+<header><h1>${report.meta.label || "Student"} module - test report</h1><div class="small" style="color:#cbd5e1">${H(started.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }))} IST - site: ${H(cfg.frontendUrl)} - ${report.meta.files || 0} files, ${report.meta.routes || 0} routes, ${report.meta.apiCalls || 0} API calls checked</div></header><main>`;
   h += `<div class="cards"><div class="card"><b style="color:#dc2626">${e}</b>errors</div><div class="card"><b style="color:#d97706">${w}</b>warnings</div><div class="card"><b style="color:#2563eb">${n}</b>info</div><div class="card"><b>${report.pages.length}</b>pages opened</div><div class="card"><b>${Object.keys(byPage).filter((p) => byPage[p].some((i) => i.severity === "ERROR")).length}</b>pages with errors</div>${report.dataStats ? `<div class="card"><b>${report.dataStats.total}</b>students checked</div>` : ""}<div class="card"><b>${report.blocked.length}</b>writes blocked (safe)</div></div>`;
   h += `<p class="small">Read-only run: every save / delete / update the buttons tried was blocked, so no data was changed. Fix the red items first. Each item shows the exact <b>file:line</b> to open.</p>`;
 
@@ -130,7 +131,7 @@ function toHtml(report, all, started, cfg) {
 }
 
 function writeReports(report, cfg, started) {
-  const dir = path.join(__dirname, "..", "reports");
+  const dir = reportsDir();
   fs.mkdirSync(dir, { recursive: true });
   const all = sortIssues(report.issues);
   fs.writeFileSync(path.join(dir, "latest.md"), toMarkdown(report, all, started));

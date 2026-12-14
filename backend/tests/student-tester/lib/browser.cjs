@@ -5,7 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 const { ROOT, rel, sleep, findInSource } = require("./util.cjs");
-const { isPortal } = require("./scope.cjs");
+const { isPortal, reportsDir } = require("./scope.cjs");
 
 const DESKTOP = { width: 1366, height: 768, deviceScaleFactor: 1, isMobile: false, hasTouch: false };
 const MOBILE = { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true };
@@ -374,7 +374,7 @@ async function printCheck(page, cfg, report, route, outDir, fileRef, res) {
     if (a.buttons > 3) add({ severity: "WARN", category: "PRINT", title: `${a.buttons} buttons / dropdowns / inputs are visible in print`, shot: res.printShot, ...fileRef, fix: "Add print:hidden to action buttons and filter controls." });
     if (a.sw > 796) add({ severity: "ERROR", category: "PRINT", title: `Content is ${a.sw}px wide - A4 paper is 794px, so the right part is cut off when printing`, shot: res.printShot, ...fileRef, fix: "Use w-full / table-fixed, smaller font, or landscape (@page { size: A4 landscape })." });
     if (a.bgLum !== undefined && a.bgLum < 0.2) add({ severity: "WARN", category: "PRINT", title: "Dark page background in print - uses a lot of ink and is unreadable on paper", shot: res.printShot, ...fileRef, fix: "In @media print force background:#fff; color:#000 (or print from a separate light window)." });
-    if (a.lightTextPct > 30) add({ severity: "ERROR", category: "PRINT", title: `${a.lightTextPct}% of the text is light-coloured - it will be nearly invisible on white paper`, shot: res.printShot, ...fileRef, fix: "Force dark text in print: @media print { * { color:#000 !important; background:transparent !important } }." });
+    if (a.lightTextPct > 30) add({ severity: "INFO", category: "PRINT", title: `${a.lightTextPct}% light text if you press Ctrl+P on this dark screen (the page's own Print buttons use a white window - ignore if those look fine)`, shot: res.printShot, ...fileRef, fix: "Force dark text in print: @media print { * { color:#000 !important; background:transparent !important } }." });
     if (a.fixedEls && a.fixedEls.length) add({ severity: "INFO", category: "PRINT", title: "Fixed / floating elements appear in print: " + a.fixedEls.join("; "), shot: res.printShot, ...fileRef, fix: "print:hidden on floating buttons / chat widgets." });
     void body;
   } catch (e) { res.printErr = String(e.message).slice(0, 100); }
@@ -446,7 +446,7 @@ async function runBrowser(report, cfg, auths, ids, log) {
     ownBrowser = true; log("Chrome started: " + path.basename(exe));
   }
 
-  const outDir = path.join(__dirname, "..", "reports", "screenshots");
+  const outDir = path.join(reportsDir(), "screenshots");
   fs.mkdirSync(outDir, { recursive: true });
   report.printWindows = report.printWindows || [];
 

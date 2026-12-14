@@ -35,7 +35,15 @@ router.get("/", getAllHostelsHandler);
 // Frontend compatibility aliases
 router.get("/hostels", getAllHostelsHandler);        // Frontend calls /api/hostel/hostels
 router.get("/rooms", getRoomsByHostelHandler);       // Frontend calls /api/hostel/rooms (hostelId from query)
-router.get("/mess-menu", getMessMenuHandler);        // Frontend calls /api/hostel/mess-menu
+router.get("/mess-menu", getMessMenuHandler);
+// Rooms page "Add Hostel" posts here (page field `warden` = model field `wardenName`)
+router.post("/hostels", allowRoles("ADMIN"), (req: any, _res: any, next: any) => {
+  const b = req.body || {};
+  if (b.warden !== undefined && b.wardenName === undefined) b.wardenName = b.warden;
+  delete b.warden;
+  if (b.totalRooms === undefined) b.totalRooms = 0;
+  next();
+}, createHostelHandler);        // Frontend calls /api/hostel/mess-menu
 
 // Hostel Fees
 router.get("/fees", (req: any, res: any) => {

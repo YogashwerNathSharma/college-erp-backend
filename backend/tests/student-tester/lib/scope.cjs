@@ -25,6 +25,8 @@ function parseApp() {
     const m = l.match(lazyRe) || l.match(impRe);
     if (m) comps[m[1]] = resolveImport(path.dirname(APP), m[2]);
   }
+  // components written inside App.tsx itself (function RoleDashboard() {...}) are not imports
+  for (const m of src.matchAll(/^(?:export\s+)?function\s+([A-Z]\w*)\s*\(/gm)) if (!(m[1] in comps)) comps[m[1]] = APP;
   const routes = [];
   ls.forEach((l, i) => {
     const m = l.match(/<Route\s+path=["']([^"']+)["']/);
@@ -37,7 +39,7 @@ function parseApp() {
     const known = names.filter((n) => n in comps);
     const comp = known.length ? known[0] : names[0] || "";
     routes.push({
-      path: m[1], comp, line: i + 1,
+      path: m[1], comp, line: i + 1, redirect: /<Navigate\b/.test(chunk) && !known.length,
       file: comps[comp] ? rel(comps[comp]) : "",
       missing: !!comp && !(comp in comps) ? false : !!comp && !comps[comp],
     });
@@ -48,4 +50,16 @@ function parseApp() {
 const isAdminStudent = (p) => p === "/student-dashboard" || p === "/student-profile" || p.startsWith("/students") || p.startsWith("/admission");
 const isPortal = (p) => p.startsWith("/student-portal");
 
-module.exports = { parseApp, isAdminStudent, isPortal, APP };
+// Which routes / folders belong to which module (add Teacher / Exam here later)
+let CUR = "students";
+const MODULES = {
+  students: { label: "Student", front: ["students", "admission", "studentPortal", "student-portal"], comp: /student/i, back: "students", api: "/api/students", match: (p) => isAdminStudent(p) || isPortal(p) },
+  // whole ERP: every route in App.tsx except other-login portals / super admin / login pages
+  all: { label: "Full ERP", front: [""], comp: /./, back: "", api: "/api", match: (p) => !p.includes("*") && p !== "/" && !/^\/(login|logout|forgot|reset|register|teacher-portal|student-portal|parent|principal|super-admin|superadmin|select-|change-password|unauthorized|not-found)/i.test(p) },
+  fees: { label: "Fees", front: ["fees"], comp: /fee/i, back: "fees", api: "/api/fees", match: (p) => p === "/fees" || p.startsWith("/fees/") || p === "/payment-gateway" },
+};
+const setModule = (n) => { if (!MODULES[n]) throw new Error(`Unknown module "${n}". Use: ${Object.keys(MODULES).join(", ")}`); CUR = n; };
+const getModule = () => ({ name: CUR, ...MODULES[CUR] });
+const reportsDir = () => path.join(__dirname, "..", "reports" + (CUR === "students" ? "" : "-" + CUR));
+
+module.exports = { parseApp, isAdminStudent, isPortal, APP, setModule, getModule, reportsDir };

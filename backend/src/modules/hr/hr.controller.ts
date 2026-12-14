@@ -74,9 +74,10 @@ export const generatePayrollHandler = async (req: any, res: Response) => {
 export const getPayrollListHandler = async (req: any, res: Response) => {
   try {
     const { month, year, staffId, status } = req.query;
+    const ym = /^(\d{4})-(\d{1,2})$/.exec(String(month || "")); // Payroll page sends "2026-12"
     const result = await hrService.getPayrollList(req.tenantId, {
-      month: month ? parseInt(month) : undefined,
-      year: year ? parseInt(year) : undefined,
+      month: ym ? parseInt(ym[2]) : month ? parseInt(month) : undefined,
+      year: ym ? parseInt(ym[1]) : year ? parseInt(year) : undefined,
       staffId,
       status,
     });
@@ -93,6 +94,31 @@ export const getPayslipHandler = async (req: any, res: Response) => {
     res.json({ success: true, data: result });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const markPayrollPaidHandler = async (req: any, res: Response) => {
+  try {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+    if (!ids.length) return res.status(400).json({ success: false, message: "ids required" });
+    const result = await hrService.markPayrollPaid(ids, req.tenantId);
+    res.json({ success: true, data: result });
+  } catch (err: any) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+};
+
+// Leave page: PATCH /leave/:id { status: APPROVED | REJECTED, comment }
+export const updateLeaveStatusHandler = async (req: any, res: Response) => {
+  try {
+    const st = String(req.body?.status || "").toUpperCase();
+    const remarks = req.body?.comment ?? req.body?.remarks;
+    const fn = st.startsWith("APPROV") ? hrService.approveLeave : st.startsWith("REJECT") ? hrService.rejectLeave : null;
+    if (!fn) return res.status(400).json({ success: false, message: "status must be APPROVED or REJECTED" });
+    const result = await fn(req.params.id, req.tenantId, req.user?.userId, remarks);
+    res.json({ success: true, data: result });
+  } catch (err: any) {
+    res.status(400).json({ success: false, message: err.message });
   }
 };
 

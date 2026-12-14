@@ -113,7 +113,7 @@ export const getPayrollList = async (tenantId: string, filters?: {
 
   return prisma.payroll.findMany({
     where,
-    include: { staff: { select: { firstName: true, lastName: true, employeeId: true, department: true } } },
+    include: { staff: { select: { firstName: true, lastName: true, employeeId: true, departmentId: true } } },
     orderBy: { createdAt: "desc" },
   });
 };
@@ -123,6 +123,14 @@ export const getPayslip = async (id: string, tenantId: string) => {
     where: { id, tenantId },
     include: { staff: true },
   });
+};
+
+export const markPayrollPaid = async (ids: string[], tenantId: string) => {
+  const r = await prisma.payroll.updateMany({
+    where: { id: { in: ids }, tenantId },
+    data: { status: "PAID", paidAt: new Date() },
+  });
+  return { updated: r.count };
 };
 
 export const processPayroll = async (id: string, tenantId: string) => {
@@ -146,17 +154,17 @@ export const applyLeave = async (data: any, tenantId: string, userId: string) =>
   const diffTime = Math.abs(endDate.getTime() - startDate.getTime());
   const numberOfDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
 
-  return prisma.leaveRequest.create({
+  // HR and teacher leaves share the `Leave` table (staffId set here, teacherId for teachers)
+  return prisma.leave.create({
     data: {
       staffId: data.staffId,
       tenantId,
       leaveType: data.leaveType,
       startDate,
       endDate,
-      numberOfDays,
+      days: numberOfDays,
       reason: data.reason,
       status: "PENDING",
-      appliedBy: userId,
     },
   });
 };
@@ -167,7 +175,7 @@ export const getLeaveRequests = async (tenantId: string, filters?: {
   startDate?: string;
   endDate?: string;
 }) => {
-  const where: any = { tenantId };
+  const where: any = { tenantId, isDeleted: false, staffId: { not: null } };
   if (filters?.staffId) where.staffId = filters.staffId;
   if (filters?.status) where.status = filters.status;
   if (filters?.startDate || filters?.endDate) {
@@ -176,25 +184,30 @@ export const getLeaveRequests = async (tenantId: string, filters?: {
     if (filters.endDate) where.startDate.lte = new Date(filters.endDate);
   }
 
-  return prisma.leaveRequest.findMany({
+  const rows = await prisma.leave.findMany({
     where,
     include: { staff: { select: { firstName: true, lastName: true, employeeId: true } } },
     orderBy: { createdAt: "desc" },
   });
+  return rows.map((l: any) => ({ ...l, numberOfDays: l.days }));
 };
 
 export const approveLeave = async (id: string, tenantId: string, approvedBy: string, remarks?: string) => {
-  return prisma.leaveRequest.update({
-    where: { id, tenantId },
+  const r = await prisma.leave.updateMany({
+    where: { id, tenantId, staffId: { not: null } },
     data: { status: "APPROVED", approvedBy, remarks, approvedAt: new Date() },
   });
+  if (!r.count) throw new Error("Leave request not found");
+  return prisma.leave.findFirst({ where: { id, tenantId } });
 };
 
 export const rejectLeave = async (id: string, tenantId: string, rejectedBy: string, remarks?: string) => {
-  return prisma.leaveRequest.update({
-    where: { id, tenantId },
+  const r = await prisma.leave.updateMany({
+    where: { id, tenantId, staffId: { not: null } },
     data: { status: "REJECTED", approvedBy: rejectedBy, remarks, approvedAt: new Date() },
   });
+  if (!r.count) throw new Error("Leave request not found");
+  return prisma.leave.findFirst({ where: { id, tenantId } });
 };
 
 export const getLeaveBalance = async (staffId: string, tenantId: string) => {
@@ -266,7 +279,7 @@ export const getStaffAttendance = async (tenantId: string, filters?: {
 
   return prisma.staffAttendance.findMany({
     where,
-    include: { staff: { select: { firstName: true, lastName: true, employeeId: true, department: true } } },
+    include: { staff: { select: { firstName: true, lastName: true, employeeId: true, departmentId: true } } },
     orderBy: { date: "desc" },
   });
 };

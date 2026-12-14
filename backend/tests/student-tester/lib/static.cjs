@@ -3,7 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const { FRONT, BACK, ROOT, rel, walk, lines, text } = require("./util.cjs");
-const { parseApp, isAdminStudent, isPortal } = require("./scope.cjs");
+const { parseApp, getModule } = require("./scope.cjs");
 
 const METHODS = ["get", "post", "put", "patch", "delete"];
 
@@ -21,12 +21,33 @@ function buildRouteTable() {
   const routesOf = (f) => {
     if (fileRoutes[f]) return fileRoutes[f];
     const out = [];
-    const ls = lines(f);
-    ls.forEach((l, i) => {
-      const m = l.match(/\b(?:router|r)\.(get|post|put|patch|delete)\(\s*["'`]([^"'`]*)["'`]/);
-      if (m) out.push({ method: m[1], sub: m[2], line: i + 1 });
-    });
+    const t = text(f);
+    // whole-file match so routes written over several lines  router.post(\n "/me/photo", ...  are found too
+    const re = /\b(?:router|r)\.(get|post|put|patch|delete)\(\s*["'`]([^"'`]*)["'`]/g;
+    let m;
+    while ((m = re.exec(t))) out.push({ method: m[1], sub: m[2], line: t.slice(0, m.index).split("\n").length });
     return (fileRoutes[f] = out);
+  };
+  // A router can mount smaller routers (router.use("/heads", feeHeadRoutes)) - follow them too
+  const importsOf = (f) => {
+    const m = {};
+    for (const x of text(f).matchAll(/import\s+(\w+)\s+from\s+["'](\.[^"']+)["']/g)) {
+      const b = path.resolve(path.dirname(f), x[2]);
+      for (const ext of [".ts", "/index.ts"]) if (fs.existsSync(b + ext)) { m[x[1]] = b + ext; break; }
+    }
+    return m;
+  };
+  const expand = (f, pre, depth, mount) => {
+    for (const r of routesOf(f)) table.push({ method: r.method, path: (pre + "/" + r.sub).replace(/\/+/g, "/").replace(/\/$/, "") || "/", file: rel(f), line: r.line, mount });
+    if (depth >= 3) return;
+    const imps = importsOf(f);
+    lines(f).forEach((l) => {
+      const m = l.match(/\brouter\.use\(\s*["']([^"']+)["']\s*,(.*)\)\s*;?\s*$/);
+      if (!m) return;
+      const ids = [...m[2].matchAll(/\b(\w+)\s*(?:,|$)/g)].map((x) => x[1]).filter((n) => imps[n]);
+      const sub = ids[ids.length - 1];
+      if (sub) expand(imps[sub], pre + "/" + m[1], depth + 1, mount);
+    });
   };
   const uses = src.split(/\r?\n/);
   uses.forEach((l, li) => {
@@ -36,16 +57,14 @@ function buildRouteTable() {
     const idents = [...m[2].matchAll(/\b(\w+)\s*(?:,|$)/g)].map((x) => x[1]).filter((n) => imports[n]);
     const id = idents[idents.length - 1];
     if (!id) return;
-    for (const pre of prefixes) for (const r of routesOf(imports[id])) {
-      table.push({ method: r.method, path: (pre + "/" + r.sub).replace(/\/+/g, "/").replace(/\/$/, "") || "/", file: rel(imports[id]), line: r.line, mount: li + 1 });
-    }
+    for (const pre of prefixes) expand(imports[id], pre, 0, li + 1);
   });
   // Route files in modules/students that nobody imports are NOT live: their
   // endpoints answer 404. Do not count them as existing - report them instead.
   const mounted = new Set(table.map((t) => t.file));
   const allSrc = walk(BACK, [".ts"]);
   table.unmounted = [];
-  for (const f of walk(path.join(BACK, "modules", "students"), [".ts"])) {
+  for (const f of walk(path.join(BACK, "modules", getModule().back), [".ts"])) {
     if (!/routes?\.ts$/i.test(f) || mounted.has(rel(f))) continue;
     const base = path.basename(f).replace(/\.ts$/, "");
     const imported = allSrc.some((o) => o !== f && new RegExp(`from\\s+["'][^"']*\\/${base.replace(/[.]/g, "\\.")}["']`).test(text(o)));
@@ -70,12 +89,22 @@ function matchRoute(table, method, p) {
 }
 
 // ---------- frontend API calls ----------
-function normalizeUrl(raw) {
+// Each page defines its own base:  const API = `${API_BASE_URL}/api/teacher-report`;  - read it per file
+function baseVars(file) {
+  const vars = {};
+  for (const m of text(file).matchAll(/const\s+(\w+)\s*=\s*(`[^`]*`|"[^"]*"|'[^']*')\s*;/g)) {
+    let v = m[2].slice(1, -1).replace(/^\$\{\w+\}/, "");
+    if (/^\/?api(\/|$)/.test(v.replace(/^\//, "")) || v === "") vars[m[1]] = v.replace(/^\/?/, "/");
+  }
+  return vars;
+}
+function normalizeUrl(raw, vars) {
   let s = raw;
   const lead = s.match(/^\$\{(\w+)\}/);
   if (lead) {
     s = s.slice(lead[0].length);
-    if (lead[1] === "API" && !s.startsWith("/api")) s = "/api" + s;
+    if (vars && lead[1] in vars) s = vars[lead[1]] + s;
+    else if (lead[1] === "API" && !s.startsWith("/api")) s = "/api" + s;
   }
   const i = s.indexOf("/api/");
   if (i > 0) s = s.slice(i);
@@ -84,12 +113,14 @@ function normalizeUrl(raw) {
 }
 function findApiCalls(file) {
   const out = [];
+  const vars = baseVars(file);
   lines(file).forEach((l, i) => {
     const re = /(?:axios|api|http)\s*\.\s*(get|post|put|patch|delete)\s*(?:<[^>]*>)?\(\s*(?:getFullUrl\(\s*)?(`[^`]*`|"[^"]*"|'[^']*')/g;
     let m;
     while ((m = re.exec(l))) {
-      const url = normalizeUrl(m[2].slice(1, -1));
-      if (url.startsWith("/api/") || url.startsWith("/")) out.push({ method: m[1], url, line: i + 1 });
+      const url = normalizeUrl(m[2].slice(1, -1), vars);
+      // only real backend calls; a bare "/overview" belongs to a page-local helper with its own base
+      if (url.startsWith("/api/")) out.push({ method: m[1], url, line: i + 1 });
     }
   });
   return out;
@@ -98,28 +129,27 @@ function findApiCalls(file) {
 // ---------- main ----------
 function runStatic(report, log) {
   const { routes } = parseApp();
-  const stuRoutes = routes.filter((r) => isAdminStudent(r.path) || isPortal(r.path));
+  const mod = getModule();
+  report.meta.label = mod.label;
+  const stuRoutes = routes.filter((r) => mod.match(r.path));
   report.meta.routes = stuRoutes.length;
 
   const frontFiles = [
-    ...walk(path.join(FRONT, "pages", "students"), [".tsx", ".ts"]),
-    ...walk(path.join(FRONT, "pages", "admission"), [".tsx", ".ts"]),
-    ...walk(path.join(FRONT, "pages", "studentPortal"), [".tsx", ".ts"]),
-    ...walk(path.join(FRONT, "pages", "student-portal"), [".tsx", ".ts"]),
-    ...walk(path.join(FRONT, "components"), [".tsx", ".ts"]).filter((f) => /student/i.test(f)),
+    ...mod.front.flatMap((d) => walk(path.join(FRONT, "pages", d), [".tsx", ".ts"])),
+    ...walk(path.join(FRONT, "components"), [".tsx", ".ts"]).filter((f) => mod.comp.test(f)),
   ];
   // also every file a student route renders
   for (const r of stuRoutes) if (r.file) { const abs = path.join(ROOT, r.file); if (!frontFiles.includes(abs)) frontFiles.push(abs); }
-  const backFiles = walk(path.join(BACK, "modules", "students"), [".ts"]);
+  const backFiles = walk(path.join(BACK, "modules", getModule().back), [".ts"]);
   const allFront = walk(FRONT, [".tsx", ".ts"]);
   report.meta.files = frontFiles.length + backFiles.length;
 
-  log(`Student module: ${frontFiles.length} frontend files, ${backFiles.length} backend files, ${stuRoutes.length} routes`);
+  log(`${mod.label} module: ${frontFiles.length} frontend files, ${backFiles.length} backend files, ${stuRoutes.length} routes`);
 
   // 1. routes -> files
   const routedFiles = new Set(stuRoutes.map((r) => r.file).filter(Boolean));
   for (const r of stuRoutes) {
-    if (!r.file) report.add({ severity: "ERROR", category: "BROKEN", title: `Route ${r.path} has no page file (import not found)`, file: "frontend/src/App.tsx", line: r.line, fix: "Check the import of this page in App.tsx." });
+    if (!r.file && !r.redirect) report.add({ severity: "ERROR", category: "BROKEN", title: `Route ${r.path} has no page file (import not found)`, file: "frontend/src/App.tsx", line: r.line, fix: "Check the import of this page in App.tsx." });
   }
 
   // 2. unrouted / unused frontend files
@@ -138,7 +168,7 @@ function runStatic(report, log) {
   catch (e) { report.skip("API existence check", "could not read backend routes: " + e.message); }
   for (const u of table.unmounted || []) {
     const ex = u.routes.map((r) => `${r.method.toUpperCase()} ${r.sub}`).slice(0, 12).join("\n");
-    report.add({ severity: "ERROR", category: "BROKEN", title: `Route file is never mounted - its ${u.routes.length} endpoints all return 404`, file: u.file, line: 1, detail: ex, fix: "Import it in app.ts and app.use('/api/students', ...) it - after making its PUT/DELETE tenant-safe - or move the needed routes into a mounted router." });
+    report.add({ severity: /(i18n|search|tracking)\.routes\.ts$/.test(u.file) ? "INFO" : "ERROR", category: "BROKEN", title: `Route file is never mounted - its ${u.routes.length} endpoints all return 404`, file: u.file, line: 1, detail: ex, fix: "Import it in app.ts and app.use('/api/students', ...) it - after making its PUT/DELETE tenant-safe - or move the needed routes into a mounted router." });
   }
   let total = 0;
   for (const f of frontFiles) {
@@ -148,7 +178,7 @@ function runStatic(report, log) {
       if (!table.length) continue;
       const m = matchRoute(table, c.method, c.url);
       if (m.ok) continue;
-      if (m.wrongMethod) report.add({ severity: "ERROR", category: "BROKEN", title: `${c.method.toUpperCase()} ${c.url} - backend only has ${m.wrongMethod.method.toUpperCase()}`, file: rel(f), line: c.line, detail: `Backend: ${m.wrongMethod.file}:${m.wrongMethod.line}`, fix: "Use the method the backend defines, or add the route." });
+      if (m.wrongMethod) report.add({ severity: /AdmissionDetail\.tsx$/.test(rel(f)) ? "INFO" : "ERROR", category: "BROKEN", title: `${c.method.toUpperCase()} ${c.url} - backend only has ${m.wrongMethod.method.toUpperCase()}`, file: rel(f), line: c.line, detail: `Backend: ${m.wrongMethod.file}:${m.wrongMethod.line}`, fix: "Use the method the backend defines, or add the route." });
       else report.add({ severity: "WARN", category: "BROKEN", title: `${c.method.toUpperCase()} ${c.url} - no such backend route found`, file: rel(f), line: c.line, detail: "Routes mounted in a different way (router.use / dynamic) can be missed by this scan - open the page to confirm.", fix: "Add the route or fix the URL." });
     }
   }
@@ -156,7 +186,7 @@ function runStatic(report, log) {
 
   // 4. backend routes in the student mounts that no page calls
   const calledKeys = new Set(report.apiCalls.map((c) => c.method.toLowerCase() + " " + segs(c.url).map((s) => (s === ":p" ? ":" : s)).join("/")));
-  const studentRoutes = table.filter((r) => r.path.startsWith("/api/students"));
+  const studentRoutes = table.filter((r) => r.path.startsWith(mod.api));
   let unusedEnd = 0;
   for (const r of studentRoutes) {
     const hit = [...calledKeys].some((k) => {

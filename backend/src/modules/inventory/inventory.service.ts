@@ -78,6 +78,24 @@ export const deleteAsset = async (id: string, tenantId: string) => {
 // STOCK MANAGEMENT
 // ============================================
 
+// Stock page sends minStock / maxStock / costPerUnit; the table has minimumStock / maximumStock / costPrice
+const STOCK_FIELDS = ["name", "sku", "category", "description", "unit", "currentStock", "minimumStock", "maximumStock", "costPrice", "sellingPrice", "location", "supplier"];
+export const toStockData = (b: any) => {
+  const x: any = { ...(b || {}) };
+  if (x.minStock !== undefined) x.minimumStock = x.minStock;
+  if (x.maxStock !== undefined) x.maximumStock = x.maxStock;
+  if (x.costPerUnit !== undefined) x.costPrice = x.costPerUnit;
+  const out: any = {};
+  for (const k of STOCK_FIELDS) if (x[k] !== undefined) out[k] = x[k];
+  return out;
+};
+
+export const updateStockItem = async (id: string, data: any, tenantId: string) => {
+  const r = await prisma.stockItem.updateMany({ where: { id, tenantId, isDeleted: false }, data: toStockData(data) });
+  if (!r.count) throw new Error("Stock item not found");
+  return prisma.stockItem.findFirst({ where: { id, tenantId } });
+};
+
 export const createStockItem = async (data: any, tenantId: string) => {
   if (!data.sku) {
     const count = await prisma.stockItem.count({ where: { tenantId } });
@@ -85,7 +103,7 @@ export const createStockItem = async (data: any, tenantId: string) => {
   }
 
   return prisma.stockItem.create({
-    data: { ...data, tenantId },
+    data: { ...toStockData(data), tenantId },
   });
 };
 

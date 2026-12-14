@@ -2419,7 +2419,16 @@ export const getAdmitCardService = async (
     roomIds.length > 0 ? prisma.examRoom.findMany({ where: { id: { in: roomIds } } }) : [],
   ]);
 
-  const schedule = schedules.map((sch: any) => {
+  // Only subjects of the student's own class that are active (not deleted / inactive)
+  const stuEnr = await prisma.enrollment.findFirst({
+    where: { studentId, tenantId, isDeleted: false, status: "active" },
+    orderBy: { createdAt: "desc" },
+    select: { classId: true },
+  });
+  const wantClassId = String((stuEnr as any)?.classId || exam.classId || "");
+  const okSubject = (sub: any) => !!sub && sub.isActive !== false && sub.isDeleted !== true && (!wantClassId || String(sub.classId) === wantClassId);
+
+  const schedule = schedules.filter((sch: any) => okSubject(findBy(subjects, "id", sch.subjectId))).map((sch: any) => {
     const sub = findBy(subjects, "id", sch.subjectId);
     const room = findBy(rooms, "id", sch.roomId);
     return {
@@ -2459,6 +2468,7 @@ export const getAdmitCardService = async (
       phone: (tenant as any)?.phone || "",
       email: (tenant as any)?.email || "",
       logoUrl: (tenant as any)?.logoUrl || "",
+      affiliationNo: (tenant as any)?.affiliationNo || "",
     },
   };
 };
@@ -2502,6 +2512,7 @@ export const getAdmitCardsService = async (
         id: (student as any)?.id || "",
         name: student ? formatStudentName((student as any).firstName, (student as any).lastName) : "Unknown",
         rollNo: ac.rollNo,
+        admissionNo: (student as any)?.admissionNo || "",
         photoUrl: (student as any)?.photoUrl || "",
         fatherName: (student as any)?.fatherName || "",
         className: enrollment?.class?.name || "",

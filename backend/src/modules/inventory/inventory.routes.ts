@@ -15,8 +15,7 @@ import {
   issueAssetHandler,
   returnAssetHandler,
   getIssueHistoryHandler,
-  getInventoryStatsHandler,
-} from "./inventory.controller";
+  getInventoryStatsHandler, updateStockItemHandler } from "./inventory.controller";
 
 const router = Router();
 
@@ -42,6 +41,7 @@ router.delete("/assets/:id", allowRoles("ADMIN"), deleteAssetHandler);
 // ============================================
 router.get("/stock", getAllStockItemsHandler);
 router.post("/stock", allowRoles("ADMIN"), createStockItemHandler);
+router.put("/stock/:id", allowRoles("ADMIN"), updateStockItemHandler);
 router.post("/stock/transaction", allowRoles("ADMIN"), recordStockTransactionHandler);
 
 // ============================================
@@ -49,6 +49,16 @@ router.post("/stock/transaction", allowRoles("ADMIN"), recordStockTransactionHan
 // ============================================
 router.get("/issues", getIssueHistoryHandler);
 router.post("/issues/issue", allowRoles("ADMIN"), issueAssetHandler);
+// Asset Issue page: POST /issues (field expectedReturn) and PUT /issues/:id/return
+router.post("/issues", allowRoles("ADMIN"), (req: any, _res: any, next: any) => {
+  const b = req.body || {};
+  if (b.expectedReturn && !b.expectedReturnDate) b.expectedReturnDate = b.expectedReturn;
+  next();
+}, issueAssetHandler);
+router.put("/issues/:id/return", allowRoles("ADMIN"), (req: any, _res: any, next: any) => {
+  req.body = { ...(req.body || {}), issueId: req.params.id, returnDate: req.body?.returnDate || new Date().toISOString() };
+  next();
+}, returnAssetHandler);
 router.post("/issues/return", allowRoles("ADMIN"), returnAssetHandler);
 
 export default router;

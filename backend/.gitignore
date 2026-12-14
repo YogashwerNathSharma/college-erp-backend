@@ -21,3 +21,4 @@ scripts/output/load-test-*.json
 # Student tester - local login + reports
 tests/student-tester/config.local.json
 tests/student-tester/reports/
+tests/student-tester/reports-*/

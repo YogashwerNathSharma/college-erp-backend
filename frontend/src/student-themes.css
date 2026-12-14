@@ -1,0 +1,236 @@
+/* ═══ STUDENT PORTAL: same 15 themes as the Teacher Portal (light mode only) ═══ */
+.student-portal-root {--tp-a: #6366f1; --tp-b: #8b5cf6; --tp-bg: #f5f3ff; --tp-hue: 0deg;}
+.student-portal-root[data-theme="sunset"] {--tp-a: #f97316; --tp-b: #ec4899; --tp-bg: #fff7ed; --tp-hue: 150deg;}
+.student-portal-root[data-theme="ocean"] {--tp-a: #0ea5e9; --tp-b: #14b8a6; --tp-bg: #ecfeff; --tp-hue: -50deg;}
+.student-portal-root[data-theme="forest"] {--tp-a: #22c55e; --tp-b: #15803d; --tp-bg: #f0fdf4; --tp-hue: -110deg;}
+.student-portal-root[data-theme="royal"] {--tp-a: #7c3aed; --tp-b: #be185d; --tp-bg: #faf5ff; --tp-hue: 60deg;}
+html:not(.dark) .student-portal-root {background: var(--tp-bg) !important;}
+html:not(.dark) .student-portal-root header {background: linear-gradient(90deg, var(--tp-a), var(--tp-b)) !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 14px rgba(0,0,0,.18);}
+html:not(.dark) .student-portal-root header h1,
+html:not(.dark) .student-portal-root header svg,
+html:not(.dark) .student-portal-root header .text-gray-500,
+html:not(.dark) .student-portal-root header .text-gray-700,
+html:not(.dark) .student-portal-root header .text-gray-800,
+html:not(.dark) .student-portal-root header .text-red-500 {color: #fff !important;}
+html:not(.dark) .student-portal-root header button:hover,
+html:not(.dark) .student-portal-root header a:hover {background: rgba(255,255,255,.18) !important;}
+html:not(.dark) .student-portal-root .bg-indigo-600,
+html:not(.dark) .student-portal-root .bg-violet-600 {background-image: linear-gradient(135deg, var(--tp-a), var(--tp-b)) !important;
+  background-color: var(--tp-a) !important;
+  box-shadow: 0 6px 14px rgba(0,0,0,.2);}
+html:not(.dark) .student-portal-root .text-indigo-600,
+html:not(.dark) .student-portal-root .text-indigo-700 {color: var(--tp-a) !important;}
+html:not(.dark) .student-portal-root .rounded-xl.bg-white,
+html:not(.dark) .student-portal-root .rounded-2xl.bg-white {border-color: color-mix(in srgb, var(--tp-a) 25%, transparent) !important;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--tp-a) 14%, transparent);}
+.student-portal-root .tp-icon {filter: hue-rotate(var(--tp-hue));
+  box-shadow: 0 10px 18px rgba(0,0,0,.28), inset 0 2px 3px rgba(255,255,255,.55), inset 0 -5px 8px rgba(0,0,0,.25);
+  position: relative;}
+.student-portal-root .tp-icon::after {content: ""; position: absolute; left: 8%; right: 8%; top: 4%; height: 42%;
+  border-radius: 14px 14px 40px 40px;
+  background: linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0));
+  pointer-events: none;}
+.student-portal-root .tp-icon svg {filter: drop-shadow(0 3px 2px rgba(0,0,0,.35));}
+html:not(.dark) .student-portal-root[data-theme="sunset"] .tp-icon {border-radius: 9999px; box-shadow: 0 0 0 4px #fff, 0 0 0 7px var(--tp-a), 0 10px 18px rgba(0,0,0,.28), inset 0 -5px 8px rgba(0,0,0,.25);}
+html:not(.dark) .student-portal-root[data-theme="sunset"] .tp-icon::after {border-radius: 9999px;}
+html:not(.dark) .student-portal-root[data-theme="sunset"] .tp-stat {border-radius: 9999px 9999px 28px 28px !important; border-width: 2px; background: linear-gradient(180deg, #fff, var(--tp-bg)) !important;}
+html:not(.dark) .student-portal-root[data-theme="ocean"] .tp-icon {border-radius: 0; clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%); box-shadow: none;}
+html:not(.dark) .student-portal-root[data-theme="ocean"] .tp-icon::after {border-radius: 0;}
+html:not(.dark) .student-portal-root[data-theme="ocean"] .tp-stat {border-radius: 4px 24px 4px 24px !important; border-left: 6px solid var(--tp-a) !important; background: #fff !important;}
+html:not(.dark) .student-portal-root[data-theme="forest"] .tp-icon {border-radius: 28px 6px 28px 6px; box-shadow: 4px 4px 0 var(--tp-b); filter: hue-rotate(var(--tp-hue)) saturate(.9);}
+html:not(.dark) .student-portal-root[data-theme="forest"] .tp-icon::after {display: none;}
+html:not(.dark) .student-portal-root[data-theme="forest"] .tp-stat {border-radius: 6px !important; border: 2px solid var(--tp-b) !important; box-shadow: 4px 4px 0 var(--tp-b) !important; background: #fff !important;}
+html:not(.dark) .student-portal-root[data-theme="royal"] .tp-icon {border-radius: 9999px; border: 4px double #fde68a; box-shadow: 0 10px 20px rgba(76,29,149,.45), inset 0 0 14px rgba(0,0,0,.35);}
+html:not(.dark) .student-portal-root[data-theme="royal"] .tp-stat {border-radius: 14px !important; border: 2px solid #d4af37 !important; background: linear-gradient(135deg, #faf5ff, #fdf2f8) !important; box-shadow: 0 6px 16px rgba(124,58,237,.25) !important;}
+html:not(.dark) .student-portal-root[data-theme="royal"] header {border-bottom: 3px solid #d4af37 !important;}
+html:not(.dark) .student-portal-root[data-theme="sunset"] header {border-radius: 0 0 28px 28px;}
+html:not(.dark) .student-portal-root[data-theme="ocean"] header {border-radius: 0 0 50% 50% / 0 0 18px 18px;}
+html:not(.dark) .student-portal-root[data-theme="forest"] header {border-bottom: 5px solid var(--tp-b) !important;}
+.student-portal-root[data-theme="candy"] {--tp-a: #ec4899; --tp-b: #22d3ee; --tp-bg: #fdf2f8; --tp-hue: 100deg;}
+.student-portal-root[data-theme="mono"] {--tp-a: #475569; --tp-b: #0f172a; --tp-bg: #f1f5f9; --tp-hue: 0deg;}
+.student-portal-root[data-theme="sand"] {--tp-a: #d97706; --tp-b: #92400e; --tp-bg: #fffbeb; --tp-hue: 25deg;}
+.student-portal-root[data-theme="blossom"] {--tp-a: #e11d48; --tp-b: #9333ea; --tp-bg: #fff1f2; --tp-hue: 120deg;}
+.student-portal-root[data-theme="lava"] {--tp-a: #dc2626; --tp-b: #f59e0b; --tp-bg: #fef2f2; --tp-hue: 170deg;}
+html:not(.dark) .student-portal-root[data-theme="candy"] .tp-icon {border-radius: 30px; border: 4px solid #fff; box-shadow: 6px 6px 0 var(--tp-b), 0 10px 18px rgba(0,0,0,.2);}
+html:not(.dark) .student-portal-root[data-theme="candy"] .tp-stat {border-radius: 28px !important; border: 3px dashed var(--tp-a) !important; background: #fff !important;}
+html:not(.dark) .student-portal-root[data-theme="candy"] header {border-bottom: 6px dotted #fff !important;}
+html:not(.dark) .student-portal-root[data-theme="mono"] .tp-icon {border-radius: 4px; filter: grayscale(1) contrast(1.1); box-shadow: 0 4px 0 #0f172a;}
+html:not(.dark) .student-portal-root[data-theme="mono"] .tp-icon::after {display: none;}
+html:not(.dark) .student-portal-root[data-theme="mono"] .tp-stat {border-radius: 0 !important; border: 1px solid #94a3b8 !important; border-top: 6px solid #0f172a !important; background: #fff !important; box-shadow: none !important;}
+html:not(.dark) .student-portal-root[data-theme="mono"] header {background: #0f172a !important;}
+html:not(.dark) .student-portal-root[data-theme="sand"] .tp-icon {border-radius: 0; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); box-shadow: none;}
+html:not(.dark) .student-portal-root[data-theme="sand"] .tp-icon::after {border-radius: 0;}
+html:not(.dark) .student-portal-root[data-theme="sand"] .tp-stat {border-radius: 10px !important; border: 4px double var(--tp-a) !important; background: #fffdf5 !important;}
+html:not(.dark) .student-portal-root[data-theme="sand"] header {border-bottom: 5px ridge #fbbf24 !important;}
+html:not(.dark) .student-portal-root[data-theme="blossom"] .tp-icon {border-radius: 50% 50% 50% 8px; box-shadow: 0 10px 18px rgba(147,51,234,.4), inset 0 -5px 8px rgba(0,0,0,.2);}
+html:not(.dark) .student-portal-root[data-theme="blossom"] .tp-icon::after {border-radius: 50%;}
+html:not(.dark) .student-portal-root[data-theme="blossom"] .tp-stat {border-radius: 36px 8px 36px 8px !important; border: 2px solid var(--tp-a) !important; background: linear-gradient(135deg, #fff, #fdf2f8) !important;}
+html:not(.dark) .student-portal-root[data-theme="blossom"] header {border-radius: 0 0 20px 20px;}
+html:not(.dark) .student-portal-root[data-theme="lava"] .tp-icon {border-radius: 0; clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%); box-shadow: none; padding-bottom: 8px;}
+html:not(.dark) .student-portal-root[data-theme="lava"] .tp-icon::after {border-radius: 0;}
+html:not(.dark) .student-portal-root[data-theme="lava"] .tp-stat {border-radius: 0 !important; clip-path: polygon(0 0, 92% 0, 100% 14%, 100% 100%, 8% 100%, 0 86%); border: 2px solid var(--tp-a) !important; background: #fff !important;}
+html:not(.dark) .student-portal-root[data-theme="lava"] header {border-bottom: 5px solid #fbbf24 !important;}
+.student-portal-root[data-theme="neon"] {--tp-a: #06b6d4; --tp-b: #a855f7; --tp-bg: #0b1020; --tp-hue: -30deg;}
+.student-portal-root[data-theme="glass"] {--tp-a: #3b82f6; --tp-b: #06b6d4; --tp-bg: #e0f2fe; --tp-hue: -60deg;}
+.student-portal-root[data-theme="retro"] {--tp-a: #f43f5e; --tp-b: #facc15; --tp-bg: #fef9c3; --tp-hue: 140deg;}
+.student-portal-root[data-theme="galaxy"] {--tp-a: #4338ca; --tp-b: #db2777; --tp-bg: #ede9fe; --tp-hue: 20deg;}
+.student-portal-root[data-theme="mint"] {--tp-a: #10b981; --tp-b: #38bdf8; --tp-bg: #ecfdf5; --tp-hue: -90deg;}
+html:not(.dark) .student-portal-root[data-theme="neon"] {color: #e5e7eb;}
+html:not(.dark) .student-portal-root[data-theme="neon"] .tp-icon {border-radius: 18px; border: 2px solid #67e8f9; box-shadow: 0 0 18px var(--tp-a), 0 0 34px var(--tp-b), inset 0 0 12px rgba(255,255,255,.25);}
+html:not(.dark) .student-portal-root[data-theme="neon"] .tp-stat {border-radius: 14px !important; border: 2px solid var(--tp-a) !important; background: #111827 !important; box-shadow: 0 0 14px var(--tp-a) !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] .tp-stat * {color: #e0f2fe !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] main .bg-white,
+html:not(.dark) .student-portal-root[data-theme="neon"] main .bg-gray-50,
+html:not(.dark) .student-portal-root[data-theme="neon"] main .bg-gray-100 {background: #111827 !important; border-color: #164e63 !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] main .bg-white *,
+html:not(.dark) .student-portal-root[data-theme="neon"] main .bg-gray-50 *,
+html:not(.dark) .student-portal-root[data-theme="neon"] main .text-gray-400,
+html:not(.dark) .student-portal-root[data-theme="neon"] main .text-gray-500,
+html:not(.dark) .student-portal-root[data-theme="neon"] main .text-gray-600,
+html:not(.dark) .student-portal-root[data-theme="neon"] main .text-gray-700,
+html:not(.dark) .student-portal-root[data-theme="neon"] main .text-gray-800,
+html:not(.dark) .student-portal-root[data-theme="neon"] main .text-gray-900 {color: #f1f5f9 !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] main input,
+html:not(.dark) .student-portal-root[data-theme="neon"] main select,
+html:not(.dark) .student-portal-root[data-theme="neon"] main textarea {background: #1f2937 !important; color: #fff !important; border-color: #0e7490 !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] header {box-shadow: 0 0 20px var(--tp-a); border-bottom: 2px solid #67e8f9 !important;}
+html:not(.dark) .student-portal-root[data-theme="glass"] .tp-icon {border-radius: 26px; background-image: none !important; background: linear-gradient(135deg, rgba(255,255,255,.75), rgba(59,130,246,.55)) !important; backdrop-filter: blur(6px); border: 2px solid rgba(255,255,255,.9); box-shadow: 0 8px 24px rgba(59,130,246,.35);}
+html:not(.dark) .student-portal-root[data-theme="glass"] .tp-icon svg {color: #1d4ed8 !important;}
+html:not(.dark) .student-portal-root[data-theme="glass"] .tp-stat {border-radius: 22px !important; background: rgba(255,255,255,.65) !important; backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.95) !important; box-shadow: 0 8px 28px rgba(59,130,246,.25) !important;}
+html:not(.dark) .student-portal-root[data-theme="glass"] header {border-radius: 0 0 24px 24px; backdrop-filter: blur(8px);}
+html:not(.dark) .student-portal-root[data-theme="retro"] .tp-icon {border-radius: 8px; border: 3px solid #111827; box-shadow: 5px 5px 0 #111827; filter: hue-rotate(var(--tp-hue)) saturate(1.3);}
+html:not(.dark) .student-portal-root[data-theme="retro"] .tp-icon::after {display: none;}
+html:not(.dark) .student-portal-root[data-theme="retro"] .tp-stat {border-radius: 4px !important; border: 3px solid #111827 !important; box-shadow: 6px 6px 0 #111827 !important; background: #fff !important;}
+html:not(.dark) .student-portal-root[data-theme="retro"] header {border-bottom: 4px solid #111827 !important; background-image: repeating-linear-gradient(45deg, var(--tp-a) 0 14px, #fb7185 14px 28px) !important;}
+html:not(.dark) .student-portal-root[data-theme="galaxy"] .tp-icon {border-radius: 9999px; background-image: radial-gradient(circle at 30% 25%, #a78bfa, #4338ca 55%, #1e1b4b) !important; box-shadow: 0 0 0 3px #fff, 0 0 0 6px #818cf8, 0 0 24px #818cf8;}
+html:not(.dark) .student-portal-root[data-theme="galaxy"] .tp-stat {border-radius: 20px !important; border: 2px solid #818cf8 !important; background: linear-gradient(160deg, #fff, #ede9fe) !important; box-shadow: 0 0 16px rgba(129,140,248,.5) !important;}
+html:not(.dark) .student-portal-root[data-theme="galaxy"] header {background: linear-gradient(90deg, #1e1b4b, #4338ca, #db2777) !important;}
+html:not(.dark) .student-portal-root[data-theme="mint"] .tp-icon {border-radius: 34px 34px 12px 34px; box-shadow: 0 10px 18px rgba(16,185,129,.35), inset 0 -4px 8px rgba(0,0,0,.12);}
+html:not(.dark) .student-portal-root[data-theme="mint"] .tp-stat {border-radius: 8px 8px 22px 22px !important; border: 1px solid #a7f3d0 !important; border-top: 7px solid var(--tp-a) !important; background: #fff !important;}
+html:not(.dark) .student-portal-root[data-theme="mint"] header {border-bottom: 4px solid #6ee7b7 !important; border-radius: 0 0 30px 30px;}
+.student-portal-root[data-theme="aurora"] {--tp-da: #4f46e5; --tp-db: #7c3aed;}
+.student-portal-root[data-theme="sunset"] {--tp-da: #ea580c; --tp-db: #be185d;}
+.student-portal-root[data-theme="ocean"] {--tp-da: #0369a1; --tp-db: #0f766e;}
+.student-portal-root[data-theme="forest"] {--tp-da: #15803d; --tp-db: #14532d;}
+.student-portal-root[data-theme="royal"] {--tp-da: #6d28d9; --tp-db: #9d174d;}
+.student-portal-root[data-theme="candy"] {--tp-da: #be185d; --tp-db: #0e7490;}
+.student-portal-root[data-theme="mono"] {--tp-da: #334155; --tp-db: #0f172a;}
+.student-portal-root[data-theme="sand"] {--tp-da: #b45309; --tp-db: #92400e;}
+.student-portal-root[data-theme="blossom"] {--tp-da: #be123c; --tp-db: #7e22ce;}
+.student-portal-root[data-theme="lava"] {--tp-da: #b91c1c; --tp-db: #b45309;}
+.student-portal-root[data-theme="neon"] {--tp-da: #0e7490; --tp-db: #7e22ce;}
+.student-portal-root[data-theme="glass"] {--tp-da: #1d4ed8; --tp-db: #0e7490;}
+.student-portal-root[data-theme="retro"] {--tp-da: #be123c; --tp-db: #b45309;}
+.student-portal-root[data-theme="galaxy"] {--tp-da: #4338ca; --tp-db: #9d174d;}
+.student-portal-root[data-theme="mint"] {--tp-da: #047857; --tp-db: #0369a1;}
+html:not(.dark) .student-portal-root header {background: linear-gradient(90deg, var(--tp-da), var(--tp-db)) !important;}
+html:not(.dark) .student-portal-root .bg-indigo-600,
+html:not(.dark) .student-portal-root .bg-violet-600 {background-image: linear-gradient(135deg, var(--tp-da), var(--tp-db)) !important; background-color: var(--tp-da) !important; color: #fff !important;}
+html:not(.dark) .student-portal-root .text-indigo-600,
+html:not(.dark) .student-portal-root .text-indigo-700 {color: var(--tp-da) !important;}
+html:not(.dark) .student-portal-root header a[class*="bg-"] {background: rgba(255,255,255,.22) !important; color: #fff !important; border-color: rgba(255,255,255,.7) !important;}
+html:not(.dark) .student-portal-root header a[class*="bg-"] * {color: #fff !important;}
+html:not(.dark) .student-portal-root[data-theme="retro"] header h1,
+html:not(.dark) .student-portal-root[data-theme="retro"] header svg,
+html:not(.dark) .student-portal-root[data-theme="retro"] header span,
+html:not(.dark) .student-portal-root[data-theme="retro"] header .text-gray-500,
+html:not(.dark) .student-portal-root[data-theme="retro"] header .text-gray-700,
+html:not(.dark) .student-portal-root[data-theme="retro"] header .text-gray-800,
+html:not(.dark) .student-portal-root[data-theme="retro"] header .text-red-500 {color: #111827 !important;}
+html:not(.dark) .student-portal-root[data-theme="retro"] header a[class*="bg-"],
+html:not(.dark) .student-portal-root[data-theme="retro"] header a[class*="bg-"] * {color: #111827 !important;}
+html:not(.dark) .student-portal-root[data-theme="retro"] header a[class*="bg-"] {background: #fff !important; border: 2px solid #111827 !important;}
+html:not(.dark) .student-portal-root[data-theme="mono"] header {background: #0f172a !important;}
+html:not(.dark) .student-portal-root[data-theme="galaxy"] header {background: linear-gradient(90deg, #1e1b4b, #4338ca, #db2777) !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-indigo-"],
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-blue-"],
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-violet-"],
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-purple-"],
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-cyan-"],
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-sky-"] {background: rgba(34,211,238,.18) !important; color: #a5f3fc !important; border-color: #0e7490 !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-indigo-"] *,
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-blue-"] *,
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-violet-"] *,
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-purple-"] *,
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-cyan-"] *,
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-sky-"] * {color: #a5f3fc !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-green-"],
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-emerald-"] {background: rgba(34,197,94,.22) !important; color: #86efac !important; border-color: #15803d !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-green-"] *,
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-emerald-"] * {color: #86efac !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-red-"],
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-rose-"],
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-pink-"] {background: rgba(239,68,68,.22) !important; color: #fca5a5 !important; border-color: #b91c1c !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-red-"] *,
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-rose-"] *,
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-pink-"] * {color: #fca5a5 !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-amber-"],
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-yellow-"],
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-orange-"] {background: rgba(245,158,11,.22) !important; color: #fcd34d !important; border-color: #b45309 !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-amber-"] *,
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-yellow-"] *,
+html:not(.dark) .student-portal-root[data-theme="neon"] main [class*="bg-orange-"] * {color: #fcd34d !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] main .bg-indigo-600,
+html:not(.dark) .student-portal-root[data-theme="neon"] main .bg-violet-600 {background-image: linear-gradient(135deg, #0e7490, #7e22ce) !important; color: #fff !important;}
+html:not(.dark) .student-portal-root[data-theme="neon"] main .bg-indigo-600 *,
+html:not(.dark) .student-portal-root[data-theme="neon"] main .bg-violet-600 * {color: #fff !important;}
+html:not(.dark) .student-portal-root[data-theme] header .tp-theme-menu.tp-theme-menu {background: #fff !important; border-color: #cbd5e1 !important;}
+html:not(.dark) .student-portal-root[data-theme] header .tp-theme-menu.tp-theme-menu * {color: #111827 !important;}
+html:not(.dark) .student-portal-root[data-theme] header .tp-theme-menu.tp-theme-menu p {color: #475569 !important;}
+
+/* Sidebar: themed gradient, white text, white active pill */
+html:not(.dark) .student-portal-root aside { background: linear-gradient(180deg, var(--tp-da), var(--tp-db)) !important; }
+html:not(.dark) .student-portal-root aside h1, html:not(.dark) .student-portal-root aside p, html:not(.dark) .student-portal-root aside span,
+html:not(.dark) .student-portal-root aside svg, html:not(.dark) .student-portal-root aside nav button, html:not(.dark) .student-portal-root aside > div button { color: #fff !important; }
+html:not(.dark) .student-portal-root aside nav button { font-weight: 600; transition: all .18s; }
+html:not(.dark) .student-portal-root aside nav button:hover { background: rgba(255,255,255,.2) !important; transform: translateX(3px); }
+html:not(.dark) .student-portal-root aside nav button.tp-active { background: #fff !important; box-shadow: 0 6px 14px rgba(0,0,0,.3); }
+html:not(.dark) .student-portal-root aside nav button.tp-active, html:not(.dark) .student-portal-root aside nav button.tp-active * { color: var(--tp-da) !important; }
+html:not(.dark) .student-portal-root aside nav button.tp-active div { background: var(--tp-da) !important; }
+html:not(.dark) .student-portal-root aside .bg-white\/5 { background: rgba(255,255,255,.16) !important; border-color: rgba(255,255,255,.4) !important; }
+html:not(.dark) .student-portal-root aside .border-white\/10 { border-color: rgba(255,255,255,.35) !important; }
+
+/* Header "Dashboard" button */
+html:not(.dark) .student-portal-root header .tp-hbtn { background: rgba(255,255,255,.22) !important; border-color: rgba(255,255,255,.75) !important; }
+html:not(.dark) .student-portal-root header .tp-hbtn, html:not(.dark) .student-portal-root header .tp-hbtn * { color: #fff !important; }
+html:not(.dark) .student-portal-root[data-theme="retro"] header .tp-hbtn { background: #fff !important; border: 2px solid #111827 !important; }
+html:not(.dark) .student-portal-root[data-theme="retro"] header .tp-hbtn, html:not(.dark) .student-portal-root[data-theme="retro"] header .tp-hbtn * { color: #111827 !important; }
+html:not(.dark) .student-portal-root[data-theme="retro"] header button:not(.tp-hbtn) { color: #111827 !important; }
+
+/* Mobile home welcome banner */
+html:not(.dark) .student-portal-root .tp-banner { background-image: linear-gradient(135deg, var(--tp-da), var(--tp-db)) !important; }
+html:not(.dark) .student-portal-root[data-theme="retro"] .tp-banner { border-bottom: 4px solid #111827; }
+html:not(.dark) .student-portal-root[data-theme="royal"] .tp-banner { border-bottom: 4px solid #d4af37; }
+html:not(.dark) .student-portal-root[data-theme="neon"] .tp-banner { box-shadow: 0 0 22px var(--tp-a); }
+
+/* Per-theme sidebar shape */
+html:not(.dark) .student-portal-root[data-theme="sunset"] aside { border-radius: 0 32px 32px 0; }
+html:not(.dark) .student-portal-root[data-theme="sunset"] aside nav button { border-radius: 9999px !important; }
+html:not(.dark) .student-portal-root[data-theme="ocean"] aside nav button { border-radius: 4px 20px 20px 4px !important; border-left: 5px solid transparent; }
+html:not(.dark) .student-portal-root[data-theme="ocean"] aside nav button.tp-active { border-left-color: var(--tp-a); }
+html:not(.dark) .student-portal-root[data-theme="forest"] aside nav button { border-radius: 6px !important; border: 2px solid transparent; }
+html:not(.dark) .student-portal-root[data-theme="forest"] aside nav button.tp-active { border-color: #fff; box-shadow: 4px 4px 0 rgba(0,0,0,.45); }
+html:not(.dark) .student-portal-root[data-theme="royal"] aside { border-right: 4px double #d4af37 !important; }
+html:not(.dark) .student-portal-root[data-theme="royal"] aside nav button.tp-active { border: 2px solid #d4af37; }
+html:not(.dark) .student-portal-root[data-theme="candy"] aside { border-right: 4px dashed #fff !important; }
+html:not(.dark) .student-portal-root[data-theme="candy"] aside nav button { border-radius: 22px !important; }
+html:not(.dark) .student-portal-root[data-theme="mono"] aside nav button { border-radius: 0 !important; }
+html:not(.dark) .student-portal-root[data-theme="sand"] aside { border-right: 5px ridge #fbbf24 !important; }
+html:not(.dark) .student-portal-root[data-theme="sand"] aside nav button { border-radius: 10px !important; border: 2px double transparent; }
+html:not(.dark) .student-portal-root[data-theme="sand"] aside nav button.tp-active { border-color: #d97706; }
+html:not(.dark) .student-portal-root[data-theme="blossom"] aside nav button { border-radius: 24px 6px 24px 6px !important; }
+html:not(.dark) .student-portal-root[data-theme="lava"] aside { border-right: 5px solid #fbbf24 !important; }
+html:not(.dark) .student-portal-root[data-theme="lava"] aside nav button { border-radius: 0 !important; clip-path: polygon(0 0, 94% 0, 100% 50%, 94% 100%, 0 100%); }
+html:not(.dark) .student-portal-root[data-theme="neon"] aside { background: #0b1020 !important; border-right: 2px solid #67e8f9 !important; box-shadow: 0 0 22px var(--tp-a); }
+html:not(.dark) .student-portal-root[data-theme="neon"] aside nav button.tp-active { background: rgba(34,211,238,.2) !important; box-shadow: 0 0 16px var(--tp-a), 0 0 28px var(--tp-b); }
+html:not(.dark) .student-portal-root[data-theme="neon"] aside nav button.tp-active, html:not(.dark) .student-portal-root[data-theme="neon"] aside nav button.tp-active * { color: #a5f3fc !important; }
+html:not(.dark) .student-portal-root[data-theme="glass"] aside { backdrop-filter: blur(10px); }
+html:not(.dark) .student-portal-root[data-theme="glass"] aside nav button { border-radius: 16px !important; }
+html:not(.dark) .student-portal-root[data-theme="retro"] aside { border-right: 4px solid #111827 !important; }
+html:not(.dark) .student-portal-root[data-theme="retro"] aside nav button { border-radius: 4px !important; border: 2px solid transparent; }
+html:not(.dark) .student-portal-root[data-theme="retro"] aside nav button.tp-active { border-color: #111827; box-shadow: 4px 4px 0 #111827; }
+html:not(.dark) .student-portal-root[data-theme="galaxy"] aside { background: linear-gradient(180deg, #1e1b4b, #312e81) !important; }
+html:not(.dark) .student-portal-root[data-theme="galaxy"] aside nav button { border-radius: 9999px !important; }
+html:not(.dark) .student-portal-root[data-theme="mint"] aside nav button { border-radius: 22px 22px 8px 22px !important; }

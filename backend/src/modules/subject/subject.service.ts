@@ -66,8 +66,9 @@ export const createSubjectService = async (data: any, tenantId: string) => {
 // GET SUBJECTS
 // ✅ FIXED: Added academicYearId filtering — was missing entirely
 /////////////////////////
-export const getSubjectsService = async (tenantId: string, academicYearId?: string) => {
+export const getSubjectsService = async (tenantId: string, academicYearId?: string, includeInactive = false) => {
   const where: any = { tenantId, isDeleted: false };
+  if (!includeInactive) where.isActive = { not: false };
   if (academicYearId) {
     where.academicYearId = academicYearId;
   }

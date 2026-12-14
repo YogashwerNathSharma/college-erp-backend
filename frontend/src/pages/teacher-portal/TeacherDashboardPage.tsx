@@ -4,8 +4,32 @@ import { Link } from "react-router-dom";
 import {
   FiX,
 } from "react-icons/fi";
+import {
+  FaUserGraduate, FaKey, FaBullhorn, FaFileSignature, FaBookOpen, FaRupeeSign,
+  FaClipboardCheck, FaPenFancy, FaAward, FaBookReader, FaCalendarAlt,
+  FaUmbrellaBeach, FaMoneyCheckAlt, FaBell, FaUserTie,
+} from "react-icons/fa";
 import { getFullUrl } from "../../utils/url";
 import { useTeacherSection } from "../../context/TeacherSectionContext";
+
+// Icon-only menu: gradient icon badge per item (no card box)
+const MENU_ICONS: Record<string, { Icon: any; grad: string }> = {
+  "/teacher/my-students": { Icon: FaUserGraduate, grad: "from-sky-400 to-blue-600" },
+  "/teacher/student-logins": { Icon: FaKey, grad: "from-amber-300 to-yellow-500" },
+  "/teacher/complaints": { Icon: FaBullhorn, grad: "from-rose-400 to-red-600" },
+  "/teacher/applications": { Icon: FaFileSignature, grad: "from-cyan-400 to-teal-600" },
+  "/teacher/chapter-tests": { Icon: FaBookOpen, grad: "from-emerald-400 to-green-600" },
+  "/teacher/fees": { Icon: FaRupeeSign, grad: "from-lime-400 to-green-600" },
+  "/teacher/attendance": { Icon: FaClipboardCheck, grad: "from-green-400 to-emerald-600" },
+  "/teacher/marks": { Icon: FaPenFancy, grad: "from-violet-400 to-purple-600" },
+  "/teacher/skills": { Icon: FaAward, grad: "from-pink-400 to-fuchsia-600" },
+  "/teacher/homework": { Icon: FaBookReader, grad: "from-orange-300 to-amber-600" },
+  "/teacher/timetable": { Icon: FaCalendarAlt, grad: "from-indigo-400 to-blue-700" },
+  "/teacher/leave": { Icon: FaUmbrellaBeach, grad: "from-red-300 to-rose-500" },
+  "/teacher/salary": { Icon: FaMoneyCheckAlt, grad: "from-teal-400 to-cyan-600" },
+  "/teacher/notices": { Icon: FaBell, grad: "from-orange-400 to-red-500" },
+  "/teacher/profile": { Icon: FaUserTie, grad: "from-indigo-400 to-violet-600" },
+};
 
 //////////////////////////////////////////////////////
 // Teacher dashboard
@@ -150,7 +174,7 @@ function StatTile({
     <button
       type="button"
       onClick={onClick}
-      className={`w-full flex flex-col items-center justify-center gap-1.5 rounded-xl border p-3 min-w-0 shadow-sm transition hover:shadow-md hover:-translate-y-0.5 ${TILE.card}`}
+      className={`tp-stat w-full flex flex-col items-center justify-center gap-1.5 rounded-xl border p-3 min-w-0 shadow-sm transition hover:shadow-md hover:-translate-y-0.5 ${TILE.card}`}
     >
       <p className={`text-[10px] font-bold uppercase tracking-wide leading-tight text-center break-words ${TILE.label}`}>{label}</p>
       <span className={`w-14 h-14 rounded-full border-[3px] flex items-center justify-center shrink-0 bg-white/60 dark:bg-slate-900/40 ${TILE.ring}`}>
@@ -375,24 +399,23 @@ export default function TeacherDashboardPage() {
         </>
       )}
 
-      <div className="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2 sm:gap-3">
+      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-x-2 gap-y-5 sm:gap-y-6 pt-2">
         {CARDS.map((c) => {
+          const m = MENU_ICONS[c.path];
           return (
             <Link
               key={c.path}
               to={c.path}
-              className={`flex flex-col items-center justify-center gap-2 rounded-xl border py-4 px-2 transition ${c.tone.card}`}
+              className="group flex flex-col items-center justify-start gap-2 transition"
             >
-              {c.glyph ? (
-                <span className={`text-3xl font-black leading-none ${c.tone.text}`} aria-label={c.label}>
-                  {c.glyph}
-                </span>
-              ) : (
-                <span className="text-3xl leading-none" role="img" aria-label={c.label}>
-                  {c.emoji}
-                </span>
-              )}
-              <span className="text-xs font-semibold text-gray-800 dark:text-white text-center leading-tight">{c.label}</span>
+              <span
+                className={`tp-icon w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl bg-gradient-to-br ${m ? m.grad : "from-gray-400 to-gray-600"} flex items-center justify-center ring-1 ring-white/30 transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-105 group-active:scale-95`}
+                role="img"
+                aria-label={c.label}
+              >
+                {m ? <m.Icon className="text-white text-3xl sm:text-[34px] drop-shadow" /> : <span className="text-3xl">{c.emoji}</span>}
+              </span>
+              <span className="text-[13px] font-semibold text-gray-900 dark:text-white text-center leading-tight">{c.label}</span>
             </Link>
           );
         })}

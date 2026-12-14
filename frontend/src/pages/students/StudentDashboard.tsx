@@ -31,6 +31,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { getFullUrl } from "../../utils/url";
 import { useThemeContext } from "../../context/ThemeContext";
+import StudentThemePicker, { useStudentTheme, PortalIcon } from "../../components/StudentThemePicker";
 
 // ─────────────────────────────────────────────────────────────────
 // Types
@@ -276,7 +277,7 @@ function StatTile({
     purple: { card: 'bg-purple-50 border-purple-200 dark:bg-purple-950/40 dark:border-purple-900/60', ring: 'border-purple-400 dark:border-purple-500', label: 'text-purple-700 dark:text-purple-300', value: 'text-purple-800 dark:text-purple-200', sub: 'text-purple-700/80 dark:text-purple-200/70' },
   }[tone];
   return (
-    <div className={`w-full flex flex-col items-center justify-center gap-1.5 rounded-xl border p-3 min-w-0 shadow-sm transition hover:shadow-md hover:-translate-y-0.5 ${TILE.card}`}>
+    <div className={`tp-stat w-full flex flex-col items-center justify-center gap-1.5 rounded-xl border p-3 min-w-0 shadow-sm transition hover:shadow-md hover:-translate-y-0.5 ${TILE.card}`}>
       <p className={`text-[10px] font-bold uppercase tracking-wide leading-tight text-center break-words ${TILE.label}`}>{label}</p>
       <span className={`w-16 h-16 rounded-full border-[3px] flex items-center justify-center shrink-0 bg-white/60 dark:bg-slate-900/40 p-1 ${TILE.ring}`}>
         {icon || (
@@ -385,7 +386,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeItem, onItemClick, student, isO
                   }}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 ${
                     isActive
-                      ? 'bg-white/20 text-white shadow-lg shadow-blue-900/30'
+                      ? 'tp-active bg-white/20 text-white shadow-lg shadow-blue-900/30'
                       : 'text-blue-100/70 hover:bg-white/10 hover:text-white'
                   }`}
                 >
@@ -457,6 +458,7 @@ const StudentDashboard: React.FC = () => {
   const navigate = useNavigate();
   const { darkMode, toggleDarkMode } = useThemeContext();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [portalTheme, choosePortalTheme] = useStudentTheme();
 
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -660,7 +662,7 @@ const StudentDashboard: React.FC = () => {
         {/* Quick Access — icon cards, same style as Teacher Portal's dashboard grid */}
         <div>
           <h3 className="text-sm font-semibold text-gray-600 dark:text-slate-300 mb-3">Quick Access</h3>
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-x-3 gap-y-5">
             {[
               { label: 'Profile', emoji: '👤', tone: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-100 dark:border-indigo-800 text-indigo-600 dark:text-indigo-300', onClick: () => setActiveNavItem('profile') },
               { label: 'Subjects', emoji: '📘', tone: 'bg-blue-50 dark:bg-blue-950/40 border-blue-100 dark:border-blue-800 text-blue-600 dark:text-blue-300', onClick: () => setActiveNavItem('subjects') },
@@ -678,20 +680,20 @@ const StudentDashboard: React.FC = () => {
                 <a
                   key={c.label}
                   href={c.href}
-                  className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border py-3 px-1 transition hover:-translate-y-0.5 hover:shadow-sm ${c.tone}`}
+                  className="group flex flex-col items-center justify-start gap-2 transition"
                 >
-                  <span className="text-4xl leading-none" role="img" aria-label={c.label}>{c.emoji}</span>
-                  <span className="text-[11px] font-semibold text-gray-700 dark:text-slate-200 text-center leading-tight break-words px-0.5">{c.label}</span>
+                  <PortalIcon label={c.label} emoji={c.emoji} />
+                  <span className="text-[12px] font-semibold text-gray-900 dark:text-slate-200 text-center leading-tight break-words px-0.5">{c.label}</span>
                 </a>
               ) : (
                 <button
                   type="button"
                   key={c.label}
                   onClick={c.onClick}
-                  className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border py-3 px-1 transition hover:-translate-y-0.5 hover:shadow-sm ${c.tone}`}
+                  className="group flex flex-col items-center justify-start gap-2 transition"
                 >
-                  <span className="text-4xl leading-none" role="img" aria-label={c.label}>{c.emoji}</span>
-                  <span className="text-[11px] font-semibold text-gray-700 dark:text-slate-200 text-center leading-tight break-words px-0.5">{c.label}</span>
+                  <PortalIcon label={c.label} emoji={c.emoji} />
+                  <span className="text-[12px] font-semibold text-gray-900 dark:text-slate-200 text-center leading-tight break-words px-0.5">{c.label}</span>
                 </button>
               )
             )}
@@ -1374,7 +1376,7 @@ const StudentDashboard: React.FC = () => {
   // ─────────────────────────────────────────
 
   return (
-    <div className="flex h-screen bg-gray-50 dark:bg-slate-800 overflow-x-hidden">
+    <div data-theme={portalTheme} className="student-portal-root flex h-screen bg-gray-50 dark:bg-slate-800 overflow-x-hidden">
       {/* Sidebar */}
       <Sidebar
         activeItem={activeNavItem}
@@ -1402,7 +1404,7 @@ const StudentDashboard: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveNavItem('dashboard')}
-                className="shrink-0 flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50"
+                className="tp-hbtn shrink-0 flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50"
               >
                 <FiHome className="w-4 h-4" />
                 <span className="hidden sm:inline">Dashboard</span>
@@ -1411,6 +1413,7 @@ const StudentDashboard: React.FC = () => {
 
             {/* Right Section */}
             <div className="flex items-center gap-1 sm:gap-3">
+              <StudentThemePicker theme={portalTheme} onChoose={choosePortalTheme} />
               <button
                 type="button"
                 onClick={toggleDarkMode}

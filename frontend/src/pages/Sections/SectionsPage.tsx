@@ -195,7 +195,7 @@ const SectionsPage: React.FC = () => {
 
   const fetchSections = useCallback(async () => {
     try {
-      const res = await axios.get(`${API_BASE}/api/section`, getAuthHeaders());
+      const res = await axios.get(`${API_BASE}/api/section?includeInactive=true`, getAuthHeaders());
       const data = res.data;
       if (data.success) {
         const sectionList: Section[] = Array.isArray(data.data)

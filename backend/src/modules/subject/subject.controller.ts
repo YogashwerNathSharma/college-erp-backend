@@ -76,7 +76,7 @@ export const getSubjects = async (req: Request, res: Response) => {
     // ✅ Primary: middleware-injected academicYearId, fallback: query param
     const academicYearId = (req as any).academicYearId || (req.query.academicYearId as string | undefined);
 
-    const subjects = await getSubjectsService(tenantId, academicYearId);
+    const subjects = await getSubjectsService(tenantId, academicYearId, req.query.includeInactive === "true");
 
     console.log(`GET SUBJECTS: tenantId=${tenantId}, academicYearId=${academicYearId || 'all'}, found ${subjects.length} subjects`);
     return res.json({

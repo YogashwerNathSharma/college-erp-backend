@@ -4,6 +4,7 @@ import { Loader2, LogOut, Bell, Sun, Moon } from "lucide-react";
 import { getFullUrl } from "../../utils/url";
 import { performLogout } from "../../utils/logout";
 import { useThemeContext } from "../../context/ThemeContext";
+import StudentThemePicker, { useStudentTheme, PortalIcon } from "../../components/StudentThemePicker";
 
 //////////////////////////////////////////////////////
 // Student mobile home
@@ -38,6 +39,7 @@ export default function StudentMobileHome() {
   const [classLabel, setClassLabel] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const { darkMode, toggleDarkMode } = useThemeContext();
+  const [portalTheme, choosePortalTheme] = useStudentTheme();
 
   const user = useMemo(() => {
     try {
@@ -104,7 +106,7 @@ export default function StudentMobileHome() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-900 flex flex-col">
+    <div data-theme={portalTheme} className="student-portal-root min-h-screen bg-gray-50 dark:bg-slate-900 flex flex-col">
       {/* Top header bar — matches Teacher Portal's header style */}
       <header className="bg-[#1a237e] dark:bg-slate-950 text-white px-4 py-3 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2 min-w-0">
@@ -123,6 +125,7 @@ export default function StudentMobileHome() {
         </div>
 
         <div className="flex items-center gap-1">
+          <StudentThemePicker theme={portalTheme} onChoose={choosePortalTheme} />
           <button
             type="button"
             title="Notifications"
@@ -157,7 +160,7 @@ export default function StudentMobileHome() {
       </header>
 
       {/* Welcome / class banner */}
-      <div className="bg-gradient-to-br from-indigo-600 to-purple-600 dark:from-indigo-800 dark:to-purple-900 text-white px-5 pt-5 pb-6 rounded-b-3xl">
+      <div className="tp-banner bg-gradient-to-br from-indigo-600 to-purple-600 dark:from-indigo-800 dark:to-purple-900 text-white px-5 pt-5 pb-6 rounded-b-3xl">
         <p className="text-sm opacity-80">Welcome</p>
         <h1 className="text-xl font-bold">{user?.name || "Student"}</h1>
       </div>
@@ -182,16 +185,16 @@ export default function StudentMobileHome() {
         ) : error ? (
           <p className="text-center text-sm text-red-600">{error}</p>
         ) : (
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-3 gap-x-2 gap-y-5">
             {CARDS.map((c) =>
               c.enabled ? (
                 <a
                   key={c.path}
                   href={c.path}
-                  className="flex flex-col items-center justify-center gap-2 rounded-2xl bg-white dark:bg-slate-800 shadow-sm border border-gray-100 dark:border-slate-700 py-6 active:scale-95 transition"
+                  className="group flex flex-col items-center justify-start gap-2 py-1 active:scale-95 transition"
                 >
-                  <span className="text-3xl" aria-hidden="true">{c.emoji}</span>
-                  <span className="text-sm font-semibold text-gray-800 dark:text-slate-100">{c.label}</span>
+                  <PortalIcon label={c.label} emoji={c.emoji} />
+                  <span className="text-[13px] font-semibold text-gray-900 dark:text-slate-100 text-center leading-tight">{c.label}</span>
                 </a>
               ) : (
                 <div

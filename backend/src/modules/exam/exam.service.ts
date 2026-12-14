@@ -1131,8 +1131,16 @@ export const getMarksService = async (
   // ALL sections of this exam's class (Section master), not just the ones
   // that happen to have an enrolled student right now — so the register's
   // Section filter always offers every section of the class.
-  const sectionNameById = new Map<any, any>(sectionRows.map((s: any) => [s.id, s.name]));
-  const sectionsList = sectionRows
+  // Also include ACTIVE sections the enrolled students actually sit in
+  // (their section may be linked to an equivalent class record).
+  const enrolledSecIds = [...new Set<any>(enrollments.map((e: any) => e.sectionId).filter(Boolean))];
+  const missingSecIds = enrolledSecIds.filter((id: any) => !sectionRows.some((s: any) => s.id === id));
+  const extraSections = missingSecIds.length
+    ? await prisma.section.findMany({ where: { tenantId, id: { in: missingSecIds }, isActive: true, isDeleted: false }, select: { id: true, name: true } })
+    : [];
+  const allSectionRows = [...sectionRows, ...extraSections];
+  const sectionNameById = new Map<any, any>(allSectionRows.map((s: any) => [s.id, s.name]));
+  const sectionsList = allSectionRows
     .map((s: any) => ({ id: s.id, name: s.name }))
     .sort((a: any, b: any) => a.name.localeCompare(b.name));
 

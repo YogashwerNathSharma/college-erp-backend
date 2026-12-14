@@ -180,7 +180,16 @@ export default function TeacherMarksRegister({ examId, sectionId }: TeacherMarks
     // converted to a percentage of maxMarks before matching a band.
     const percent = (marks / maxMarks) * 100;
     const band = bands.find((b) => percent >= b.min && percent <= b.max);
-    return band?.grade || "";
+    if (band) return band.grade;
+    // Same rule as admin Marks Entry / report card: if the percentage falls in a
+    // gap between bands, use the numerically closest band.
+    let closest = bands[0];
+    let best = Infinity;
+    for (const b of bands) {
+      const d = percent < b.min ? b.min - percent : percent > b.max ? percent - b.max : 0;
+      if (d < best) { best = d; closest = b; }
+    }
+    return closest?.grade || "";
   };
 
   const setMark = (studentId: string, subjectId: string, value: number | null) => {

@@ -141,6 +141,22 @@ const MarksEntry: React.FC = () => {
       setExam(data.exam || null);
       setSubjects(data.subjects || []);
       setSections(data.sections || []);
+      // Fallback: same source the other pages use (/api/section?classId=) -
+      // active sections of this exam's class only.
+      if (!(data.sections || []).length) {
+        const exClassId = (data.exam as any)?.classId || (data.exam as any)?.class?._id || (data.exam as any)?.class?.id;
+        if (exClassId) {
+          try {
+            const sRes = await axios.get(getFullUrl(`/api/section?classId=${exClassId}`), { headers });
+            const sList = sRes.data?.data || sRes.data || [];
+            setSections(
+              (Array.isArray(sList) ? sList : [])
+                .filter((s: any) => s.isActive !== false)
+                .map((s: any) => ({ id: s.id || s._id, name: s.name }))
+            );
+          } catch { /* keep empty */ }
+        }
+      }
 
       // Resolve the class name for the register header. Prefer what the backend
       // already sent; otherwise look it up from the class list using classId.

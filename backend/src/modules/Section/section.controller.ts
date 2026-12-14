@@ -31,6 +31,7 @@ export const getSectionDropdown = async (req: Request, res: Response) => {
     const allYears = req.query.allYears === "true";
     if (!tenantId) return res.status(401).json({ success: false, message: "Unauthorized" });
     const where: any = { tenantId };
+    if (req.query.includeInactive !== "true") where.isActive = { not: false };
     if (!allYears && academicYearId) where.academicYearId = academicYearId;
     if (classId) where.classId = classId;
     const rows = await prisma.section.findMany({
@@ -113,7 +114,7 @@ export const getSections = async (req: Request, res: Response) => {
       return res.status(200).json({ success: true, data: sections });
     }
 
-    const sections = await getSectionsService(tenantId, academicYearId, classId);
+    const sections = await getSectionsService(tenantId, academicYearId, classId, req.query.includeInactive === "true");
     return res.status(200).json({ success: true, data: sections });
   } catch (error: any) {
     console.error("GET SECTIONS ERROR 👉", error);

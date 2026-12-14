@@ -50,8 +50,9 @@ export const createSectionService = async (
 };
 
 // GET ALL SECTIONS
-export const getSectionsService = async (tenantId: string, academicYearId?: string, classId?: string) => {
+export const getSectionsService = async (tenantId: string, academicYearId?: string, classId?: string, includeInactive = false) => {
   const where: any = { tenantId };
+  if (!includeInactive) where.isActive = { not: false };
   if (academicYearId) where.academicYearId = academicYearId;
   if (classId) where.classId = classId;
 

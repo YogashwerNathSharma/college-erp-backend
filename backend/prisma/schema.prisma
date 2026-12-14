@@ -812,6 +812,7 @@ model User {
   tenant   Tenant? @relation(fields: [tenantId], references: [id])
 
   isFirstLogin   Boolean   @default(true)
+  menuTheme      String?
   isActive       Boolean   @default(true)
   isDeleted      Boolean   @default(false)
   deletedAt    DateTime?

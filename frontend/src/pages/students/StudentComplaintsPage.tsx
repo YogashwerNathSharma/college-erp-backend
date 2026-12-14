@@ -82,7 +82,7 @@ export default function StudentComplaintsPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="bg-gradient-to-br from-indigo-600 to-purple-600 text-white px-5 pt-8 pb-6 rounded-b-3xl flex items-center gap-3">
-        <a href="/student-portal/home" className="p-2 rounded-full bg-white/20" aria-label="Back">
+        <a href="/student-portal" className="p-2 rounded-full bg-white/20" aria-label="Back">
           <ArrowLeft className="w-5 h-5" />
         </a>
         <h1 className="text-xl font-bold flex-1">Complaints</h1>

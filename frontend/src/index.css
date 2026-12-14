@@ -581,3 +581,381 @@ html.dark .bg-green-50 { background-color: rgba(22,163,74,.18) !important; }
 html.dark .text-green-700 { color: #4ade80 !important; }
 html.dark .bg-amber-50\/60 { background-color: rgba(245,158,11,.12) !important; }
 html.dark .bg-gray-100 { background-color: #334155 !important; }
+
+/* ── Teacher Portal (light theme): darker, clearer, slightly larger text ── */
+html:not(.dark) .teacher-portal-root {
+  font-size: 15px;
+}
+html:not(.dark) .teacher-portal-root .text-gray-400,
+html:not(.dark) .teacher-portal-root .text-slate-400 { color: #4b5563 !important; }
+html:not(.dark) .teacher-portal-root .text-gray-500,
+html:not(.dark) .teacher-portal-root .text-slate-500 { color: #374151 !important; }
+html:not(.dark) .teacher-portal-root .text-gray-600,
+html:not(.dark) .teacher-portal-root .text-slate-600 { color: #1f2937 !important; }
+html:not(.dark) .teacher-portal-root .text-gray-700,
+html:not(.dark) .teacher-portal-root .text-gray-800,
+html:not(.dark) .teacher-portal-root .text-gray-900,
+html:not(.dark) .teacher-portal-root .text-slate-700,
+html:not(.dark) .teacher-portal-root .text-slate-800 { color: #111827 !important; }
+html:not(.dark) .teacher-portal-root .text-xs { font-size: 0.8125rem !important; line-height: 1.15rem !important; }
+html:not(.dark) .teacher-portal-root .text-sm { font-size: 0.9375rem !important; line-height: 1.35rem !important; }
+html:not(.dark) .teacher-portal-root .text-\[13px\] { font-size: 14.5px !important; }
+html:not(.dark) .teacher-portal-root .text-\[11px\],
+html:not(.dark) .teacher-portal-root .text-\[10px\] { font-size: 12px !important; }
+html:not(.dark) .teacher-portal-root input,
+html:not(.dark) .teacher-portal-root select,
+html:not(.dark) .teacher-portal-root textarea { color: #111827; font-weight: 500; }
+
+/* ── Teacher Portal: 5 selectable themes (whole portal, saved per user) ── */
+.teacher-portal-root { --tp-a: #6366f1; --tp-b: #8b5cf6; --tp-bg: #f5f3ff; --tp-hue: 0deg; }
+.teacher-portal-root[data-theme="sunset"] { --tp-a: #f97316; --tp-b: #ec4899; --tp-bg: #fff7ed; --tp-hue: 150deg; }
+.teacher-portal-root[data-theme="ocean"]  { --tp-a: #0ea5e9; --tp-b: #14b8a6; --tp-bg: #ecfeff; --tp-hue: -50deg; }
+.teacher-portal-root[data-theme="forest"] { --tp-a: #22c55e; --tp-b: #15803d; --tp-bg: #f0fdf4; --tp-hue: -110deg; }
+.teacher-portal-root[data-theme="royal"]  { --tp-a: #7c3aed; --tp-b: #be185d; --tp-bg: #faf5ff; --tp-hue: 60deg; }
+
+html:not(.dark) .teacher-portal-root { background: var(--tp-bg) !important; }
+html:not(.dark) .teacher-portal-root header {
+  background: linear-gradient(90deg, var(--tp-a), var(--tp-b)) !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 14px rgba(0,0,0,.18);
+}
+html:not(.dark) .teacher-portal-root header h1,
+html:not(.dark) .teacher-portal-root header svg,
+html:not(.dark) .teacher-portal-root header .text-gray-500,
+html:not(.dark) .teacher-portal-root header .text-gray-700,
+html:not(.dark) .teacher-portal-root header .text-gray-800,
+html:not(.dark) .teacher-portal-root header .text-red-500 { color: #fff !important; }
+html:not(.dark) .teacher-portal-root header button:hover,
+html:not(.dark) .teacher-portal-root header a:hover { background: rgba(255,255,255,.18) !important; }
+html:not(.dark) .teacher-portal-root aside { border-right: 3px solid var(--tp-a) !important; }
+html:not(.dark) .teacher-portal-root aside .bg-indigo-50,
+html:not(.dark) .teacher-portal-root aside .bg-indigo-100 {
+  background: linear-gradient(90deg, var(--tp-a), var(--tp-b)) !important;
+  color: #fff !important;
+}
+html:not(.dark) .teacher-portal-root aside .bg-indigo-50 *,
+html:not(.dark) .teacher-portal-root aside .bg-indigo-100 * { color: #fff !important; }
+html:not(.dark) .teacher-portal-root .bg-indigo-600,
+html:not(.dark) .teacher-portal-root .bg-violet-600 {
+  background-image: linear-gradient(135deg, var(--tp-a), var(--tp-b)) !important;
+  background-color: var(--tp-a) !important;
+  box-shadow: 0 6px 14px rgba(0,0,0,.2);
+}
+html:not(.dark) .teacher-portal-root .text-indigo-600,
+html:not(.dark) .teacher-portal-root .text-indigo-700 { color: var(--tp-a) !important; }
+html:not(.dark) .teacher-portal-root .rounded-xl.bg-white,
+html:not(.dark) .teacher-portal-root .rounded-2xl.bg-white {
+  border-color: color-mix(in srgb, var(--tp-a) 25%, transparent) !important;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--tp-a) 14%, transparent);
+}
+
+/* 3D dashboard icons: hue follows the theme, plus gloss + depth */
+.teacher-portal-root .tp-icon {
+  filter: hue-rotate(var(--tp-hue));
+  box-shadow: 0 10px 18px rgba(0,0,0,.28), inset 0 2px 3px rgba(255,255,255,.55), inset 0 -5px 8px rgba(0,0,0,.25);
+  position: relative;
+}
+.teacher-portal-root .tp-icon::after {
+  content: ""; position: absolute; left: 8%; right: 8%; top: 4%; height: 42%;
+  border-radius: 14px 14px 40px 40px;
+  background: linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0));
+  pointer-events: none;
+}
+.teacher-portal-root .tp-icon svg { filter: drop-shadow(0 3px 2px rgba(0,0,0,.35)); }
+
+/* ── Per-theme STYLE (shape of icons + info cards), not just colour ── */
+/* Aurora: glossy rounded-square icons, soft cards (default look) */
+
+/* Sunset: round "bubble" icons with a ring, pill-shaped info cards */
+html:not(.dark) .teacher-portal-root[data-theme="sunset"] .tp-icon { border-radius: 9999px; box-shadow: 0 0 0 4px #fff, 0 0 0 7px var(--tp-a), 0 10px 18px rgba(0,0,0,.28), inset 0 -5px 8px rgba(0,0,0,.25); }
+html:not(.dark) .teacher-portal-root[data-theme="sunset"] .tp-icon::after { border-radius: 9999px; }
+html:not(.dark) .teacher-portal-root[data-theme="sunset"] .tp-stat { border-radius: 9999px 9999px 28px 28px !important; border-width: 2px; background: linear-gradient(180deg, #fff, var(--tp-bg)) !important; }
+
+/* Ocean: hexagon icons, wave-top info cards with left accent */
+html:not(.dark) .teacher-portal-root[data-theme="ocean"] .tp-icon { border-radius: 0; clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%); box-shadow: none; }
+html:not(.dark) .teacher-portal-root[data-theme="ocean"] .tp-icon::after { border-radius: 0; }
+html:not(.dark) .teacher-portal-root[data-theme="ocean"] .tp-stat { border-radius: 4px 24px 4px 24px !important; border-left: 6px solid var(--tp-a) !important; background: #fff !important; }
+
+/* Forest: flat leaf-shaped icons (two opposite round corners), bordered cards */
+html:not(.dark) .teacher-portal-root[data-theme="forest"] .tp-icon { border-radius: 28px 6px 28px 6px; box-shadow: 4px 4px 0 var(--tp-b); filter: hue-rotate(var(--tp-hue)) saturate(.9); }
+html:not(.dark) .teacher-portal-root[data-theme="forest"] .tp-icon::after { display: none; }
+html:not(.dark) .teacher-portal-root[data-theme="forest"] .tp-stat { border-radius: 6px !important; border: 2px solid var(--tp-b) !important; box-shadow: 4px 4px 0 var(--tp-b) !important; background: #fff !important; }
+
+/* Royal: circular outline "medal" icons, dark-gold bordered cards */
+html:not(.dark) .teacher-portal-root[data-theme="royal"] .tp-icon { border-radius: 9999px; border: 4px double #fde68a; box-shadow: 0 10px 20px rgba(76,29,149,.45), inset 0 0 14px rgba(0,0,0,.35); }
+html:not(.dark) .teacher-portal-root[data-theme="royal"] .tp-stat { border-radius: 14px !important; border: 2px solid #d4af37 !important; background: linear-gradient(135deg, #faf5ff, #fdf2f8) !important; box-shadow: 0 6px 16px rgba(124,58,237,.25) !important; }
+html:not(.dark) .teacher-portal-root[data-theme="royal"] header { border-bottom: 3px solid #d4af37 !important; }
+
+/* Header shape per theme */
+html:not(.dark) .teacher-portal-root[data-theme="sunset"] header { border-radius: 0 0 28px 28px; }
+html:not(.dark) .teacher-portal-root[data-theme="ocean"] header { border-radius: 0 0 50% 50% / 0 0 18px 18px; }
+html:not(.dark) .teacher-portal-root[data-theme="forest"] header { border-bottom: 5px solid var(--tp-b) !important; }
+
+/* ── 5 more themes ── */
+.teacher-portal-root[data-theme="candy"] { --tp-a: #ec4899; --tp-b: #22d3ee; --tp-bg: #fdf2f8; --tp-hue: 100deg; }
+.teacher-portal-root[data-theme="mono"]  { --tp-a: #475569; --tp-b: #0f172a; --tp-bg: #f1f5f9; --tp-hue: 0deg; }
+.teacher-portal-root[data-theme="sand"]  { --tp-a: #d97706; --tp-b: #92400e; --tp-bg: #fffbeb; --tp-hue: 25deg; }
+.teacher-portal-root[data-theme="blossom"] { --tp-a: #e11d48; --tp-b: #9333ea; --tp-bg: #fff1f2; --tp-hue: 120deg; }
+.teacher-portal-root[data-theme="lava"]  { --tp-a: #dc2626; --tp-b: #f59e0b; --tp-bg: #fef2f2; --tp-hue: 170deg; }
+
+/* Candy: chunky squircle icons with white sticker border, dashed rounded cards, dotted header edge */
+html:not(.dark) .teacher-portal-root[data-theme="candy"] .tp-icon { border-radius: 30px; border: 4px solid #fff; box-shadow: 6px 6px 0 var(--tp-b), 0 10px 18px rgba(0,0,0,.2); }
+html:not(.dark) .teacher-portal-root[data-theme="candy"] .tp-stat { border-radius: 28px !important; border: 3px dashed var(--tp-a) !important; background: #fff !important; }
+html:not(.dark) .teacher-portal-root[data-theme="candy"] header { border-bottom: 6px dotted #fff !important; }
+
+/* Mono: flat grayscale square icons, sharp cards with thick top bar, solid dark header */
+html:not(.dark) .teacher-portal-root[data-theme="mono"] .tp-icon { border-radius: 4px; filter: grayscale(1) contrast(1.1); box-shadow: 0 4px 0 #0f172a; }
+html:not(.dark) .teacher-portal-root[data-theme="mono"] .tp-icon::after { display: none; }
+html:not(.dark) .teacher-portal-root[data-theme="mono"] .tp-stat { border-radius: 0 !important; border: 1px solid #94a3b8 !important; border-top: 6px solid #0f172a !important; background: #fff !important; box-shadow: none !important; }
+html:not(.dark) .teacher-portal-root[data-theme="mono"] header { background: #0f172a !important; }
+
+/* Sand: octagon icons, double-border cards, ridged header */
+html:not(.dark) .teacher-portal-root[data-theme="sand"] .tp-icon { border-radius: 0; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); box-shadow: none; }
+html:not(.dark) .teacher-portal-root[data-theme="sand"] .tp-icon::after { border-radius: 0; }
+html:not(.dark) .teacher-portal-root[data-theme="sand"] .tp-stat { border-radius: 10px !important; border: 4px double var(--tp-a) !important; background: #fffdf5 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="sand"] header { border-bottom: 5px ridge #fbbf24 !important; }
+
+/* Blossom: petal icons (3 round corners, 1 sharp), leaf cards, rounded header */
+html:not(.dark) .teacher-portal-root[data-theme="blossom"] .tp-icon { border-radius: 50% 50% 50% 8px; box-shadow: 0 10px 18px rgba(147,51,234,.4), inset 0 -5px 8px rgba(0,0,0,.2); }
+html:not(.dark) .teacher-portal-root[data-theme="blossom"] .tp-icon::after { border-radius: 50%; }
+html:not(.dark) .teacher-portal-root[data-theme="blossom"] .tp-stat { border-radius: 36px 8px 36px 8px !important; border: 2px solid var(--tp-a) !important; background: linear-gradient(135deg, #fff, #fdf2f8) !important; }
+html:not(.dark) .teacher-portal-root[data-theme="blossom"] header { border-radius: 0 0 20px 20px; }
+
+/* Lava: shield-shaped icons, angled-corner cards, accent bar under header */
+html:not(.dark) .teacher-portal-root[data-theme="lava"] .tp-icon { border-radius: 0; clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%); box-shadow: none; padding-bottom: 8px; }
+html:not(.dark) .teacher-portal-root[data-theme="lava"] .tp-icon::after { border-radius: 0; }
+html:not(.dark) .teacher-portal-root[data-theme="lava"] .tp-stat { border-radius: 0 !important; clip-path: polygon(0 0, 92% 0, 100% 14%, 100% 100%, 8% 100%, 0 86%); border: 2px solid var(--tp-a) !important; background: #fff !important; }
+html:not(.dark) .teacher-portal-root[data-theme="lava"] header { border-bottom: 5px solid #fbbf24 !important; }
+
+/* ── 5 more themes (set 3) ── */
+.teacher-portal-root[data-theme="neon"]   { --tp-a: #06b6d4; --tp-b: #a855f7; --tp-bg: #0b1020; --tp-hue: -30deg; }
+.teacher-portal-root[data-theme="glass"]  { --tp-a: #3b82f6; --tp-b: #06b6d4; --tp-bg: #e0f2fe; --tp-hue: -60deg; }
+.teacher-portal-root[data-theme="retro"]  { --tp-a: #f43f5e; --tp-b: #facc15; --tp-bg: #fef9c3; --tp-hue: 140deg; }
+.teacher-portal-root[data-theme="galaxy"] { --tp-a: #4338ca; --tp-b: #db2777; --tp-bg: #ede9fe; --tp-hue: 20deg; }
+.teacher-portal-root[data-theme="mint"]   { --tp-a: #10b981; --tp-b: #38bdf8; --tp-bg: #ecfdf5; --tp-hue: -90deg; }
+
+/* Neon: dark glowing portal, outlined glowing icons, dark glass cards */
+html:not(.dark) .teacher-portal-root[data-theme="neon"] { color: #e5e7eb; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] .tp-icon { border-radius: 18px; border: 2px solid #67e8f9; box-shadow: 0 0 18px var(--tp-a), 0 0 34px var(--tp-b), inset 0 0 12px rgba(255,255,255,.25); }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] .tp-stat { border-radius: 14px !important; border: 2px solid var(--tp-a) !important; background: #111827 !important; box-shadow: 0 0 14px var(--tp-a) !important; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] .tp-stat * { color: #e0f2fe !important; }
+/* Neon: every surface is dark, so every text inside is light (clear contrast) */
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .bg-white,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .bg-gray-50,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .bg-gray-100 { background: #111827 !important; border-color: #164e63 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .bg-white *,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .bg-gray-50 *,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .text-gray-400,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .text-gray-500,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .text-gray-600,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .text-gray-700,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .text-gray-800,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .text-gray-900 { color: #f1f5f9 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main input,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main select,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main textarea { background: #1f2937 !important; color: #fff !important; border-color: #0e7490 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] header { box-shadow: 0 0 20px var(--tp-a); border-bottom: 2px solid #67e8f9 !important; }
+
+/* Glass: frosted translucent round icons, glass cards, floating header */
+html:not(.dark) .teacher-portal-root[data-theme="glass"] .tp-icon { border-radius: 26px; background-image: none !important; background: linear-gradient(135deg, rgba(255,255,255,.75), rgba(59,130,246,.55)) !important; backdrop-filter: blur(6px); border: 2px solid rgba(255,255,255,.9); box-shadow: 0 8px 24px rgba(59,130,246,.35); }
+html:not(.dark) .teacher-portal-root[data-theme="glass"] .tp-icon svg { color: #1d4ed8 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="glass"] .tp-stat { border-radius: 22px !important; background: rgba(255,255,255,.65) !important; backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.95) !important; box-shadow: 0 8px 28px rgba(59,130,246,.25) !important; }
+html:not(.dark) .teacher-portal-root[data-theme="glass"] header { border-radius: 0 0 24px 24px; backdrop-filter: blur(8px); }
+
+/* Retro: chunky flat squares, hard black outline + offset shadow, striped header */
+html:not(.dark) .teacher-portal-root[data-theme="retro"] .tp-icon { border-radius: 8px; border: 3px solid #111827; box-shadow: 5px 5px 0 #111827; filter: hue-rotate(var(--tp-hue)) saturate(1.3); }
+html:not(.dark) .teacher-portal-root[data-theme="retro"] .tp-icon::after { display: none; }
+html:not(.dark) .teacher-portal-root[data-theme="retro"] .tp-stat { border-radius: 4px !important; border: 3px solid #111827 !important; box-shadow: 6px 6px 0 #111827 !important; background: #fff !important; }
+html:not(.dark) .teacher-portal-root[data-theme="retro"] header { border-bottom: 4px solid #111827 !important; background-image: repeating-linear-gradient(45deg, var(--tp-a) 0 14px, #fb7185 14px 28px) !important; }
+
+/* Galaxy: deep gradient circles with starry glow ring, dark-violet header */
+html:not(.dark) .teacher-portal-root[data-theme="galaxy"] .tp-icon { border-radius: 9999px; background-image: radial-gradient(circle at 30% 25%, #a78bfa, #4338ca 55%, #1e1b4b) !important; box-shadow: 0 0 0 3px #fff, 0 0 0 6px #818cf8, 0 0 24px #818cf8; }
+html:not(.dark) .teacher-portal-root[data-theme="galaxy"] .tp-stat { border-radius: 20px !important; border: 2px solid #818cf8 !important; background: linear-gradient(160deg, #fff, #ede9fe) !important; box-shadow: 0 0 16px rgba(129,140,248,.5) !important; }
+html:not(.dark) .teacher-portal-root[data-theme="galaxy"] header { background: linear-gradient(90deg, #1e1b4b, #4338ca, #db2777) !important; }
+
+/* Mint: soft pastel pill-squares, tab-style cards with top accent, airy header */
+html:not(.dark) .teacher-portal-root[data-theme="mint"] .tp-icon { border-radius: 34px 34px 12px 34px; box-shadow: 0 10px 18px rgba(16,185,129,.35), inset 0 -4px 8px rgba(0,0,0,.12); }
+html:not(.dark) .teacher-portal-root[data-theme="mint"] .tp-stat { border-radius: 8px 8px 22px 22px !important; border: 1px solid #a7f3d0 !important; border-top: 7px solid var(--tp-a) !important; background: #fff !important; }
+html:not(.dark) .teacher-portal-root[data-theme="mint"] header { border-bottom: 4px solid #6ee7b7 !important; border-radius: 0 0 30px 30px; }
+
+/* ── Sidebar follows the theme (background, items, active item, footer) ── */
+html:not(.dark) .teacher-portal-root aside {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tp-a) 14%, #fff), color-mix(in srgb, var(--tp-b) 10%, #fff)) !important;
+}
+html:not(.dark) .teacher-portal-root aside nav a,
+html:not(.dark) .teacher-portal-root aside nav button { color: #111827 !important; font-weight: 600; transition: all .18s; }
+html:not(.dark) .teacher-portal-root aside nav a:hover { background: color-mix(in srgb, var(--tp-a) 16%, #fff) !important; transform: translateX(3px); }
+html:not(.dark) .teacher-portal-root aside nav svg { color: var(--tp-a) !important; }
+html:not(.dark) .teacher-portal-root aside nav a.active,
+html:not(.dark) .teacher-portal-root aside nav a[aria-current="page"] {
+  background: linear-gradient(90deg, var(--tp-a), var(--tp-b)) !important;
+  color: #fff !important;
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--tp-a) 45%, transparent);
+}
+html:not(.dark) .teacher-portal-root aside nav a.active svg,
+html:not(.dark) .teacher-portal-root aside nav a[aria-current="page"] svg { color: #fff !important; }
+html:not(.dark) .teacher-portal-root aside > div:first-child { background: linear-gradient(90deg, var(--tp-a), var(--tp-b)) !important; }
+html:not(.dark) .teacher-portal-root aside > div:first-child * { color: #fff !important; }
+html:not(.dark) .teacher-portal-root aside .bg-gray-50 { background: color-mix(in srgb, var(--tp-a) 10%, #fff) !important; border-color: color-mix(in srgb, var(--tp-a) 30%, transparent) !important; }
+
+/* Per-theme sidebar shape */
+/* Sunset: pill items, rounded sidebar edge */
+html:not(.dark) .teacher-portal-root[data-theme="sunset"] aside { border-radius: 0 32px 32px 0; }
+html:not(.dark) .teacher-portal-root[data-theme="sunset"] aside nav a { border-radius: 9999px !important; }
+/* Ocean: items with left wave bar */
+html:not(.dark) .teacher-portal-root[data-theme="ocean"] aside nav a { border-radius: 4px 20px 20px 4px !important; border-left: 5px solid transparent; }
+html:not(.dark) .teacher-portal-root[data-theme="ocean"] aside nav a.active { border-left-color: #fff; }
+/* Forest: flat bordered items with hard shadow on active */
+html:not(.dark) .teacher-portal-root[data-theme="forest"] aside nav a { border-radius: 6px !important; border: 2px solid transparent; }
+html:not(.dark) .teacher-portal-root[data-theme="forest"] aside nav a.active { border-color: var(--tp-b); box-shadow: 4px 4px 0 var(--tp-b); }
+/* Royal: gold line on sidebar, gold-bordered active item */
+html:not(.dark) .teacher-portal-root[data-theme="royal"] aside { border-right: 4px double #d4af37 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="royal"] aside nav a.active { border: 2px solid #fde68a; }
+/* Candy: chunky rounded sticker items, dashed edge */
+html:not(.dark) .teacher-portal-root[data-theme="candy"] aside { border-right: 4px dashed var(--tp-a) !important; }
+html:not(.dark) .teacher-portal-root[data-theme="candy"] aside nav a { border-radius: 22px !important; }
+/* Mono: dark sidebar, white text */
+html:not(.dark) .teacher-portal-root[data-theme="mono"] aside { background: #0f172a !important; }
+html:not(.dark) .teacher-portal-root[data-theme="mono"] aside nav a,
+html:not(.dark) .teacher-portal-root[data-theme="mono"] aside nav button,
+html:not(.dark) .teacher-portal-root[data-theme="mono"] aside nav svg { color: #e2e8f0 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="mono"] aside nav a { border-radius: 0 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="mono"] aside nav a.active { background: #fff !important; color: #0f172a !important; }
+html:not(.dark) .teacher-portal-root[data-theme="mono"] aside nav a.active svg { color: #0f172a !important; }
+html:not(.dark) .teacher-portal-root[data-theme="mono"] aside p,
+html:not(.dark) .teacher-portal-root[data-theme="mono"] aside span { color: #e2e8f0 !important; }
+/* Sand: ridge edge, notched items */
+html:not(.dark) .teacher-portal-root[data-theme="sand"] aside { border-right: 5px ridge #fbbf24 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="sand"] aside nav a { border-radius: 10px !important; border: 2px double transparent; }
+html:not(.dark) .teacher-portal-root[data-theme="sand"] aside nav a.active { border-color: #fde68a; }
+/* Blossom: petal-shaped items */
+html:not(.dark) .teacher-portal-root[data-theme="blossom"] aside nav a { border-radius: 24px 6px 24px 6px !important; }
+/* Lava: angled items, yellow edge */
+html:not(.dark) .teacher-portal-root[data-theme="lava"] aside { border-right: 5px solid #fbbf24 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="lava"] aside nav a { border-radius: 0 !important; clip-path: polygon(0 0, 94% 0, 100% 50%, 94% 100%, 0 100%); }
+/* Neon: dark glowing sidebar */
+html:not(.dark) .teacher-portal-root[data-theme="neon"] aside { background: #0b1020 !important; border-right: 2px solid #67e8f9 !important; box-shadow: 0 0 22px var(--tp-a); }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] aside nav a,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] aside nav button,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] aside p,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] aside span { color: #e0f2fe !important; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] aside nav a.active { box-shadow: 0 0 16px var(--tp-a), 0 0 28px var(--tp-b); }
+/* Glass: frosted sidebar */
+html:not(.dark) .teacher-portal-root[data-theme="glass"] aside { background: rgba(255,255,255,.6) !important; backdrop-filter: blur(10px); }
+html:not(.dark) .teacher-portal-root[data-theme="glass"] aside nav a { border-radius: 16px !important; }
+/* Retro: hard outline items */
+html:not(.dark) .teacher-portal-root[data-theme="retro"] aside { border-right: 4px solid #111827 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="retro"] aside nav a { border-radius: 4px !important; border: 2px solid transparent; }
+html:not(.dark) .teacher-portal-root[data-theme="retro"] aside nav a.active { border-color: #111827; box-shadow: 4px 4px 0 #111827; }
+/* Galaxy: dark violet sidebar */
+html:not(.dark) .teacher-portal-root[data-theme="galaxy"] aside { background: linear-gradient(180deg, #1e1b4b, #312e81) !important; }
+html:not(.dark) .teacher-portal-root[data-theme="galaxy"] aside nav a,
+html:not(.dark) .teacher-portal-root[data-theme="galaxy"] aside nav button,
+html:not(.dark) .teacher-portal-root[data-theme="galaxy"] aside nav svg,
+html:not(.dark) .teacher-portal-root[data-theme="galaxy"] aside p,
+html:not(.dark) .teacher-portal-root[data-theme="galaxy"] aside span { color: #e0e7ff !important; }
+html:not(.dark) .teacher-portal-root[data-theme="galaxy"] aside nav a { border-radius: 9999px !important; }
+/* Mint: soft rounded items */
+html:not(.dark) .teacher-portal-root[data-theme="mint"] aside nav a { border-radius: 22px 22px 8px 22px !important; }
+
+/* ══ READABILITY PASS: darker "strong" colours for every theme, so white text is always clear ══ */
+.teacher-portal-root[data-theme="aurora"]  { --tp-da: #4f46e5; --tp-db: #7c3aed; }
+.teacher-portal-root[data-theme="sunset"]  { --tp-da: #ea580c; --tp-db: #be185d; }
+.teacher-portal-root[data-theme="ocean"]   { --tp-da: #0369a1; --tp-db: #0f766e; }
+.teacher-portal-root[data-theme="forest"]  { --tp-da: #15803d; --tp-db: #14532d; }
+.teacher-portal-root[data-theme="royal"]   { --tp-da: #6d28d9; --tp-db: #9d174d; }
+.teacher-portal-root[data-theme="candy"]   { --tp-da: #be185d; --tp-db: #0e7490; }
+.teacher-portal-root[data-theme="mono"]    { --tp-da: #334155; --tp-db: #0f172a; }
+.teacher-portal-root[data-theme="sand"]    { --tp-da: #b45309; --tp-db: #92400e; }
+.teacher-portal-root[data-theme="blossom"] { --tp-da: #be123c; --tp-db: #7e22ce; }
+.teacher-portal-root[data-theme="lava"]    { --tp-da: #b91c1c; --tp-db: #b45309; }
+.teacher-portal-root[data-theme="neon"]    { --tp-da: #0e7490; --tp-db: #7e22ce; }
+.teacher-portal-root[data-theme="glass"]   { --tp-da: #1d4ed8; --tp-db: #0e7490; }
+.teacher-portal-root[data-theme="retro"]   { --tp-da: #be123c; --tp-db: #b45309; }
+.teacher-portal-root[data-theme="galaxy"]  { --tp-da: #4338ca; --tp-db: #9d174d; }
+.teacher-portal-root[data-theme="mint"]    { --tp-da: #047857; --tp-db: #0369a1; }
+
+html:not(.dark) .teacher-portal-root header,
+html:not(.dark) .teacher-portal-root aside > div:first-child,
+html:not(.dark) .teacher-portal-root aside nav a.active,
+html:not(.dark) .teacher-portal-root aside nav a[aria-current="page"],
+html:not(.dark) .teacher-portal-root aside .bg-indigo-50,
+html:not(.dark) .teacher-portal-root aside .bg-indigo-100 { background: linear-gradient(90deg, var(--tp-da), var(--tp-db)) !important; }
+html:not(.dark) .teacher-portal-root .bg-indigo-600,
+html:not(.dark) .teacher-portal-root .bg-violet-600 { background-image: linear-gradient(135deg, var(--tp-da), var(--tp-db)) !important; background-color: var(--tp-da) !important; color: #fff !important; }
+html:not(.dark) .teacher-portal-root .text-indigo-600,
+html:not(.dark) .teacher-portal-root .text-indigo-700 { color: var(--tp-da) !important; }
+html:not(.dark) .teacher-portal-root aside nav svg { color: var(--tp-da) !important; }
+
+/* Header buttons that had a light background (Home etc.): translucent with white text */
+html:not(.dark) .teacher-portal-root header a[class*="bg-"] { background: rgba(255,255,255,.22) !important; color: #fff !important; border-color: rgba(255,255,255,.7) !important; }
+html:not(.dark) .teacher-portal-root header a[class*="bg-"] * { color: #fff !important; }
+
+/* Active sidebar item: every child (label, icon) must be white */
+html:not(.dark) .teacher-portal-root aside nav a.active,
+html:not(.dark) .teacher-portal-root aside nav a.active *,
+html:not(.dark) .teacher-portal-root aside nav a[aria-current="page"] * { color: #fff !important; }
+html:not(.dark) .teacher-portal-root[data-theme="mono"] aside nav a.active { background: #fff !important; }
+html:not(.dark) .teacher-portal-root[data-theme="mono"] aside nav a.active,
+html:not(.dark) .teacher-portal-root[data-theme="mono"] aside nav a.active * { color: #0f172a !important; }
+
+/* Dark sidebars: hover must stay readable */
+html:not(.dark) .teacher-portal-root[data-theme="mono"] aside nav a:hover,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] aside nav a:hover,
+html:not(.dark) .teacher-portal-root[data-theme="galaxy"] aside nav a:hover { background: rgba(255,255,255,.16) !important; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] aside > div:first-child { background: #0b1020 !important; border-bottom: 1px solid #67e8f9; }
+
+/* Retro: striped header is light, so use dark text there */
+html:not(.dark) .teacher-portal-root[data-theme="retro"] header h1,
+html:not(.dark) .teacher-portal-root[data-theme="retro"] header svg,
+html:not(.dark) .teacher-portal-root[data-theme="retro"] header span,
+html:not(.dark) .teacher-portal-root[data-theme="retro"] header .text-gray-500,
+html:not(.dark) .teacher-portal-root[data-theme="retro"] header .text-gray-700,
+html:not(.dark) .teacher-portal-root[data-theme="retro"] header .text-gray-800,
+html:not(.dark) .teacher-portal-root[data-theme="retro"] header .text-red-500 { color: #111827 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="retro"] header a[class*="bg-"],
+html:not(.dark) .teacher-portal-root[data-theme="retro"] header a[class*="bg-"] * { color: #111827 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="retro"] header a[class*="bg-"] { background: #fff !important; border: 2px solid #111827 !important; }
+/* Mono / Galaxy / Neon headers are dark: keep header gradients from the earlier theme rules */
+html:not(.dark) .teacher-portal-root[data-theme="mono"] header { background: #0f172a !important; }
+html:not(.dark) .teacher-portal-root[data-theme="galaxy"] header { background: linear-gradient(90deg, #1e1b4b, #4338ca, #db2777) !important; }
+
+/* Neon: light-coloured buttons/badges/avatars inside dark cards -> dark glowing versions */
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-indigo-"],
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-blue-"],
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-violet-"],
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-purple-"],
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-cyan-"],
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-sky-"] { background: rgba(34,211,238,.18) !important; color: #a5f3fc !important; border-color: #0e7490 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-indigo-"] *,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-blue-"] *,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-violet-"] *,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-purple-"] *,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-cyan-"] *,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-sky-"] * { color: #a5f3fc !important; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-green-"],
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-emerald-"] { background: rgba(34,197,94,.22) !important; color: #86efac !important; border-color: #15803d !important; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-green-"] *,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-emerald-"] * { color: #86efac !important; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-red-"],
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-rose-"],
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-pink-"] { background: rgba(239,68,68,.22) !important; color: #fca5a5 !important; border-color: #b91c1c !important; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-red-"] *,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-rose-"] *,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-pink-"] * { color: #fca5a5 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-amber-"],
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-yellow-"],
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-orange-"] { background: rgba(245,158,11,.22) !important; color: #fcd34d !important; border-color: #b45309 !important; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-amber-"] *,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-yellow-"] *,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main [class*="bg-orange-"] * { color: #fcd34d !important; }
+/* Neon: solid primary buttons stay solid with white text */
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .bg-indigo-600,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .bg-violet-600 { background-image: linear-gradient(135deg, #0e7490, #7e22ce) !important; color: #fff !important; }
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .bg-indigo-600 *,
+html:not(.dark) .teacher-portal-root[data-theme="neon"] main .bg-violet-600 * { color: #fff !important; }
+
+/* Theme picker dropdown: always white card with dark text, in EVERY theme (placed last to win) */
+html:not(.dark) .teacher-portal-root[data-theme] header .tp-theme-menu.tp-theme-menu { background: #fff !important; border-color: #cbd5e1 !important; }
+html:not(.dark) .teacher-portal-root[data-theme] header .tp-theme-menu.tp-theme-menu * { color: #111827 !important; }
+html:not(.dark) .teacher-portal-root[data-theme] header .tp-theme-menu.tp-theme-menu p { color: #475569 !important; }

@@ -428,7 +428,7 @@ const SubjectsPage: React.FC = () => {
 
     try {
 
-      const res = await axios.get(`${API_BASE}/api/subjects`, getAuthHeaders());
+      const res = await axios.get(`${API_BASE}/api/subjects?includeInactive=true`, getAuthHeaders());
 
       const data = res.data;
 

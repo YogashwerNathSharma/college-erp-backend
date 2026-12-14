@@ -52,6 +52,7 @@ export default function MarkAttendancePage() {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [isMarked, setIsMarked] = useState(false);
   const [classLoading, setClassLoading] = useState(true);
 
   useEffect(() => {
@@ -61,7 +62,7 @@ export default function MarkAttendancePage() {
     ]).then(([classRes, yearRes]) => {
       // Only the class-teacher section is shown (one section per teacher)
       const s = classRes.data?.data?.section;
-      setClasses(s ? [{ id: s.classId, name: s.label || s.name, section: s.name, sectionId: s.id } as any] : []);
+      setClasses(s ? [{ id: s.classId, name: s.label || s.name, section: s.name, sectionId: s.id, academicYearId: s.academicYearId } as any] : []);
       if (s) setSelectedClass(s.classId);
       const yearData = yearRes.data?.data?.data || yearRes.data?.data || [];
       const years: AcademicYear[] = Array.isArray(yearData) ? yearData : [];
@@ -82,9 +83,27 @@ export default function MarkAttendancePage() {
         const rawData = res.data?.data?.students || res.data?.data?.data || res.data?.data || [];
         const studentList: Student[] = Array.isArray(rawData) ? rawData : [];
         setStudents(studentList);
-        setRecords(studentList.map((s) => ({ studentId: normalizeId(s), status: "present" as const })));
+        const defaults = studentList.map((s) => ({ studentId: normalizeId(s), status: "present" as const }));
+        setRecords(defaults);
+        setIsDirty(false);
+        setIsMarked(false);
+        if (!sectionId) return;
+        // If attendance for this date is already saved, show it so the teacher can edit it
+        const ayId = (classes.find((c: any) => c.id === selectedClass) as any)?.academicYearId || activeAcademicYearId || undefined;
+        return axios.get(getFullUrl("/api/attendance/class"), { headers: getAuthHeaders(), params: { classId: selectedClass, sectionId, date: selectedDate, academicYearId: ayId } })
+          .then((r) => {
+            const d = (r.data?.isMarked !== undefined ? r.data : r.data?.data) || {};
+            const saved: any[] = Array.isArray(d.students) ? d.students : [];
+            const byId = new Map(saved.filter((x) => x.status).map((x) => [String(x.studentId), String(x.status).toUpperCase()]));
+            if (!d.isMarked && byId.size === 0) return;
+            setRecords(defaults.map((def) => {
+              const st = byId.get(String(def.studentId));
+              return st ? { ...def, status: st === "ABSENT" ? ("absent" as const) : ("present" as const) } : def;
+            }));
+            setIsMarked(true);
+          }).catch((e) => console.error("load saved attendance failed", e));
       }).catch(() => toast.error("Failed to load students")).finally(() => setLoading(false));
-  }, [selectedClass, classes]);
+  }, [selectedClass, classes, selectedDate]);
 
   function updateStatus(studentId: string, status: "present" | "absent" | "late") {
     setIsDirty(true);
@@ -103,15 +122,17 @@ export default function MarkAttendancePage() {
       const payload = {
         classId: selectedClass,
         sectionId,
-        academicYearId: activeAcademicYearId,
+        academicYearId: (classes.find((c: any) => c.id === selectedClass) as any)?.academicYearId || activeAcademicYearId,
         date: selectedDate,
         students: records.map((r) => ({
           studentId: r.studentId,
           status: r.status === "absent" ? "ABSENT" : "PRESENT",
         })),
       };
-      await axios.post(getFullUrl("/api/attendance/mark"), payload, { headers: getAuthHeaders() });
-      toast.success("Attendance marked successfully!");
+      if (isMarked) await axios.put(getFullUrl("/api/attendance/update"), payload, { headers: getAuthHeaders() });
+      else await axios.post(getFullUrl("/api/attendance/mark"), payload, { headers: getAuthHeaders() });
+      toast.success(isMarked ? "Attendance updated successfully!" : "Attendance marked successfully!");
+      setIsMarked(true);
       setIsDirty(false);
     } catch (err: any) { toast.error(err?.response?.data?.message || "Failed to submit attendance"); }
     finally { setSubmitting(false); }
@@ -173,7 +194,7 @@ export default function MarkAttendancePage() {
             })}
           </div>
           <div className="px-5 py-4 border-t border-gray-100 bg-gray-50">
-            <button onClick={handleSubmit} disabled={submitting} className="w-full sm:w-auto px-6 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">{submitting ? "Submitting..." : "Submit Attendance"}</button>
+            <button onClick={handleSubmit} disabled={submitting} className="w-full sm:w-auto px-6 py-2.5 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">{submitting ? "Submitting..." : isMarked ? "Update Attendance" : "Submit Attendance"}</button>
           </div>
         </div>
       ) : selectedClass ? (

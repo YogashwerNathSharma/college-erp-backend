@@ -169,6 +169,27 @@ const enforceExamYearScope = async (req: any, res: any, next: any) => {
   }
 };
 
+const enforceSkillMasterYearScope = async (req: any, res: any, next: any) => {
+  try {
+    if (String(req.user?.role || "").toUpperCase() === "SUPER_ADMIN") return next();
+    const skill = await prisma.reportCardSkillMaster.findFirst({
+      where: { id: req.params.id, tenantId: req.tenantId || req.user?.tenantId },
+      select: { id: true, academicYearId: true },
+    });
+    if (!skill) return res.status(404).json({ success: false, message: "Report-card skill not found" });
+    if (skill.academicYearId !== req.academicYearId) {
+      return res.status(403).json({
+        success: false,
+        code: "SKILL_ACADEMIC_YEAR_MISMATCH",
+        message: "This report-card skill does not belong to the selected academic year.",
+      });
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const canViewMarks = requirePermission("marks.view");
 const canViewExams = requireAnyPermission("exams.view", "marks.view");
 
@@ -202,9 +223,9 @@ router.post("/report-card-extras/:studentId/life-skills", requireTenantExamYear,
 router.post("/report-card-extras/:studentId/health", requireTenantExamYear, requirePermission("marks.entry"), teacherStudentGuard, saveHealth);
 
 // Skill master (admin-managed list of report card life skills)
-router.get("/report-card-skills", requirePermission("marks.view"), listSkillMasters);
-router.post("/report-card-skills", allowRoles("ADMIN", "SUPER_ADMIN"), createSkillMaster);
-router.put("/report-card-skills/:id", allowRoles("ADMIN", "SUPER_ADMIN"), updateSkillMaster);
+router.get("/report-card-skills", requireTenantExamYear, requirePermission("marks.view"), listSkillMasters);
+router.post("/report-card-skills", requireTenantExamYear, allowRoles("ADMIN", "SUPER_ADMIN"), createSkillMaster);
+router.put("/report-card-skills/:id", requireTenantExamYear, enforceSkillMasterYearScope, allowRoles("ADMIN", "SUPER_ADMIN"), updateSkillMaster);
 
 // Report card template per exam (layout + ordered skills)
 router.get("/:examId/report-card-template", requireTenantExamYear, enforceExamYearScope, requirePermission("marks.view"), teacherExamGuard, getTemplateByExam);

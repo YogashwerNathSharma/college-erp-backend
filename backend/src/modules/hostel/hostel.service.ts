@@ -1,5 +1,6 @@
 // @ts-nocheck
 import prisma from "../../config/prisma";
+import { claimAllocationGuard, releaseAllocationGuard } from "../shared/allocationGuard.service";
 
 // ============================================
 // HOSTEL CRUD
@@ -123,6 +124,7 @@ export const allocateRoom = async (data: any, tenantId: string, academicYearId: 
       where: { studentId: data.studentId, tenantId, academicYearId, isActive: true },
     });
     if (existingAllocation) throw new Error("Student already has an active room allocation in this academic year");
+    await claimAllocationGuard(tx, tenantId, data.studentId, academicYearId, "HOSTEL");
 
     const checkInDate = data.checkInDate || data.startDate;
     const allocation = await tx.hostelAllocation.create({
@@ -177,8 +179,10 @@ export const deallocateRoom = async (allocationId: string, tenantId: string, aca
       const { removeHostelFeeFromStudent } = await import("../fees/feeIntegration.service");
       const feeSync = await removeHostelFeeFromStudent(allocation.studentId, tenantId, academicYearId, tx);
       if (!feeSync.success) throw new Error(feeSync.message || "Hostel fee removal failed; deallocation was rolled back");
+      await releaseAllocationGuard(tx, tenantId, allocation.studentId, academicYearId, "HOSTEL");
       return { ...result, feeSync };
     }
+    await releaseAllocationGuard(tx, tenantId, allocation.studentId, academicYearId, "HOSTEL");
     return { ...result, feeSync: { success: true, message: "No linked student fee to update" } };
   });
 };

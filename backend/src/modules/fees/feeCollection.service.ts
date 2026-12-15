@@ -64,7 +64,7 @@ const executeIdempotentPayment = async (
     const response = await operation();
     await prisma.paymentRequest.update({
       where: { id: claim.id },
-      data: { status: "COMPLETED", response },
+      data: { status: "COMPLETED", response: JSON.parse(JSON.stringify(response)) },
     });
     return response;
   } catch (error) {
@@ -244,7 +244,7 @@ export const assignFeesToStudent = async (
 
   // 2. Check if fees already assigned (prevent duplicates)
   const existingFees = await prisma.studentFee.findFirst({
-    where: { enrollmentId, tenantId, isDeleted: false },
+    where: { enrollmentId, tenantId, isDeleted: false, enrollment: { tenantId, academicYearId, isDeleted: false } },
   });
 
   if (existingFees) throw new Error("Fees already assigned for this enrollment");
@@ -1388,7 +1388,6 @@ export const collectAutoSplitPayment = async (data: {
   dryRun?: boolean;
 }) => {
   const { enrollmentId, method, reference, remarks, collectedBy, tenantId, academicYearId, dryRun } = data;
-  if (dryRun) return runAutoSplitPreview(data);
   return executeIdempotentPayment(tenantId, data.idempotencyKey, {
     enrollmentId, amount: data.amount, method, reference: reference || null,
     remarks: remarks || null, academicYearId,
@@ -1473,7 +1472,7 @@ export const collectAutoSplitPayment = async (data: {
   const plan = pre;
   const result = await prisma.$transaction(async (tx: any) => {
     const fresh = await tx.studentFee.findMany({
-      where: { id: { in: plan.rows.map((r: any) => r.studentFeeId) }, tenantId, isDeleted: false },
+      where: { id: { in: plan.rows.map((r: any) => r.studentFeeId) }, tenantId, isDeleted: false, enrollment: { tenantId, academicYearId, isDeleted: false } },
       select: { id: true, totalAmount: true, discountAmount: true, fineAmount: true, paidAmount: true, balanceAmount: true },
     });
     for (const r of plan.rows) {

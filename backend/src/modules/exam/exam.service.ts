@@ -449,15 +449,16 @@ export const updateExamService = async (
 // ─────────────────────────────────────────────────────
 export const getExamsService = async (
   tenantId: string,
-  classId?: string,
-  academicYearId?: string
+  classId: string | undefined,
+  academicYearId: string
 ) => {
+  if (!academicYearId) throw new Error("Academic year context is required");
   const exams = await prisma.exam.findMany({
     where: {
       tenantId,
       isDeleted: false,
       ...(classId && { classId }),
-      ...(academicYearId && { academicYearId }),
+      academicYearId,
     },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
   });
@@ -2666,16 +2667,15 @@ export const removeInvigilatorService = async (
 // ─────────────────────────────────────────────────────
 export const getExamDashboardService = async (
   tenantId: string,
-  academicYearId?: string,
+  academicYearId: string,
   classId?: string
 ) => {
+  if (!academicYearId) throw new Error("Academic year context is required");
   const now = new Date();
   const DAY = 86400000;
-  const examWhere: any = { tenantId, isDeleted: false };
-  if (academicYearId) examWhere.academicYearId = academicYearId;
+  const examWhere: any = { tenantId, isDeleted: false, academicYearId };
   if (classId) examWhere.classId = classId;
-  const enrWhere: any = { tenantId, isDeleted: false, status: "active" };
-  if (academicYearId) enrWhere.academicYearId = academicYearId;
+  const enrWhere: any = { tenantId, isDeleted: false, status: "active", academicYearId };
   if (classId) enrWhere.classId = classId;
 
   const [exams, enrollGroups, totalSubjects] = await Promise.all([

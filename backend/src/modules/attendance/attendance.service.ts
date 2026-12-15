@@ -119,7 +119,7 @@ export const markAttendanceService = async (
   }
 
   // ⚡ Invalidate attendance dashboard cache
-  await invalidateCache(CacheKeys.attendanceReport(tenantId, attendanceDate.toISOString().split("T")[0])).catch(() => {});
+  await invalidateCache(CacheKeys.attendanceReport(tenantId, attendanceDate.toISOString().split("T")[0], academicYearId)).catch(() => {});
   // Also invalidate the dashboard stats cache for this academic year
   await invalidateCache(`attendance:dash:${tenantId}:${data.academicYearId}`).catch(() => {});
 
@@ -192,7 +192,7 @@ export const updateAttendanceService = async (
   const updatedCount = updatePromises.length + createData.length;
 
   // ⚡ Invalidate attendance dashboard cache
-  await invalidateCache(CacheKeys.attendanceReport(tenantId, attendanceDate.toISOString().split("T")[0])).catch(() => {});
+  await invalidateCache(CacheKeys.attendanceReport(tenantId, attendanceDate.toISOString().split("T")[0], academicYearId)).catch(() => {});
   // Also invalidate the dashboard stats cache
   await invalidateCache(`attendance:dash:${tenantId}:${data.academicYearId}`).catch(() => {});
 

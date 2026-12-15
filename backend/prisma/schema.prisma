@@ -566,8 +566,10 @@ model Tenant {
   fineRules     FineRule[]
   studentFees   StudentFee[]
   payments      Payment[]
+  refunds       FeeRefund[]
   receiptCounters ReceiptCounter[]
   paymentRequests PaymentRequest[]
+  feeRefunds FeeRefund[]
 
   // ─── Attendance ───
   attendances Attendance[]
@@ -2369,6 +2371,7 @@ model Payment {
   tenantId     String        @db.ObjectId
   studentFeeId String        @db.ObjectId
   amount       Float
+  refundedAmount Float? @default(0)
   method       PaymentMethod
   reference    String?
   remarks      String?
@@ -2379,6 +2382,7 @@ model Payment {
   paidAt       DateTime?
   studentFee   StudentFee    @relation(fields: [studentFeeId], references: [id])
   tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  refunds      FeeRefund[]
   isDeleted    Boolean       @default(false)
   deletedAt    DateTime?
   createdAt    DateTime      @default(now())
@@ -2386,6 +2390,32 @@ model Payment {
   @@index([tenantId, paymentDate])
   @@index([tenantId, isDeleted])
   @@map("payments")
+}
+
+model FeeRefund {
+  id             String       @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String       @db.ObjectId
+  academicYearId String       @db.ObjectId
+  paymentId      String       @db.ObjectId
+  studentFeeId   String       @db.ObjectId
+  amount         Float
+  method         PaymentMethod
+  reason         String
+  reference      String?
+  processedBy    String?      @db.ObjectId
+  idempotencyKey String
+  requestHash    String
+  refundDate     DateTime     @default(now())
+  tenant         Tenant       @relation(fields: [tenantId], references: [id])
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id])
+  payment        Payment      @relation(fields: [paymentId], references: [id])
+  studentFee     StudentFee   @relation(fields: [studentFeeId], references: [id])
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, academicYearId, refundDate])
+  @@index([paymentId, refundDate])
+  @@index([studentFeeId])
+  @@map("fee_refunds")
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

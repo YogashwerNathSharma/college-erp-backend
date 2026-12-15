@@ -21,7 +21,59 @@
  */
 
 import prisma from "../../utils/prisma";
+import { createHash } from "crypto";
 import { syncTransportFee } from "./feeIntegration.service";
+
+
+/**
+ * Executes a payment operation once per tenant-scoped client key.
+ * The request record is created before financial writes; duplicate requests
+ * replay the stored response, while a different payload on the same key is rejected.
+ */
+const executeIdempotentPayment = async (
+  tenantId: string,
+  idempotencyKey: string | undefined,
+  payload: Record<string, unknown>,
+  operation: () => Promise<any>
+) => {
+  if (!idempotencyKey) return operation(); // Backward-compatible; callers should always send a key.
+  const key = String(idempotencyKey).trim();
+  if (key.length < 8 || key.length > 128) {
+    throw new Error("Idempotency-Key must contain between 8 and 128 characters");
+  }
+  const requestHash = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+  let claim: any;
+  try {
+    claim = await prisma.paymentRequest.create({
+      data: { tenantId, idempotencyKey: key, requestHash, status: "PROCESSING" },
+    });
+  } catch (error: any) {
+    if (error?.code !== "P2002") throw error;
+    const existing = await prisma.paymentRequest.findUnique({
+      where: { tenantId_idempotencyKey: { tenantId, idempotencyKey: key } },
+    });
+    if (!existing) throw new Error("Payment request is being processed. Retry with the same idempotency key.");
+    if (existing.requestHash !== requestHash) {
+      throw new Error("This Idempotency-Key was already used with different payment details");
+    }
+    if (existing.status === "COMPLETED" && existing.response) return existing.response;
+    throw new Error("This payment request is already processing. Retry shortly with the same idempotency key.");
+  }
+
+  try {
+    const response = await operation();
+    await prisma.paymentRequest.update({
+      where: { id: claim.id },
+      data: { status: "COMPLETED", response },
+    });
+    return response;
+  } catch (error) {
+    await prisma.paymentRequest.deleteMany({
+      where: { id: claim.id, status: "PROCESSING" },
+    });
+    throw error;
+  }
+};
 
 // ═══════════════════════════════════════════════════════════════════════
 // TYPES & INTERFACES
@@ -983,11 +1035,18 @@ export const collectPayment = async (data: {
   collectedBy?: string;
   tenantId: string;
   academicYearId: string;
+  idempotencyKey?: string;
   discountAmount?: number;
   discountId?: string;
   fineAmount?: number;
   selectedItems?: number[];
-}) => {
+}) => executeIdempotentPayment(data.tenantId, data.idempotencyKey, {
+  studentFeeId: data.studentFeeId, amount: data.amount, method: data.method,
+  reference: data.reference || null, remarks: data.remarks || null,
+  academicYearId: data.academicYearId, discountAmount: data.discountAmount || 0,
+  discountId: data.discountId || null, fineAmount: data.fineAmount || 0,
+  selectedItems: data.selectedItems || null,
+}, async () => {
   const {
     studentFeeId,
     amount,
@@ -1243,7 +1302,7 @@ export const collectPayment = async (data: {
     nextDueMonth: monthCoverage.pendingFromMonth,
     monthCoverageDetails: monthCoverage,
   };
-};
+});
 
 // ═══════════════════════════════════════════════════════════════════════
 // AUTO-SPLIT PAYMENT — pay ANY amount, ERP splits it over installments
@@ -1324,9 +1383,17 @@ export const collectAutoSplitPayment = async (data: {
   remarks?: string;
   collectedBy?: string;
   tenantId: string;
+  academicYearId: string;
+  idempotencyKey?: string;
   dryRun?: boolean;
 }) => {
-  const { enrollmentId, method, reference, remarks, collectedBy, tenantId, dryRun } = data;
+  const { enrollmentId, method, reference, remarks, collectedBy, tenantId, academicYearId, dryRun } = data;
+  if (dryRun) return runAutoSplitPreview(data);
+  return executeIdempotentPayment(tenantId, data.idempotencyKey, {
+    enrollmentId, amount: data.amount, method, reference: reference || null,
+    remarks: remarks || null, academicYearId,
+  }, async () => {
+  
   const amount = Math.round((Number(data.amount) || 0) * 100) / 100;
   if (!enrollmentId) throw new Error("enrollmentId is required");
   if (!(amount > 0)) throw new Error("Payment amount must be greater than zero");
@@ -1552,6 +1619,7 @@ export const collectAutoSplitPayment = async (data: {
     nextDueMonth: monthCoverage.pendingFromMonth,
     monthCoverageDetails: monthCoverage,
   };
+  });
 };
 
 // ═══════════════════════════════════════════════════════════════════════

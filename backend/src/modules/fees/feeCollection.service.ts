@@ -244,7 +244,7 @@ export const assignFeesToStudent = async (
 
   // 2. Check if fees already assigned (prevent duplicates)
   const existingFees = await prisma.studentFee.findFirst({
-    where: { enrollmentId, tenantId, isDeleted: false, enrollment: { tenantId, academicYearId, isDeleted: false } },
+    where: { enrollmentId, tenantId, isDeleted: false, enrollment: { tenantId, academicYearId: enrollment.academicYearId, isDeleted: false } },
   });
 
   if (existingFees) throw new Error("Fees already assigned for this enrollment");
@@ -376,117 +376,124 @@ export const assignFeesToStudent = async (
     }
   }
 
-  // 8. Bulk create all installments
-  // Remove metadata fields before creating
-  const dbData = studentFees.map(({ _structureId, _installmentNo, ...rest }) => rest);
-  const created = await prisma.studentFee.createMany({ data: dbData });
-
-  // 9. Create StudentFeeItem records for each installment
-  // Fetch the just-created StudentFee records to get their IDs
-  const createdStudentFees = await prisma.studentFee.findMany({
-    where: { enrollmentId, tenantId, isDeleted: false },
-    orderBy: [{ feeStructureId: "asc" }, { installmentNo: "asc" }],
-  });
-
-  // Build StudentFeeItem records
-  const studentFeeItems: any[] = [];
-
-  for (const studentFee of createdStudentFees) {
-    // Find the matching fee structure
-    const structure = feeStructures.find((s) => s.id === studentFee.feeStructureId);
-    if (!structure) continue;
-
-    const recurringItems = structure.items.filter(
-      (item) => item.frequency === "PER_INSTALLMENT"
-    );
-    const oneTimeItems = structure.items.filter(
-      (item) => item.frequency === "ONE_TIME"
-    );
-
-    // Add PER_INSTALLMENT items to EVERY installment
-    for (const item of recurringItems) {
-      studentFeeItems.push({
-        studentFeeId: studentFee.id,
-        feeHeadId: item.feeHeadId,
-        name: item.feeHead.name,
-        amount: item.amount,
-        frequency: "PER_INSTALLMENT",
-      });
-    }
-
-    // Add ONE_TIME items ONLY to installment #1
-    if (studentFee.installmentNo === 1) {
-      for (const item of oneTimeItems) {
+  // Persist installments and their itemized breakdown atomically. A failure in
+  // item creation must roll back the StudentFee records as well.
+  const assignmentWrite = await prisma.$transaction(async (tx) => {
+    // Remove metadata fields before creating
+    const dbData = studentFees.map(({ _structureId, _installmentNo, ...rest }) => rest);
+    const created = await tx.studentFee.createMany({ data: dbData });
+  
+    // 9. Create StudentFeeItem records for each installment
+    // Fetch the just-created StudentFee records to get their IDs
+    const createdStudentFees = await tx.studentFee.findMany({
+      where: { enrollmentId, tenantId, isDeleted: false },
+      orderBy: [{ feeStructureId: "asc" }, { installmentNo: "asc" }],
+    });
+  
+    // Build StudentFeeItem records
+    const studentFeeItems: any[] = [];
+  
+    for (const studentFee of createdStudentFees) {
+      // Find the matching fee structure
+      const structure = feeStructures.find((s) => s.id === studentFee.feeStructureId);
+      if (!structure) continue;
+  
+      const recurringItems = structure.items.filter(
+        (item) => item.frequency === "PER_INSTALLMENT"
+      );
+      const oneTimeItems = structure.items.filter(
+        (item) => item.frequency === "ONE_TIME"
+      );
+  
+      // Add PER_INSTALLMENT items to EVERY installment
+      for (const item of recurringItems) {
         studentFeeItems.push({
           studentFeeId: studentFee.id,
           feeHeadId: item.feeHeadId,
           name: item.feeHead.name,
           amount: item.amount,
-          frequency: "ONE_TIME",
-        });
-      }
-    }
-
-    // Add transport fee item if applicable
-    if (transportMonthlyFee > 0) {
-      // Try to find a "Transport" fee head; create item with feeHeadId from structure or use a lookup
-      let transportFeeHeadId: string | null = null;
-      try {
-        const transportHead = await prisma.feeHead.findFirst({
-          where: {
-            tenantId,
-            name: { contains: "transport", mode: "insensitive" },
-            isDeleted: false,
-          },
-        });
-        transportFeeHeadId = transportHead?.id || null;
-      } catch {
-        transportFeeHeadId = null;
-      }
-
-      if (transportFeeHeadId) {
-        studentFeeItems.push({
-          studentFeeId: studentFee.id,
-          feeHeadId: transportFeeHeadId,
-          name: "Transport Fee",
-          amount: transportMonthlyFee,
           frequency: "PER_INSTALLMENT",
         });
       }
-    }
-
-    // Add hostel fee item if applicable
-    if (hostelMonthlyFee > 0) {
-      let hostelFeeHeadId: string | null = null;
-      try {
-        const hostelHead = await prisma.feeHead.findFirst({
-          where: {
-            tenantId,
-            name: { contains: "hostel", mode: "insensitive" },
-            isDeleted: false,
-          },
-        });
-        hostelFeeHeadId = hostelHead?.id || null;
-      } catch {
-        hostelFeeHeadId = null;
+  
+      // Add ONE_TIME items ONLY to installment #1
+      if (studentFee.installmentNo === 1) {
+        for (const item of oneTimeItems) {
+          studentFeeItems.push({
+            studentFeeId: studentFee.id,
+            feeHeadId: item.feeHeadId,
+            name: item.feeHead.name,
+            amount: item.amount,
+            frequency: "ONE_TIME",
+          });
+        }
       }
-
-      if (hostelFeeHeadId) {
-        studentFeeItems.push({
-          studentFeeId: studentFee.id,
-          feeHeadId: hostelFeeHeadId,
-          name: "Hostel Fee",
-          amount: hostelMonthlyFee,
-          frequency: "PER_INSTALLMENT",
-        });
+  
+      // Add transport fee item if applicable
+      if (transportMonthlyFee > 0) {
+        // Try to find a "Transport" fee head; create item with feeHeadId from structure or use a lookup
+        let transportFeeHeadId: string | null = null;
+        try {
+          const transportHead = await tx.feeHead.findFirst({
+            where: {
+              tenantId,
+              name: { contains: "transport", mode: "insensitive" },
+              isDeleted: false,
+            },
+          });
+          transportFeeHeadId = transportHead?.id || null;
+        } catch {
+          transportFeeHeadId = null;
+        }
+  
+        if (transportFeeHeadId) {
+          studentFeeItems.push({
+            studentFeeId: studentFee.id,
+            feeHeadId: transportFeeHeadId,
+            name: "Transport Fee",
+            amount: transportMonthlyFee,
+            frequency: "PER_INSTALLMENT",
+          });
+        }
+      }
+  
+      // Add hostel fee item if applicable
+      if (hostelMonthlyFee > 0) {
+        let hostelFeeHeadId: string | null = null;
+        try {
+          const hostelHead = await tx.feeHead.findFirst({
+            where: {
+              tenantId,
+              name: { contains: "hostel", mode: "insensitive" },
+              isDeleted: false,
+            },
+          });
+          hostelFeeHeadId = hostelHead?.id || null;
+        } catch {
+          hostelFeeHeadId = null;
+        }
+  
+        if (hostelFeeHeadId) {
+          studentFeeItems.push({
+            studentFeeId: studentFee.id,
+            feeHeadId: hostelFeeHeadId,
+            name: "Hostel Fee",
+            amount: hostelMonthlyFee,
+            frequency: "PER_INSTALLMENT",
+          });
+        }
       }
     }
-  }
-
-  // Bulk create StudentFeeItem records
-  if (studentFeeItems.length > 0) {
-    await prisma.studentFeeItem.createMany({ data: studentFeeItems });
-  }
+  
+    // Bulk create StudentFeeItem records
+    if (studentFeeItems.length > 0) {
+      await tx.studentFeeItem.createMany({ data: studentFeeItems });
+    }
+  
+  
+    return { created, studentFeeItems };
+  });
+  const { created, studentFeeItems } = assignmentWrite;
 
   // Transport module se fee jodo (sirf assignment ke start–end mahino me)
   let transportSync: any = null;
@@ -503,13 +510,21 @@ export const assignFeesToStudent = async (
         endDate: transportAssignment.endDate,
         active: true,
       });
-    } catch (err) {
-      console.error("Transport fee sync on assign failed (non-blocking):", err);
+    } catch (err: any) {
+      transportSync = { success: false, message: err?.message || "Transport fee sync failed" };
     }
   }
 
+  const warnings = transportSync && transportSync.success === false
+    ? [transportSync.message || "Transport fee sync failed"]
+    : [];
+
   return {
-    message: `${created.count} fee installments assigned successfully`,
+    message: warnings.length
+      ? `${created.count} fee installments created; transport synchronization needs attention`
+      : `${created.count} fee installments assigned successfully`,
+    complete: warnings.length === 0,
+    warnings,
     count: created.count,
     itemsCreated: studentFeeItems.length,
     breakdown: {

@@ -115,7 +115,7 @@ export const updateLeaveStatusHandler = async (req: any, res: Response) => {
     const remarks = req.body?.comment ?? req.body?.remarks;
     const fn = st.startsWith("APPROV") ? hrService.approveLeave : st.startsWith("REJECT") ? hrService.rejectLeave : null;
     if (!fn) return res.status(400).json({ success: false, message: "status must be APPROVED or REJECTED" });
-    const result = await fn(req.params.id, req.tenantId, req.user?.userId, remarks);
+    const result = await fn(req.params.id, req.tenantId, req.academicYearId, req.user?.userId, remarks);
     res.json({ success: true, data: result });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });
@@ -137,7 +137,7 @@ export const processPayrollHandler = async (req: any, res: Response) => {
 
 export const applyLeaveHandler = async (req: any, res: Response) => {
   try {
-    const result = await hrService.applyLeave(req.body, req.tenantId, req.user?.userId);
+    const result = await hrService.applyLeave(req.body, req.tenantId, req.user?.userId, req.academicYearId);
     res.status(201).json({ success: true, data: result });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });
@@ -147,7 +147,7 @@ export const applyLeaveHandler = async (req: any, res: Response) => {
 export const getLeaveRequestsHandler = async (req: any, res: Response) => {
   try {
     const { staffId, status, startDate, endDate } = req.query;
-    const result = await hrService.getLeaveRequests(req.tenantId, { staffId, status, startDate, endDate });
+    const result = await hrService.getLeaveRequests(req.tenantId, req.academicYearId, { staffId, status, startDate, endDate });
     res.json({ success: true, data: result });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });
@@ -156,7 +156,7 @@ export const getLeaveRequestsHandler = async (req: any, res: Response) => {
 
 export const approveLeaveHandler = async (req: any, res: Response) => {
   try {
-    const result = await hrService.approveLeave(req.params.id, req.tenantId, req.user?.userId, req.body.remarks);
+    const result = await hrService.approveLeave(req.params.id, req.tenantId, req.academicYearId, req.user?.userId, req.body.remarks);
     res.json({ success: true, data: result });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });
@@ -165,7 +165,7 @@ export const approveLeaveHandler = async (req: any, res: Response) => {
 
 export const rejectLeaveHandler = async (req: any, res: Response) => {
   try {
-    const result = await hrService.rejectLeave(req.params.id, req.tenantId, req.user?.userId, req.body.remarks);
+    const result = await hrService.rejectLeave(req.params.id, req.tenantId, req.academicYearId, req.user?.userId, req.body.remarks);
     res.json({ success: true, data: result });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });

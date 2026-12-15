@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
-import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
+import { resolveAcademicYear, requireAcademicYear } from "../../middleware/academicYear.middleware";
 import { allowRoles } from "../../middleware/role.middleware";
 import { requirePermission } from "../../middleware/permission.middleware";
 import {
@@ -53,12 +53,18 @@ router.post("/payroll/:id/process", allowRoles("ADMIN"), processPayrollHandler);
 // ============================================
 // LEAVE MANAGEMENT
 // ============================================
-router.get("/leave", getLeaveRequestsHandler);
-router.get("/leave/balance/:staffId", getLeaveBalanceHandler);
-router.post("/leave/apply", applyLeaveHandler);
-router.patch("/leave/:id", allowRoles("ADMIN"), updateLeaveStatusHandler);
-router.post("/leave/:id/approve", allowRoles("ADMIN"), approveLeaveHandler);
-router.post("/leave/:id/reject", allowRoles("ADMIN"), rejectLeaveHandler);
+router.get("/leave",
+  requireAcademicYear, getLeaveRequestsHandler);
+router.get("/leave/balance/:staffId",
+  requireAcademicYear, getLeaveBalanceHandler);
+router.post("/leave/apply",
+  requireAcademicYear, applyLeaveHandler);
+router.patch("/leave/:id",
+  requireAcademicYear, allowRoles("ADMIN"), updateLeaveStatusHandler);
+router.post("/leave/:id/approve",
+  requireAcademicYear, allowRoles("ADMIN"), approveLeaveHandler);
+router.post("/leave/:id/reject",
+  requireAcademicYear, allowRoles("ADMIN"), rejectLeaveHandler);
 
 // ============================================
 // STAFF ATTENDANCE

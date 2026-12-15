@@ -343,7 +343,7 @@ export const assignFeesToSelectedStudents = async (
 
 
 ) => {
-  return tx.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
 
 
   // 1. Fetch all enrollments in ONE query
@@ -1323,7 +1323,7 @@ export const unassignFeesForStudents = async (
   tenantId: string,
   academicYearId: string
 ) => {
-  return tx.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
   // 1. Find all StudentFee records that are unpaid for these enrollments
 
 

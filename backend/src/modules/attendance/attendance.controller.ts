@@ -45,9 +45,11 @@ export const markAttendance = async (req: Request, res: Response): Promise<void>
     }
     body.academicYearId = resolvedAcademicYearId;
     res.json(await markAttendanceService(body, tenantId));
-  } catch (error) {
+  } catch (error: any) {
     console.error("MARK ATTENDANCE ERROR:", error);
-    res.status(500).json({ message: "Error marking attendance" });
+    res.status(error?.statusCode || 500).json({
+      message: error?.statusCode === 400 ? error.message : "Error marking attendance",
+    });
   }
 };
 
@@ -63,9 +65,11 @@ export const updateAttendance = async (req: Request, res: Response): Promise<voi
     }
     body.academicYearId = resolvedAcademicYearId;
     res.json(await updateAttendanceService(body, tenantId));
-  } catch (error) {
+  } catch (error: any) {
     console.error("UPDATE ATTENDANCE ERROR:", error);
-    res.status(500).json({ message: "Error updating attendance" });
+    res.status(error?.statusCode || 500).json({
+      message: error?.statusCode === 400 ? error.message : "Error updating attendance",
+    });
   }
 };
 

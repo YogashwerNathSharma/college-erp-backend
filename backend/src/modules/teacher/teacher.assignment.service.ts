@@ -14,7 +14,7 @@ export const saveTeacherAssignments = async (
   if (!academicYearId) throw new Error("Academic year is required");
 
   const teacher = await prisma.teacher.findFirst({
-    where: { id: teacherId, tenantId, isDeleted: false },
+    where: { id: teacherId, tenantId, academicYearId, isDeleted: false },
     select: { id: true },
   });
   if (!teacher) throw new Error("Teacher not found");

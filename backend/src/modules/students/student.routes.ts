@@ -338,7 +338,7 @@ router.get("/next-admission-no", async (req: any, res: any) => {
 
     const academicYear = await prisma.academicYear.findFirst({
 
-      where: { id: yearId },
+      where: { id: yearId, tenantId },
 
       select: { name: true },
 
@@ -450,13 +450,13 @@ router.get("/recent-admissions", requireAcademicYear, async (req: any, res: any)
 
     const students = await prisma.student.findMany({
 
-      where: { tenantId, isDeleted: false, ...(academicYearId ? { enrollments: { some: { academicYearId, isDeleted: false } } } : {}) },
+      where: { tenantId, isDeleted: false, enrollments: { some: { academicYearId, isDeleted: false } } },
 
       orderBy: { createdAt: "desc" },
 
       take: limit,
 
-      select: { id: true, firstName: true, lastName: true, admissionNo: true, createdAt: true, enrollments: { where: { isDeleted: false, status: "active" }, orderBy: { createdAt: "desc" }, take: 1, select: { class: { select: { name: true } }, section: { select: { name: true } } } } },
+      select: { id: true, firstName: true, lastName: true, admissionNo: true, createdAt: true, enrollments: { where: { academicYearId, isDeleted: false, status: "active" }, orderBy: { createdAt: "desc" }, take: 1, select: { class: { select: { name: true } }, section: { select: { name: true } } } } },
 
     });
 
@@ -506,7 +506,7 @@ router.get("/category-distribution", requireAcademicYear, async (req: any, res: 
 
     const students = await prisma.student.findMany({
 
-      where: { tenantId, ...(academicYearId && { academicYearId }) },
+      where: { tenantId, isDeleted: false, enrollments: { some: { academicYearId, isDeleted: false } } },
 
       select: { category: true },
 
@@ -687,6 +687,8 @@ router.get("/attendance-overview", requireAcademicYear, async (req: any, res: an
       where: {
 
         tenantId,
+
+        academicYearId,
 
         date: { gte: today, lt: tomorrow },
 

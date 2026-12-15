@@ -567,6 +567,7 @@ model Tenant {
   studentFees   StudentFee[]
   payments      Payment[]
   receiptCounters ReceiptCounter[]
+  paymentRequests PaymentRequest[]
 
   // ─── Attendance ───
   attendances Attendance[]
@@ -2345,6 +2346,22 @@ model ReceiptCounter {
   @@unique([tenantId, year])
   @@index([tenantId, year])
   @@map("receipt_counters")
+}
+
+model PaymentRequest {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId         String   @db.ObjectId
+  idempotencyKey   String
+  requestHash      String
+  status           String   @default("PROCESSING")
+  response         Json?
+  tenant           Tenant   @relation(fields: [tenantId], references: [id])
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, status, createdAt])
+  @@map("payment_requests")
 }
 
 model Payment {

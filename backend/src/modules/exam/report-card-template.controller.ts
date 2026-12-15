@@ -8,7 +8,7 @@ import {
 
 export const getTemplateByExam = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const data = await getTemplateByExamService(req.params.examId, tenantId);
     return res.json({ success: true, data });
   } catch (error: any) {
@@ -19,7 +19,7 @@ export const getTemplateByExam = async (req: any, res: Response) => {
 
 export const upsertTemplate = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const data = await upsertTemplateService(req.params.examId, req.body, tenantId);
     return res.json({ success: true, data });
   } catch (error: any) {
@@ -30,7 +30,7 @@ export const upsertTemplate = async (req: any, res: Response) => {
 
 export const setTemplateSkills = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const skillIds = Array.isArray(req.body?.skillIds) ? req.body.skillIds : [];
     const data = await setTemplateSkillsService(req.params.templateId, skillIds, tenantId);
     return res.json({ success: true, data });

@@ -291,7 +291,8 @@ export const bankBookController = async (req: any, res: any) => {
 export const advanceBalanceController = async (req: any, res: any) => {
   try {
     const tenantId = req.tenantId || req.user?.tenantId;
-    const data = await getAdvanceBalanceReport(tenantId);
+    const academicYearId = (req as any).academicYearId as string;
+    const data = await getAdvanceBalanceReport(tenantId, academicYearId);
     res.json({ success: true, data });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -302,7 +303,8 @@ export const advanceBalanceController = async (req: any, res: any) => {
 export const refundReportController = async (req: any, res: any) => {
   try {
     const tenantId = req.tenantId || req.user?.tenantId;
-    const data = await getRefundReport(tenantId);
+    const academicYearId = (req as any).academicYearId as string;
+    const data = await getRefundReport(tenantId, academicYearId);
     res.json({ success: true, data });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -314,7 +316,8 @@ export const refundReportController = async (req: any, res: any) => {
 export const adjustmentReportController = async (req: any, res: any) => {
   try {
     const tenantId = req.tenantId || req.user?.tenantId;
-    const data = await getAdjustmentReport(tenantId);
+    const academicYearId = (req as any).academicYearId as string;
+    const data = await getAdjustmentReport(tenantId, academicYearId);
     res.json({ success: true, data });
   } catch (error: any) {
     res.status(500).json({ error: error.message });

@@ -24,8 +24,8 @@ router.post("/register", parentController.register);
 // ─── Protected: PARENT + ADMIN (admin can view parent data too) ───
 router.get(
   "/my-children",
-  requireAcademicYear,
   allowRoles("PARENT", "ADMIN"),
+  requireAcademicYear,
   parentController.getMyChildren
 );
 
@@ -50,22 +50,22 @@ router.put(
 // ─── Child-specific routes (must come after static routes) ───
 router.get(
   "/child/:studentId/attendance",
-  requireAcademicYear,
   allowRoles("PARENT", "ADMIN"),
+  requireAcademicYear,
   parentController.getChildAttendance
 );
 
 router.get(
   "/child/:studentId/results",
-  requireAcademicYear,
   allowRoles("PARENT", "ADMIN"),
+  requireAcademicYear,
   parentController.getChildResults
 );
 
 router.get(
   "/child/:studentId/fees",
-  requireAcademicYear,
   allowRoles("PARENT", "ADMIN"),
+  requireAcademicYear,
   parentController.getChildFees
 );
 

@@ -144,7 +144,8 @@ export const processPayroll = async (id: string, tenantId: string) => {
 // LEAVE MANAGEMENT
 // ============================================
 
-export const applyLeave = async (data: any, tenantId: string, userId: string) => {
+export const applyLeave = async (data: any, tenantId: string, userId: string, academicYearId: string) => {
+  if (!academicYearId) throw new Error("Academic year context is required");
   const startDate = new Date(data.startDate);
   const endDate = new Date(data.endDate);
 
@@ -159,6 +160,7 @@ export const applyLeave = async (data: any, tenantId: string, userId: string) =>
     data: {
       staffId: data.staffId,
       tenantId,
+      academicYearId,
       leaveType: data.leaveType,
       startDate,
       endDate,
@@ -169,13 +171,14 @@ export const applyLeave = async (data: any, tenantId: string, userId: string) =>
   });
 };
 
-export const getLeaveRequests = async (tenantId: string, filters?: {
+export const getLeaveRequests = async (tenantId: string, academicYearId: string, filters?: {
   staffId?: string;
   status?: string;
   startDate?: string;
   endDate?: string;
 }) => {
-  const where: any = { tenantId, isDeleted: false, staffId: { not: null } };
+  if (!academicYearId) throw new Error("Academic year context is required");
+  const where: any = { tenantId, academicYearId, isDeleted: false, staffId: { not: null } };
   if (filters?.staffId) where.staffId = filters.staffId;
   if (filters?.status) where.status = filters.status;
   if (filters?.startDate || filters?.endDate) {
@@ -192,16 +195,16 @@ export const getLeaveRequests = async (tenantId: string, filters?: {
   return rows.map((l: any) => ({ ...l, numberOfDays: l.days }));
 };
 
-export const approveLeave = async (id: string, tenantId: string, approvedBy: string, remarks?: string) => {
+export const approveLeave = async (id: string, tenantId: string, academicYearId: string, approvedBy: string, remarks?: string) => {
   const r = await prisma.leave.updateMany({
-    where: { id, tenantId, staffId: { not: null } },
+    where: { id, tenantId, academicYearId, staffId: { not: null } },
     data: { status: "APPROVED", approvedBy, remarks, approvedAt: new Date() },
   });
   if (!r.count) throw new Error("Leave request not found");
-  return prisma.leave.findFirst({ where: { id, tenantId } });
+  return prisma.leave.findFirst({ where: { id, tenantId, academicYearId } });
 };
 
-export const rejectLeave = async (id: string, tenantId: string, rejectedBy: string, remarks?: string) => {
+export const rejectLeave = async (id: string, tenantId: string, academicYearId: string, rejectedBy: string, remarks?: string) => {
   const r = await prisma.leave.updateMany({
     where: { id, tenantId, staffId: { not: null } },
     data: { status: "REJECTED", approvedBy: rejectedBy, remarks, approvedAt: new Date() },

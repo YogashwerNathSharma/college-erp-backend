@@ -7,7 +7,7 @@ import { getStudentFeesSummary } from "./studentFees.controller";
 import { migrateTeacherEmails } from "./teacherEmailMigration.service";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
-import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
+import { resolveAcademicYear, requireAcademicYear } from "../../middleware/academicYear.middleware";
 import { allowRoles } from "../../middleware/role.middleware";
 import { requireAnyPermission } from "../../middleware/permission.middleware";
 import { requirePermission } from "../../middleware/permission.middleware";
@@ -16,12 +16,12 @@ import { checkLimit } from "../../middleware/subscriptionLimit.middleware";
 const router = express.Router();
 
 // DASHBOARD (must be before /:id to avoid matching "dashboard" as an id)
-router.get("/dashboard", authMiddleware, resolveTenant, resolveAcademicYear, dashboard);
+router.get("/dashboard", authMiddleware, resolveTenant, resolveAcademicYear, requireAcademicYear, dashboard);
 
 // NEW admin Teacher Dashboard — one call for the whole screen (must be before /:id)
 // GET /api/teacher/admin-overview?fresh=1
 const teacherOverviewCache = new Map<string, { data: any; expiry: number }>();
-router.get("/admin-overview", authMiddleware, resolveTenant, resolveAcademicYear, async (req: any, res) => {
+router.get("/admin-overview", authMiddleware, resolveTenant, resolveAcademicYear, requireAcademicYear, async (req: any, res) => {
   try {
     const tenantId = req.tenantId || req.user?.tenantId;
     if (!tenantId) return res.status(403).json({ success: false, message: "Tenant context is missing." });
@@ -45,6 +45,7 @@ router.get(
   authMiddleware,
   resolveTenant,
   resolveAcademicYear,
+  requireAcademicYear,
   requireAnyPermission("fees.view", "fees.collect"),
   getStudentFeesSummary
 );
@@ -86,13 +87,14 @@ router.post(
   resolveTenant,
   upload.single("photo"),
   resolveAcademicYear,
+  requireAcademicYear,
   checkLimit("teachers"),
   create
 );
 
-router.get("/", authMiddleware, resolveTenant, resolveAcademicYear, getAll);
+router.get("/", authMiddleware, resolveTenant, resolveAcademicYear, requireAcademicYear, getAll);
 
-router.get("/:id", authMiddleware, resolveTenant, resolveAcademicYear, getById);
+router.get("/:id", authMiddleware, resolveTenant, resolveAcademicYear, requireAcademicYear, getById);
 
 // Dedicated subject-assignment write endpoint. Keep it before /:id PUT/PATCH.
 router.post(
@@ -101,6 +103,7 @@ router.post(
   teacherAdminRoles,
   resolveTenant,
   resolveAcademicYear,
+  requireAcademicYear,
   saveAssignments
 );
 
@@ -111,6 +114,7 @@ router.put(
   resolveTenant,
   upload.single("photo"),
   resolveAcademicYear,
+  requireAcademicYear,
   update
 );
 
@@ -121,11 +125,12 @@ router.patch(
   resolveTenant,
   upload.single("photo"),
   resolveAcademicYear,
+  requireAcademicYear,
   partialUpdate
 );
 
-router.delete("/:id", authMiddleware, teacherAdminRoles, resolveTenant, resolveAcademicYear, remove);
+router.delete("/:id", authMiddleware, teacherAdminRoles, resolveTenant, resolveAcademicYear, requireAcademicYear, remove);
 // Deactivate / activate a teacher (frees subjects, class-teacher post, timetable on deactivate)
-router.patch("/:id/active", authMiddleware, teacherAdminRoles, resolveTenant, resolveAcademicYear, setActive);
+router.patch("/:id/active", authMiddleware, teacherAdminRoles, resolveTenant, resolveAcademicYear, requireAcademicYear, setActive);
 
 export default router;

@@ -381,42 +381,67 @@ export const bulkPromoteClass = async (
     toClassId, toSectionId, toYearId
   );
 
-  let enrollments;
-
-  if (studentIds && studentIds.length > 0) {
-    enrollments = await prisma.enrollment.findMany({
-      where: {
-        tenantId,
-        classId: fromClassId,
-        sectionId: fromSectionId,
-        academicYearId: fromYearId,
-        status: "active",
-        isDeleted: false,
-        studentId: { in: studentIds },
-        student: { isDeleted: false, status: "active" },
-      },
-      select: { studentId: true },
-    });
-  } else {
-    enrollments = await prisma.enrollment.findMany({
-      where: {
-        tenantId,
-        classId: fromClassId,
-        sectionId: fromSectionId,
-        academicYearId: fromYearId,
-        status: "active",
-        isDeleted: false,
-        student: { isDeleted: false, status: "active" },
-      },
-      select: { studentId: true },
-    });
+  // Omitted studentIds means Promote All. An explicitly supplied empty
+  // array means the caller selected nobody and must never fall through to
+  // the Promote All path.
+  if (studentIds !== undefined && !Array.isArray(studentIds)) {
+    throw new Error("studentIds must be an array when provided");
+  }
+  if (Array.isArray(studentIds) && studentIds.some((id) => typeof id !== "string" || !id.trim())) {
+    throw new Error("studentIds must contain only non-empty student IDs");
   }
 
-  if (enrollments.length === 0) {
-    return { promoted: 0, failed: 0, errors: [], message: "No eligible students found" };
+  const isSelectedMode = studentIds !== undefined;
+  const requestedStudentIds = isSelectedMode
+    ? Array.from(new Set(studentIds!.map((id) => id.trim())))
+    : undefined;
+
+  if (isSelectedMode && requestedStudentIds!.length === 0) {
+    return {
+      requested: 0,
+      attempted: 0,
+      promoted: 0,
+      failed: 0,
+      skipped: 0,
+      errors: [],
+      message: "No students selected",
+    };
   }
 
-  const results = { promoted: 0, failed: 0, errors: [] as string[] };
+  const enrollments = await prisma.enrollment.findMany({
+    where: {
+      tenantId,
+      classId: fromClassId,
+      sectionId: fromSectionId,
+      academicYearId: fromYearId,
+      status: "active",
+      isDeleted: false,
+      ...(requestedStudentIds ? { studentId: { in: requestedStudentIds } } : {}),
+      student: { isDeleted: false, status: "active" },
+    },
+    select: { studentId: true },
+  });
+
+  const eligibleStudentIds = new Set(enrollments.map((enrollment) => enrollment.studentId));
+  const results = {
+    requested: requestedStudentIds ? requestedStudentIds.length : enrollments.length,
+    attempted: enrollments.length,
+    promoted: 0,
+    failed: 0,
+    skipped: 0,
+    errors: [] as string[],
+  };
+
+  // Report selected IDs that were not eligible in this tenant/source
+  // class-section-year. Do not reveal whether an ID belongs to another tenant.
+  if (requestedStudentIds) {
+    const missingIds = requestedStudentIds.filter((id) => !eligibleStudentIds.has(id));
+    results.skipped = missingIds.length;
+    results.failed += missingIds.length;
+    for (const id of missingIds) {
+      results.errors.push(`${id}: Student is not eligible in the selected source class/section/year`);
+    }
+  }
 
   for (const enrollment of enrollments) {
     try {
@@ -436,8 +461,12 @@ export const bulkPromoteClass = async (
       results.promoted++;
     } catch (err: any) {
       results.failed++;
-      results.errors.push(`${enrollment.studentId}: ${err.message}`);
+      results.errors.push(`${enrollment.studentId}: ${err?.message || "Promotion failed"}`);
     }
+  }
+
+  if (results.requested === 0) {
+    return { ...results, message: "No eligible students found" };
   }
 
   return results;

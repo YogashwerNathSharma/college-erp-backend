@@ -16,10 +16,14 @@ interface AttendanceSummary {
 export const getAttendanceSummary = async (
   tenantId: string,
   month: number,
-  year: number
+  year: number,
+  academicYearStart?: Date,
+  academicYearEnd?: Date
 ): Promise<AttendanceSummary[]> => {
-  const startDate = new Date(year, month - 1, 1);
-  const endDate = new Date(year, month, 0); // Last day of month
+  const monthStart = new Date(year, month - 1, 1);
+  const monthEnd = new Date(year, month, 0, 23, 59, 59, 999);
+  const startDate = academicYearStart && academicYearStart > monthStart ? academicYearStart : monthStart;
+  const endDate = academicYearEnd && academicYearEnd < monthEnd ? academicYearEnd : monthEnd;
 
   // Get all staff
   const allStaff = await prisma.staff.findMany({

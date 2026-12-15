@@ -403,12 +403,11 @@ const feeStatusFor = (paid: number, balance: number, current: string) => {
   return current === "OVERDUE" ? "OVERDUE" : "PENDING";
 };
 
-const findTransportEnrollment = async (studentId: string, tenantId: string, academicYearId?: string | null) => {
-  if (academicYearId) {
-    const e = await prisma.enrollment.findFirst({ where: { studentId, tenantId, academicYearId, isDeleted: false } });
-    if (e) return e;
-  }
-  return prisma.enrollment.findFirst({ where: { studentId, tenantId, isDeleted: false, status: "active" } });
+const findTransportEnrollment = async (studentId: string, tenantId: string, academicYearId: string) => {
+  if (!academicYearId) throw new Error("Academic year is required for transport fee integration");
+  return prisma.enrollment.findFirst({
+    where: { studentId, tenantId, academicYearId, isDeleted: false },
+  });
 };
 
 export const syncTransportFee = async (params: {
@@ -423,6 +422,9 @@ export const syncTransportFee = async (params: {
 }) => {
   const { studentId, tenantId } = params;
   const result = { success: true, enrollmentId: "" as string, added: 0, updated: 0, removed: 0, locked: 0, months: [] as string[], message: "" };
+  if (!params.academicYearId) {
+    return { ...result, success: false, message: "Academic year is required — transport fee was not synchronized" };
+  }
 
   const enrollment = await findTransportEnrollment(studentId, tenantId, params.academicYearId);
   if (!enrollment) {
@@ -526,7 +528,8 @@ export const syncTransportFee = async (params: {
 // ═══════════════════════════════════════════════════════════════════════════
 // TRANSPORT FEE STATUS — kis mahine me kitna transport fee juda hai
 // ═══════════════════════════════════════════════════════════════════════════
-export const getTransportFeeStatus = async (studentId: string, tenantId: string, academicYearId?: string | null) => {
+export const getTransportFeeStatus = async (studentId: string, tenantId: string, academicYearId: string) => {
+  if (!academicYearId) throw new Error("Academic year is required for transport fee status");
   const enrollment = await findTransportEnrollment(studentId, tenantId, academicYearId);
   if (!enrollment) return { enrollmentId: null, months: [], totalTransport: 0 };
   const fees = await prisma.studentFee.findMany({

@@ -67,53 +67,90 @@ export const getDailyCollection = async (
   const startOfDay = new Date(Date.UTC(yy, mm - 1, dd) - IST_MS);
   const endOfDay = new Date(startOfDay.getTime() + 86400000 - 1);
 
-  const payments = await prisma.payment.findMany({
-    where: {
-      tenantId,
-      isDeleted: false,
-      paymentDate: { gte: startOfDay, lte: endOfDay },
-      ...paymentAcademicYearScope(tenantId, options.academicYearId),
-    },
-    include: {
-      studentFee: {
-        include: {
-          enrollment: {
-            include: {
-              student: { select: { firstName: true, lastName: true, admissionNo: true } },
-              class: { select: { name: true } },
-              section: { select: { name: true } },
-            },
-          },
-        },
+  if (!tenantId || !options.academicYearId) throw new Error("Tenant and validated academic year are required");
+  const [payments, refunds] = await Promise.all([
+    prisma.payment.findMany({
+      where: {
+        tenantId,
+        isDeleted: false,
+        paymentDate: { gte: startOfDay, lte: endOfDay },
+        ...paymentAcademicYearScope(tenantId, options.academicYearId),
       },
-    },
-    orderBy: { createdAt: "asc" },
-  });
+      include: {
+        studentFee: { include: { enrollment: { include: {
+          student: { select: { firstName: true, lastName: true, admissionNo: true } },
+          class: { select: { name: true } },
+          section: { select: { name: true } },
+        } } } },
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.feeRefund.findMany({
+      where: { tenantId, academicYearId: options.academicYearId, refundDate: { gte: startOfDay, lte: endOfDay } },
+      include: {
+        studentFee: { include: { enrollment: { include: {
+          student: { select: { firstName: true, lastName: true, admissionNo: true } },
+          class: { select: { name: true } },
+          section: { select: { name: true } },
+        } } } },
+      },
+      orderBy: { refundDate: "asc" },
+    }),
+  ]);
 
-  const records = payments.map((p, idx) => ({
-    sNo: idx + 1,
-    receiptNo: p.receiptNo,
-    studentName: (() => { const fn = p.studentFee.enrollment.student.firstName ?? ""; const ln = p.studentFee.enrollment.student.lastName ?? ""; return fn.toLowerCase() === ln.toLowerCase() ? fn : `${fn} ${ln}`.trim(); })(),
-    admissionNo: p.studentFee.enrollment.student.admissionNo,
-    class: `${p.studentFee.enrollment.class.name} ${p.studentFee.enrollment.section?.name || ""}`.trim(),
-    amount: p.amount,
-    method: p.method,
-    reference: p.reference || "",
-    time: p.createdAt,
+  const studentName = (student: any) => {
+    const first = student?.firstName ?? "";
+    const last = student?.lastName ?? "";
+    return first.toLowerCase() === last.toLowerCase() ? first : `${first} ${last}`.trim();
+  };
+  const inflows = payments.map((payment: any) => ({
+    date: payment.paymentDate,
+    time: payment.createdAt,
+    receiptNo: payment.receiptNo,
+    studentName: studentName(payment.studentFee.enrollment.student),
+    admissionNo: payment.studentFee.enrollment.student.admissionNo,
+    class: `${payment.studentFee.enrollment.class.name} ${payment.studentFee.enrollment.section?.name || ""}`.trim(),
+    amount: Number(payment.amount),
+    method: payment.method,
+    reference: payment.reference || "",
+    transactionType: "INFLOW",
+    debit: 0,
+    credit: Number(payment.amount),
   }));
+  const outflows = refunds.map((refund: any) => ({
+    date: refund.refundDate,
+    time: refund.refundDate,
+    receiptNo: `REFUND-${refund.id}`,
+    studentName: studentName(refund.studentFee.enrollment.student),
+    admissionNo: refund.studentFee.enrollment.student.admissionNo,
+    class: `${refund.studentFee.enrollment.class.name} ${refund.studentFee.enrollment.section?.name || ""}`.trim(),
+    amount: Number(refund.amount),
+    method: refund.method,
+    reference: refund.reference || refund.reason || "",
+    transactionType: "OUTFLOW",
+    debit: Number(refund.amount),
+    credit: 0,
+  }));
+  const records = [...inflows, ...outflows]
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    .map((record, index) => ({ sNo: index + 1, ...record }));
 
-  const totalCash = payments.filter((p) => p.method === "CASH").reduce((s, p) => s + p.amount, 0);
-  const totalOnline = payments.filter((p) => p.method !== "CASH").reduce((s, p) => s + p.amount, 0);
-  const totalAmount = payments.reduce((s, p) => s + p.amount, 0);
+  const totalCash = payments.filter((p: any) => p.method === "CASH").reduce((sum: number, p: any) => sum + Number(p.amount), 0);
+  const totalOnline = payments.filter((p: any) => p.method !== "CASH").reduce((sum: number, p: any) => sum + Number(p.amount), 0);
+  const totalAmount = payments.reduce((sum: number, p: any) => sum + Number(p.amount), 0);
+  const totalRefunds = refunds.reduce((sum: number, refund: any) => sum + Number(refund.amount), 0);
 
   return {
     date: targetDate,
     records,
     summary: {
       totalReceipts: payments.length,
-      totalAmount: Math.round(totalAmount),
-      totalCash: Math.round(totalCash),
-      totalOnline: Math.round(totalOnline),
+      totalRefunds: refunds.length,
+      totalAmount: Math.round(totalAmount * 100) / 100,
+      totalRefundAmount: Math.round(totalRefunds * 100) / 100,
+      netCollection: Math.round((totalAmount - totalRefunds) * 100) / 100,
+      totalCash: Math.round(totalCash * 100) / 100,
+      totalOnline: Math.round(totalOnline * 100) / 100,
     },
   };
 };
@@ -155,48 +192,80 @@ export const getMonthlyCollection = async (
     };
   }
 
-  // Get month-wise aggregation
-  const payments = await prisma.payment.findMany({
-    where: {
-      tenantId,
-      isDeleted: false,
-      paymentDate: dateFilter,
-      ...paymentAcademicYearScope(tenantId, options.academicYearId),
-    },
-    select: { amount: true, method: true, paymentDate: true },
-  });
+  // Keep report dates inside the selected academic year even when a calendar
+  // year/month is explicitly requested.
+  const academicStart = new Date(academicYear.startDate);
+  const academicEnd = new Date(academicYear.endDate);
+  const requestedStart = new Date(dateFilter.gte);
+  const requestedEnd = new Date(dateFilter.lte);
+  const boundedDateFilter = {
+    gte: requestedStart > academicStart ? requestedStart : academicStart,
+    lte: requestedEnd < academicEnd ? requestedEnd : academicEnd,
+  };
 
-  // Group by month
-  const monthlyData: Record<string, { cash: number; online: number; total: number; count: number }> = {};
+  const [payments, refunds] = await Promise.all([
+    prisma.payment.findMany({
+      where: {
+        tenantId,
+        isDeleted: false,
+        paymentDate: boundedDateFilter,
+        ...paymentAcademicYearScope(tenantId, options.academicYearId),
+      },
+      select: { amount: true, method: true, paymentDate: true },
+    }),
+    prisma.feeRefund.findMany({
+      where: { tenantId, academicYearId: options.academicYearId, refundDate: boundedDateFilter },
+      select: { amount: true, method: true, refundDate: true },
+    }),
+  ]);
+
+  // Group cash inflows and refund outflows independently; adjustments are
+  // non-cash ledger changes and intentionally do not affect collection totals.
+  const monthlyData: Record<string, { cash: number; online: number; total: number; count: number; refunds: number; refundCount: number }> = {};
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const getMonthBucket = (date: Date) => {
+    const key = `${monthNames[date.getMonth()]} ${date.getFullYear()}`;
+    if (!monthlyData[key]) monthlyData[key] = { cash: 0, online: 0, total: 0, count: 0, refunds: 0, refundCount: 0 };
+    return monthlyData[key];
+  };
 
-  for (const p of payments) {
-    const d = new Date(p.paymentDate);
-    const key = `${monthNames[d.getMonth()]} ${d.getFullYear()}`;
-    if (!monthlyData[key]) monthlyData[key] = { cash: 0, online: 0, total: 0, count: 0 };
-    monthlyData[key].total += p.amount;
-    monthlyData[key].count += 1;
-    if (p.method === "CASH") monthlyData[key].cash += p.amount;
-    else monthlyData[key].online += p.amount;
+  for (const payment of payments) {
+    const bucket = getMonthBucket(new Date(payment.paymentDate));
+    bucket.total += Number(payment.amount);
+    bucket.count += 1;
+    if (payment.method === "CASH") bucket.cash += Number(payment.amount);
+    else bucket.online += Number(payment.amount);
+  }
+  for (const refund of refunds) {
+    const bucket = getMonthBucket(new Date(refund.refundDate));
+    bucket.refunds += Number(refund.amount);
+    bucket.refundCount += 1;
   }
 
   const records = Object.entries(monthlyData).map(([month, data], idx) => ({
     sNo: idx + 1,
     month,
     receipts: data.count,
-    cash: Math.round(data.cash),
-    online: Math.round(data.online),
-    total: Math.round(data.total),
+    refunds: data.refundCount,
+    cash: Math.round(data.cash * 100) / 100,
+    online: Math.round(data.online * 100) / 100,
+    total: Math.round(data.total * 100) / 100,
+    refundAmount: Math.round(data.refunds * 100) / 100,
+    netCollection: Math.round((data.total - data.refunds) * 100) / 100,
   }));
 
-  const grandTotal = payments.reduce((s, p) => s + p.amount, 0);
+  const grandTotal = payments.reduce((sum: number, payment: any) => sum + Number(payment.amount), 0);
+  const totalRefunds = refunds.reduce((sum: number, refund: any) => sum + Number(refund.amount), 0);
 
   return {
     year,
     records,
     summary: {
       totalReceipts: payments.length,
-      totalAmount: Math.round(grandTotal),
+      totalRefunds: refunds.length,
+      totalAmount: Math.round(grandTotal * 100) / 100,
+      totalRefundAmount: Math.round(totalRefunds * 100) / 100,
+      netCollection: Math.round((grandTotal - totalRefunds) * 100) / 100,
     },
   };
 };
@@ -909,6 +978,12 @@ export const getStudentLedger = async (enrollmentId: string, tenantId: string, a
     .filter((entry) => entry.type === "ADJUSTMENT_DEBIT" || entry.type === "ADJUSTMENT_CREDIT")
     .reduce((sum, entry) => sum + entry.debit - entry.credit, 0);
 
+  // Compare the reconstructed chronological ledger with the persisted
+  // StudentFee balance. Report mismatches; never auto-correct financial data.
+  const storedBalance = fees.reduce((sum: number, fee: any) => sum + Number(fee.balanceAmount || 0), 0);
+  const ledgerBalance = Math.round(runningBalance * 100) / 100;
+  const balanceDifference = Math.round((ledgerBalance - storedBalance) * 100) / 100;
+
   return {
     student,
     entries,
@@ -918,7 +993,10 @@ export const getStudentLedger = async (enrollmentId: string, tenantId: string, a
       totalRefunded: Math.round(totalRefunded * 100) / 100,
       totalDiscount: Math.round(totalDiscount * 100) / 100,
       netAdjustment: Math.round(netAdjustment * 100) / 100,
-      currentBalance: Math.round(runningBalance * 100) / 100,
+      currentBalance: ledgerBalance,
+      storedBalance: Math.round(storedBalance * 100) / 100,
+      balanceDifference,
+      isReconciled: Math.abs(balanceDifference) < 0.01,
     },
   };
 };

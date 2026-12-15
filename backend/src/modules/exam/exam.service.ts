@@ -2152,6 +2152,13 @@ export const updateExamScheduleService = async (
   tenantId: string
 ) => {
   await assertOwned("examSchedule", scheduleId, tenantId, "Schedule");
+  if (data.roomId) {
+    const room = await prisma.examRoom.findFirst({
+      where: { id: data.roomId, tenantId, isDeleted: false },
+      select: { id: true },
+    });
+    if (!room) throw new Error("Room not found for this tenant");
+  }
   return prisma.examSchedule.update({
     where: { id: scheduleId },
     data: {

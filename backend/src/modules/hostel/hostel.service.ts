@@ -156,7 +156,7 @@ export const deallocateRoom = async (allocationId: string, tenantId: string, aca
 
   return prisma.$transaction(async (tx: any) => {
     const allocation = await tx.hostelAllocation.findFirst({
-      where: { id: allocationId, tenantId, academicYearId },
+      where: { id: allocationId, tenantId, academicYearId, isActive: true, status: "ACTIVE" },
     });
     if (!allocation) throw new Error("Allocation not found in selected academic year");
 

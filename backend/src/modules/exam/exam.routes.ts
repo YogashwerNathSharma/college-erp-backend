@@ -177,7 +177,7 @@ router.put("/report-card-skills/:id", allowRoles("ADMIN", "SUPER_ADMIN"), update
 // Report card template per exam (layout + ordered skills)
 router.get("/:examId/report-card-template", requireTenantExamYear, enforceExamYearScope, requirePermission("marks.view"), teacherExamGuard, getTemplateByExam);
 router.put("/:examId/report-card-template", requireTenantExamYear, enforceExamYearScope, allowRoles("ADMIN", "SUPER_ADMIN"), upsertTemplate);
-router.put("/report-card-template/:templateId/skills", allowRoles("ADMIN", "SUPER_ADMIN"), setTemplateSkills);
+router.put("/report-card-template/:templateId/skills", requireTenantExamYear, allowRoles("ADMIN", "SUPER_ADMIN"), setTemplateSkills);
 
 // Bulk life-skill entry for a whole exam (class-wide, Marks Entry style)
 router.get("/report-card-bulk/:examId", requireTenantExamYear, enforceExamYearScope, requirePermission("marks.view"), teacherExamGuard, getBulkLifeSkills);

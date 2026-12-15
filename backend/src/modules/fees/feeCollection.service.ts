@@ -108,25 +108,52 @@ const getMonthForInstallment = (
  * Generate auto-increment receipt number per tenant: RCP/YYYY/XXXXX
  */
 export const generateReceiptNo = async (tenantId: string): Promise<string> => {
+  if (!tenantId) throw new Error("Tenant is required to generate a receipt number");
+
   const year = new Date().getFullYear();
   const prefix = `RCP/${year}/`;
+  const counterWhere = { tenantId_year: { tenantId, year } };
 
-  const lastPayment = await prisma.payment.findFirst({
-    where: {
-      tenantId,
-      receiptNo: { startsWith: prefix },
-    },
-    orderBy: { createdAt: "desc" },
-    select: { receiptNo: true },
-  });
+  // Bootstrap the counter from legacy receipts exactly once. The unique
+  // tenant+year index resolves concurrent first-time initialization; a loser
+  // retries and increments the winner's counter.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const current = await prisma.receiptCounter.findUnique({
+      where: counterWhere,
+      select: { id: true, lastNumber: true },
+    });
 
-  let nextNum = 1;
-  if (lastPayment?.receiptNo) {
-    const lastNum = parseInt(lastPayment.receiptNo.split("/").pop() || "0", 10);
-    nextNum = lastNum + 1;
+    if (current) {
+      const updated = await prisma.receiptCounter.update({
+        where: { id: current.id },
+        data: { lastNumber: { increment: 1 } },
+        select: { lastNumber: true },
+      });
+      return `${prefix}${String(updated.lastNumber).padStart(5, "0")}`;
+    }
+
+    const legacyReceipts = await prisma.payment.findMany({
+      where: { tenantId, receiptNo: { startsWith: prefix } },
+      select: { receiptNo: true },
+    });
+    const highestLegacyNumber = legacyReceipts.reduce((highest: number, payment: { receiptNo: string }) => {
+      const sequence = Number(payment.receiptNo.split("/")[2]?.split("-")[0]);
+      return Number.isSafeInteger(sequence) ? Math.max(highest, sequence) : highest;
+    }, 0);
+
+    try {
+      const initialized = await prisma.receiptCounter.create({
+        data: { tenantId, year, lastNumber: highestLegacyNumber + 1 },
+        select: { lastNumber: true },
+      });
+      return `${prefix}${String(initialized.lastNumber).padStart(5, "0")}`;
+    } catch (error: any) {
+      // Another request may have initialized the same tenant/year counter.
+      if (error?.code !== "P2002" && error?.code !== "P2034") throw error;
+    }
   }
 
-  return `${prefix}${String(nextNum).padStart(5, "0")}`;
+  throw new Error("Could not allocate a unique receipt number. Please retry.");
 };
 
 // ═══════════════════════════════════════════════════════════════════════

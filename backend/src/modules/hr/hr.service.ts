@@ -206,11 +206,11 @@ export const approveLeave = async (id: string, tenantId: string, academicYearId:
 
 export const rejectLeave = async (id: string, tenantId: string, academicYearId: string, rejectedBy: string, remarks?: string) => {
   const r = await prisma.leave.updateMany({
-    where: { id, tenantId, staffId: { not: null } },
+    where: { id, tenantId, academicYearId, staffId: { not: null } },
     data: { status: "REJECTED", approvedBy: rejectedBy, remarks, approvedAt: new Date() },
   });
   if (!r.count) throw new Error("Leave request not found");
-  return prisma.leave.findFirst({ where: { id, tenantId } });
+  return prisma.leave.findFirst({ where: { id, tenantId, academicYearId } });
 };
 
 export const getLeaveBalance = async (staffId: string, tenantId: string) => {

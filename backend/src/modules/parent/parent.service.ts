@@ -251,38 +251,35 @@ export async function getChildResults(
   const linked = await verifyParentStudentLink(parentId, studentId, tenantId);
   if (!linked) throw new Error("You are not authorized to view this student's data.");
 
-  // Get result summaries
+  // Resolve exams for this tenant/year first. MarksEntry stores examId
+  // directly and does not have a Prisma relation to Exam in this schema.
+  const exams = await prisma.exam.findMany({
+    where: { tenantId, academicYearId, isDeleted: false },
+    select: { id: true },
+  });
+  const examIds = exams.map((exam: any) => exam.id);
+
   const results = await prisma.resultSummary.findMany({
     where: {
       studentId,
       tenantId,
+      examId: { in: examIds },
       isDeleted: false,
-      exam: { is: { tenantId, academicYearId, isDeleted: false } },
     },
-    include: {
-      exam: true,
-    },
+    include: { exam: true },
     orderBy: { createdAt: "desc" },
   });
 
-  // Get individual marks entries
   const marks = await prisma.marksEntry.findMany({
     where: {
       studentId,
       tenantId,
+      examId: { in: examIds },
       isDeleted: false,
-      examSubject: {
-        is: {
-          exam: { is: { tenantId, academicYearId, isDeleted: false } },
-        },
-      },
     },
     include: {
       examSubject: {
-        include: {
-          subject: true,
-          exam: true,
-        },
+        include: { subject: true },
       },
     },
     orderBy: { createdAt: "desc" },

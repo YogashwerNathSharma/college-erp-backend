@@ -92,6 +92,11 @@ const staffOnly = (req: any, res: any, next: any) => {
 };
 
 // Shared permission guards
+const requireTenantExamYear = (req: any, res: any, next: any) =>
+  String(req.user?.role || "").toUpperCase() === "SUPER_ADMIN"
+    ? next()
+    : requireAcademicYear(req, res, next);
+
 const canViewMarks = requirePermission("marks.view");
 const canViewExams = requireAnyPermission("exams.view", "marks.view");
 
@@ -143,7 +148,7 @@ router.get("/report-card-appearance", getReportCardAppearance);
 router.put("/report-card-appearance", allowRoles("ADMIN", "SUPER_ADMIN", "TENANT_ADMIN"), saveReportCardAppearance);
 
 // Every route registered below is exam/year data, unlike tenant-level skill and appearance settings.
-router.use(requireAcademicYear);
+router.use(requireTenantExamYear);
 
 // Save marks for ONE student only (other students are not touched)
 router.post("/:id/marks/student", requirePermission("marks.entry"), teacherExamGuard, saveStudentMarks);

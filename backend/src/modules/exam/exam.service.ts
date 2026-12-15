@@ -1408,7 +1408,7 @@ export const getResultsService = async (
     : [];
   const sectionIds = [...new Set<any>(enrolls.map((e) => e.sectionId).filter(Boolean))];
   const sections = sectionIds.length
-    ? await prisma.section.findMany({ where: { tenantId, id: { in: sectionIds } }, select: { id: true, name: true } })
+    ? await prisma.section.findMany({ where: { tenantId, academicYearId: exam.academicYearId, id: { in: sectionIds } }, select: { id: true, name: true } })
     : [];
   const sectionNameById = new Map(sections.map((s) => [s.id, s.name]));
   const sectionByStudent = new Map(enrolls.map((e) => [e.studentId, e.sectionId]));
@@ -2736,7 +2736,7 @@ export const getInvigilatorsService = async (
 
   const teacherIds = assignments.map((a: any) => a.teacherId);
   const teachers = teacherIds.length > 0
-    ? await prisma.teacher.findMany({ where: { id: { in: teacherIds } } })
+    ? await prisma.teacher.findMany({ where: { id: { in: teacherIds }, tenantId, isDeleted: false } })
     : [];
 
   return assignments.map((a: any) => {
@@ -2789,7 +2789,7 @@ export const getExamDashboardService = async (
       orderBy: [{ startDate: "asc" }, { createdAt: "asc" }],
     }),
     (prisma.enrollment as any).groupBy({ by: ["classId", "sectionId"], where: enrWhere, _count: { _all: true } }) as Promise<any[]>,
-    prisma.subject.count({ where: { tenantId, isDeleted: false } }),
+    prisma.subject.count({ where: { tenantId, academicYearId, isDeleted: false } }),
   ]);
 
   const examIds: string[] = exams.map((e: any) => e.id);
@@ -2798,7 +2798,7 @@ export const getExamDashboardService = async (
 
   const [classRows, sectionRows, summaries, markPairs, gradeRows] = await Promise.all([
     classIds.length ? prisma.class.findMany({ where: { tenantId, id: { in: classIds } }, select: { id: true, name: true } }) : Promise.resolve([] as any[]),
-    sectionIds.length ? prisma.section.findMany({ where: { tenantId, id: { in: sectionIds } }, select: { id: true, name: true } }) : Promise.resolve([] as any[]),
+    sectionIds.length ? prisma.section.findMany({ where: { tenantId, academicYearId, id: { in: sectionIds } }, select: { id: true, name: true } }) : Promise.resolve([] as any[]),
     examIds.length
       ? prisma.resultSummary.findMany({
           where: { tenantId, isDeleted: false, examId: { in: examIds } },

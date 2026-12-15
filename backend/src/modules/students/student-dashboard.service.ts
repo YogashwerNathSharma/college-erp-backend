@@ -94,7 +94,6 @@ export const getDashboardStats = async (
     baseWhere.enrollments = {
       some: {
         tenantId,
-        tenantId,
         academicYearId,
         status: "active",
         isDeleted: false,
@@ -705,6 +704,7 @@ const getRecentAdmissions = async (
   if (academicYearId) {
     studentWhere.enrollments = {
       some: {
+        tenantId,
         tenantId,
         academicYearId,
         status: "active",

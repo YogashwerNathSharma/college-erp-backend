@@ -779,6 +779,8 @@ export const getStudentLedger = async (enrollmentId: string, tenantId: string, a
     where: { enrollmentId, tenantId, isDeleted: false, enrollment: { tenantId, academicYearId, isDeleted: false } },
     include: {
       payments: { where: { isDeleted: false }, orderBy: { paymentDate: "asc" } },
+      refunds: { orderBy: { refundDate: "asc" } },
+      adjustments: { orderBy: { adjustmentDate: "asc" } },
       items: { include: { feeHead: true } },
       enrollment: {
         include: {
@@ -800,76 +802,107 @@ export const getStudentLedger = async (enrollmentId: string, tenantId: string, a
     class: `${fees[0].enrollment.class.name} ${fees[0].enrollment.section?.name || ""}`.trim(),
   };
 
-  // Build ledger entries (like bank statement)
-  const entries: any[] = [];
-  let runningBalance = 0;
-
+  // Build one chronological ledger from the source records. StudentFee.netAmount
+  // already equals totalAmount + fineAmount - discountAmount, so each component
+  // is shown exactly once rather than double-counting fine/discount.
+  const events: any[] = [];
   for (const fee of fees) {
-    // Debit entry (fee charged)
-    runningBalance += fee.netAmount;
-    entries.push({
+    events.push({
       date: fee.dueDate,
+      sortOrder: 0,
       particular: `Installment #${fee.installmentNo} - Fee Demand`,
-      debit: Math.round(fee.netAmount),
+      debit: Number(fee.totalAmount || 0),
       credit: 0,
-      balance: Math.round(runningBalance),
       type: "DEMAND",
       reference: "",
     });
-
-    // Fine entry (if any)
-    if (fee.fineAmount > 0) {
-      runningBalance += fee.fineAmount;
-      entries.push({
+    if (Number(fee.fineAmount || 0) > 0) {
+      events.push({
         date: fee.dueDate,
+        sortOrder: 1,
         particular: `Fine - Installment #${fee.installmentNo}`,
-        debit: Math.round(fee.fineAmount),
+        debit: Number(fee.fineAmount),
         credit: 0,
-        balance: Math.round(runningBalance),
         type: "FINE",
         reference: "",
       });
     }
-
-    // Discount entry (if any)
-    if (fee.discountAmount > 0) {
-      runningBalance -= fee.discountAmount;
-      entries.push({
+    if (Number(fee.discountAmount || 0) > 0) {
+      events.push({
         date: fee.dueDate,
+        sortOrder: 2,
         particular: `Discount - Installment #${fee.installmentNo}`,
         debit: 0,
-        credit: Math.round(fee.discountAmount),
-        balance: Math.round(runningBalance),
+        credit: Number(fee.discountAmount),
         type: "DISCOUNT",
         reference: "",
       });
     }
-
-    // Payment entries (credit)
-    for (const payment of fee.payments) {
-      runningBalance -= payment.amount;
-      entries.push({
+    for (const adjustment of fee.adjustments || []) {
+      const isDebit = adjustment.type === "DEBIT";
+      events.push({
+        date: adjustment.adjustmentDate,
+        sortOrder: 3,
+        particular: `Fee Adjustment - ${adjustment.reason}`,
+        debit: isDebit ? Number(adjustment.amount) : 0,
+        credit: isDebit ? 0 : Number(adjustment.amount),
+        type: isDebit ? "ADJUSTMENT_DEBIT" : "ADJUSTMENT_CREDIT",
+        reference: adjustment.reference || adjustment.id,
+      });
+    }
+    for (const payment of fee.payments || []) {
+      events.push({
         date: payment.paymentDate,
+        sortOrder: 4,
         particular: `Payment - ${payment.method}`,
         debit: 0,
-        credit: Math.round(payment.amount),
-        balance: Math.round(runningBalance),
+        credit: Number(payment.amount || 0),
         type: "PAYMENT",
         reference: payment.receiptNo,
       });
     }
+    for (const refund of fee.refunds || []) {
+      events.push({
+        date: refund.refundDate,
+        sortOrder: 5,
+        particular: `Refund - ${refund.reason}`,
+        debit: Number(refund.amount || 0),
+        credit: 0,
+        type: "REFUND",
+        reference: refund.reference || refund.id,
+      });
+    }
   }
 
-  const totalDebit = entries.filter((e) => e.debit > 0).reduce((s, e) => s + e.debit, 0);
-  const totalCredit = entries.filter((e) => e.credit > 0).reduce((s, e) => s + e.credit, 0);
+  events.sort((a, b) => {
+    const dateDiff = new Date(a.date).getTime() - new Date(b.date).getTime();
+    return dateDiff || a.sortOrder - b.sortOrder;
+  });
+
+  let runningBalance = 0;
+  const entries = events.map((event) => {
+    runningBalance = Math.round((runningBalance + event.debit - event.credit) * 100) / 100;
+    return {
+      date: event.date,
+      particular: event.particular,
+      debit: Math.round(event.debit * 100) / 100,
+      credit: Math.round(event.credit * 100) / 100,
+      balance: runningBalance,
+      type: event.type,
+      reference: event.reference,
+    };
+  });
+
+  const totalDebit = entries.reduce((sum, entry) => sum + entry.debit, 0);
+  const totalCredit = entries.reduce((sum, entry) => sum + entry.credit, 0);
 
   return {
     student,
     entries,
     summary: {
-      totalCharged: totalDebit,
-      totalPaid: totalCredit,
-      currentBalance: Math.round(runningBalance),
+      totalCharged: Math.round(totalDebit * 100) / 100,
+      totalPaid: Math.round(totalCredit * 100) / 100,
+      currentBalance: Math.round(runningBalance * 100) / 100,
     },
   };
 };

@@ -110,10 +110,13 @@ export const allocateRoom = async (data: any, tenantId: string, academicYearId: 
     if (!enrollment) throw new Error("Student is not enrolled in the selected academic year");
 
     const room = await tx.hostelRoom.findFirst({
-      where: { id: data.roomId, tenantId, isDeleted: false },
-      include: { allocations: { where: { isActive: true, academicYearId } } },
+      where: { id: data.roomId, tenantId, isDeleted: false, isActive: true },
+      include: { allocations: { where: { isActive: true, status: "ACTIVE", academicYearId, tenantId } } },
     });
-    if (!room) throw new Error("Room not found");
+    if (!room) throw new Error("Room not found or inactive");
+    if (data.hostelId && data.hostelId !== room.hostelId) {
+      throw new Error("Selected room does not belong to the selected hostel");
+    }
     if (room.allocations.length >= room.capacity) throw new Error("Room is at full capacity");
 
     const existingAllocation = await tx.hostelAllocation.findFirst({
@@ -121,13 +124,17 @@ export const allocateRoom = async (data: any, tenantId: string, academicYearId: 
     });
     if (existingAllocation) throw new Error("Student already has an active room allocation in this academic year");
 
+    const checkInDate = data.checkInDate || data.startDate;
     const allocation = await tx.hostelAllocation.create({
       data: {
-        ...data,
+        studentId: data.studentId,
+        hostelId: room.hostelId,
+        roomId: room.id,
         tenantId,
         academicYearId,
-        startDate: new Date(data.startDate),
-        endDate: data.endDate ? new Date(data.endDate) : null,
+        checkInDate: checkInDate ? new Date(checkInDate) : new Date(),
+        checkOutDate: data.checkOutDate ? new Date(data.checkOutDate) : null,
+        status: "ACTIVE",
         isActive: true,
       },
       include: { room: true },

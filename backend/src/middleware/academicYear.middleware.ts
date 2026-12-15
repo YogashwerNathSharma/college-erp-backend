@@ -52,11 +52,6 @@ export const resolveAcademicYear = async (
   next: NextFunction
 ) => {
   try {
-    // ─── Skip for SUPER_ADMIN (they operate cross-tenant) ───
-    if (req.user?.role === "SUPER_ADMIN") {
-      return next();
-    }
-
     const tenantId = (req as any).tenantId || req.user?.tenantId;
 
     // If no tenantId available, skip (unauthenticated or system route)

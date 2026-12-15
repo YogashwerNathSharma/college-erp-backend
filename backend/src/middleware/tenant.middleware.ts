@@ -119,6 +119,7 @@ export const resolveExamTenant = async (
     req.body?.tenantId,
     req.params?.tenantId,
     req.query?.tenantId,
+    req.headers["x-tenant-id"],
   ].filter((value) => value !== undefined && value !== null && value !== "");
 
   const hasMismatch = suppliedTenantIds.some(
@@ -139,6 +140,9 @@ export const resolveExamTenant = async (
   }
 
   return next();
+  } catch (error) {
+    return next(error);
+  }
 };
 
 

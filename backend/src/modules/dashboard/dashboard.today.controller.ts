@@ -88,7 +88,7 @@ export const getTodayDashboard = async (req: Request, res: Response) => {
   }
 };
 
-const buildTodayDashboard = async (tenantId: string, academicYearId?: string) => {
+const buildTodayDashboard = async (tenantId: string, academicYearId: string) => {
   {
 
     const today = istMidnight(0);

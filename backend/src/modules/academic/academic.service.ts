@@ -29,7 +29,7 @@ export const createAcademicYear = async (data: any, tenantId: string) => {
   });
 
   // Invalidate the middleware's current-year cache for this tenant
-  invalidateAcademicYearCache(tenantId);
+  await invalidateAcademicYearCache(tenantId);
 
   return year;
 };
@@ -81,7 +81,7 @@ export const setActiveYear = async (id: string, tenantId: string) => {
   });
 
   // Invalidate the middleware's current-year cache for this tenant
-  invalidateAcademicYearCache(tenantId);
+  await invalidateAcademicYearCache(tenantId);
 
   return year;
 };
@@ -124,7 +124,7 @@ export const toggleAcademicYearStatus = async (id: string, tenantId: string) => 
   });
 
   // Invalidate the middleware's current-year cache for this tenant
-  invalidateAcademicYearCache(tenantId);
+  await invalidateAcademicYearCache(tenantId);
 
   return result;
 };
@@ -155,7 +155,7 @@ export const softDeleteAcademicYear = async (id: string, tenantId: string) => {
   });
 
   // Invalidate cache in case the deleted year was cached
-  invalidateAcademicYearCache(tenantId);
+  await invalidateAcademicYearCache(tenantId);
 
   return result;
 };

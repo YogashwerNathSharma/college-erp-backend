@@ -76,16 +76,30 @@ export const promoteStudent = async (
 
   // The student must really be in the FROM class/section of the FROM year
   const fromClass = await prisma.class.findFirst({
-    where: { id: fromClassId, tenantId, academicYearId: fromYearId },
+    where: { id: fromClassId, tenantId, academicYearId: fromYearId, isDeleted: false },
     select: { id: true },
   });
   if (!fromClass) {
     throw new Error("Selected From class does not belong to the From academic year");
   }
+  const fromSection = await prisma.section.findFirst({
+    where: {
+      id: fromSectionId,
+      tenantId,
+      classId: fromClassId,
+      academicYearId: fromYearId,
+      isDeleted: false,
+    },
+    select: { id: true },
+  });
+  if (!fromSection) {
+    throw new Error("Selected From section does not belong to the From class and academic year");
+  }
   const fromEnrollment = await prisma.enrollment.findFirst({
     where: {
       studentId, classId: fromClassId, sectionId: fromSectionId, academicYearId: fromYearId,
       tenantId, status: "active", isDeleted: false,
+      student: { tenantId, status: "active", isDeleted: false },
     },
     select: { id: true },
   });
@@ -94,12 +108,14 @@ export const promoteStudent = async (
   }
 
   // ...and must not already be enrolled in the target year (no duplicate enrollment)
+  // Enrollment has a unique [studentId, academicYearId] key. Include soft-deleted
+  // history here too, otherwise a re-promotion after undo fails with a DB unique-key error.
   const alreadyInTarget = await prisma.enrollment.findFirst({
-    where: { studentId, academicYearId: toYearId, tenantId, status: "active", isDeleted: false },
-    select: { id: true },
+    where: { studentId, academicYearId: toYearId, tenantId },
+    select: { id: true, status: true, isDeleted: true },
   });
   if (alreadyInTarget) {
-    throw new Error("Student is already enrolled in the target academic year");
+    throw new Error("An enrollment record already exists for this student in the target academic year. Review the existing enrollment before promoting again.");
   }
 
   // The target class/section must belong to THIS school and to the TARGET year,
@@ -112,7 +128,13 @@ export const promoteStudent = async (
     throw new Error("Selected class does not belong to the target academic year");
   }
   const targetSection = await prisma.section.findFirst({
-    where: { id: toSectionId, tenantId, classId: toClassId },
+    where: {
+      id: toSectionId,
+      tenantId,
+      classId: toClassId,
+      academicYearId: toYearId,
+      isDeleted: false,
+    },
     select: { id: true },
   });
   if (!targetSection) {
@@ -375,14 +397,61 @@ export const changeSectionService = async (
   tenantId: string,
   userId: string
 ) => {
+  if (fromSectionId === toSectionId) {
+    throw new Error("Student is already assigned to the selected section");
+  }
+
   return prisma.$transaction(async (tx) => {
-    await tx.enrollment.updateMany({
+    const [schoolYear, sourceSection, targetSection, enrollment] = await Promise.all([
+      tx.academicYear.findFirst({
+        where: { id: academicYearId, tenantId, isDeleted: false },
+        select: { id: true },
+      }),
+      tx.section.findFirst({
+        where: {
+          id: fromSectionId,
+          tenantId,
+          classId,
+          academicYearId,
+          isDeleted: false,
+        },
+        select: { id: true },
+      }),
+      tx.section.findFirst({
+        where: {
+          id: toSectionId,
+          tenantId,
+          classId,
+          academicYearId,
+          isDeleted: false,
+        },
+        select: { id: true },
+      }),
+      tx.enrollment.findFirst({
+        where: {
+          studentId,
+          classId,
+          sectionId: fromSectionId,
+          academicYearId,
+          tenantId,
+          status: "active",
+          isDeleted: false,
+          student: { tenantId, isDeleted: false },
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    if (!schoolYear) throw new Error("Academic year does not belong to this school");
+    if (!sourceSection) throw new Error("From section does not belong to this class and academic year");
+    if (!targetSection) throw new Error("To section does not belong to this class and academic year");
+    if (!enrollment) throw new Error("Student has no active enrollment in the selected From section");
+
+    const updated = await tx.enrollment.updateMany({
       where: {
-        studentId,
-        classId,
-        sectionId: fromSectionId,
-        academicYearId,
+        id: enrollment.id,
         tenantId,
+        academicYearId,
         status: "active",
         isDeleted: false,
       },
@@ -391,6 +460,9 @@ export const changeSectionService = async (
         updatedAt: new Date(),
       },
     });
+    if (updated.count !== 1) {
+      throw new Error("Student section could not be changed because the enrollment has changed");
+    }
 
     await tx.studentHistory.create({
       data: {

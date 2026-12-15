@@ -50,6 +50,7 @@ export const getReportCardExtrasService = async (
   academicYearId: string,
   tenantId: string
 ) => {
+  await assertStudentEnrollment(studentId, academicYearId, tenantId);
   const [lifeSkills, health, termNames] = await Promise.all([
     prisma.reportCardLifeSkill.findMany({
       where: { tenantId, studentId, academicYearId },
@@ -69,6 +70,7 @@ export const saveLifeSkillsService = async (
   skills: LifeSkillInput[],
   tenantId: string
 ) => {
+  await assertStudentEnrollment(studentId, academicYearId, tenantId);
   const clean = (skills || []).filter((s) => s && s.skillName && s.skillName.trim());
   await saveLifeSkillRowsBatched(tenantId, academicYearId, clean.map((x) => ({ studentId, ...x })));
   return { saved: clean.length };
@@ -80,6 +82,7 @@ export const saveHealthService = async (
   data: HealthInput,
   tenantId: string
 ) => {
+  await assertStudentEnrollment(studentId, academicYearId, tenantId);
   const values = {
     height: data.height ?? null,
     weight: data.weight ?? null,

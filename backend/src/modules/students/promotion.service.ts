@@ -313,26 +313,10 @@ export const undoPromotion = async (
 
   if (!promotion) throw new Error("Promotion record not found");
 
-  // Do not undo while the new year already has fees for this student - they would be left orphaned.
-  const newEnrollments = await prisma.enrollment.findMany({
-    where: {
-      studentId: promotion.studentId, classId: promotion.toClassId, sectionId: promotion.toSectionId,
-      academicYearId: promotion.toAcademicYearId, tenantId, status: "active", isDeleted: false,
-    },
-    select: { id: true },
-  });
-  if (newEnrollments.length > 0) {
-    const feeCount = await prisma.studentFee.count({
-      where: { tenantId, isDeleted: false, enrollmentId: { in: newEnrollments.map((e) => e.id) } },
-    });
-    if (feeCount > 0) {
-      throw new Error("This student already has fees in the new year. Unassign the new year's fees first (Fees > Assign Structure), then undo the promotion.");
-    }
-  }
-
   return prisma.$transaction(async (tx) => {
-    // 1. Soft-delete new enrollment
-    await tx.enrollment.updateMany({
+    // Resolve and validate the target enrollment inside the transaction so the
+    // undo cannot silently proceed when the promoted enrollment has changed.
+    const newEnrollments = await tx.enrollment.findMany({
       where: {
         studentId: promotion.studentId,
         classId: promotion.toClassId,
@@ -340,6 +324,31 @@ export const undoPromotion = async (
         academicYearId: promotion.toAcademicYearId,
         tenantId,
         status: "active",
+        isDeleted: false,
+      },
+      select: { id: true },
+    });
+    if (newEnrollments.length !== 1) {
+      throw new Error("Expected exactly one active target-year enrollment. Refresh and review the student's enrollment history before undoing.");
+    }
+
+    // Fees must be unassigned before undo; otherwise fee records would be orphaned.
+    const feeCount = await tx.studentFee.count({
+      where: { tenantId, isDeleted: false, enrollmentId: newEnrollments[0].id },
+    });
+    if (feeCount > 0) {
+      throw new Error("This student already has fees in the new year. Unassign the new year's fees first (Fees > Assign Structure), then undo the promotion.");
+    }
+
+    // 1. Soft-delete the exact new enrollment.
+    const closedTarget = await tx.enrollment.updateMany({
+      where: {
+        id: newEnrollments[0].id,
+        studentId: promotion.studentId,
+        academicYearId: promotion.toAcademicYearId,
+        tenantId,
+        status: "active",
+        isDeleted: false,
       },
       data: {
         isDeleted: true,
@@ -347,9 +356,12 @@ export const undoPromotion = async (
         status: "cancelled",
       },
     });
+    if (closedTarget.count !== 1) {
+      throw new Error("Target-year enrollment changed during undo. Refresh and try again.");
+    }
 
-    // 2. Restore old enrollment to "active"
-    await tx.enrollment.updateMany({
+    // 2. Restore exactly one previous-year enrollment.
+    const restoredSource = await tx.enrollment.updateMany({
       where: {
         studentId: promotion.studentId,
         classId: promotion.fromClassId,
@@ -357,12 +369,16 @@ export const undoPromotion = async (
         academicYearId: promotion.fromAcademicYearId,
         tenantId,
         status: "promoted",
+        isDeleted: false,
       },
       data: {
         status: "active",
         updatedAt: new Date(),
       },
     });
+    if (restoredSource.count !== 1) {
+      throw new Error("Previous-year enrollment could not be restored uniquely. Undo was cancelled.");
+    }
 
     // 3. Delete promotion record
     await tx.promotion.delete({ where: { id: promotionId } });

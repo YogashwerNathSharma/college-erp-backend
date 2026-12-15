@@ -626,6 +626,7 @@ model Tenant {
   vehicles                Vehicle[]
   routes                  Route[]
   routeStops              RouteStop[]
+  allocationGuards        AllocationGuard[]
   transportAssignments    TransportAssignment[]
   transportAttendances    TransportAttendance[]
   // transportSetting        TransportSetting?
@@ -2966,6 +2967,20 @@ model RouteStop {
   @@index([tenantId, isDeleted])
   @@index([routeId])
   @@map("route_stops")
+}
+
+model AllocationGuard {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String   @db.ObjectId
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+  studentId      String   @db.ObjectId
+  academicYearId String   @db.ObjectId
+  allocationType String
+  createdAt      DateTime @default(now())
+
+  @@unique([tenantId, studentId, academicYearId, allocationType])
+  @@index([tenantId, academicYearId])
+  @@map("allocation_guards")
 }
 
 model TransportAssignment {

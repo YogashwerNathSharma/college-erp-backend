@@ -14,7 +14,7 @@ import { getBulkAdmitCardsService } from "./bulk-admit-cards.service";
 
 export const generateInterleavedSeating = async (req: any, res: any) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const result = await generateInterleavedSeatingService({ ...req.body, tenantId });
     res.json({ success: true, data: result });
   } catch (error: any) {
@@ -25,7 +25,7 @@ export const generateInterleavedSeating = async (req: any, res: any) => {
 
 export const generateWholeExamSeating = async (req: any, res: any) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const result = await generateWholeExamSeatingService({ ...req.body, tenantId });
     res.json({ success: true, data: result });
   } catch (error: any) {
@@ -36,7 +36,7 @@ export const generateWholeExamSeating = async (req: any, res: any) => {
 
 export const getSeatingDetail = async (req: any, res: any) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const seats = await getSeatingWithDetailsService(req.params.scheduleId, tenantId);
     res.json({ success: true, data: seats });
   } catch (error: any) {
@@ -46,7 +46,7 @@ export const getSeatingDetail = async (req: any, res: any) => {
 
 export const getAttendanceRegister = async (req: any, res: any) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const data = await getAttendanceRegisterService(req.params.examId, tenantId);
     res.json({ success: true, data });
   } catch (error: any) {
@@ -57,7 +57,7 @@ export const getAttendanceRegister = async (req: any, res: any) => {
 
 export const getBulkAdmitCards = async (req: any, res: any) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const { examName, examId, classId } = req.query as { examName?: string; examId?: string; classId?: string };
     if (!examName && !examId) return res.status(400).json({ success: false, message: "examId or examName is required" });
     // Old links that send only examName are limited to the current academic year.
@@ -77,7 +77,7 @@ export const deleteAdmitCardsService = async (examId: string, tenantId: string) 
 
 export const deleteAdmitCards = async (req: any, res: any) => {
   try {
-    const count = await deleteAdmitCardsService(req.params.id, req.user?.tenantId);
+    const count = await deleteAdmitCardsService(req.params.id, req.tenantId);
     res.json({ success: true, message: `Deleted ${count} admit cards`, count });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });

@@ -52,11 +52,20 @@ interface ReceiptInfo {
 
 export async function generateFeeReceiptPDF(
   paymentId: string,
-  tenantId: string
+  tenantId: string,
+  academicYearId: string
 ): Promise<Buffer> {
-  // Fetch payment
-  const payment = await prisma.feePayment.findFirst({
-    where: { id: paymentId, tenantId },
+  // Use the canonical Payment model and enforce tenant + academic-year ownership.
+  const payment = await prisma.payment.findFirst({
+    where: {
+      id: paymentId,
+      tenantId,
+      isDeleted: false,
+      studentFee: {
+        isDeleted: false,
+        enrollment: { tenantId, academicYearId, isDeleted: false },
+      },
+    },
     include: {
       studentFee: {
         include: {
@@ -100,7 +109,7 @@ export async function generateFeeReceiptPDF(
   }
 
   const info: ReceiptInfo = {
-    receiptNo: payment.receiptNumber || payment.id?.slice(-8).toUpperCase() || "N/A",
+    receiptNo: payment.receiptNo || payment.id?.slice(-8).toUpperCase() || "N/A",
     date: new Date(payment.paymentDate || payment.createdAt).toLocaleDateString("en-IN"),
     studentName: `${student.firstName} ${student.lastName}`,
     admissionNo: student.admissionNo || "",
@@ -111,12 +120,12 @@ export async function generateFeeReceiptPDF(
     items,
     totalAmount: studentFee?.totalAmount || payment.amount || 0,
     discount: studentFee?.discountAmount || 0,
-    fineAmount: studentFee?.fineAmount || payment.fineAmount || 0,
+    fineAmount: studentFee?.fineAmount || 0,
     netAmount: payment.amount || 0,
     paidAmount: payment.amount || 0,
     balanceAmount: studentFee?.balanceAmount || 0,
-    paymentMode: payment.paymentMode || payment.method || "Cash",
-    transactionId: payment.transactionId || payment.referenceNumber || "",
+    paymentMode: payment.method || "Cash",
+    transactionId: payment.reference || "",
     amountInWords: numberToWords(payment.amount || 0),
     academicYear: enrollment?.academicYear?.name || "",
     schoolName: (tenant as any)?.name || "",

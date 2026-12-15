@@ -29,7 +29,7 @@ router.get("/admin-overview", authMiddleware, resolveTenant, resolveAcademicYear
     const key = `${tenantId}|${yearId || "all"}`;
     const hit = teacherOverviewCache.get(key);
     if (!req.query.fresh && hit && hit.expiry > Date.now()) return res.json({ success: true, data: hit.data, _cached: true });
-    const data = await getTeacherAdminOverview(tenantId, yearId || undefined);
+    const data = await getTeacherAdminOverview(tenantId, yearId);
     teacherOverviewCache.set(key, { data, expiry: Date.now() + 60000 });
     return res.json({ success: true, data });
   } catch (err: any) {

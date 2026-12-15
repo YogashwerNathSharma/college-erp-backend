@@ -15,7 +15,8 @@ const safe = async <T>(p: Promise<T> | undefined, fallback: T): Promise<T> => {
   try { return (await p) ?? fallback; } catch { return fallback; }
 };
 
-export const getTeacherAdminOverview = async (tenantId: string, academicYearId?: string) => {
+export const getTeacherAdminOverview = async (tenantId: string, academicYearId: string) => {
+  if (!academicYearId) throw new Error("Academic year is required for teacher overview");
   const now = new Date();
   const nowI = new Date(now.getTime() + IST);
   // IST day + month boundaries (as real UTC instants)
@@ -40,25 +41,25 @@ export const getTeacherAdminOverview = async (tenantId: string, academicYearId?:
   const [departments, designations, subjRows, classRows, todayLeaves, pendingLeaves, periods, salaries] = await Promise.all([
     safe(prisma.department.findMany({ where: { tenantId }, select: { id: true, name: true, isActive: true } }), [] as any[]),
     safe((prisma as any).designation?.findMany?.({ where: { tenantId }, select: { id: true, name: true } }), [] as any[]),
-    ids.length ? safe(prisma.teacherSubject.findMany({ where: { teacherId: { in: ids }, isDeleted: false }, select: { teacherId: true } }), [] as any[]) : [],
-    ids.length ? safe(prisma.teacherClass.findMany({ where: { teacherId: { in: ids }, isDeleted: false }, select: { teacherId: true } }), [] as any[]) : [],
+    ids.length ? safe(prisma.teacherSubject.findMany({ where: { teacherId: { in: ids }, isDeleted: false, subject: { academicYearId } }, select: { teacherId: true } }), [] as any[]) : [],
+    ids.length ? safe(prisma.teacherClass.findMany({ where: { teacherId: { in: ids }, isDeleted: false, class: { academicYearId } }, select: { teacherId: true } }), [] as any[]) : [],
     ids.length ? safe(prisma.leave.findMany({
-      where: { tenantId, isDeleted: false, status: "APPROVED", teacherId: { in: ids }, startDate: { lte: dayEnd }, endDate: { gte: dayStart } },
+      where: { tenantId, academicYearId, isDeleted: false, status: "APPROVED", teacherId: { in: ids }, startDate: { lte: dayEnd }, endDate: { gte: dayStart } },
       select: { id: true, teacherId: true, leaveType: true, startDate: true, endDate: true },
       orderBy: { endDate: "asc" },
     }), [] as any[]) : [],
     ids.length ? safe(prisma.leave.findMany({
-      where: { tenantId, isDeleted: false, status: "PENDING", teacherId: { in: ids } },
+      where: { tenantId, academicYearId, isDeleted: false, status: "PENDING", teacherId: { in: ids } },
       select: { id: true, teacherId: true, leaveType: true, startDate: true, endDate: true, days: true, reason: true, createdAt: true },
       orderBy: { startDate: "asc" },
       take: 50,
     }), [] as any[]) : [],
     ids.length ? safe(prisma.timetable.findMany({
-      where: { tenantId, isDeleted: false, day: today as any, teacherId: { in: ids } },
+      where: { tenantId, isDeleted: false, day: today as any, teacherId: { in: ids }, class: { academicYearId } },
       select: { teacherId: true },
     }), [] as any[]) : [],
     ids.length ? safe(prisma.teacherSalary.findMany({
-      where: { tenantId, isDeleted: false, month, year, teacherId: { in: ids } },
+      where: { tenantId, academicYearId, isDeleted: false, month, year, teacherId: { in: ids } },
       select: { teacherId: true, status: true, netSalary: true },
     }), [] as any[]) : [],
   ]);

@@ -1,5 +1,3 @@
-import prisma from "../../config/prisma";
-
 export const claimAllocationGuard = async (tx: any, tenantId: string, studentId: string, academicYearId: string, allocationType: "TRANSPORT" | "HOSTEL") => {
   try {
     await tx.allocationGuard.create({ data: { tenantId, studentId, academicYearId, allocationType } });

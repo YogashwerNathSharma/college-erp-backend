@@ -273,8 +273,8 @@ export const markStaffAttendance = async (data: any, tenantId: string, academicY
   const attendanceDate = new Date(date);
   if (Number.isNaN(attendanceDate.getTime())) throw new Error("A valid attendance date is required");
   attendanceDate.setHours(0, 0, 0, 0);
-  if (attendanceDate < new Date(academicYear.startDate).setHours(0, 0, 0, 0) ||
-      attendanceDate > new Date(academicYear.endDate).setHours(23, 59, 59, 999)) {
+  if (attendanceDate.getTime() < new Date(academicYear.startDate).setHours(0, 0, 0, 0) ||
+      attendanceDate.getTime() > new Date(academicYear.endDate).setHours(23, 59, 59, 999)) {
     throw new Error("Attendance date is outside the selected academic year");
   }
 
@@ -327,8 +327,8 @@ export const getStaffAttendance = async (tenantId: string, academicYearId: strin
     const d = new Date(filters.date);
     if (Number.isNaN(d.getTime())) throw new Error("A valid attendance date is required");
     d.setHours(0, 0, 0, 0);
-    if (d < new Date(academicYear.startDate).setHours(0, 0, 0, 0) ||
-        d > new Date(academicYear.endDate).setHours(23, 59, 59, 999)) return [];
+    if (d.getTime() < new Date(academicYear.startDate).setHours(0, 0, 0, 0) ||
+        d.getTime() > new Date(academicYear.endDate).setHours(23, 59, 59, 999)) return [];
     const next = new Date(d); next.setDate(next.getDate() + 1);
     where.date = { gte: d, lt: next };
   } else if (filters?.month && filters?.year) {

@@ -184,8 +184,8 @@ export const retryFailed = async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, message: "Channel not configured" });
     }
 
-    await prisma.notificationQueue.update({
-      where: { id: id as string },
+    await prisma.notificationQueue.updateMany({
+      where: { id: id as string, tenantId },
       data: { status: "QUEUED", error: null },
     });
 
@@ -317,8 +317,8 @@ export const markAsRead = async (req: Request, res: Response) => {
       return res.json({ success: true, message: "All notifications marked as read" });
     }
 
-    await prisma.inAppNotification.update({
-      where: { id: id as string },
+    await prisma.inAppNotification.updateMany({
+      where: { id: id as string, tenantId, userId },
       data: { isRead: true, readAt: new Date() },
     });
 
@@ -331,10 +331,12 @@ export const markAsRead = async (req: Request, res: Response) => {
 
 export const dismissNotification = async (req: Request, res: Response) => {
   try {
+    const tenantId = (req as any).tenantId as string;
+    const userId = (req as any).user?.id;
     const { id } = req.params;
 
-    await prisma.inAppNotification.update({
-      where: { id: id as string },
+    await prisma.inAppNotification.updateMany({
+      where: { id: id as string, tenantId, userId },
       data: { isDismissed: true, dismissedAt: new Date() },
     });
 
@@ -440,10 +442,16 @@ export const updateSchedule = async (req: Request, res: Response) => {
     const tenantId = (req as any).tenantId as string;
     const { id } = req.params;
 
-    const schedule = await prisma.notificationSchedule.update({
-      where: { id: id as string },
-      data: { ...req.body, updatedAt: new Date() },
+    // Never let the client overwrite tenant ownership or identity fields.
+    const { tenantId: _t, id: _i, createdAt: _c, ...safeBody } = req.body || {};
+    const updated = await prisma.notificationSchedule.updateMany({
+      where: { id: id as string, tenantId },
+      data: { ...safeBody, updatedAt: new Date() },
     });
+    if (updated.count === 0) {
+      return res.status(404).json({ success: false, message: "Schedule not found" });
+    }
+    const schedule = await prisma.notificationSchedule.findFirst({ where: { id: id as string, tenantId } });
 
     return res.json({ success: true, message: "Schedule updated", data: schedule });
   } catch (error: any) {
@@ -454,8 +462,9 @@ export const updateSchedule = async (req: Request, res: Response) => {
 
 export const deleteSchedule = async (req: Request, res: Response) => {
   try {
+    const tenantId = (req as any).tenantId as string;
     const { id } = req.params;
-    await prisma.notificationSchedule.delete({ where: { id: id as string } });
+    await prisma.notificationSchedule.deleteMany({ where: { id: id as string, tenantId } });
     return res.json({ success: true, message: "Schedule deleted" });
   } catch (error: any) {
     console.error("Delete schedule error:", error);
@@ -743,8 +752,8 @@ async function processNotification(queueId: string, config: any) {
     }
   } catch (error: any) {
     console.error(`Process notification ${queueId} error:`, error);
-    await prisma.notificationQueue.update({
-      where: { id: queueId },
+    await prisma.notificationQueue.updateMany({
+      where: { id: queueId, ...(config?.tenantId ? { tenantId: config.tenantId } : {}) },
       data: { status: "FAILED", error: error.message },
     });
   }

@@ -304,9 +304,9 @@ export const updateTicket = async (req: Request, res: Response) => {
       updateData.closedAt = new Date();
     }
 
-    const ticket = await prisma.ticket.update({
-      where: { id },
-      data: updateData,
+    await prisma.ticket.updateMany({ where: { id, tenantId }, data: updateData });
+    const ticket = await prisma.ticket.findFirst({
+      where: { id, tenantId },
       include: { comments: { orderBy: { createdAt: "desc" }, take: 3 } },
     });
 
@@ -364,8 +364,8 @@ export const deleteTicket = async (req: Request, res: Response) => {
     }
 
     // Delete comments first
-    await prisma.ticketComment.deleteMany({ where: { ticketId: id } });
-    await prisma.ticket.delete({ where: { id } });
+    await prisma.ticketComment.deleteMany({ where: { ticketId: id, tenantId } });
+    await prisma.ticket.deleteMany({ where: { id, tenantId } });
 
     res.json({ success: true, message: "Ticket deleted" });
   } catch (error: any) {

@@ -216,12 +216,12 @@ export const cancelJob = async (req: Request, res: Response) => {
 
     if (job.status === "COMPLETED") {
       // Delete completed jobs
-      await prisma.queueJob.delete({ where: { id: jobId } });
+      await prisma.queueJob.deleteMany({ where: { id: jobId, tenantId } });
       return res.json({ success: true, message: "Job deleted" });
     }
 
     // Cancel queued/retrying/failed jobs
-    await prisma.queueJob.delete({ where: { id: jobId } });
+    await prisma.queueJob.deleteMany({ where: { id: jobId, tenantId } });
     res.json({ success: true, message: "Job cancelled and removed" });
   } catch (error: any) {
     console.error("Error cancelling job:", error);

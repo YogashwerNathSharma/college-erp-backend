@@ -1070,7 +1070,7 @@ export const collectPayment = async (data: {
     const newStatus = newBalanceAmount <= 0 ? "PAID" : newPaidAmount > 0 ? "PARTIAL" : "PENDING";
 
     await tx.studentFee.update({
-      where: { id: studentFeeId },
+      where: { id: studentFeeId, tenantId },
       data: {
         discountAmount: newDiscountAmount,
         fineAmount: newFineAmount,
@@ -1373,7 +1373,7 @@ export const collectAutoSplitPayment = async (data: {
       const paidAmount = f.paidAmount + r.paidNow;
       const bal = netAmount - paidAmount;
       await tx.studentFee.update({
-        where: { id: r.studentFeeId },
+        where: { id: r.studentFeeId, tenantId },
         data: {
           netAmount,
           paidAmount,
@@ -1658,7 +1658,7 @@ export const applyDiscount = async (
     newBalanceAmount <= 0 ? "PAID" : studentFee.paidAmount > 0 ? "PARTIAL" : "PENDING";
 
   const updated = await prisma.studentFee.update({
-    where: { id: studentFeeId },
+    where: { id: studentFeeId, tenantId },
     data: {
       discountAmount: newDiscountAmount,
       netAmount: newNetAmount,
@@ -2023,7 +2023,7 @@ export const setItemConcessions = async (
   await prisma.$transaction([
     ...updates.map((u) => prisma.studentFeeItem.update({ where: { id: u.id }, data: { concession: u.concession } as any })),
     prisma.studentFee.update({
-      where: { id: fee.id },
+      where: { id: fee.id, tenantId },
       data: { discountAmount, netAmount, balanceAmount: Math.max(0, balanceAmount), status: status as any },
     }),
   ]);
@@ -2086,7 +2086,7 @@ export const setInstallmentTransport = async (
   const bal = r2c(netAmount - (fee.paidAmount || 0));
   if (bal < -0.009) throw new Error(`Transport nahi hata sakte — is mahine me ₹${fee.paidAmount} pehle se jama hai`);
   const status = bal <= 0.009 ? (fee.paidAmount > 0 || netAmount <= 0 ? "PAID" : "PENDING") : fee.paidAmount > 0 ? "PARTIAL" : fee.status === "OVERDUE" ? "OVERDUE" : "PENDING";
-  ops.push(prisma.studentFee.update({ where: { id: fee.id }, data: { totalAmount, discountAmount, netAmount, balanceAmount: Math.max(0, bal), status: status as any } }));
+  ops.push(prisma.studentFee.update({ where: { id: fee.id, tenantId }, data: { totalAmount, discountAmount, netAmount, balanceAmount: Math.max(0, bal), status: status as any } }));
   await prisma.$transaction(ops);
   return {
     success: true,

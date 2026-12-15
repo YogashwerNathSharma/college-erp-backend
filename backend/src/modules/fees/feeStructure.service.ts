@@ -235,7 +235,7 @@ const update = async (id: string, data: UpdateFeeStructureInput, tenantId: strin
     }
 
     const updated = await tx.feeStructure.update({
-      where: { id },
+      where: { id, tenantId },
       data: {
         ...(data.name && { name: data.name }),
         ...(data.classId && { classId: data.classId }),

@@ -48,17 +48,20 @@ router.post("/", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), async (req:
 // UPDATE ROOM
 router.put("/:id", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), async (req: any, res: Response) => {
   try {
+    const tenantId = req.user?.tenantId;
     const { id } = req.params;
     const { name, capacity, location } = req.body;
 
-    const room = await prisma.examRoom.update({
-      where: { id },
+    const result = await prisma.examRoom.updateMany({
+      where: { id, tenantId, isDeleted: false },
       data: {
         ...(name && { name }),
         ...(capacity && { capacity: Number(capacity) }),
         ...(location !== undefined && { location }),
       },
     });
+    if (result.count === 0) return res.status(404).json({ success: false, message: "Room not found" });
+    const room = await prisma.examRoom.findFirst({ where: { id, tenantId } });
     return res.json({ success: true, data: room, message: "Room updated" });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: error.message });
@@ -68,11 +71,13 @@ router.put("/:id", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), async (re
 // DELETE ROOM (soft)
 router.delete("/:id", authMiddleware, allowRoles("ADMIN", "SUPER_ADMIN"), async (req: any, res: Response) => {
   try {
+    const tenantId = req.user?.tenantId;
     const { id } = req.params;
-    await prisma.examRoom.update({
-      where: { id },
+    const result = await prisma.examRoom.updateMany({
+      where: { id, tenantId, isDeleted: false },
       data: { isDeleted: true },
     });
+    if (result.count === 0) return res.status(404).json({ success: false, message: "Room not found" });
     return res.json({ success: true, message: "Room deleted" });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: error.message });

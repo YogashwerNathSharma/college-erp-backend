@@ -122,7 +122,7 @@ export const addTransportFeeToStudent = async (
 
     // Update StudentFee totals
     await prisma.studentFee.update({
-      where: { id: fee.id },
+      where: { id: fee.id, tenantId },
       data: {
         totalAmount: { increment: monthlyFee },
         netAmount: { increment: monthlyFee },
@@ -175,7 +175,7 @@ export const removeTransportFeeFromStudent = async (
 
       // Update StudentFee totals
       await prisma.studentFee.update({
-        where: { id: fee.id },
+        where: { id: fee.id, tenantId },
         data: {
           totalAmount: { decrement: item.amount },
           netAmount: { decrement: item.amount },
@@ -247,7 +247,7 @@ export const addHostelFeeToStudent = async (
     });
 
     await prisma.studentFee.update({
-      where: { id: fee.id },
+      where: { id: fee.id, tenantId },
       data: {
         totalAmount: { increment: monthlyFee },
         netAmount: { increment: monthlyFee },
@@ -296,7 +296,7 @@ export const removeHostelFeeFromStudent = async (
     for (const item of fee.items) {
       await prisma.studentFeeItem.delete({ where: { id: item.id } });
       await prisma.studentFee.update({
-        where: { id: fee.id },
+        where: { id: fee.id, tenantId },
         data: {
           totalAmount: { decrement: item.amount },
           netAmount: { decrement: item.amount },
@@ -369,7 +369,7 @@ export const addModuleFeeToStudent = async (
     });
 
     await prisma.studentFee.update({
-      where: { id: fee.id },
+      where: { id: fee.id, tenantId },
       data: {
         totalAmount: { increment: amount },
         netAmount: { increment: amount },

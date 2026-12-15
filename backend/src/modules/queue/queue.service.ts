@@ -97,8 +97,8 @@ async function processNextJob(tenantId: string, type?: string): Promise<void> {
     if (!nextJob) return; // No jobs to process
 
     // Mark as processing
-    await prisma.queueJob.update({
-      where: { id: nextJob.id },
+    await prisma.queueJob.updateMany({
+      where: { id: nextJob.id, tenantId: nextJob.tenantId },
       data: {
         status: "PROCESSING",
         processedAt: new Date(),
@@ -109,8 +109,8 @@ async function processNextJob(tenantId: string, type?: string): Promise<void> {
     // Get handler
     const handler = handlers[nextJob.type];
     if (!handler) {
-      await prisma.queueJob.update({
-        where: { id: nextJob.id },
+      await prisma.queueJob.updateMany({
+        where: { id: nextJob.id, tenantId: nextJob.tenantId },
         data: {
           status: "FAILED",
           lastError: `No handler registered for type: ${nextJob.type}`,
@@ -124,8 +124,8 @@ async function processNextJob(tenantId: string, type?: string): Promise<void> {
     try {
       const result = await handler(nextJob.payload, nextJob.tenantId);
 
-      await prisma.queueJob.update({
-        where: { id: nextJob.id },
+      await prisma.queueJob.updateMany({
+        where: { id: nextJob.id, tenantId: nextJob.tenantId },
         data: {
           status: "COMPLETED",
           result: result || null,
@@ -137,8 +137,8 @@ async function processNextJob(tenantId: string, type?: string): Promise<void> {
       const currentAttempts = nextJob.attempts + 1;
       const shouldRetry = currentAttempts < nextJob.maxAttempts;
 
-      await prisma.queueJob.update({
-        where: { id: nextJob.id },
+      await prisma.queueJob.updateMany({
+        where: { id: nextJob.id, tenantId: nextJob.tenantId },
         data: {
           status: shouldRetry ? "RETRYING" : "FAILED",
           lastError: error.message || "Unknown error",

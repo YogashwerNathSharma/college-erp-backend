@@ -595,6 +595,7 @@ const PromotionPage = () => {
                         <th className="p-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">To Section</th>
                         <th className="p-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Type</th>
                         <th className="p-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Date</th>
+                        <th className="p-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Status</th>
                         <th className="p-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Action</th>
                       </tr>
                     </thead>
@@ -619,14 +620,28 @@ const PromotionPage = () => {
                             {new Date(s.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
                           </td>
                           <td className="p-3">
-                            <button
-                              type="button"
-                              disabled={!s.promotionId || undoingId === s.promotionId}
-                              onClick={() => handleUndo(s.promotionId, s.studentName)}
-                              className="px-3 py-1 text-xs font-semibold rounded-lg border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                              {undoingId === s.promotionId ? "Moving back..." : "↩ Take back"}
-                            </button>
+                            <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${s.status === "UNDONE" ? "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200" : "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"}`}>
+                              {s.status === "UNDONE" ? "Undone" : "Active"}
+                            </span>
+                            {s.undoneAt && (
+                              <div className="mt-1 text-xs text-gray-500">
+                                {new Date(s.undoneAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            {s.status === "UNDONE" ? (
+                              <span className="text-xs text-gray-500">Already undone</span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!s.promotionId || undoingId === s.promotionId}
+                                onClick={() => handleUndo(s.promotionId, s.studentName)}
+                                className="px-3 py-1 text-xs font-semibold rounded-lg border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                              >
+                                {undoingId === s.promotionId ? "Moving back..." : "↩ Take back"}
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))}

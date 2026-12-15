@@ -64,10 +64,10 @@ export const aiArrangeSeating = async (req: any, res: Response) => {
 export const createExam = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
-    // ✅ Ensure academicYearId from middleware is used if not in body
-    if (!req.body.academicYearId && req.academicYearId) {
-      req.body.academicYearId = req.academicYearId;
+    if (!req.academicYearId) {
+      return res.status(409).json({ success: false, code: "ACADEMIC_YEAR_REQUIRED", message: "Select an academic year before creating an exam." });
     }
+    req.body.academicYearId = req.academicYearId;
     const result = await createExamService(req.body, tenantId);
     return res.status(201).json({ success: true, data: result });
   } catch (error: any) {
@@ -706,10 +706,10 @@ export const getExamReports = async (req: any, res: Response) => {
 export const bulkCreateExam = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
-    // ✅ Use middleware academicYearId if not in body
-    if (!req.body.academicYearId && (req as any).academicYearId) {
-      req.body.academicYearId = (req as any).academicYearId;
+    if (!req.academicYearId) {
+      return res.status(409).json({ success: false, code: "ACADEMIC_YEAR_REQUIRED", message: "Select an academic year before creating exams." });
     }
+    req.body.academicYearId = req.academicYearId;
     const result = await bulkCreateExamService(req.body, tenantId);
     return res.json({ success: true, data: result });
   } catch (error: any) {

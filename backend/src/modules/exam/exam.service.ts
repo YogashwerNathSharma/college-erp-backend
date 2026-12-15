@@ -2227,6 +2227,16 @@ export const getSeatingByScheduleService = async (
   scheduleId: string,
   tenantId: string
 ) => {
+  const schedule = await prisma.examSchedule.findFirst({
+    where: { id: scheduleId, tenantId, isDeleted: false },
+    select: { examId: true },
+  });
+  if (!schedule) throw new Error("Exam schedule not found");
+  const exam = await prisma.exam.findFirst({
+    where: { id: schedule.examId, tenantId, isDeleted: false },
+    select: { academicYearId: true },
+  });
+  if (!exam) throw new Error("Exam not found");
   const seatings = await prisma.seatingArrangement.findMany({
     where: { examScheduleId: scheduleId, tenantId, isDeleted: false },
     orderBy: { seatNo: "asc" },
@@ -2240,7 +2250,7 @@ export const getSeatingByScheduleService = async (
   // Get enrollments (filter by academicYear to avoid duplicates from old years)
   const enrollments = studentIds.length > 0
     ? await prisma.enrollment.findMany({
-        where: { studentId: { in: studentIds }, tenantId, isDeleted: false, status: "active" },
+        where: { studentId: { in: studentIds }, tenantId, academicYearId: exam.academicYearId, isDeleted: false, status: "active" },
       })
     : [];
 

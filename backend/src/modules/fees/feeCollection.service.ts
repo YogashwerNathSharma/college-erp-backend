@@ -953,6 +953,7 @@ export const collectPayment = async (data: {
   remarks?: string;
   collectedBy?: string;
   tenantId: string;
+  academicYearId: string;
   discountAmount?: number;
   discountId?: string;
   fineAmount?: number;
@@ -966,6 +967,7 @@ export const collectPayment = async (data: {
     remarks,
     collectedBy,
     tenantId,
+    academicYearId,
     discountAmount = 0,
     discountId,
     fineAmount = 0,
@@ -981,7 +983,12 @@ export const collectPayment = async (data: {
 
   // Get the student fee with structure items, per-student items, and enrollment info
   const studentFee = await prisma.studentFee.findFirst({
-    where: { id: studentFeeId, tenantId, isDeleted: false },
+    where: {
+      id: studentFeeId,
+      tenantId,
+      isDeleted: false,
+      enrollment: { tenantId, academicYearId, isDeleted: false },
+    },
     include: {
       enrollment: {
         include: {
@@ -1028,7 +1035,59 @@ export const collectPayment = async (data: {
 
   // Transaction: create payment + apply discount + update student fee
   const result = await prisma.$transaction(async (tx) => {
-    // 1. Create payment record
+    // Re-read the fee inside the transaction so concurrent collectors cannot
+    // overwrite each other's balance using a stale pre-transaction snapshot.
+    const currentFee = await tx.studentFee.findFirst({
+      where: {
+        id: studentFeeId,
+        tenantId,
+        isDeleted: false,
+        enrollment: { tenantId, academicYearId, isDeleted: false },
+      },
+    });
+    if (!currentFee) throw new Error("Student fee record not found in the selected academic year");
+    if (currentFee.status === "PAID") throw new Error("This fee is already fully paid");
+    if ((currentFee as any).carriedForward) {
+      throw new Error("This balance was carried forward to the new academic year. Collect it from the new year's first installment (Previous Balance).");
+    }
+    if (amount < 0 || discountAmount < 0 || fineAmount < 0) throw new Error("Payment, discount and fine amounts cannot be negative");
+    if (amount === 0 && discountAmount <= 0) throw new Error("Payment amount must be greater than zero");
+    if (amount + discountAmount > currentFee.balanceAmount + 0.01) {
+      throw new Error(`Payment (${amount}) + Discount (${discountAmount}) exceeds balance (${currentFee.balanceAmount})`);
+    }
+
+    // Optimistic concurrency guard: update only if the financial snapshot is unchanged.
+    const newDiscountAmount = currentFee.discountAmount + discountAmount;
+    const newFineAmount = currentFee.fineAmount + fineAmount;
+    const newNetAmount = currentFee.totalAmount - newDiscountAmount + newFineAmount;
+    const newPaidAmount = currentFee.paidAmount + amount + fineAmount;
+    const newBalanceAmount = newNetAmount - newPaidAmount;
+    const newStatus = newBalanceAmount <= 0 ? "PAID" : newPaidAmount > 0 ? "PARTIAL" : "PENDING";
+
+    const updatedFee = await tx.studentFee.updateMany({
+      where: {
+        id: studentFeeId,
+        tenantId,
+        isDeleted: false,
+        balanceAmount: currentFee.balanceAmount,
+        paidAmount: currentFee.paidAmount,
+        discountAmount: currentFee.discountAmount,
+        fineAmount: currentFee.fineAmount,
+      },
+      data: {
+        discountAmount: newDiscountAmount,
+        fineAmount: newFineAmount,
+        netAmount: newNetAmount,
+        paidAmount: newPaidAmount,
+        balanceAmount: Math.max(0, newBalanceAmount),
+        status: newStatus,
+      },
+    });
+    if (updatedFee.count !== 1) {
+      throw new Error("This fee was updated by another collector. Refresh the fee and try again.");
+    }
+
+    // 1. Create payment record only after the guarded balance update.
     const payment = await tx.payment.create({
       data: {
         tenantId,
@@ -1043,43 +1102,20 @@ export const collectPayment = async (data: {
       },
     });
 
-    // 2. Apply discount if discountId provided
+    // 2. Apply the linked discount record atomically.
     if (discountId && discountAmount > 0) {
+      const discount = await tx.feeDiscount.findFirst({
+        where: { id: discountId, tenantId, isDeleted: false },
+      });
+      if (!discount) throw new Error("Fee discount not found or inactive");
       const existingDiscount = await tx.studentFeeDiscount.findFirst({
         where: { studentFeeId, feeDiscountId: discountId },
       });
-
-      if (!existingDiscount) {
-        await tx.studentFeeDiscount.create({
-          data: {
-            studentFeeId,
-            feeDiscountId: discountId,
-            amount: discountAmount,
-          },
-        });
-      }
+      if (existingDiscount) throw new Error("This discount is already applied to this fee");
+      await tx.studentFeeDiscount.create({
+        data: { studentFeeId, feeDiscountId: discountId, amount: discountAmount },
+      });
     }
-
-    // 3. Update student fee amounts
-    const newDiscountAmount = studentFee.discountAmount + discountAmount;
-    // Manual fine: add to existing fineAmount
-    const newFineAmount = studentFee.fineAmount + fineAmount;
-    const newNetAmount = studentFee.totalAmount - newDiscountAmount + newFineAmount;
-    const newPaidAmount = studentFee.paidAmount + amount + fineAmount;
-    const newBalanceAmount = newNetAmount - newPaidAmount;
-    const newStatus = newBalanceAmount <= 0 ? "PAID" : newPaidAmount > 0 ? "PARTIAL" : "PENDING";
-
-    await tx.studentFee.update({
-      where: { id: studentFeeId },
-      data: {
-        discountAmount: newDiscountAmount,
-        fineAmount: newFineAmount,
-        netAmount: newNetAmount,
-        paidAmount: newPaidAmount,
-        balanceAmount: Math.max(0, newBalanceAmount),
-        status: newStatus,
-      },
-    });
 
     return {
       payment,

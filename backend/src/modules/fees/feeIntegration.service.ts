@@ -85,7 +85,7 @@ export const addTransportFeeToStudent = async (
   });
 
   // Find student's existing fee records (PENDING or PARTIAL)
-  const pendingFees = await db.studentFee.findMany({
+  const pendingFees = await prisma.studentFee.findMany({
     where: {
       enrollmentId: enrollment.id,
       tenantId,
@@ -122,7 +122,7 @@ export const addTransportFeeToStudent = async (
     });
 
     // Update StudentFee totals
-    await db.studentFee.update({
+    await prisma.studentFee.update({
       where: { id: fee.id },
       data: {
         totalAmount: { increment: monthlyFee },
@@ -250,7 +250,7 @@ export const addHostelFeeToStudent = async (
       },
     });
 
-    await prisma.studentFee.update({
+    await db.studentFee.update({
       where: { id: fee.id },
       data: {
         totalAmount: { increment: monthlyFee },
@@ -288,7 +288,7 @@ export const removeHostelFeeFromStudent = async (
 
   if (!hostelHead) return { success: true, message: "No hostel head found" };
 
-  const pendingFees = await prisma.studentFee.findMany({
+  const pendingFees = await db.studentFee.findMany({
     where: {
       enrollmentId: enrollment.id,
       tenantId,
@@ -301,8 +301,8 @@ export const removeHostelFeeFromStudent = async (
   let removed = 0;
   for (const fee of pendingFees) {
     for (const item of fee.items) {
-      await prisma.studentFeeItem.delete({ where: { id: item.id } });
-      await prisma.studentFee.update({
+      await db.studentFeeItem.delete({ where: { id: item.id } });
+      await db.studentFee.update({
         where: { id: fee.id },
         data: {
           totalAmount: { decrement: item.amount },

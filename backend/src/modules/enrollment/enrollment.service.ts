@@ -34,7 +34,7 @@ export const createEnrollment = async (body: any, user: any) => {
     }),
 
     prisma.class.findFirst({
-      where: { id: classId, tenantId },
+      where: { id: classId, tenantId, academicYearId, isDeleted: false },
     }),
 
     prisma.section.findFirst({
@@ -43,11 +43,12 @@ export const createEnrollment = async (body: any, user: any) => {
         classId,
         academicYearId,
         tenantId,
+        isDeleted: false,
       },
     }),
 
     prisma.academicYear.findFirst({
-      where: { id: academicYearId, tenantId },
+      where: { id: academicYearId, tenantId, isDeleted: false },
     }),
   ]);
 
@@ -120,6 +121,16 @@ export const createEnrollment = async (body: any, user: any) => {
   // TRANSACTION
   /////////////////////////
   return await prisma.$transaction(async (tx) => {
+    // Recheck inside the transaction so concurrent requests fail with a
+    // domain error before attempting the unique student/year enrollment insert.
+    const duplicateEnrollment = await tx.enrollment.findFirst({
+      where: { studentId, academicYearId, tenantId },
+      select: { id: true },
+    });
+    if (duplicateEnrollment) {
+      throw new Error("Student already has an enrollment record in this academic year");
+    }
+
     const enrollment = await tx.enrollment.create({
       data: {
         student: { connect: { id: studentId } },

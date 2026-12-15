@@ -1,22 +1,27 @@
 
 import prisma from "../../utils/prisma";
 
-export const getFeeDashboard = async (tenantId: string, academicYearId?: string) => {
-  // Get academic year filter
-  let ayFilter: any = {};
-  if (academicYearId) {
-    ayFilter = { academicYearId };
-  } else {
-    const activeAY = await prisma.academicYear.findFirst({
-      where: { tenantId, isActive: true, isDeleted: false },
-      select: { id: true },
-    });
-    if (activeAY) ayFilter = { academicYearId: activeAY.id };
+export const getFeeDashboard = async (tenantId: string, academicYearId: string) => {
+  if (!tenantId || !academicYearId) {
+    throw new Error("Tenant and validated academic year are required for fee dashboard");
   }
 
-  const enrollmentScope = { ...ayFilter, isDeleted: false };
+  const academicYear = await prisma.academicYear.findFirst({
+    where: { id: academicYearId, tenantId, isDeleted: false },
+    select: { id: true },
+  });
+  if (!academicYear) throw new Error("Selected academic year does not belong to this institution");
+
+  // Every fee/payment aggregate is tied to an enrollment owned by this tenant
+  // and the exact selected academic year. No all-years fallback is permitted.
+  const enrollmentScope = { tenantId, academicYearId, isDeleted: false };
+  const ayFilter = { tenantId, academicYearId };
   const feeBaseWhere = { tenantId, isDeleted: false, enrollment: enrollmentScope };
-  const paymentBaseWhere = { tenantId, isDeleted: false, studentFee: { isDeleted: false, enrollment: enrollmentScope } };
+  const paymentBaseWhere = {
+    tenantId,
+    isDeleted: false,
+    studentFee: { tenantId, isDeleted: false, enrollment: enrollmentScope },
+  };
 
   const today = new Date();
   today.setHours(23, 59, 59, 999);
@@ -36,7 +41,7 @@ export const getFeeDashboard = async (tenantId: string, academicYearId?: string)
   ] = await Promise.all([
     // 1. Total enrolled students
     prisma.enrollment.count({
-      where: { tenantId, status: "active", isDeleted: false, ...ayFilter },
+      where: { ...ayFilter, status: "active", isDeleted: false },
     }),
     // 2. Total Receivable
     prisma.studentFee.aggregate({
@@ -148,7 +153,7 @@ export const getFeeDashboard = async (tenantId: string, academicYearId?: string)
   const structureIds = classwiseData.map((d: any) => d.feeStructureId);
   const structures = structureIds.length > 0
     ? await prisma.feeStructure.findMany({
-        where: { id: { in: structureIds } },
+        where: { id: { in: structureIds }, tenantId, academicYearId, isDeleted: false },
         select: { id: true, classId: true, class: { select: { name: true } } },
       })
     : [];

@@ -134,17 +134,17 @@ router.get("/reports/cash-book", ...feeAcademicYearContext, requirePermission("f
 router.get("/reports/bank-book", ...feeAcademicYearContext, requirePermission("fees.view"), bankBookController);
 
 // 19. Advance Balance
-router.get("/reports/advance-balance", requirePermission("fees.view"), advanceBalanceController);
+router.get("/reports/advance-balance", ...feeAcademicYearContext, requirePermission("fees.view"), advanceBalanceController);
 
 // 20. Refund Report
-router.get("/reports/refund", requirePermission("fees.view"), refundReportController);
+router.get("/reports/refund", ...feeAcademicYearContext, requirePermission("fees.view"), refundReportController);
 
 // 21. Adjustment Report
 // 22. Class-wise Student Fee Summary (printable with tenant logo)
 router.get("/reports/class-wise-summary", ...feeAcademicYearContext, requirePermission("fees.view"), classWiseStudentFeeSummaryController);
 // 23. Individual Student Fee Report (printable with all installments + payments)
 router.get("/reports/student-fee-report/:enrollmentId", ...feeAcademicYearContext, requirePermission("fees.view"), individualStudentFeeReportController);
-router.get("/reports/adjustment", requirePermission("fees.view"), adjustmentReportController);
+router.get("/reports/adjustment", ...feeAcademicYearContext, requirePermission("fees.view"), adjustmentReportController);
 
 // ═══════════════════════════════════════════════════════════════════════════
 // STUDENT LEDGER (standalone page)

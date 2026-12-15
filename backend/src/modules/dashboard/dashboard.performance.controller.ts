@@ -224,7 +224,7 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
       const rangeStart = academicYear.startDate;
       const rangeEnd = academicYear.endDate;
       const boundedPayments = await prisma.payment.findMany({
-        where: { tenantId, isDeleted: false, paymentDate: { gte: rangeStart, lt: rangeEnd }, studentFee: { enrollment: { academicYearId, isDeleted: false } } },
+        where: { tenantId, isDeleted: false, paymentDate: { gte: rangeStart, lt: rangeEnd }, studentFee: { tenantId, enrollment: { tenantId, academicYearId, isDeleted: false } } },
         select: { amount: true, paymentDate: true },
       });
 

@@ -1041,7 +1041,7 @@ export const collectPayment = async (data: {
   fineAmount?: number;
   selectedItems?: number[];
 }) => executeIdempotentPayment(data.tenantId, data.idempotencyKey, {
-  studentFeeId: data.studentFeeId, amount: data.amount, method: data.method,
+  operation: "collectPayment", studentFeeId: data.studentFeeId, amount: data.amount, method: data.method,
   reference: data.reference || null, remarks: data.remarks || null,
   academicYearId: data.academicYearId, discountAmount: data.discountAmount || 0,
   discountId: data.discountId || null, fineAmount: data.fineAmount || 0,
@@ -1388,8 +1388,8 @@ export const collectAutoSplitPayment = async (data: {
   dryRun?: boolean;
 }) => {
   const { enrollmentId, method, reference, remarks, collectedBy, tenantId, academicYearId, dryRun } = data;
-  return executeIdempotentPayment(tenantId, data.idempotencyKey, {
-    enrollmentId, amount: data.amount, method, reference: reference || null,
+  return executeIdempotentPayment(tenantId, dryRun ? undefined : data.idempotencyKey, {
+    operation: "collectAutoSplitPayment", enrollmentId, amount: data.amount, reference: reference || null,
     remarks: remarks || null, academicYearId,
   }, async () => {
   
@@ -1399,7 +1399,7 @@ export const collectAutoSplitPayment = async (data: {
 
   const loadFees = (db: any) =>
     db.studentFee.findMany({
-      where: { enrollmentId, tenantId, isDeleted: false },
+      where: { enrollmentId, tenantId, isDeleted: false, enrollment: { tenantId, academicYearId, isDeleted: false } },
       include: {
         feeStructure: { include: { academicYear: { select: { startDate: true } } } },
         items: { include: { feeHead: true } },

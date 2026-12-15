@@ -94,7 +94,6 @@ export const getDashboardStats = async (
     baseWhere.enrollments = {
       some: {
         tenantId,
-        tenantId,
         academicYearId,
         status: "active",
         isDeleted: false,
@@ -175,6 +174,7 @@ export const getBirthdayToday = async (
   if (academicYearId) {
     studentWhere.enrollments = {
       some: {
+        tenantId,
         academicYearId,
         status: "active",
         isDeleted: false,
@@ -266,7 +266,7 @@ export const getClassStrength = async (
         where: {
           status: "active",
           isDeleted: false,
-          ...(academicYearId ? { academicYearId } : {}),
+          ...(academicYearId ? { tenantId, academicYearId } : {}),
           // Removed student: { isNot: null } — Prisma MongoDB does not support isNot
           // Null students are filtered in the .filter() below instead
         },
@@ -587,7 +587,7 @@ export const getNewAdmissionsCount = async (
       isDeleted: false,
       admissionDate: { gte: since },
       ...(academicYearId
-        ? { enrollments: { some: { academicYearId, status: "active", isDeleted: false } } }
+        ? { enrollments: { some: { tenantId, academicYearId, status: "active", isDeleted: false } } }
         : {}),
     },
   });

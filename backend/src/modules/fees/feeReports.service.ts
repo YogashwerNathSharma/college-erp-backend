@@ -312,7 +312,6 @@ export const getPendingFeeReport = async (
       status: "active",
       ...(options.classId ? { classId: options.classId } : {}),
       ...(options.sectionId ? { sectionId: options.sectionId } : {}),
-      tenantId,
       academicYearId: options.academicYearId,
     },
   };

@@ -12,12 +12,13 @@ import * as parentService from "./parent.service";
 // ─────────────────────────────────────────────────────
 export const register = async (req: any, res: any) => {
   try {
-    const { name, email, phone, password, studentAdmissionNo, relation, tenantId } = req.body;
+    const { name, email, phone, password, studentAdmissionNo, relation } = req.body;
+    const tenantId = req.tenantId;
 
     if (!name || !email || !phone || !password || !studentAdmissionNo || !relation || !tenantId) {
       return res.status(400).json({
         success: false,
-        message: "All fields are required: name, email, phone, password, studentAdmissionNo, relation, tenantId",
+        message: "All fields are required: name, email, phone, password, studentAdmissionNo, relation",
       });
     }
 
@@ -71,7 +72,9 @@ export const getMyChildren = async (req: any, res: any) => {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    const children = await parentService.getMyChildren(parentId, tenantId);
+    const academicYearId = req.academicYearId;
+    if (!academicYearId) return res.status(409).json({ success: false, message: "No academic year is selected or configured." });
+    const children = await parentService.getMyChildren(parentId, tenantId, academicYearId);
 
     return res.json({
       success: true,
@@ -95,6 +98,8 @@ export const getChildAttendance = async (req: any, res: any) => {
     const tenantId = req.user?.tenantId;
     const { studentId } = req.params;
     const { month, year } = req.query;
+    const academicYearId = req.academicYearId;
+    if (!academicYearId) return res.status(409).json({ success: false, message: "No academic year is selected or configured." });
 
     if (!parentId || !tenantId) {
       return res.status(401).json({ success: false, message: "Unauthorized" });
@@ -104,6 +109,7 @@ export const getChildAttendance = async (req: any, res: any) => {
       parentId,
       studentId,
       tenantId,
+      academicYearId,
       month !== undefined ? parseInt(month) : undefined,
       year !== undefined ? parseInt(year) : undefined
     );
@@ -132,7 +138,9 @@ export const getChildResults = async (req: any, res: any) => {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    const data = await parentService.getChildResults(parentId, studentId, tenantId);
+    const academicYearId = req.academicYearId;
+    if (!academicYearId) return res.status(409).json({ success: false, message: "No academic year is selected or configured." });
+    const data = await parentService.getChildResults(parentId, studentId, tenantId, academicYearId);
 
     return res.json({ success: true, data });
   } catch (error: any) {
@@ -158,7 +166,9 @@ export const getChildFees = async (req: any, res: any) => {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    const data = await parentService.getChildFees(parentId, studentId, tenantId);
+    const academicYearId = req.academicYearId;
+    if (!academicYearId) return res.status(409).json({ success: false, message: "No academic year is selected or configured." });
+    const data = await parentService.getChildFees(parentId, studentId, tenantId, academicYearId);
 
     return res.json({ success: true, data });
   } catch (error: any) {

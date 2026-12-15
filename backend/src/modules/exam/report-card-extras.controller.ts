@@ -8,7 +8,7 @@ import {
 
 export const getReportCardExtras = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const { studentId } = req.params;
     const academicYearId = req.academicYearId;
     if (!studentId || !academicYearId) {
@@ -24,7 +24,7 @@ export const getReportCardExtras = async (req: any, res: Response) => {
 
 export const saveLifeSkills = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const { studentId } = req.params;
     const academicYearId = req.academicYearId;
     if (!studentId || !academicYearId) {
@@ -40,7 +40,7 @@ export const saveLifeSkills = async (req: any, res: Response) => {
 
 export const saveHealth = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const { studentId } = req.params;
     const academicYearId = req.academicYearId;
     if (!studentId || !academicYearId) {

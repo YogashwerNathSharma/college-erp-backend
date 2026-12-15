@@ -57,12 +57,12 @@ export const getMyClassStudentsCredentialsService = async (
 
   const [students, credentials] = await Promise.all([
     prisma.student.findMany({
-      where: { id: { in: studentIds }, tenantId, isDeleted: false },
+      where: { id: { in: studentIds }, tenantId: user.tenantId, isDeleted: false },
       select: { id: true, firstName: true, lastName: true, admissionNo: true, rollNumber: true },
       orderBy: { firstName: "asc" },
     }),
     prisma.studentCredential.findMany({
-      where: { studentId: { in: studentIds }, tenantId },
+      where: { studentId: { in: studentIds }, tenantId: user.tenantId },
       select: { studentId: true, username: true, isActive: true, updatedAt: true },
     }),
   ]);
@@ -131,7 +131,7 @@ export const teacherBulkGenerateLoginService = async (
   if (studentIds.length === 0) return [];
 
   const existing = await prisma.studentCredential.findMany({
-    where: { studentId: { in: studentIds }, tenantId },
+    where: { studentId: { in: studentIds }, tenantId: user.tenantId },
     select: { studentId: true },
   });
   const existingSet = new Set(existing.map((e) => e.studentId));
@@ -143,7 +143,7 @@ export const teacherBulkGenerateLoginService = async (
     try {
       const result = await generateLogin(user.tenantId!, studentId, user.userId!);
       const student = await prisma.student.findFirst({
-        where: { id: studentId, tenantId },
+        where: { id: studentId, tenantId: user.tenantId },
         select: { firstName: true, lastName: true },
       });
       results.push({

@@ -13,7 +13,7 @@ import { createStudentSchema, updateStudentSchema } from "./student.validator";
 import { authMiddleware } from "../../middleware/auth.middleware";
 
 import { resolveTenant } from "../../middleware/tenant.middleware";
-import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
+import { resolveAcademicYear, requireAcademicYear } from "../../middleware/academicYear.middleware";
 
 
 
@@ -290,7 +290,7 @@ router.patch("/documents/:documentId/restore", requirePermission("students.edit"
 
 // --- Stats ---
 
-router.get("/stats", getStudentStatsHandler);
+router.get("/stats", requireAcademicYear, getStudentStatsHandler);
 
 
 
@@ -392,7 +392,7 @@ router.get("/next-admission-no", async (req: any, res: any) => {
 
 // --- Class Strength ---
 
-router.get("/class-strength", async (req: any, res: any) => {
+router.get("/class-strength", requireAcademicYear, async (req: any, res: any) => {
 
   try {
 
@@ -436,7 +436,7 @@ router.get("/class-strength", async (req: any, res: any) => {
 
 // --- Recent Admissions ---
 
-router.get("/recent-admissions", async (req: any, res: any) => {
+router.get("/recent-admissions", requireAcademicYear, async (req: any, res: any) => {
 
   try {
 
@@ -494,7 +494,7 @@ router.get("/recent-admissions", async (req: any, res: any) => {
 
 // --- Category Distribution ---
 
-router.get("/category-distribution", async (req: any, res: any) => {
+router.get("/category-distribution", requireAcademicYear, async (req: any, res: any) => {
 
   try {
 
@@ -554,7 +554,7 @@ router.get("/category-distribution", async (req: any, res: any) => {
 
 // --- Fee Pending Students (Top 5) ---
 
-router.get("/fee-pending", async (req: any, res: any) => {
+router.get("/fee-pending", requireAcademicYear, async (req: any, res: any) => {
 
   try {
 
@@ -650,7 +650,7 @@ router.get("/fee-pending", async (req: any, res: any) => {
 
 // --- Attendance Overview (Today) ---
 
-router.get("/attendance-overview", async (req: any, res: any) => {
+router.get("/attendance-overview", requireAcademicYear, async (req: any, res: any) => {
 
   try {
 

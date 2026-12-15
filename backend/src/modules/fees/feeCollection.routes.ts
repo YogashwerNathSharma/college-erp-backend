@@ -19,11 +19,13 @@ import {
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
 import { resolveAcademicYear, requireAcademicYear } from "../../middleware/academicYear.middleware";
+import { requirePermission } from "../../middleware/permission.middleware";
 
 const router = Router();
 
 // All routes require authentication
-router.use(authMiddleware, resolveTenant, resolveAcademicYear, requireAcademicYear);
+// These endpoints expose tenant-wide fee records and mutations; keep them restricted to fee operators.
+router.use(authMiddleware, resolveTenant, resolveAcademicYear, requireAcademicYear, requirePermission("fees.collect"));
 
 // POST routes
 router.post("/assign/student", assignFeesToStudentController);

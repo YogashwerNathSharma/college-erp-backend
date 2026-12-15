@@ -21,10 +21,10 @@ import { calculateMonthsCovered } from "./feeCollection.service";
 // GET STUDENT LEDGER — With month summary
 // ═══════════════════════════════════════════════════════════════════════
 
-export const getStudentLedger = async (enrollmentId: string, tenantId: string) => {
+export const getStudentLedger = async (enrollmentId: string, tenantId: string, academicYearId: string) => {
   // Get enrollment with student details
   const enrollment = await prisma.enrollment.findFirst({
-    where: { id: enrollmentId, tenantId, isDeleted: false },
+    where: { id: enrollmentId, tenantId, academicYearId, isDeleted: false },
     include: {
       student: {
         select: { firstName: true, lastName: true, admissionNo: true, fatherName: true, phone: true },
@@ -41,7 +41,7 @@ export const getStudentLedger = async (enrollmentId: string, tenantId: string) =
 
   // Get all student fees with payments, discounts, and structure details
   const fees = await prisma.studentFee.findMany({
-    where: { enrollmentId, tenantId, isDeleted: false },
+    where: { enrollmentId, tenantId, isDeleted: false, enrollment: { tenantId, academicYearId, isDeleted: false } },
     include: {
       payments: {
         where: {

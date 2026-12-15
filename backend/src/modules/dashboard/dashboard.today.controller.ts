@@ -135,7 +135,7 @@ const buildTodayDashboard = async (tenantId: string, academicYearId: string) => 
         safe("leaves", prisma.leave.count({ where: { tenantId, academicYearId, isDeleted: false, status: "PENDING" } as any }), 0, warnings),
         // this month's collection — one aggregate, no rows loaded
         safe("monthPayments", prisma.payment.aggregate({
-          where: { tenantId, isDeleted: false, paymentDate: { gte: monthStart, lt: tomorrow }, studentFee: { enrollment: { tenantId, academicYearId, isDeleted: false } } },
+          where: { tenantId, isDeleted: false, paymentDate: { gte: monthStart, lt: tomorrow }, studentFee: { tenantId, enrollment: { tenantId, academicYearId, isDeleted: false } } },
           _sum: { amount: true },
           _count: { _all: true },
         }), { _sum: { amount: 0 }, _count: { _all: 0 } } as any, warnings),

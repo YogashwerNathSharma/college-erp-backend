@@ -81,17 +81,10 @@ export const checkLeaveAvailability = async (
   return { available: true, balance: typeBalance.available };
 };
 
-export const getLeaveHistory = async (staffId: string, tenantId: string, year?: number) => {
-  const targetYear = year || new Date().getFullYear();
-  const startOfYear = new Date(targetYear, 0, 1);
-  const endOfYear = new Date(targetYear, 11, 31);
-
-  return prisma.leaveRequest.findMany({
-    where: {
-      staffId,
-      tenantId,
-      startDate: { gte: startOfYear, lte: endOfYear },
-    },
+export const getLeaveHistory = async (staffId: string, tenantId: string, academicYearId: string) => {
+  if (!academicYearId) throw new Error("Academic year context is required");
+  return prisma.leave.findMany({
+    where: { staffId, tenantId, academicYearId, isDeleted: false },
     orderBy: { startDate: "desc" },
   });
 };

@@ -1112,9 +1112,63 @@ export const getRefundReport = async (tenantId: string, academicYearId: string) 
 
 export const getAdjustmentReport = async (tenantId: string, academicYearId: string) => {
   if (!tenantId || !academicYearId) throw new Error("Tenant and validated academic year are required");
-  const academicYear = await prisma.academicYear.findFirst({ where: { id: academicYearId, tenantId, isDeleted: false }, select: { id: true } });
+  const academicYear = await prisma.academicYear.findFirst({
+    where: { id: academicYearId, tenantId, isDeleted: false },
+    select: { id: true, name: true },
+  });
   if (!academicYear) throw new Error("Selected academic year does not belong to this institution");
-  return { records: [], summary: { totalAdjustments: 0, totalAmount: 0 }, message: "Adjustment module coming soon" };
+
+  const adjustments = await prisma.feeAdjustment.findMany({
+    where: { tenantId, academicYearId },
+    orderBy: { adjustmentDate: "desc" },
+    include: {
+      studentFee: {
+        include: {
+          enrollment: {
+            include: {
+              student: { select: { firstName: true, lastName: true, admissionNo: true } },
+              class: { select: { name: true } },
+              section: { select: { name: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const totalDebit = adjustments
+    .filter((item: any) => item.type === "DEBIT")
+    .reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0);
+  const totalCredit = adjustments
+    .filter((item: any) => item.type === "CREDIT")
+    .reduce((sum: number, item: any) => sum + Number(item.amount || 0), 0);
+
+  return {
+    academicYear: academicYear.name,
+    records: adjustments.map((item: any) => ({
+      id: item.id,
+      adjustmentDate: item.adjustmentDate,
+      type: item.type,
+      amount: item.amount,
+      reason: item.reason,
+      reference: item.reference,
+      studentFeeId: item.studentFeeId,
+      studentName: [
+        item.studentFee?.enrollment?.student?.firstName,
+        item.studentFee?.enrollment?.student?.lastName,
+      ].filter(Boolean).join(" "),
+      admissionNo: item.studentFee?.enrollment?.student?.admissionNo || "",
+      className: item.studentFee?.enrollment?.class?.name || "",
+      section: item.studentFee?.enrollment?.section?.name || "",
+      processedBy: item.processedBy,
+    })),
+    summary: {
+      totalAdjustments: adjustments.length,
+      totalDebit: Math.round(totalDebit * 100) / 100,
+      totalCredit: Math.round(totalCredit * 100) / 100,
+      netAdjustment: Math.round((totalDebit - totalCredit) * 100) / 100,
+    },
+  };
 };
 
 // ═══════════════════════════════════════════════════════════════════════════

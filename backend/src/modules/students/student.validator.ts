@@ -90,28 +90,31 @@ export const updateStudentSchema = z.object({
 });
 
 // PROMOTE STUDENT
+// Request field names intentionally match PromotionPage.tsx and student.controller.ts.
+const promotionTypeSchema = z.enum(["promotion", "jump", "detention"]);
+
 export const promoteStudentSchema = z.object({
   studentId: z.string().min(1, "Student ID is required"),
   fromClassId: z.string().min(1, "From class is required"),
   fromSectionId: z.string().min(1, "From section is required"),
-  fromAcademicYearId: z.string().min(1, "From academic year is required"),
+  fromYearId: z.string().min(1, "From academic year is required"),
   toClassId: z.string().min(1, "To class is required"),
   toSectionId: z.string().min(1, "To section is required"),
-  toAcademicYearId: z.string().min(1, "To academic year is required"),
-  type: z.enum(["promotion", "jump", "detention"]),
-  remarks: z.string().optional(),
+  toYearId: z.string().min(1, "To academic year is required"),
+  rollNumber: z.string().optional(),
+  promotionType: promotionTypeSchema.optional().default("promotion"),
 });
 
-// BULK PROMOTE
 export const bulkPromoteSchema = z.object({
-  studentIds: z.array(z.string()).min(1, "Select at least one student"),
-  fromClassId: z.string().min(1),
-  fromSectionId: z.string().min(1),
-  fromAcademicYearId: z.string().min(1),
-  toClassId: z.string().min(1),
-  toSectionId: z.string().min(1),
-  toAcademicYearId: z.string().min(1),
-  type: z.enum(["promotion", "jump"]),
+  // Omitted means "promote all eligible students" in the existing API.
+  studentIds: z.array(z.string().min(1)).min(1).optional(),
+  fromClassId: z.string().min(1, "From class is required"),
+  fromSectionId: z.string().min(1, "From section is required"),
+  fromYearId: z.string().min(1, "From academic year is required"),
+  toClassId: z.string().min(1, "To class is required"),
+  toSectionId: z.string().min(1, "To section is required"),
+  toYearId: z.string().min(1, "To academic year is required"),
+  promotionType: promotionTypeSchema.optional().default("promotion"),
 });
 
 // CHANGE SECTION

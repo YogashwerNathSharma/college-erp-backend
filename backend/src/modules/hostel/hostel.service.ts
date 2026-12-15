@@ -100,81 +100,79 @@ export const deleteRoom = async (id: string, tenantId: string) => {
 
 export const allocateRoom = async (data: any, tenantId: string, academicYearId: string) => {
   if (!academicYearId) throw new Error("Academic year is required");
+  if (!data.studentId || !data.roomId) throw new Error("Student and room are required");
 
-  const room = await prisma.hostelRoom.findFirst({
-    where: { id: data.roomId, tenantId, isDeleted: false },
-    include: {
-      allocations: {
-        where: { isActive: true, academicYearId },
+  return prisma.$transaction(async (tx: any) => {
+    const enrollment = await tx.enrollment.findFirst({
+      where: { studentId: data.studentId, tenantId, academicYearId, isDeleted: false },
+      select: { id: true },
+    });
+    if (!enrollment) throw new Error("Student is not enrolled in the selected academic year");
+
+    const room = await tx.hostelRoom.findFirst({
+      where: { id: data.roomId, tenantId, isDeleted: false },
+      include: { allocations: { where: { isActive: true, academicYearId } } },
+    });
+    if (!room) throw new Error("Room not found");
+    if (room.allocations.length >= room.capacity) throw new Error("Room is at full capacity");
+
+    const existingAllocation = await tx.hostelAllocation.findFirst({
+      where: { studentId: data.studentId, tenantId, academicYearId, isActive: true },
+    });
+    if (existingAllocation) throw new Error("Student already has an active room allocation in this academic year");
+
+    const allocation = await tx.hostelAllocation.create({
+      data: {
+        ...data,
+        tenantId,
+        academicYearId,
+        startDate: new Date(data.startDate),
+        endDate: data.endDate ? new Date(data.endDate) : null,
+        isActive: true,
       },
-    },
-  });
+      include: { room: true },
+    });
 
-  if (!room) throw new Error("Room not found");
-  if (room.allocations.length >= room.capacity) throw new Error("Room is at full capacity");
-
-  // Check if student already has an active allocation in the selected academic year.
-  const existingAllocation = await prisma.hostelAllocation.findFirst({
-    where: { studentId: data.studentId, tenantId, academicYearId, isActive: true },
-  });
-  if (existingAllocation) throw new Error("Student already has an active room allocation in this academic year");
-
-  const allocation = await prisma.hostelAllocation.create({
-    data: {
-      ...data,
-      tenantId,
-      academicYearId,
-      startDate: new Date(data.startDate),
-      endDate: data.endDate ? new Date(data.endDate) : null,
-      isActive: true,
-    },
-    include: { room: true },
-  });
-
-  // ═══ AUTO FEE INTEGRATION ═══
-  // When hostel is allocated, auto-add hostel fee to student's pending installments
-  try {
-    // @ts-ignore - dynamic import for circular dependency avoidance
-    const { addHostelFeeToStudent } = await import("../fees/feeIntegration.service");
     const monthlyFee = (allocation.room as any)?.monthlyFee || (allocation.room as any)?.rentPerBed || data.monthlyFee || 0;
     if (monthlyFee > 0) {
-      const hostelName = (allocation.room as any)?.roomNumber || "";
-      await addHostelFeeToStudent(data.studentId, tenantId, monthlyFee, hostelName, academicYearId);
+      const { addHostelFeeToStudent } = await import("../fees/feeIntegration.service");
+      const feeSync = await addHostelFeeToStudent(
+        data.studentId,
+        tenantId,
+        monthlyFee,
+        (allocation.room as any)?.roomNumber || "",
+        academicYearId,
+        tx
+      );
+      if (!feeSync.success) throw new Error(feeSync.message || "Hostel fee synchronization failed; allocation was rolled back");
+      return { ...allocation, feeSync };
     }
-  } catch (err) {
-    console.error("Auto hostel fee add failed (non-blocking):", err);
-  }
-
-  return allocation;
+    return { ...allocation, feeSync: { success: true, message: "No hostel fee configured" } };
+  });
 };
 
 export const deallocateRoom = async (allocationId: string, tenantId: string, academicYearId: string, reason?: string) => {
   if (!academicYearId) throw new Error("Academic year is required");
 
-  // Get allocation details before deallocation, restricted to selected academic year.
-  const allocation = await prisma.hostelAllocation.findFirst({
-    where: { id: allocationId, tenantId, academicYearId },
-  });
-  if (!allocation) throw new Error("Allocation not found in selected academic year");
+  return prisma.$transaction(async (tx: any) => {
+    const allocation = await tx.hostelAllocation.findFirst({
+      where: { id: allocationId, tenantId, academicYearId },
+    });
+    if (!allocation) throw new Error("Allocation not found in selected academic year");
 
-  const result = await prisma.hostelAllocation.update({
-    where: { id: allocationId, tenantId },
-    data: { isActive: false, endDate: new Date(), reason },
-  });
+    const result = await tx.hostelAllocation.update({
+      where: { id: allocationId, tenantId },
+      data: { isActive: false, endDate: new Date(), reason },
+    });
 
-  // ═══ AUTO FEE INTEGRATION ═══
-  // Remove hostel fee from pending installments when room is vacated
-  if (allocation.studentId) {
-    try {
-      // @ts-ignore - dynamic import for circular dependency avoidance
+    if (allocation.studentId) {
       const { removeHostelFeeFromStudent } = await import("../fees/feeIntegration.service");
-      await removeHostelFeeFromStudent(allocation.studentId, tenantId, academicYearId);
-    } catch (err) {
-      console.error("Auto hostel fee remove failed (non-blocking):", err);
+      const feeSync = await removeHostelFeeFromStudent(allocation.studentId, tenantId, academicYearId, tx);
+      if (!feeSync.success) throw new Error(feeSync.message || "Hostel fee removal failed; deallocation was rolled back");
+      return { ...result, feeSync };
     }
-  }
-
-  return result;
+    return { ...result, feeSync: { success: true, message: "No linked student fee to update" } };
+  });
 };
 
 export const getAllocations = async (tenantId: string, academicYearId: string, filters?: { hostelId?: string; isActive?: boolean }) => {

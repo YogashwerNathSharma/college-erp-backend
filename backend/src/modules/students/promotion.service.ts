@@ -1,6 +1,60 @@
 
 import prisma from "../../utils/prisma";
 
+/**
+ * Validate the complete promotion path against the same database client used
+ * for the write. Call with prisma for preflight and with tx immediately before
+ * mutation so stale/deleted/cross-year references cannot be promoted.
+ */
+const validatePromotionContext = async (
+  db: any,
+  tenantId: string,
+  fromClassId: string,
+  fromSectionId: string,
+  fromYearId: string,
+  toClassId: string,
+  toSectionId: string,
+  toYearId: string
+) => {
+  const years = await db.academicYear.findMany({
+    where: { id: { in: [fromYearId, toYearId] }, tenantId, isDeleted: false },
+    select: { id: true, startDate: true },
+  });
+  const fromYear = years.find((year: any) => year.id === fromYearId);
+  const toYear = years.find((year: any) => year.id === toYearId);
+  if (!fromYear || !toYear) {
+    throw new Error("Academic year not found for this school");
+  }
+  if (new Date(toYear.startDate).getTime() <= new Date(fromYear.startDate).getTime()) {
+    throw new Error("Target academic year must be later than the From academic year");
+  }
+
+  const [sourceClass, sourceSection, targetClass, targetSection] = await Promise.all([
+    db.class.findFirst({
+      where: { id: fromClassId, tenantId, academicYearId: fromYearId, isDeleted: false },
+      select: { id: true },
+    }),
+    db.section.findFirst({
+      where: { id: fromSectionId, tenantId, classId: fromClassId, academicYearId: fromYearId, isDeleted: false },
+      select: { id: true },
+    }),
+    db.class.findFirst({
+      where: { id: toClassId, tenantId, academicYearId: toYearId, isDeleted: false },
+      select: { id: true },
+    }),
+    db.section.findFirst({
+      where: { id: toSectionId, tenantId, classId: toClassId, academicYearId: toYearId, isDeleted: false },
+      select: { id: true },
+    }),
+  ]);
+
+  if (!sourceClass) throw new Error("Selected From class does not belong to the From academic year");
+  if (!sourceSection) throw new Error("Selected From section does not belong to the From class and academic year");
+  if (!targetClass) throw new Error("Selected class does not belong to the target academic year");
+  if (!targetSection) throw new Error("Selected section does not belong to the target class");
+};
+
+
 // ============================================
 // GET ELIGIBLE STUDENTS FOR PROMOTION
 // ============================================
@@ -142,10 +196,39 @@ export const promoteStudent = async (
   }
 
   return prisma.$transaction(async (tx) => {
+    // Revalidate all year/class/section references using the transaction client.
+    await validatePromotionContext(
+      tx, tenantId, fromClassId, fromSectionId, fromYearId,
+      toClassId, toSectionId, toYearId
+    );
+
+    // Re-read the active source enrollment and target-year history in the
+    // transaction. The unique student/year index remains the final race guard.
+    const currentSourceEnrollment = await tx.enrollment.findFirst({
+      where: {
+        studentId, classId: fromClassId, sectionId: fromSectionId,
+        academicYearId: fromYearId, tenantId, status: "active",
+        isDeleted: false,
+        student: { tenantId, status: "active", isDeleted: false },
+      },
+      select: { id: true },
+    });
+    if (!currentSourceEnrollment) {
+      throw new Error("Student's active From-year enrollment changed. Refresh and try again.");
+    }
+
+    const targetYearEnrollment = await tx.enrollment.findFirst({
+      where: { studentId, academicYearId: toYearId, tenantId },
+      select: { id: true },
+    });
+    if (targetYearEnrollment) {
+      throw new Error("An enrollment record already exists for this student in the target academic year.");
+    }
+
     // 1. Mark old enrollment as "promoted"
     const closedEnrollment = await tx.enrollment.updateMany({
       where: {
-        id: fromEnrollment.id,
+        id: currentSourceEnrollment.id,
         studentId,
         classId: fromClassId,
         sectionId: fromSectionId,
@@ -237,6 +320,14 @@ export const bulkPromoteClass = async (
   studentIds?: string[],
   promotionType: string = "promotion"
 ) => {
+  // Validate the selected from/to path even when the source class has no
+  // eligible students; invalid selections must not look like a successful
+  // empty bulk promotion.
+  await validatePromotionContext(
+    prisma, tenantId, fromClassId, fromSectionId, fromYearId,
+    toClassId, toSectionId, toYearId
+  );
+
   let enrollments;
 
   if (studentIds && studentIds.length > 0) {

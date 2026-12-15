@@ -100,16 +100,13 @@ export const toggleAcademicYearStatus = async (id: string, tenantId: string) => 
   const result = await prisma.$transaction(async (tx) => {
     // Re-read inside the transaction to avoid acting on stale status.
     const current = await tx.academicYear.findFirst({
-      where: { id, tenantId },
+      where: { id, tenantId, isDeleted: false },
     });
     if (!current) throw new Error("Academic year not found");
 
     // If currently active -> deactivate. If inactive -> make it the only active year.
-    if (current.isActive) {
-      return tx.academicYear.update({
-        where: { id },
-        data: { isActive: false, isCurrent: false },
-      });
+    if (current.isActive || current.isCurrent) {
+      throw new Error("The current academic year cannot be deactivated. Activate another academic year first.");
     }
 
     await tx.academicYear.updateMany({
@@ -140,8 +137,8 @@ export const softDeleteAcademicYear = async (id: string, tenantId: string) => {
     throw new Error("Academic year not found");
   }
 
-  if (year.isActive) {
-    throw new Error("Cannot delete the currently active academic year. Please set another year as active first.");
+  if (year.isActive || year.isCurrent) {
+    throw new Error("Cannot delete the current academic year. Please set another year as active first.");
   }
 
   const result = await prisma.academicYear.update({
@@ -171,20 +168,25 @@ export const restoreAcademicYear = async (id: string, tenantId: string) => {
     throw new Error("Deleted academic year not found");
   }
 
-  return prisma.academicYear.update({
+  const restored = await prisma.academicYear.update({
     where: { id },
     data: {
       isDeleted: false,
       deletedAt: null,
+      isActive: false,
+      isCurrent: false,
     },
   });
+
+  await invalidateAcademicYearCache(tenantId);
+  return restored;
 };
 
 // ─── Update Academic Year ────────────────────────────────────────────
 
 export const updateAcademicYear = async (id: string, tenantId: string, data: any) => {
   const year = await prisma.academicYear.findFirst({
-    where: { id, tenantId },
+    where: { id, tenantId, isDeleted: false },
   });
 
   if (!year) {

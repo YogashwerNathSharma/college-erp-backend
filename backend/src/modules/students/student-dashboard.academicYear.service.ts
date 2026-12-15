@@ -24,6 +24,7 @@ export const getFullDashboardDataAcademicYear = async (
         tenantId,
         academicYearId,
         status: "ACTIVE",
+        isDeleted: false,
       },
     }).catch(() => 0),
     prisma.hostelAllocation.count({
@@ -51,7 +52,7 @@ export const getTransportStudentCountAcademicYear = async (
 ): Promise<number> => {
   if (!tenantId || !academicYearId) throw new Error("Academic year context is required");
   return prisma.transportAssignment.count({
-    where: { tenantId, academicYearId, status: "ACTIVE" },
+    where: { tenantId, academicYearId, status: "ACTIVE", isDeleted: false },
   });
 };
 
@@ -61,6 +62,6 @@ export const getHostelStudentCountAcademicYear = async (
 ): Promise<number> => {
   if (!tenantId || !academicYearId) throw new Error("Academic year context is required");
   return prisma.hostelAllocation.count({
-    where: { tenantId, academicYearId, status: "ACTIVE" },
+    where: { tenantId, academicYearId, status: "ACTIVE", isActive: true },
   });
 };

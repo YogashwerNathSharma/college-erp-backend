@@ -123,7 +123,8 @@ export async function registerParent(data: {
 // ─────────────────────────────────────────────────────
 // 2. Get My Children (linked students)
 // ─────────────────────────────────────────────────────
-export async function getMyChildren(parentId: string, tenantId: string) {
+export async function getMyChildren(parentId: string, tenantId: string, academicYearId: string) {
+  if (!academicYearId) throw new Error("Academic year context is required");
   const links = await prisma.parentStudent.findMany({
     where: {
       parentId,
@@ -149,6 +150,7 @@ export async function getMyChildren(parentId: string, tenantId: string) {
     where: {
       studentId: { in: studentIds },
       tenantId,
+      academicYearId,
       status: "active",
       isDeleted: false,
     },
@@ -184,9 +186,11 @@ export async function getChildAttendance(
   parentId: string,
   studentId: string,
   tenantId: string,
+  academicYearId: string,
   month?: number,
   year?: number
 ) {
+  if (!academicYearId) throw new Error("Academic year context is required");
   // Security: verify link
   const linked = await verifyParentStudentLink(parentId, studentId, tenantId);
   if (!linked) throw new Error("You are not authorized to view this student's data.");
@@ -202,6 +206,8 @@ export async function getChildAttendance(
     where: {
       studentId,
       tenantId,
+      academicYearId,
+      isDeleted: false,
       date: {
         gte: startDate,
         lte: endDate,
@@ -238,8 +244,10 @@ export async function getChildAttendance(
 export async function getChildResults(
   parentId: string,
   studentId: string,
-  tenantId: string
+  tenantId: string,
+  academicYearId: string
 ) {
+  if (!academicYearId) throw new Error("Academic year context is required");
   const linked = await verifyParentStudentLink(parentId, studentId, tenantId);
   if (!linked) throw new Error("You are not authorized to view this student's data.");
 
@@ -249,6 +257,7 @@ export async function getChildResults(
       studentId,
       tenantId,
       isDeleted: false,
+      exam: { is: { tenantId, academicYearId, isDeleted: false } },
     },
     include: {
       exam: true,
@@ -261,6 +270,12 @@ export async function getChildResults(
     where: {
       studentId,
       tenantId,
+      isDeleted: false,
+      examSubject: {
+        is: {
+          exam: { is: { tenantId, academicYearId, isDeleted: false } },
+        },
+      },
     },
     include: {
       examSubject: {
@@ -282,8 +297,10 @@ export async function getChildResults(
 export async function getChildFees(
   parentId: string,
   studentId: string,
-  tenantId: string
+  tenantId: string,
+  academicYearId: string
 ) {
+  if (!academicYearId) throw new Error("Academic year context is required");
   const linked = await verifyParentStudentLink(parentId, studentId, tenantId);
   if (!linked) throw new Error("You are not authorized to view this student's data.");
 
@@ -292,6 +309,7 @@ export async function getChildFees(
     where: {
       studentId,
       tenantId,
+      academicYearId,
       status: "active",
       isDeleted: false,
     },
@@ -307,6 +325,7 @@ export async function getChildFees(
       enrollmentId: enrollment.id,
       tenantId,
       isDeleted: false,
+      feeStructure: { is: { tenantId, academicYearId, isDeleted: false } },
     },
     include: {
       feeHead: true,

@@ -143,20 +143,25 @@ export const promoteStudent = async (
 
   return prisma.$transaction(async (tx) => {
     // 1. Mark old enrollment as "promoted"
-    await tx.enrollment.updateMany({
+    const closedEnrollment = await tx.enrollment.updateMany({
       where: {
+        id: fromEnrollment.id,
         studentId,
         classId: fromClassId,
         sectionId: fromSectionId,
         academicYearId: fromYearId,
         tenantId,
         status: "active",
+        isDeleted: false,
       },
       data: {
         status: "promoted",
         updatedAt: new Date(),
       },
     });
+    if (closedEnrollment.count !== 1) {
+      throw new Error("Student's From-year enrollment changed during promotion. Refresh and try again.");
+    }
 
     // 2. Create new enrollment in target class/section/year
     const newEnrollment = await tx.enrollment.create({

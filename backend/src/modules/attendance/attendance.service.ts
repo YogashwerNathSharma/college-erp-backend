@@ -10,6 +10,10 @@ import { MarkAttendanceBody, UpdateAttendanceBody } from "./attendance.types";
  * enrollment. "promoted" is allowed so historical attendance for a closed
  * source year can still be corrected after a student moves to the next year.
  */
+class AttendanceValidationError extends Error {
+  statusCode = 400;
+}
+
 const validateAttendanceWriteContext = async (
   classId: string,
   sectionId: string,
@@ -18,17 +22,17 @@ const validateAttendanceWriteContext = async (
   tenantId: string
 ) => {
   if (!classId || !sectionId || !academicYearId) {
-    throw new Error("Class, section and academic year are required");
+    throw new AttendanceValidationError("Class, section and academic year are required");
   }
   if (!Array.isArray(students) || students.length === 0) {
-    throw new Error("At least one student is required");
+    throw new AttendanceValidationError("At least one student is required");
   }
   const studentIds = students.map((student) => student?.studentId);
   if (studentIds.some((id) => typeof id !== "string" || !id.trim())) {
-    throw new Error("Every attendance row must contain a valid student ID");
+    throw new AttendanceValidationError("Every attendance row must contain a valid student ID");
   }
   if (new Set(studentIds).size !== studentIds.length) {
-    throw new Error("Duplicate student IDs are not allowed in one attendance request");
+    throw new AttendanceValidationError("Duplicate student IDs are not allowed in one attendance request");
   }
 
   const [year, schoolClass, section] = await Promise.all([
@@ -45,9 +49,9 @@ const validateAttendanceWriteContext = async (
       select: { id: true },
     }),
   ]);
-  if (!year) throw new Error("Academic year does not belong to this institution");
-  if (!schoolClass) throw new Error("Class does not belong to the selected academic year");
-  if (!section) throw new Error("Section does not belong to the selected class and academic year");
+  if (!year) throw new AttendanceValidationError("Academic year does not belong to this institution");
+  if (!schoolClass) throw new AttendanceValidationError("Class does not belong to the selected academic year");
+  if (!section) throw new AttendanceValidationError("Section does not belong to the selected class and academic year");
 
   const enrollments = await prisma.enrollment.findMany({
     where: {
@@ -65,7 +69,7 @@ const validateAttendanceWriteContext = async (
   const enrolledIds = new Set(enrollments.map((enrollment) => enrollment.studentId));
   const invalidIds = studentIds.filter((id) => !enrolledIds.has(id));
   if (invalidIds.length) {
-    throw new Error(`Some students are not enrolled in the selected class, section and academic year: ${invalidIds.slice(0, 10).join(", ")}${invalidIds.length > 10 ? "…" : ""}`);
+    throw new AttendanceValidationError(`Some students are not enrolled in the selected class, section and academic year: ${invalidIds.slice(0, 10).join(", ")}${invalidIds.length > 10 ? "…" : ""}`);
   }
 };
 

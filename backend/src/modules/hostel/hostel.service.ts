@@ -160,9 +160,10 @@ export const deallocateRoom = async (allocationId: string, tenantId: string, aca
     });
     if (!allocation) throw new Error("Allocation not found in selected academic year");
 
+    const checkedOutAt = new Date();
     const result = await tx.hostelAllocation.update({
       where: { id: allocationId, tenantId },
-      data: { isActive: false, endDate: new Date(), reason },
+      data: { isActive: false, status: "CHECKED_OUT", endDate: checkedOutAt, checkOutDate: checkedOutAt, reason },
     });
 
     if (allocation.studentId) {

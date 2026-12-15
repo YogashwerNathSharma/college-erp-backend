@@ -1203,7 +1203,8 @@ export const getClassWiseStudentFeeSummary = async (
 
 export const getIndividualStudentFeeReport = async (
   enrollmentId: string,
-  tenantId: string
+  tenantId: string,
+  academicYearId: string
 ) => {
   const tenant = await prisma.tenant.findFirst({
     where: { id: tenantId },
@@ -1211,7 +1212,7 @@ export const getIndividualStudentFeeReport = async (
   });
 
   const enrollment = await prisma.enrollment.findFirst({
-    where: { id: enrollmentId, tenantId, academicYearId: optionsAcademicYearId, isDeleted: false },
+    where: { id: enrollmentId, tenantId, academicYearId, isDeleted: false },
     include: {
       student: { select: { firstName: true, lastName: true, admissionNo: true, fatherName: true, phone: true, dob: true, gender: true } },
       class: { select: { name: true } },

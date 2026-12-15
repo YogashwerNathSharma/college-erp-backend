@@ -94,16 +94,13 @@ const staffOnly = (req: any, res: any, next: any) => {
 
 // Shared permission guards
 const requireTenantExamYear = (req: any, res: any, next: any) =>
-  String(req.user?.role || "").toUpperCase() === "SUPER_ADMIN"
-    ? next()
-    : requireAcademicYear(req, res, next);
+  requireAcademicYear(req, res, next);
 
 // For ID-based exam/schedule endpoints, ensure the target belongs to the
 // currently selected academic year, not merely to the same tenant.
 const enforceExamYearScope = async (req: any, res: any, next: any) => {
   try {
-    if (String(req.user?.role || "").toUpperCase() === "SUPER_ADMIN") return next();
-    const tenantId = req.tenantId || req.user?.tenantId;
+    const tenantId = req.tenantId;
     const academicYearId = req.academicYearId;
     const scheduleId = req.params?.scheduleId || req.body?.scheduleId || req.body?.examScheduleId || req.query?.scheduleId;
     const paperId = req.params?.paperId;
@@ -171,9 +168,8 @@ const enforceExamYearScope = async (req: any, res: any, next: any) => {
 
 const enforceSkillMasterYearScope = async (req: any, res: any, next: any) => {
   try {
-    if (String(req.user?.role || "").toUpperCase() === "SUPER_ADMIN") return next();
     const skill = await prisma.reportCardSkillMaster.findFirst({
-      where: { id: req.params.id, tenantId: req.tenantId || req.user?.tenantId },
+      where: { id: req.params.id, tenantId: req.tenantId },
       select: { id: true, academicYearId: true },
     });
     if (!skill) return res.status(404).json({ success: false, message: "Report-card skill not found" });

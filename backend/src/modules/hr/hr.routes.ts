@@ -60,11 +60,11 @@ router.get("/leave/balance/:staffId",
 router.post("/leave/apply",
   requireAcademicYear, applyLeaveHandler);
 router.patch("/leave/:id",
-  requireAcademicYear, allowRoles("ADMIN"), updateLeaveStatusHandler);
+  allowRoles("ADMIN"), requireAcademicYear, updateLeaveStatusHandler);
 router.post("/leave/:id/approve",
-  requireAcademicYear, allowRoles("ADMIN"), approveLeaveHandler);
+  allowRoles("ADMIN"), requireAcademicYear, approveLeaveHandler);
 router.post("/leave/:id/reject",
-  requireAcademicYear, allowRoles("ADMIN"), rejectLeaveHandler);
+  allowRoles("ADMIN"), requireAcademicYear, rejectLeaveHandler);
 
 // ============================================
 // STAFF ATTENDANCE

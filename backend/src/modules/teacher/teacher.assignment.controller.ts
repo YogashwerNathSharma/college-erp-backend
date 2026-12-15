@@ -7,9 +7,9 @@ export const saveAssignments = async (req: any, res: Response) => {
     if (!tenantId) return res.status(401).json({ success: false, message: "Unauthorized" });
 
     const teacherId = String(req.params.id || "");
-    const academicYearId = String(
-      req.headers["x-academic-year-id"] || req.body?.academicYearId || req.query?.academicYearId || ""
-    );
+    // resolveAcademicYear has already validated header/query/body or selected
+    // the tenant's current year. Use that trusted context, not raw request input.
+    const academicYearId = String(req.academicYearId || "");
 
     let assignments = req.body?.assignments;
     if (typeof assignments === "string") {

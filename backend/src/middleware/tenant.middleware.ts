@@ -75,8 +75,8 @@ export const resolveExamTenant = async (
   next: NextFunction
  ) => {
   try {
-  const role = req.user?.role;
-  const authenticatedTenantId = req.user?.tenantId;
+    const role = req.user?.role;
+    const authenticatedTenantId = req.user?.tenantId;
 
   // SUPER_ADMIN is intentionally cross-tenant; tenant-scoped handlers must
   // still apply an explicitly selected tenant before querying tenant data.

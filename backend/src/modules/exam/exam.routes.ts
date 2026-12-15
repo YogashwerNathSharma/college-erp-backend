@@ -105,8 +105,11 @@ const enforceExamYearScope = async (req: any, res: any, next: any) => {
     if (String(req.user?.role || "").toUpperCase() === "SUPER_ADMIN") return next();
     const tenantId = req.tenantId || req.user?.tenantId;
     const academicYearId = req.academicYearId;
-    const examId = req.params?.examId || req.params?.id || req.body?.examId || req.query?.examId;
     const scheduleId = req.params?.scheduleId;
+    const paperId = req.params?.paperId;
+    const assignmentId = req.params?.assignmentId;
+    const templateId = req.params?.templateId;
+    const examId = req.params?.examId || req.params?.id || req.body?.examId || req.query?.examId;
     let targetExamId = examId;
 
     if (!targetExamId && scheduleId) {
@@ -116,6 +119,35 @@ const enforceExamYearScope = async (req: any, res: any, next: any) => {
       });
       if (!schedule) return res.status(404).json({ success: false, message: "Exam schedule not found" });
       targetExamId = schedule.examId;
+    }
+
+    if (!targetExamId && paperId) {
+      const paper = await prisma.questionPaper.findFirst({
+        where: { id: paperId, tenantId, isDeleted: false },
+        select: { examId: true },
+      });
+      if (!paper) return res.status(404).json({ success: false, message: "Question paper not found" });
+      targetExamId = paper.examId;
+    }
+
+    if (!targetExamId && assignmentId) {
+      const assignment = await prisma.invigilatorAssignment.findFirst({
+        where: { id: assignmentId, tenantId, isDeleted: false },
+        select: { examSchedule: { select: { examId: true, isDeleted: true } } },
+      });
+      if (!assignment || assignment.examSchedule.isDeleted) {
+        return res.status(404).json({ success: false, message: "Invigilator assignment not found" });
+      }
+      targetExamId = assignment.examSchedule.examId;
+    }
+
+    if (!targetExamId && templateId) {
+      const template = await prisma.reportCardTemplate.findFirst({
+        where: { id: templateId, tenantId },
+        select: { examId: true },
+      });
+      if (!template) return res.status(404).json({ success: false, message: "Report card template not found" });
+      targetExamId = template.examId;
     }
 
     if (!targetExamId) return next();
@@ -157,8 +189,8 @@ router.get("/dashboard", requirePermission("marks.view"), getExamDashboard);
 router.post("/bulk-create", allowRoles("ADMIN", "SUPER_ADMIN"), bulkCreateExam);
 router.get("/reports", requirePermission("marks.view"), getExamReports);
 
-router.post("/subjects", allowRoles("ADMIN", "SUPER_ADMIN"), addExamSubjects);
-router.post("/marks", requirePermission("marks.entry"), teacherExamGuard, enterMarks);
+router.post("/subjects", requireTenantExamYear, enforceExamYearScope, allowRoles("ADMIN", "SUPER_ADMIN"), addExamSubjects);
+router.post("/marks", requireTenantExamYear, enforceExamYearScope, requirePermission("marks.entry"), teacherExamGuard, enterMarks);
 
 router.get("/consolidated-report/:studentId", requirePermission("marks.view"), teacherStudentGuard, getConsolidatedReport);
 router.get("/consolidated-report-bulk", requirePermission("marks.view"), teacherStudentGuard, getBulkConsolidatedReport);
@@ -177,7 +209,7 @@ router.put("/report-card-skills/:id", allowRoles("ADMIN", "SUPER_ADMIN"), update
 // Report card template per exam (layout + ordered skills)
 router.get("/:examId/report-card-template", requireTenantExamYear, enforceExamYearScope, requirePermission("marks.view"), teacherExamGuard, getTemplateByExam);
 router.put("/:examId/report-card-template", requireTenantExamYear, enforceExamYearScope, allowRoles("ADMIN", "SUPER_ADMIN"), upsertTemplate);
-router.put("/report-card-template/:templateId/skills", requireTenantExamYear, allowRoles("ADMIN", "SUPER_ADMIN"), setTemplateSkills);
+router.put("/report-card-template/:templateId/skills", requireTenantExamYear, enforceExamYearScope, allowRoles("ADMIN", "SUPER_ADMIN"), setTemplateSkills);
 
 // Bulk life-skill entry for a whole exam (class-wide, Marks Entry style)
 router.get("/report-card-bulk/:examId", requireTenantExamYear, enforceExamYearScope, requirePermission("marks.view"), teacherExamGuard, getBulkLifeSkills);
@@ -243,6 +275,8 @@ router.post("/admit-cards/generate", allowRoles("ADMIN", "SUPER_ADMIN"), generat
 
 router.get(
   "/admit-cards/bulk",
+  requireTenantExamYear,
+  enforceExamYearScope,
   canViewExams,
   getBulkAdmitCards
 );

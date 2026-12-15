@@ -28,7 +28,7 @@ export const getAttendanceSummary = async (
   // Get all staff
   const allStaff = await prisma.staff.findMany({
     where: { tenantId, isDeleted: false },
-    select: { id: true, firstName: true, lastName: true, department: true },
+    select: { id: true, firstName: true, lastName: true, departmentId: true },
   });
 
   // Get attendance records for the month
@@ -64,7 +64,7 @@ export const getAttendanceSummary = async (
     return {
       staffId: staff.id,
       staffName: `${staff.firstName} ${staff.lastName}`,
-      department: staff.department || "N/A",
+      department: staff.departmentId || "N/A",
       totalDays: totalWorkingDays,
       presentDays,
       absentDays,

@@ -24,28 +24,28 @@ import { requirePermission } from "../../middleware/permission.middleware";
 const router = Router();
 
 // All routes require authentication
-// These endpoints expose tenant-wide fee records and mutations; keep them restricted to fee operators.
-router.use(authMiddleware, resolveTenant, resolveAcademicYear, requireAcademicYear, requirePermission("fees.collect"));
+// Tenant/year context is mandatory. Read-only endpoints use fees.view; mutations use fees.collect.
+router.use(authMiddleware, resolveTenant, resolveAcademicYear, requireAcademicYear);
 
 // POST routes
-router.post("/assign/student", assignFeesToStudentController);
-router.post("/assign/class", assignFeesToClassController);
-router.post("/collect", collectPaymentController);
-router.post("/collect-auto", collectAutoSplitPaymentController);
-router.post("/discount", applyDiscountController);
-router.post("/item-concession", setItemConcessionController);
-router.post("/item-transport", setInstallmentTransportController);
-router.post("/search-advanced", searchStudentsAdvancedController);
+router.post("/assign/student", requirePermission("fees.collect"), assignFeesToStudentController);
+router.post("/assign/class", requirePermission("fees.collect"), assignFeesToClassController);
+router.post("/collect", requirePermission("fees.collect"), collectPaymentController);
+router.post("/collect-auto", requirePermission("fees.collect"), collectAutoSplitPaymentController);
+router.post("/discount", requirePermission("fees.collect"), applyDiscountController);
+router.post("/item-concession", requirePermission("fees.collect"), setItemConcessionController);
+router.post("/item-transport", requirePermission("fees.collect"), setInstallmentTransportController);
+router.post("/search-advanced", requirePermission("fees.view"), searchStudentsAdvancedController);
 
 // GET static routes (BEFORE dynamic /:id)
-router.get("/search", searchStudentFeesController);
-router.get("/defaulters", getDefaultersController);
-router.get("/daily-collection", getDailyCollectionController);
-router.get("/all-payments", getAllPaymentsController);
-router.get("/combined-receipt", getCombinedReceiptController);
+router.get("/search", requirePermission("fees.view"), searchStudentFeesController);
+router.get("/defaulters", requirePermission("fees.view"), getDefaultersController);
+router.get("/daily-collection", requirePermission("fees.view"), getDailyCollectionController);
+router.get("/all-payments", requirePermission("fees.view"), getAllPaymentsController);
+router.get("/combined-receipt", requirePermission("fees.view"), getCombinedReceiptController);
 
 // GET dynamic routes
-router.get("/student/:enrollmentId", getStudentFeesController);
+router.get("/student/:enrollmentId", requirePermission("fees.view"), getStudentFeesController);
 
 export default router;
 

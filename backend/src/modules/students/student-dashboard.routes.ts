@@ -229,7 +229,9 @@ router.get("/full", async (req: any, res: Response) => {
     const timeoutPromise = new Promise((resolve) => {
       setTimeout(() => resolve("TIMEOUT"), 20000);
     });
-    const dataPromise = getFullDashboardData(req.tenantId, yearId);
+    const dataPromise = yearId
+      ? getFullDashboardDataAcademicYear(req.tenantId, yearId)
+      : getFullDashboardData(req.tenantId);
     const result = await Promise.race([dataPromise, timeoutPromise]);
 
     if (result === "TIMEOUT") {

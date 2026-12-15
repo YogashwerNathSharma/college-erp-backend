@@ -26,12 +26,29 @@ const buildRefundHash = (input: CreateFeeRefundInput) =>
 const findExistingRefund = async (tenantId: string, idempotencyKey: string, requestHash: string) => {
   const existing = await prisma.feeRefund.findUnique({
     where: { tenantId_idempotencyKey: { tenantId, idempotencyKey } },
+    include: { payment: true, studentFee: true },
   });
   if (!existing) return null;
   if (existing.requestHash !== requestHash) {
     throw new Error("This refund Idempotency-Key was already used with different details");
   }
-  return { refund: existing, replayed: true };
+  return {
+    refund: existing,
+    payment: existing.payment ? {
+      id: existing.payment.id,
+      receiptNo: existing.payment.receiptNo,
+      amount: existing.payment.amount,
+      refundedAmount: existing.payment.refundedAmount || existing.amount,
+      status: existing.payment.status,
+    } : null,
+    fee: existing.studentFee ? {
+      id: existing.studentFee.id,
+      paidAmount: existing.studentFee.paidAmount,
+      balanceAmount: existing.studentFee.balanceAmount,
+      status: existing.studentFee.status,
+    } : null,
+    replayed: true,
+  };
 };
 
 export const createFeeRefund = async (input: CreateFeeRefundInput) => {

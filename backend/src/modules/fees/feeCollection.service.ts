@@ -289,25 +289,17 @@ export const assignFeesToStudent = async (
 
   // 5. Check for hostel allocation for this student
   let hostelMonthlyFee = 0;
-  try {
-    const hostelAllocation = await prisma.hostelAllocation.findFirst({
-      where: {
-        studentId: enrollment.studentId,
-        tenantId,
-        academicYearId: enrollment.academicYearId,
-        status: "ACTIVE",
-      },
-      include: {
-        room: true,
-      },
-    });
-    // Use room's monthly fee if available, otherwise use a default
-    if (hostelAllocation) {
-      hostelMonthlyFee = (hostelAllocation.room as any)?.monthlyFee || (hostelAllocation.room as any)?.rentPerBed || 0;
-    }
-  } catch {
-    // HostelAllocation model might not have all expected fields — safe to skip
-    hostelMonthlyFee = 0;
+  const hostelAllocation = await prisma.hostelAllocation.findFirst({
+    where: {
+      studentId: enrollment.studentId,
+      tenantId,
+      academicYearId: enrollment.academicYearId,
+      isActive: true,
+    },
+    include: { room: true },
+  });
+  if (hostelAllocation) {
+    hostelMonthlyFee = (hostelAllocation.room as any)?.monthlyFee || (hostelAllocation.room as any)?.rentPerBed || 0;
   }
 
   const academicYearStart = new Date(enrollment.academicYear.startDate);

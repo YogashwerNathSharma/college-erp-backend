@@ -311,6 +311,16 @@ export const generateWholeExamSeatingService = async (data: any) => {
  * className, sectionName, roomName — for print use.
  */
 export const getSeatingWithDetailsService = async (examScheduleId: string, tenantId: string) => {
+  const schedule = await prisma.examSchedule.findFirst({
+    where: { id: examScheduleId, tenantId, isDeleted: false },
+    select: { examId: true },
+  });
+  if (!schedule) throw new Error("Exam schedule not found");
+  const exam = await prisma.exam.findFirst({
+    where: { id: schedule.examId, tenantId, isDeleted: false },
+    select: { academicYearId: true },
+  });
+  if (!exam) throw new Error("Exam not found");
   // isDeleted: re-generating a room's seating marks old seats deleted — don't print them
   const seats = await prisma.seatingArrangement.findMany({ where: { examScheduleId, tenantId, isDeleted: false } });
   if (seats.length === 0) return [];
@@ -324,7 +334,7 @@ export const getSeatingWithDetailsService = async (examScheduleId: string, tenan
   // Fetch enrollment for className + sectionName
   const enrollments = studentIds.length > 0
     ? await prisma.enrollment.findMany({
-        where: { studentId: { in: studentIds }, tenantId, isDeleted: false, status: 'active' },
+        where: { studentId: { in: studentIds }, tenantId, academicYearId: exam.academicYearId, isDeleted: false, status: 'active' },
         select: { studentId: true, classId: true, sectionId: true },
       })
     : [];
@@ -398,7 +408,7 @@ export const getAttendanceRegisterService = async (examId: string, tenantId: str
   });
 
   const enrollments = await prisma.enrollment.findMany({
-    where: { studentId: { in: studentIds }, tenantId, isDeleted: false, status: 'active' },
+    where: { studentId: { in: studentIds }, tenantId, academicYearId: exam.academicYearId, isDeleted: false, status: 'active' },
     select: { studentId: true, classId: true, sectionId: true },
   });
 

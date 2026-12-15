@@ -208,7 +208,7 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
 
       // ─── Upcoming Assignments / Homework (tenant-wide) ───
       const assignmentsRaw = await prisma.notice.findMany({
-        where: { tenantId, isDeleted: false, type: "HOMEWORK", OR: [{ dueDate: { gte: today } }, { dueDate: null }] },
+        where: { tenantId, isDeleted: false, type: "HOMEWORK", OR: [{ dueDate: { gte: today } }, { dueDate: null }], AND: [{ OR: [{ classId: null }, { class: { academicYearId } }] }] },
         orderBy: { createdAt: "desc" },
         take: 5,
         select: { title: true, dueDate: true, class: { select: { name: true } } },

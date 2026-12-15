@@ -203,7 +203,7 @@ export const getDefaultersController = async (req: any, res: any) => {
     const tenantId = req.user?.tenantId;
     const { classId, fromDate, toDate } = req.query;
     // Use middleware-resolved academicYearId for scoping
-    const academicYearId = (req as any).academicYearId || req.query.academicYearId as string;
+    const academicYearId = getAcademicYearId(req);
 
     const result = await getDefaulters(tenantId, {
       classId: classId as string,
@@ -242,7 +242,7 @@ export const getAllPaymentsController = async (req: any, res: any) => {
     if (!tenantId) return res.status(401).json({ error: "Unauthorized" });
 
     // Use middleware-resolved academicYearId for scoping
-    const academicYearId = (req as any).academicYearId || req.query.academicYearId as string;
+    const academicYearId = getAcademicYearId(req);
 
     // Build enrollment filter for academic year scoping
     const enrollmentFilter: any = { isDeleted: false, academicYearId };

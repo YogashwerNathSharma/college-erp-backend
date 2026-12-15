@@ -7,7 +7,7 @@ import {
 
 export const getBulkLifeSkills = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const data: any = await getBulkLifeSkillsService(req.params.examId, tenantId);
     const allowed: Set<string> | undefined = req.teacherAllowedStudentIds;
     if (allowed && Array.isArray(data?.students)) {
@@ -22,7 +22,7 @@ export const getBulkLifeSkills = async (req: any, res: Response) => {
 
 export const saveBulkLifeSkills = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const data = await saveBulkLifeSkillsService(req.params.examId, req.body?.rows || [], tenantId, req.body?.healthRows || []);
     return res.json({ success: true, data });
   } catch (error: any) {

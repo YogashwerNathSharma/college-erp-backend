@@ -327,7 +327,10 @@ export async function getChildFees(
     include: {
       feeHead: true,
       feeStructure: true,
-      payments: true,
+      payments: {
+        where: { isDeleted: false },
+        orderBy: { paymentDate: "desc" },
+      },
     },
     orderBy: { dueDate: "asc" },
   });

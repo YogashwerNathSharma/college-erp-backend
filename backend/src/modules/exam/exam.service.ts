@@ -2447,8 +2447,20 @@ export const getAdmitCardService = async (
 
   if (!exam || !student) throw new Error("Exam or Student not found");
 
-  const cls = await prisma.class.findFirst({ where: { tenantId, id: exam.classId } });
-  const sec = exam.sectionId ? await prisma.section.findFirst({ where: { tenantId, id: exam.sectionId } }) : null;
+  const studentEnrollment = await prisma.enrollment.findFirst({
+    where: {
+      studentId,
+      classId: exam.classId,
+      academicYearId: exam.academicYearId,
+      tenantId,
+      isDeleted: false,
+      status: "active",
+      ...(exam.sectionId ? { sectionId: exam.sectionId } : {}),
+    },
+  });
+  if (!studentEnrollment) throw new Error("Student is not enrolled in this exam's academic year and class");
+  const cls = await prisma.class.findFirst({ where: { tenantId, id: exam.classId, academicYearId: exam.academicYearId } });
+  const sec = exam.sectionId ? await prisma.section.findFirst({ where: { tenantId, id: exam.sectionId, academicYearId: exam.academicYearId } }) : null;
 
   // Get schedule
   const schedules = await prisma.examSchedule.findMany({
@@ -2468,7 +2480,7 @@ export const getAdmitCardService = async (
     debugLog('[ADMIT-CARD] Seating found:', seating ? { roomId: seating.roomId, seatNo: seating.seatNo } : 'NONE');
     if (seating) {
       seatNo = seating.seatNo || "";
-      const room = await prisma.examRoom.findFirst({ where: { id: seating.roomId } });
+      const room = await prisma.examRoom.findFirst({ where: { id: seating.roomId, tenantId, isDeleted: false } });
       allottedRoom = (room as any)?.name || "";
     }
   }
@@ -2476,17 +2488,12 @@ export const getAdmitCardService = async (
   const subjectIds = schedules.map((s: any) => s.subjectId);
   const roomIds = schedules.map((s: any) => s.roomId);
   const [subjects, rooms] = await Promise.all([
-    subjectIds.length > 0 ? prisma.subject.findMany({ where: { id: { in: subjectIds } } }) : [],
-    roomIds.length > 0 ? prisma.examRoom.findMany({ where: { id: { in: roomIds } } }) : [],
+    subjectIds.length > 0 ? prisma.subject.findMany({ where: { id: { in: subjectIds }, tenantId, academicYearId: exam.academicYearId, classId: exam.classId, isDeleted: false, isActive: true } }) : [],
+    roomIds.length > 0 ? prisma.examRoom.findMany({ where: { id: { in: roomIds }, tenantId, isDeleted: false } }) : [],
   ]);
 
-  // Only subjects of the student's own class that are active (not deleted / inactive)
-  const stuEnr = await prisma.enrollment.findFirst({
-    where: { studentId, tenantId, isDeleted: false, status: "active" },
-    orderBy: { createdAt: "desc" },
-    select: { classId: true },
-  });
-  const wantClassId = String((stuEnr as any)?.classId || exam.classId || "");
+  // The validated enrollment above is authoritative for this exam.
+  const wantClassId = exam.classId;
   const okSubject = (sub: any) => !!sub && sub.isActive !== false && sub.isDeleted !== true && (!wantClassId || String(sub.classId) === wantClassId);
 
   const schedule = schedules.filter((sch: any) => okSubject(findBy(subjects, "id", sch.subjectId))).map((sch: any) => {
@@ -2541,6 +2548,11 @@ export const getAdmitCardsService = async (
   examId: string,
   tenantId: string
 ) => {
+  const exam = await prisma.exam.findFirst({
+    where: { id: examId, tenantId, isDeleted: false },
+    select: { classId: true, academicYearId: true, sectionId: true },
+  });
+  if (!exam) throw new Error("Exam not found");
   const admitCards = await prisma.admitCard.findMany({
     where: { examId, tenantId, isDeleted: false },
     orderBy: { rollNo: "asc" },
@@ -2552,7 +2564,13 @@ export const getAdmitCardsService = async (
         where: { tenantId, id: { in: studentIds } },
         include: {
           enrollments: {
-            where: { isDeleted: false, status: "active" },
+            where: {
+              classId: exam.classId,
+              academicYearId: exam.academicYearId,
+              ...(exam.sectionId ? { sectionId: exam.sectionId } : {}),
+              isDeleted: false,
+              status: "active",
+            },
             include: {
               class: { select: { id: true, name: true } },
               section: { select: { id: true, name: true } },

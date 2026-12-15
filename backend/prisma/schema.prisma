@@ -551,7 +551,7 @@ model Tenant {
   studentDocuments  StudentDocument[]
   enrollments       Enrollment[]
   studentHistories  StudentHistory[]
-  feeRefunds        FeeRefund[]
+
   promotions        Promotion[]
   classAgeConfigs   ClassAgeConfig[]
   admissionCounters AdmissionCounter[]
@@ -570,7 +570,6 @@ model Tenant {
   receiptCounters ReceiptCounter[]
   paymentRequests PaymentRequest[]
   feeRefunds FeeRefund[]
-
   // ─── Attendance ───
   attendances Attendance[]
 
@@ -1332,6 +1331,7 @@ model AcademicYear {
   examResults         ExamResult[]
   hostelAllocations   HostelAllocation[]
   studentHistories    StudentHistory[]
+  feeRefunds          FeeRefund[]
 
   isDeleted Boolean   @default(false)
   deletedAt DateTime?

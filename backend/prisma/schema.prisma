@@ -280,6 +280,11 @@ enum FeeStatus {
   OVERDUE
 }
 
+enum FeeAdjustmentType {
+  CREDIT
+  DEBIT
+}
+
 enum PaymentMethod {
   CASH
   ONLINE
@@ -570,6 +575,7 @@ model Tenant {
   receiptCounters ReceiptCounter[]
   paymentRequests PaymentRequest[]
   feeRefunds FeeRefund[]
+  feeAdjustments FeeAdjustment[]
   // ─── Attendance ───
   attendances Attendance[]
 
@@ -1332,6 +1338,7 @@ model AcademicYear {
   hostelAllocations   HostelAllocation[]
   studentHistories    StudentHistory[]
   feeRefunds          FeeRefund[]
+  feeAdjustments      FeeAdjustment[]
 
   isDeleted Boolean   @default(false)
   deletedAt DateTime?
@@ -2291,6 +2298,7 @@ model StudentFee {
   tenant         Tenant       @relation(fields: [tenantId], references: [id])
   payments       Payment[]
   refunds        FeeRefund[]
+  adjustments    FeeAdjustment[]
   discounts      StudentFeeDiscount[]
   items          StudentFeeItem[]
   isDeleted Boolean   @default(false)
@@ -2391,6 +2399,29 @@ model Payment {
   @@index([tenantId, paymentDate])
   @@index([tenantId, isDeleted])
   @@map("payments")
+}
+
+model FeeAdjustment {
+  id             String             @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String             @db.ObjectId
+  academicYearId String             @db.ObjectId
+  studentFeeId   String             @db.ObjectId
+  type           FeeAdjustmentType
+  amount         Float
+  reason         String
+  reference      String?
+  processedBy    String?            @db.ObjectId
+  idempotencyKey String
+  requestHash    String
+  adjustmentDate DateTime           @default(now())
+  tenant         Tenant             @relation(fields: [tenantId], references: [id])
+  academicYear   AcademicYear       @relation(fields: [academicYearId], references: [id])
+  studentFee     StudentFee         @relation(fields: [studentFeeId], references: [id])
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, academicYearId, adjustmentDate])
+  @@index([studentFeeId, adjustmentDate])
+  @@map("fee_adjustments")
 }
 
 model FeeRefund {

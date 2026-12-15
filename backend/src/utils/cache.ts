@@ -108,7 +108,10 @@ export const CacheKeys = {
   studentList: (tenantId: string, classId: string, page: number) => `students:${tenantId}:${classId}:page${page}`,
   teacherList: (tenantId: string) => `teachers:${tenantId}`,
   feesSummary: (tenantId: string, yearId: string) => `fees:summary:${tenantId}:${yearId}`,
-  attendanceReport: (tenantId: string, date: string) => `attendance:${tenantId}:${date}`,
+  // Attendance cache is partitioned by academic year so identical dates in
+  // different sessions cannot reuse stale or cross-year report data.
+  attendanceReport: (tenantId: string, date: string, yearId?: string) =>
+    `attendance:${tenantId}:${yearId || "all"}:${date}`,
   timetable: (tenantId: string, classId: string) => `timetable:${tenantId}:${classId}`,
 };
 

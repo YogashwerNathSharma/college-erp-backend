@@ -20,39 +20,25 @@ const DEFAULT_LEAVE_ENTITLEMENTS: Record<string, number> = {
 
 export const calculateLeaveBalance = async (
   staffId: string,
-  tenantId: string
+  tenantId: string,
+  academicYearId: string
 ): Promise<LeaveBalance[]> => {
-  const currentYear = new Date().getFullYear();
-  const startOfYear = new Date(currentYear, 0, 1);
-  const endOfYear = new Date(currentYear, 11, 31);
-
-  // Get approved leaves for current year
-  const approvedLeaves = await prisma.leaveRequest.findMany({
-    where: {
-      staffId,
-      tenantId,
-      status: "APPROVED",
-      startDate: { gte: startOfYear },
-      endDate: { lte: endOfYear },
-    },
-  });
-
-  // Get pending leaves
-  const pendingLeaves = await prisma.leaveRequest.findMany({
-    where: {
-      staffId,
-      tenantId,
-      status: "PENDING",
-      startDate: { gte: startOfYear },
-    },
-  });
+  if (!academicYearId) throw new Error("Academic year context is required");
+  const [approvedLeaves, pendingLeaves] = await Promise.all([
+    prisma.leave.findMany({
+      where: { staffId, tenantId, academicYearId, status: "APPROVED", isDeleted: false },
+    }),
+    prisma.leave.findMany({
+      where: { staffId, tenantId, academicYearId, status: "PENDING", isDeleted: false },
+    }),
+  ]);
 
   const balances: LeaveBalance[] = [];
 
   for (const [type, total] of Object.entries(DEFAULT_LEAVE_ENTITLEMENTS)) {
     const used = approvedLeaves
       .filter((l) => l.leaveType === type)
-      .reduce((sum, l) => sum + l.numberOfDays, 0);
+      .reduce((sum, l: any) => sum + (l.days || 0), 0);
 
     const pending = pendingLeaves
       .filter((l) => l.leaveType === type)
@@ -73,10 +59,11 @@ export const calculateLeaveBalance = async (
 export const checkLeaveAvailability = async (
   staffId: string,
   tenantId: string,
+  academicYearId: string,
   leaveType: string,
   numberOfDays: number
 ): Promise<{ available: boolean; balance: number; message?: string }> => {
-  const balances = await calculateLeaveBalance(staffId, tenantId);
+  const balances = await calculateLeaveBalance(staffId, tenantId, academicYearId);
   const typeBalance = balances.find((b) => b.leaveType === leaveType);
 
   if (!typeBalance) {

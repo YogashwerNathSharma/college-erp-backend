@@ -219,6 +219,6 @@ router.post("/integration/hostel/remove", requirePermission("fees.collect"), asy
 // ═══════════════════════════════════════════════════════
 import { getFeeReceiptPDF } from "./fee-receipt-pdf.controller";
 
-router.get("/receipt/:paymentId/pdf", getFeeReceiptPDF);
+router.get("/receipt/:paymentId/pdf", ...feeAcademicYearContext, requirePermission("fees.collect"), getFeeReceiptPDF);
 
 export default router;

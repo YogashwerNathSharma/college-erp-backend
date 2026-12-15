@@ -343,12 +343,13 @@ export const assignFeesToSelectedStudents = async (
 
 
 ) => {
+  return tx.$transaction(async (tx) => {
 
 
   // 1. Fetch all enrollments in ONE query
 
 
-  const enrollments = await prisma.enrollment.findMany({
+  const enrollments = await tx.enrollment.findMany({
 
 
     where: {
@@ -381,7 +382,7 @@ export const assignFeesToSelectedStudents = async (
   // 2. Check which already have fees assigned — ONE query
 
 
-  const existingFees = await prisma.studentFee.findMany({
+  const existingFees = await tx.studentFee.findMany({
 
 
     where: {
@@ -447,7 +448,7 @@ export const assignFeesToSelectedStudents = async (
   const classIds = [...new Set(eligibleEnrollments.map((e) => e.classId))];
 
 
-  const feeStructures = await prisma.feeStructure.findMany({
+  const feeStructures = await tx.feeStructure.findMany({
 
 
     where: {
@@ -501,7 +502,7 @@ export const assignFeesToSelectedStudents = async (
   const studentIds = eligibleEnrollments.map((e) => e.studentId);
 
 
-  const transportAssignments = await prisma.transportAssignment.findMany({
+  const transportAssignments = await tx.transportAssignment.findMany({
 
 
     where: {
@@ -546,7 +547,7 @@ export const assignFeesToSelectedStudents = async (
   try {
 
 
-    const hostelAllocations = await prisma.hostelAllocation.findMany({
+    const hostelAllocations = await tx.hostelAllocation.findMany({
 
 
       where: {
@@ -606,7 +607,7 @@ export const assignFeesToSelectedStudents = async (
   if (hasAnyTransport) {
 
 
-    const transportHead = await prisma.feeHead.findFirst({
+    const transportHead = await tx.feeHead.findFirst({
 
 
       where: { tenantId, name: { contains: "transport", mode: "insensitive" }, isDeleted: false },
@@ -624,7 +625,7 @@ export const assignFeesToSelectedStudents = async (
   if (hasAnyHostel) {
 
 
-    const hostelHead = await prisma.feeHead.findFirst({
+    const hostelHead = await tx.feeHead.findFirst({
 
 
       where: { tenantId, name: { contains: "hostel", mode: "insensitive" }, isDeleted: false },
@@ -650,7 +651,7 @@ export const assignFeesToSelectedStudents = async (
   const newFeeIdByEnrollment: Record<string, string> = {};
   let previousBalanceHeadId: string | null = null;
   {
-    const oldFees = await prisma.studentFee.findMany({
+    const oldFees = await tx.studentFee.findMany({
       where: {
         tenantId,
         isDeleted: false,
@@ -681,10 +682,10 @@ export const assignFeesToSelectedStudents = async (
     }
     if (Object.keys(prevBalanceByEnrollment).length > 0) {
       const head =
-        (await prisma.feeHead.findFirst({
+        (await tx.feeHead.findFirst({
           where: { tenantId, name: { equals: "Previous Balance", mode: "insensitive" }, isDeleted: false },
         })) ||
-        (await prisma.feeHead.create({
+        (await tx.feeHead.create({
           data: {
             tenantId,
             name: "Previous Balance",
@@ -939,13 +940,13 @@ export const assignFeesToSelectedStudents = async (
   // 8. BATCH CREATE all StudentFee records — ONE createMany
 
 
-  await prisma.studentFee.createMany({ data: allStudentFees });
+  await tx.studentFee.createMany({ data: allStudentFees });
 
 
   // 9. Fetch created StudentFee IDs for StudentFeeItem linking
 
 
-  const createdFees = await prisma.studentFee.findMany({
+  const createdFees = await tx.studentFee.findMany({
 
 
     where: {
@@ -1222,7 +1223,7 @@ export const assignFeesToSelectedStudents = async (
   if (allFeeItems.length > 0) {
 
 
-    await prisma.studentFeeItem.createMany({ data: allFeeItems });
+    await tx.studentFeeItem.createMany({ data: allFeeItems });
 
 
   }
@@ -1235,7 +1236,7 @@ export const assignFeesToSelectedStudents = async (
     if (!newFeeId) continue; // only close old records if the new installment really holds the amount
     await Promise.all(
       oldFees.map((old) =>
-        prisma.studentFee.updateMany({
+        tx.studentFee.updateMany({
           where: { id: old.id, tenantId, carriedForward: { not: true } },
           data: {
             carriedForward: true,
@@ -1284,6 +1285,7 @@ export const assignFeesToSelectedStudents = async (
   };
 
 
+  }, { maxWait: 10000, timeout: 30000 });
 };
 
 
@@ -1321,10 +1323,11 @@ export const unassignFeesForStudents = async (
   tenantId: string,
   academicYearId: string
 ) => {
+  return tx.$transaction(async (tx) => {
   // 1. Find all StudentFee records that are unpaid for these enrollments
 
 
-  const feesToDelete = await prisma.studentFee.findMany({
+  const feesToDelete = await tx.studentFee.findMany({
 
 
     where: {
@@ -1376,12 +1379,12 @@ export const unassignFeesForStudents = async (
 
 
   // 1b. If one of these fees carried a previous-year balance, give it back to the old-year record
-  const carriedOld = await prisma.studentFee.findMany({
+  const carriedOld = await tx.studentFee.findMany({
     where: { tenantId, carriedForward: true, carriedForwardToFeeId: { in: feeIds } },
     select: { id: true, carriedForwardAmount: true },
   });
   for (const old of carriedOld) {
-    await prisma.studentFee.updateMany({
+    await tx.studentFee.updateMany({
       where: { id: old.id, tenantId },
       data: {
         balanceAmount: old.carriedForwardAmount,
@@ -1396,7 +1399,7 @@ export const unassignFeesForStudents = async (
   // 2. Delete StudentFeeItems first (child records)
 
 
-  const deletedItems = await prisma.studentFeeItem.deleteMany({
+  const deletedItems = await tx.studentFeeItem.deleteMany({
 
 
     where: { studentFeeId: { in: feeIds } },
@@ -1408,7 +1411,7 @@ export const unassignFeesForStudents = async (
   // 3. Delete StudentFee records
 
 
-  const deletedFees = await prisma.studentFee.deleteMany({
+  const deletedFees = await tx.studentFee.deleteMany({
 
 
     where: { id: { in: feeIds }, tenantId },
@@ -1435,6 +1438,7 @@ export const unassignFeesForStudents = async (
   };
 
 
+  }, { maxWait: 10000, timeout: 30000 });
 };
 
 

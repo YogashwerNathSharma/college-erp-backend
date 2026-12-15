@@ -53,7 +53,7 @@ export const updateSkillMasterService = async (
   const existing = await prisma.reportCardSkillMaster.findFirst({ where: { id, tenantId } });
   if (!existing) throw new Error("Skill not found");
   return prisma.reportCardSkillMaster.update({
-    where: { id },
+    where: { id, tenantId },
     data: {
       ...(data.name !== undefined && { name: data.name.trim() }),
       ...(data.sortOrder !== undefined && { sortOrder: data.sortOrder }),

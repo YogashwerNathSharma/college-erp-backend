@@ -433,7 +433,7 @@ export const updateExamService = async (
 ) => {
   await assertOwned("exam", examId, tenantId, "Exam");
   return prisma.exam.update({
-    where: { id: examId },
+    where: { id: examId, tenantId },
     data: {
       ...(data.name && { name: data.name }),
       ...(data.type && { type: data.type }),
@@ -485,7 +485,7 @@ export const getExamsService = async (
   // "FA 1 - Class 6 (2026-27)" and users can tell duplicate-named exams apart.
   const yearIds = [...new Set<any>(exams.map((e) => e.academicYearId).filter(Boolean))];
   const years = yearIds.length
-    ? await prisma.academicYear.findMany({ where: { id: { in: yearIds } } })
+    ? await prisma.academicYear.findMany({ where: { id: { in: yearIds }, tenantId } })
     : [];
 
   return exams.map((exam) => {
@@ -518,7 +518,7 @@ export const getExamByIdService = async (
 
   const subjectIds = examSubjects.map((es) => es.subjectId);
   const subjects = await prisma.subject.findMany({
-    where: { id: { in: subjectIds } },
+    where: { id: { in: subjectIds }, tenantId },
   });
 
   const subjectsWithDetails = examSubjects.map((es) => {
@@ -541,7 +541,7 @@ export const deleteExamService = async (
 ) => {
   await assertOwned("exam", examId, tenantId, "Exam");
   return prisma.exam.update({
-    where: { id: examId },
+    where: { id: examId, tenantId },
     data: { isDeleted: true, deletedAt: new Date() },
   });
 };
@@ -585,7 +585,7 @@ export const moveExamService = async (
   const swapWith = direction === "up" ? index - 1 : index + 1;
   if (swapWith < 0 || swapWith >= siblings.length) {
     await Promise.all(
-      siblings.map((s, i) => prisma.exam.update({ where: { id: s.id }, data: { sortOrder: i + 1 } }))
+      siblings.map((s, i) => prisma.exam.update({ where: { id: s.id, tenantId }, data: { sortOrder: i + 1 } }))
     );
     return { message: "No change — already at that end" };
   }
@@ -594,7 +594,7 @@ export const moveExamService = async (
   [reordered[index], reordered[swapWith]] = [reordered[swapWith], reordered[index]];
 
   await Promise.all(
-    reordered.map((s, i) => prisma.exam.update({ where: { id: s.id }, data: { sortOrder: i + 1 } }))
+    reordered.map((s, i) => prisma.exam.update({ where: { id: s.id, tenantId }, data: { sortOrder: i + 1 } }))
   );
 
   return { message: "Order updated" };
@@ -642,7 +642,7 @@ export const getExamSubjectsService = async (
 
   const subjectIds = examSubjects.map((es) => es.subjectId);
   const subjects = await prisma.subject.findMany({
-    where: { id: { in: subjectIds } },
+    where: { id: { in: subjectIds }, tenantId },
   });
 
   return examSubjects.map((es) => {
@@ -768,7 +768,7 @@ export const getBulkReportCardsService = async (
 
   const subjectIds = examSubjects.map((es: any) => es.subjectId);
   const subjects = await prisma.subject.findMany({
-    where: { id: { in: subjectIds }, isDeleted: false },
+    where: { id: { in: subjectIds }, tenantId, isDeleted: false },
   });
 
   const subjectSort = new Map<any, any>(subjects.map((s: any) => [s.id, s]));
@@ -1020,7 +1020,7 @@ export const getMarksService = async (
       ? prisma.class.findFirst({ where: { tenantId, id: exam.classId }, select: { id: true, name: true } })
       : null,
     exam.academicYearId
-      ? prisma.academicYear.findFirst({ where: { id: exam.academicYearId }, select: { id: true, name: true } })
+      ? prisma.academicYear.findFirst({ where: { id: exam.academicYearId, tenantId }, select: { id: true, name: true } })
       : null,
     prisma.examSubject.findMany({
       where: { examId, tenantId, isDeleted: false },
@@ -1090,7 +1090,7 @@ export const getMarksService = async (
   const [configuredSubjectRows, students] = await Promise.all([
     configuredSubjectIds.length > 0
       ? prisma.subject.findMany({
-          where: { id: { in: configuredSubjectIds } },
+          where: { id: { in: configuredSubjectIds }, tenantId },
           select: { id: true, name: true },
         })
       : Promise.resolve([] as any[]),
@@ -1363,7 +1363,7 @@ export const generateResultService = async (
   await prisma.$transaction([
     prisma.resultSummary.deleteMany({ where: { examId, tenantId } }),
     ...(resultRows.length ? [prisma.resultSummary.createMany({ data: resultRows })] : []),
-    prisma.exam.update({ where: { id: examId }, data: { isPublished: true } }),
+    prisma.exam.update({ where: { id: examId, tenantId }, data: { isPublished: true } }),
   ]);
 
   return {
@@ -1717,7 +1717,7 @@ export const getBulkConsolidatedReportsService = async (
 
   const allSubjectIds = [...new Set<any>(allExamSubjects.map((es: any) => es.subjectId))];
   let allSubjects = await prisma.subject.findMany({
-    where: { id: { in: allSubjectIds }, isDeleted: false },
+    where: { id: { in: allSubjectIds }, tenantId, isDeleted: false },
     select: { id: true, name: true, sortOrder: true, createdAt: true },
   });
   allSubjects = [...allSubjects].sort((a: any, b: any) => {
@@ -2091,8 +2091,8 @@ export const getExamScheduleService = async (
   const roomIds = [...new Set<any>(schedules.map((s) => s.roomId).filter(Boolean))];
 
   const [subjects, rooms] = await Promise.all([
-    subjectIds.length > 0 ? prisma.subject.findMany({ where: { id: { in: subjectIds } } }) : [],
-    roomIds.length > 0 ? prisma.examRoom.findMany({ where: { id: { in: roomIds } } }) : [],
+    subjectIds.length > 0 ? prisma.subject.findMany({ where: { id: { in: subjectIds }, tenantId } }) : [],
+    roomIds.length > 0 ? prisma.examRoom.findMany({ where: { id: { in: roomIds }, tenantId } }) : [],
   ]);
 
   return schedules.map((sch) => {
@@ -2117,7 +2117,7 @@ export const updateExamScheduleService = async (
 ) => {
   await assertOwned("examSchedule", scheduleId, tenantId, "Schedule");
   return prisma.examSchedule.update({
-    where: { id: scheduleId },
+    where: { id: scheduleId, tenantId },
     data: {
       ...(data.examDate && { examDate: new Date(data.examDate) }),
       ...(data.startTime && { startTime: data.startTime }),
@@ -2136,7 +2136,7 @@ export const deleteExamScheduleService = async (
 ) => {
   await assertOwned("examSchedule", scheduleId, tenantId, "Schedule");
   await prisma.examSchedule.update({
-    where: { id: scheduleId },
+    where: { id: scheduleId, tenantId },
     data: { isDeleted: true, deletedAt: new Date() },
   });
   return { message: "Schedule deleted successfully" };
@@ -2280,7 +2280,7 @@ export const getSeatingByScheduleService = async (
   // Get all rooms used
   const roomIds = [...new Set<any>(seatings.map((s: any) => s.roomId))];
   const rooms = roomIds.length > 0
-    ? await prisma.examRoom.findMany({ where: { id: { in: roomIds } } })
+    ? await prisma.examRoom.findMany({ where: { id: { in: roomIds }, tenantId } })
     : [];
   const roomNameMap: Record<string, string> = {};
   for (const r of rooms as any[]) {
@@ -2415,7 +2415,7 @@ export const getAdmitCardService = async (
     debugLog('[ADMIT-CARD] Seating found:', seating ? { roomId: seating.roomId, seatNo: seating.seatNo } : 'NONE');
     if (seating) {
       seatNo = seating.seatNo || "";
-      const room = await prisma.examRoom.findFirst({ where: { id: seating.roomId } });
+      const room = await prisma.examRoom.findFirst({ where: { id: seating.roomId, tenantId } });
       allottedRoom = (room as any)?.name || "";
     }
   }
@@ -2423,8 +2423,8 @@ export const getAdmitCardService = async (
   const subjectIds = schedules.map((s: any) => s.subjectId);
   const roomIds = schedules.map((s: any) => s.roomId);
   const [subjects, rooms] = await Promise.all([
-    subjectIds.length > 0 ? prisma.subject.findMany({ where: { id: { in: subjectIds } } }) : [],
-    roomIds.length > 0 ? prisma.examRoom.findMany({ where: { id: { in: roomIds } } }) : [],
+    subjectIds.length > 0 ? prisma.subject.findMany({ where: { id: { in: subjectIds }, tenantId } }) : [],
+    roomIds.length > 0 ? prisma.examRoom.findMany({ where: { id: { in: roomIds }, tenantId } }) : [],
   ]);
 
   // Only subjects of the student's own class that are active (not deleted / inactive)
@@ -2566,7 +2566,7 @@ export const getQuestionPapersService = async (
 
   const subjectIds = papers.map((p: any) => p.subjectId);
   const subjects = subjectIds.length > 0
-    ? await prisma.subject.findMany({ where: { id: { in: subjectIds } } })
+    ? await prisma.subject.findMany({ where: { id: { in: subjectIds }, tenantId } })
     : [];
 
   return papers.map((p: any) => {
@@ -2584,7 +2584,7 @@ export const deleteQuestionPaperService = async (
 ) => {
   await assertOwned("questionPaper", paperId, tenantId, "Question paper");
   await prisma.questionPaper.update({
-    where: { id: paperId },
+    where: { id: paperId, tenantId },
     data: { isDeleted: true, deletedAt: new Date() },
   });
   return { message: "Question paper deleted successfully" };
@@ -2631,7 +2631,7 @@ export const getInvigilatorsService = async (
 
   const teacherIds = assignments.map((a: any) => a.teacherId);
   const teachers = teacherIds.length > 0
-    ? await prisma.teacher.findMany({ where: { id: { in: teacherIds } } })
+    ? await prisma.teacher.findMany({ where: { id: { in: teacherIds }, tenantId } })
     : [];
 
   return assignments.map((a: any) => {
@@ -2649,7 +2649,7 @@ export const removeInvigilatorService = async (
 ) => {
   await assertOwned("invigilatorAssignment", assignmentId, tenantId, "Invigilator assignment");
   await prisma.invigilatorAssignment.update({
-    where: { id: assignmentId },
+    where: { id: assignmentId, tenantId },
     data: { isDeleted: true },
   });
   return { message: "Invigilator removed successfully" };
@@ -3049,7 +3049,7 @@ export const getExamReportsService = async (
     case "subject_wise": {
       const examSubjects = await prisma.examSubject.findMany({ where: { examId, tenantId, isDeleted: false } });
       const subIds = examSubjects.map((es) => es.subjectId);
-      const subjects = await prisma.subject.findMany({ where: { id: { in: subIds } } });
+      const subjects = await prisma.subject.findMany({ where: { id: { in: subIds }, tenantId } });
       const marks = await prisma.marksEntry.findMany({ where: { examId, tenantId, isDeleted: false } });
 
       return examSubjects.map((es) => {
@@ -3109,7 +3109,7 @@ export const getExamReportsService = async (
       const subIds = [...new Set<any>(marks.map((m) => m.subjectId))];
       const [students, subjects] = await Promise.all([
         prisma.student.findMany({ where: { tenantId, id: { in: studentIds } } }),
-        prisma.subject.findMany({ where: { id: { in: subIds } } }),
+        prisma.subject.findMany({ where: { id: { in: subIds }, tenantId } }),
       ]);
       return marks.map((m) => {
         const student = findBy(students, "id", m.studentId);

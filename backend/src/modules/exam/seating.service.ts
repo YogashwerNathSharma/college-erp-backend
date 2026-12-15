@@ -345,7 +345,7 @@ export const getSeatingWithDetailsService = async (examScheduleId: string, tenan
   // Fetch room names
   const roomIds = [...new Set<any>(seats.map((s: any) => s.roomId).filter(Boolean))];
   const roomsList = roomIds.length > 0
-    ? await prisma.examRoom.findMany({ where: { id: { in: roomIds } }, select: { id: true, name: true } })
+    ? await prisma.examRoom.findMany({ where: { id: { in: roomIds }, tenantId }, select: { id: true, name: true } })
     : [];
 
   return seats.map((seat: any) => {
@@ -385,7 +385,7 @@ export const getAttendanceRegisterService = async (examId: string, tenantId: str
   if (schedules.length === 0) throw new Error('No schedules for this exam');
 
   const subjectIds = [...new Set<any>(schedules.map((s: any) => s.subjectId))];
-  const subjects = await prisma.subject.findMany({ where: { id: { in: subjectIds } } });
+  const subjects = await prisma.subject.findMany({ where: { id: { in: subjectIds }, tenantId } });
 
   // Use first schedule's seating as the base room plan
   const firstScheduleId = schedules[0].id;
@@ -416,7 +416,7 @@ export const getAttendanceRegisterService = async (examId: string, tenantId: str
     : [];
 
   const roomIds = [...new Set<any>(seats.map((s: any) => s.roomId).filter(Boolean))];
-  const roomsList = await prisma.examRoom.findMany({ where: { id: { in: roomIds } }, select: { id: true, name: true } });
+  const roomsList = await prisma.examRoom.findMany({ where: { id: { in: roomIds }, tenantId }, select: { id: true, name: true } });
 
   // Group seats by room
   const roomMap: Record<string, any[]> = {};

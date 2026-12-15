@@ -44,7 +44,7 @@ export const saveReportCardAppearance = async (req: any, res: Response) => {
     const existing = await prisma.designerSettings.findFirst({ where: { tenantId, type: TYPE } });
     const merged = { ...((existing?.settings as any) || {}), ...clean };
     const row = existing
-      ? await prisma.designerSettings.update({ where: { id: existing.id }, data: { settings: merged } })
+      ? await prisma.designerSettings.update({ where: { id: existing.id, tenantId }, data: { settings: merged } })
       : await prisma.designerSettings.create({ data: { tenantId, type: TYPE, settings: merged } });
     return res.json({ success: true, data: row.settings, updatedAt: row.updatedAt });
   } catch (e: any) {

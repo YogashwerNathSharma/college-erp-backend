@@ -63,7 +63,7 @@ export const validateMarksPayload = async (examId: string, marks: any[], tenantI
   const defaultMax = scheme ? Number(scheme.maxMarks) : 100;
 
   const cfgSubjectRows = examSubjects.length
-    ? await prisma.subject.findMany({ where: { id: { in: examSubjects.map((es: any) => es.subjectId) } }, select: { id: true, name: true } })
+    ? await prisma.subject.findMany({ where: { id: { in: examSubjects.map((es: any) => es.subjectId) }, tenantId }, select: { id: true, name: true } })
     : [];
   const cfgNameById = new Map(cfgSubjectRows.map((s: any) => [s.id, s.name]));
   const cfgById = new Map(examSubjects.map((es: any) => [es.subjectId, es]));

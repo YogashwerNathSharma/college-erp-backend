@@ -174,7 +174,7 @@ export async function saveLifeSkillRowsBatched(
       }));
     }
   }
-  await runInBatches(toUpdate, (u) => prisma.reportCardLifeSkill.update({ where: { id: u.id }, data: { term1Value: u.term1Value, term2Value: u.term2Value } }));
+  await runInBatches(toUpdate, (u) => prisma.reportCardLifeSkill.update({ where: { id: u.id, tenantId }, data: { term1Value: u.term1Value, term2Value: u.term2Value } }));
   return list.length;
 }
 
@@ -216,7 +216,7 @@ async function saveHealthRowsBatched(tenantId: string, academicYearId: string, r
       }));
     }
   }
-  await runInBatches(toUpdate, (u) => prisma.reportCardHealth.update({ where: { id: u.id }, data: u.data }));
+  await runInBatches(toUpdate, (u) => prisma.reportCardHealth.update({ where: { id: u.id, tenantId }, data: u.data }));
   return list.length;
 }
 

@@ -112,8 +112,8 @@ export const getBulkAdmitCardsService = async (data: {
   const roomIds = [...new Set<any>(allSchedules.map(s => s.roomId).filter(Boolean))];
 
   const [subjects, rooms] = await Promise.all([
-    prisma.subject.findMany({ where: { id: { in: subjectIds } }, select: { id: true, name: true } }),
-    prisma.examRoom.findMany({ where: { id: { in: roomIds } }, select: { id: true, name: true } }),
+    prisma.subject.findMany({ where: { id: { in: subjectIds }, tenantId }, select: { id: true, name: true } }),
+    prisma.examRoom.findMany({ where: { id: { in: roomIds }, tenantId }, select: { id: true, name: true } }),
   ]);
 
   // 6. Fetch tenant info once
@@ -139,7 +139,7 @@ export const getBulkAdmitCardsService = async (data: {
   // Fetch seating room names
   const seatingRoomIds = [...new Set<any>(seatings.map(s => s.roomId).filter(Boolean))];
   const seatingRooms = seatingRoomIds.length > 0
-    ? await prisma.examRoom.findMany({ where: { id: { in: seatingRoomIds } }, select: { id: true, name: true } })
+    ? await prisma.examRoom.findMany({ where: { id: { in: seatingRoomIds }, tenantId }, select: { id: true, name: true } })
     : [];
 
   // 8. Assemble result

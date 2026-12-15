@@ -3,6 +3,42 @@ import { calculatePayroll } from "./helpers/payroll.helper";
 import { calculateLeaveBalance } from "./helpers/leave.helper";
 import { getAttendanceSummary } from "./helpers/staffAttendance.helper";
 
+const getAcademicYearRange = async (tenantId: string, academicYearId: string) => {
+  if (!academicYearId) throw new Error("Academic year context is required");
+  const academicYear = await prisma.academicYear.findFirst({
+    where: { id: academicYearId, tenantId, isDeleted: false },
+    select: { id: true, startDate: true, endDate: true },
+  });
+  if (!academicYear) throw new Error("Selected academic year does not belong to this institution");
+  if (academicYear.startDate > academicYear.endDate) throw new Error("Academic year date range is invalid");
+  return academicYear;
+};
+
+const getPayrollMonthScope = (startDate: Date, endDate: Date) => {
+  const months: Array<{ month: number; year: number }> = [];
+  const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
+  const last = new Date(endDate.getFullYear(), endDate.getMonth(), 1);
+  while (cursor <= last) {
+    const monthStart = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+    const monthEnd = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0, 23, 59, 59, 999);
+    if (monthEnd >= startDate && monthStart <= endDate) months.push({ month: cursor.getMonth() + 1, year: cursor.getFullYear() });
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+  return months;
+};
+
+const payrollScopeWhere = (months: Array<{ month: number; year: number }>) => ({
+  OR: months.map(({ month, year }) => ({ month, year })),
+});
+
+const assertPayrollMonthInYear = (month: number, year: number, startDate: Date, endDate: Date) => {
+  if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year)) throw new Error("A valid payroll month and year are required");
+  const monthStart = new Date(year, month - 1, 1);
+  const monthEnd = new Date(year, month, 0, 23, 59, 59, 999);
+  if (monthEnd < startDate || monthStart > endDate) throw new Error("Selected payroll month is outside the active academic year");
+};
+
+
 // ============================================
 // STAFF MANAGEMENT
 // ============================================
@@ -73,44 +109,30 @@ export const deleteStaff = async (id: string, tenantId: string) => {
 // PAYROLL
 // ============================================
 
-export const generatePayroll = async (data: any, tenantId: string) => {
+export const generatePayroll = async (data: any, tenantId: string, academicYearId: string) => {
   const { staffId, month, year } = data;
-
+  const academicYear = await getAcademicYearRange(tenantId, academicYearId);
+  assertPayrollMonthInYear(Number(month), Number(year), academicYear.startDate, academicYear.endDate);
   const staff = await prisma.staff.findFirst({ where: { id: staffId, tenantId, isDeleted: false } });
   if (!staff) throw new Error("Staff not found");
-
-  // Check duplicate
-  const existing = await prisma.payroll.findFirst({
-    where: { staffId, month, year, tenantId },
-  });
+  const existing = await prisma.payroll.findFirst({ where: { staffId, month: Number(month), year: Number(year), tenantId } });
   if (existing) throw new Error("Payroll already generated for this month");
-
-  const payrollData = calculatePayroll(staff, month, year);
-
+  const payrollData = calculatePayroll(staff, Number(month), Number(year));
   return prisma.payroll.create({
-    data: {
-      ...payrollData,
-      staffId,
-      month,
-      year,
-      tenantId,
-      status: "GENERATED",
-    },
+    data: { ...payrollData, staffId, month: Number(month), year: Number(year), tenantId, status: "GENERATED" },
   });
 };
 
-export const getPayrollList = async (tenantId: string, filters?: {
-  month?: number;
-  year?: number;
-  staffId?: string;
-  status?: string;
+export const getPayrollList = async (tenantId: string, academicYearId: string, filters?: {
+  month?: number; year?: number; staffId?: string; status?: string;
 }) => {
-  const where: any = { tenantId };
+  const academicYear = await getAcademicYearRange(tenantId, academicYearId);
+  const months = getPayrollMonthScope(academicYear.startDate, academicYear.endDate);
+  const where: any = { tenantId, ...payrollScopeWhere(months) };
   if (filters?.month) where.month = filters.month;
   if (filters?.year) where.year = filters.year;
   if (filters?.staffId) where.staffId = filters.staffId;
   if (filters?.status) where.status = filters.status;
-
   return prisma.payroll.findMany({
     where,
     include: { staff: { select: { firstName: true, lastName: true, employeeId: true, departmentId: true } } },
@@ -118,26 +140,29 @@ export const getPayrollList = async (tenantId: string, filters?: {
   });
 };
 
-export const getPayslip = async (id: string, tenantId: string) => {
-  return prisma.payroll.findFirst({
-    where: { id, tenantId },
-    include: { staff: true },
-  });
+export const getPayslip = async (id: string, tenantId: string, academicYearId: string) => {
+  const academicYear = await getAcademicYearRange(tenantId, academicYearId);
+  const months = getPayrollMonthScope(academicYear.startDate, academicYear.endDate);
+  return prisma.payroll.findFirst({ where: { id, tenantId, ...payrollScopeWhere(months) }, include: { staff: true } });
 };
 
-export const markPayrollPaid = async (ids: string[], tenantId: string) => {
+export const markPayrollPaid = async (ids: string[], tenantId: string, academicYearId: string) => {
+  const academicYear = await getAcademicYearRange(tenantId, academicYearId);
+  const months = getPayrollMonthScope(academicYear.startDate, academicYear.endDate);
   const r = await prisma.payroll.updateMany({
-    where: { id: { in: ids }, tenantId },
+    where: { id: { in: ids }, tenantId, ...payrollScopeWhere(months) },
     data: { status: "PAID", paidAt: new Date() },
   });
   return { updated: r.count };
 };
 
-export const processPayroll = async (id: string, tenantId: string) => {
-  return prisma.payroll.update({
-    where: { id, tenantId },
-    data: { status: "PAID", paidAt: new Date() },
-  });
+export const processPayroll = async (id: string, tenantId: string, academicYearId: string) => {
+  const academicYear = await getAcademicYearRange(tenantId, academicYearId);
+  const months = getPayrollMonthScope(academicYear.startDate, academicYear.endDate);
+  const scope = payrollScopeWhere(months);
+  const r = await prisma.payroll.updateMany({ where: { id, tenantId, ...scope }, data: { status: "PAID", paidAt: new Date() } });
+  if (!r.count) throw new Error("Payroll record not found in the selected academic year");
+  return prisma.payroll.findFirst({ where: { id, tenantId, ...scope } });
 };
 
 // ============================================

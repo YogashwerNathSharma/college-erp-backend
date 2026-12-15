@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import prisma from "../utils/prisma";
 
 /**
  * Tenant Isolation Middleware
@@ -68,7 +69,7 @@ export const tenantFilter = (req: Request) => {
  * Used by all module routes as middleware after authMiddleware.
  * Also enforces cross-tenant isolation.
  */
-export const resolveTenant = (
+export const resolveTenant = async (
   req: Request,
   res: Response,
   next: NextFunction
@@ -79,7 +80,28 @@ export const resolveTenant = (
   // SUPER_ADMIN is intentionally cross-tenant; tenant-scoped handlers must
   // still apply an explicitly selected tenant before querying tenant data.
   if (role === "SUPER_ADMIN") {
-    (req as any).tenantId = null;
+    // Tenant-scoped routes require one explicit, validated tenant context.
+    const selectedTenantId = req.headers["x-tenant-id"];
+    if (typeof selectedTenantId !== "string" || !selectedTenantId.trim()) {
+      return res.status(400).json({
+        success: false,
+        code: "TENANT_SELECTION_REQUIRED",
+        message: "SUPER_ADMIN must select a tenant using the X-Tenant-ID header.",
+      });
+    }
+    const selectedTenant = await prisma.tenant.findUnique({
+      where: { id: selectedTenantId.trim() },
+      select: { id: true },
+    });
+    if (!selectedTenant) {
+      return res.status(404).json({
+        success: false,
+        code: "TENANT_NOT_FOUND",
+        message: "The selected tenant does not exist.",
+      });
+    }
+    (req as any).tenantId = selectedTenant.id;
+    if (req.body && typeof req.body === "object") req.body.tenantId = selectedTenant.id;
     return next();
   }
 

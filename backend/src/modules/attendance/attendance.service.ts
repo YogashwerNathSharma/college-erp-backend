@@ -147,8 +147,9 @@ export const getClassAttendanceService = async (
   sectionId: string,
   date: string,
   tenantId: string,
-  academicYearId?: string
+  academicYearId: string
 ) => {
+  if (!academicYearId) throw new Error("Academic year context is required");
   const attendanceDate = new Date(`${String(date).slice(0, 10)}T00:00:00.000Z`);
 
   // Get all students in this class/section — scoped by academicYearId
@@ -159,9 +160,7 @@ export const getClassAttendanceService = async (
     status: "active",
     isDeleted: false,
   };
-  if (academicYearId) {
-    enrollmentWhere.academicYearId = academicYearId;
-  }
+  enrollmentWhere.academicYearId = academicYearId;
 
   const enrollments = await prisma.enrollment.findMany({
     where: enrollmentWhere,
@@ -190,9 +189,7 @@ export const getClassAttendanceService = async (
     tenantId,
     isDeleted: false,
   };
-  if (academicYearId) {
-    attendanceWhere.academicYearId = academicYearId;
-  }
+  attendanceWhere.academicYearId = academicYearId;
 
   const attendanceRecords = await prisma.attendance.findMany({
     where: attendanceWhere,
@@ -230,16 +227,15 @@ export const getClassAttendanceService = async (
 export const getStudentAttendanceService = async (
   studentId: string,
   tenantId: string,
-  academicYearId?: string
+  academicYearId: string
 ) => {
+  if (!academicYearId) throw new Error("Academic year context is required");
   const where: any = {
     studentId,
     tenantId,
     isDeleted: false,
   };
-  if (academicYearId) {
-    where.academicYearId = academicYearId;
-  }
+  where.academicYearId = academicYearId;
 
   return prisma.attendance.findMany({
     where,
@@ -256,8 +252,9 @@ export const getAttendanceReportService = async (
   month: number,
   year: number,
   tenantId: string,
-  academicYearId?: string
+  academicYearId: string
 ) => {
+  if (!academicYearId) throw new Error("Academic year context is required");
   const startDate = new Date(year, month - 1, 1);
   const endDate = new Date(year, month, 0);
 

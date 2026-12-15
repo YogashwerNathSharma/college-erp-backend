@@ -56,6 +56,14 @@ export const createAssignment = async (tenantId: string, academicYearId: string,
 
     const route = await tx.route.findFirst({ where: { id: data.routeId, tenantId, isDeleted: false } });
     if (!route) throw new Error("Route not found");
+    const vehicle = await tx.vehicle.findFirst({ where: { id: data.vehicleId, tenantId, isDeleted: false } });
+    if (!vehicle) throw new Error("Vehicle not found");
+    if (data.stopId) {
+      const stop = await tx.routeStop.findFirst({
+        where: { id: data.stopId, routeId: data.routeId, tenantId, isDeleted: false },
+      });
+      if (!stop) throw new Error("Selected stop does not belong to this tenant and route");
+    }
     const fee = data.monthlyFee === undefined || data.monthlyFee === "" ? route.monthlyFee || 0 : parseFloat(data.monthlyFee) || 0;
 
     const assignment = await tx.transportAssignment.create({
@@ -144,6 +152,14 @@ export const updateAssignment = async (tenantId: string, academicYearId: string,
       updateData.vehicleId = data.vehicleId;
     }
     if (data.stopId !== undefined) updateData.stopId = data.stopId || null;
+    const nextRouteId = updateData.routeId || assignment.routeId;
+    const nextStopId = data.stopId !== undefined ? (data.stopId || null) : assignment.stopId;
+    if (nextStopId) {
+      const stop = await tx.routeStop.findFirst({
+        where: { id: nextStopId, routeId: nextRouteId, tenantId, isDeleted: false },
+      });
+      if (!stop) throw new Error("Selected stop does not belong to this tenant and route");
+    }
     if (data.assignmentType) updateData.assignmentType = data.assignmentType;
     if (data.monthlyFee !== undefined && data.monthlyFee !== "") updateData.monthlyFee = parseFloat(data.monthlyFee) || 0;
     if (data.startDate) updateData.startDate = new Date(data.startDate);

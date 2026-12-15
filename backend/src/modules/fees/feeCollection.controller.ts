@@ -18,6 +18,34 @@ import {
   getDailyCollection,
 } from "./feeCollection.service";
 
+const getAcademicYearId = (req: any): string => {
+  const id = req.academicYearId as string | undefined;
+  if (!id) throw new Error("Validated academic year context is required");
+  return id;
+};
+
+const assertEnrollmentInYear = async (enrollmentId: string, tenantId: string, academicYearId: string) => {
+  const enrollment = await prisma.enrollment.findFirst({
+    where: { id: enrollmentId, tenantId, academicYearId, isDeleted: false },
+    select: { id: true },
+  });
+  if (!enrollment) throw new Error("Enrollment not found in the selected academic year");
+};
+
+const assertStudentFeeInYear = async (studentFeeId: string, tenantId: string, academicYearId: string) => {
+  const fee = await prisma.studentFee.findFirst({
+    where: {
+      id: studentFeeId,
+      tenantId,
+      isDeleted: false,
+      enrollment: { academicYearId, isDeleted: false },
+    },
+    select: { id: true },
+  });
+  if (!fee) throw new Error("Student fee record not found in the selected academic year");
+};
+
+
 // POST /assign/student — Updated to accept selectedItems for per-student fee head selection
 export const assignFeesToStudentController = async (req: any, res: any) => {
   try {
@@ -30,6 +58,7 @@ export const assignFeesToStudentController = async (req: any, res: any) => {
 
     // selectedItems is optional — if provided, only those fee heads are assigned
     // Format: [{ feeHeadId: "...", amount: 2500, feeHeadName?: "Tuition Fee", frequency?: "PER_INSTALLMENT" }]
+    await assertEnrollmentInYear(enrollmentId, tenantId, getAcademicYearId(req));
     const result = await assignFeesToStudent(enrollmentId, tenantId, selectedItems || undefined);
     res.status(201).json(result);
   } catch (error: any) {
@@ -43,7 +72,8 @@ export const assignFeesToClassController = async (req: any, res: any) => {
     const tenantId = req.user?.tenantId;
     // Use body values first, fall back to middleware-resolved academicYearId
     const classId = req.body.classId;
-    const academicYearId = req.body.academicYearId || (req as any).academicYearId;
+    const academicYearId = getAcademicYearId(req);
+    if (req.body.academicYearId && req.body.academicYearId !== academicYearId) return res.status(400).json({ error: "Academic year does not match the validated request context" });
 
     if (!classId || !academicYearId) {
       return res.status(400).json({ error: "classId and academicYearId are required" });
@@ -62,6 +92,7 @@ export const getStudentFeesController = async (req: any, res: any) => {
     const tenantId = req.user?.tenantId;
     const { enrollmentId } = req.params;
 
+    await assertEnrollmentInYear(enrollmentId, tenantId, getAcademicYearId(req));
     const result = await getStudentFees(enrollmentId, tenantId);
     res.json(result);
   } catch (error: any) {
@@ -75,7 +106,7 @@ export const searchStudentFeesController = async (req: any, res: any) => {
     const tenantId = req.user?.tenantId;
     const { q, admissionNo } = req.query;
     // Use middleware-resolved academicYearId for scoping search results
-    const academicYearId = (req as any).academicYearId || req.query.academicYearId as string;
+    const academicYearId = getAcademicYearId(req);
 
     const query = q || admissionNo;
     if (!query) {
@@ -127,6 +158,7 @@ export const collectPaymentController = async (req: any, res: any) => {
       return res.status(400).json({ error: "Discount cannot be negative" });
     }
 
+    await assertStudentFeeInYear(studentFeeId, tenantId, getAcademicYearId(req));
     const result = await collectPayment({
       studentFeeId,
       amount: parsedAmount,
@@ -157,6 +189,7 @@ export const applyDiscountController = async (req: any, res: any) => {
       return res.status(400).json({ error: "studentFeeId and feeDiscountId are required" });
     }
 
+    await assertStudentFeeInYear(studentFeeId, tenantId, getAcademicYearId(req));
     const result = await applyDiscount(studentFeeId, feeDiscountId, tenantId);
     res.json(result);
   } catch (error: any) {
@@ -195,7 +228,7 @@ export const getDailyCollectionController = async (req: any, res: any) => {
       return res.status(400).json({ error: "date query param is required (YYYY-MM-DD)" });
     }
 
-    const result = await getDailyCollection(tenantId, date as string);
+    const result = await getDailyCollection(tenantId, date as string, getAcademicYearId(req));
     res.json({ success: true, data: result });
   } catch (error: any) {
     res.status(400).json({ error: error.message });
@@ -212,10 +245,7 @@ export const getAllPaymentsController = async (req: any, res: any) => {
     const academicYearId = (req as any).academicYearId || req.query.academicYearId as string;
 
     // Build enrollment filter for academic year scoping
-    const enrollmentFilter: any = { isDeleted: false };
-    if (academicYearId) {
-      enrollmentFilter.academicYearId = academicYearId;
-    }
+    const enrollmentFilter: any = { isDeleted: false, academicYearId };
 
     const payments = await prisma.payment.findMany({
       where: {
@@ -311,6 +341,7 @@ export const collectAutoSplitPaymentController = async (req: any, res: any) => {
     if (!dryRun && !method) return res.status(400).json({ error: "method is required" });
     const parsed = parseFloat(amount) || 0;
     if (parsed <= 0) return res.status(400).json({ error: "Amount must be greater than zero" });
+    await assertEnrollmentInYear(enrollmentId, tenantId, getAcademicYearId(req));
     const result = await collectAutoSplitPayment({
       enrollmentId, amount: parsed, method: method || "CASH", reference, remarks,
       collectedBy: userId, tenantId, dryRun: !!dryRun,
@@ -340,7 +371,8 @@ export const searchStudentsAdvancedController = async (req: any, res: any) => {
   try {
     const tenantId = req.user?.tenantId;
     const { name, srNo, fatherName, classId, sectionId, limit } = req.body || {};
-    const academicYearId = req.body?.academicYearId || (req as any).academicYearId || undefined;
+    const academicYearId = getAcademicYearId(req);
+    if (req.body?.academicYearId && req.body.academicYearId !== academicYearId) return res.status(400).json({ error: "Academic year does not match the validated request context" });
     const result = await searchStudentsAdvanced(tenantId, { name, srNo, fatherName, classId, sectionId, academicYearId, limit });
     res.json(result);
   } catch (error: any) {
@@ -353,6 +385,7 @@ export const setItemConcessionController = async (req: any, res: any) => {
   try {
     const tenantId = req.user?.tenantId;
     const { studentFeeId, items } = req.body;
+    await assertStudentFeeInYear(studentFeeId, tenantId, getAcademicYearId(req));
     const result = await setItemConcessions(studentFeeId, tenantId, items);
     res.status(200).json(result);
   } catch (error: any) {
@@ -365,6 +398,7 @@ export const setInstallmentTransportController = async (req: any, res: any) => {
   try {
     const tenantId = req.user?.tenantId;
     const { studentFeeId, action, amount, routeName } = req.body || {};
+    await assertStudentFeeInYear(studentFeeId, tenantId, getAcademicYearId(req));
     const result = await setInstallmentTransport(studentFeeId, tenantId, action, amount, routeName);
     res.status(200).json(result);
   } catch (error: any) {

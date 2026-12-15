@@ -1234,20 +1234,31 @@ export const assignFeesToSelectedStudents = async (
   for (const [enrId, oldFees] of Object.entries(prevFeesByEnrollment)) {
     const newFeeId = newFeeIdByEnrollment[enrId];
     if (!newFeeId) continue; // only close old records if the new installment really holds the amount
-    await Promise.all(
-      oldFees.map((old) =>
-        tx.studentFee.updateMany({
-          where: { id: old.id, tenantId, carriedForward: { not: true } },
-          data: {
-            carriedForward: true,
-            carriedForwardAmount: old.balance,
-            carriedForwardAt: new Date(),
-            carriedForwardToFeeId: newFeeId,
-            balanceAmount: 0,
-          },
-        })
-      )
-    );
+    for (const old of oldFees) {
+      // Compare the balance read earlier so a concurrent payment/update cannot
+      // silently cause a stale amount to be transferred to the new year.
+      const closed = await tx.studentFee.updateMany({
+        where: {
+          id: old.id,
+          tenantId,
+          isDeleted: false,
+          carriedForward: false,
+          balanceAmount: old.balance,
+        },
+        data: {
+          carriedForward: true,
+          carriedForwardAmount: old.balance,
+          carriedForwardAt: new Date(),
+          carriedForwardToFeeId: newFeeId,
+          balanceAmount: 0,
+        },
+      });
+      if (closed.count !== 1) {
+        throw new Error(
+          "A previous-year fee balance changed while it was being carried forward. No changes were saved; refresh and retry."
+        );
+      }
+    }
     carriedForwardTotal += oldFees.reduce((sum, o) => sum + o.balance, 0);
   }
 

@@ -39,11 +39,11 @@ const validatePromotionContext = async (
       select: { id: true },
     }),
     db.class.findFirst({
-      where: { id: toClassId, tenantId, academicYearId: toYearId, isDeleted: false },
+      where: { id: toClassId, tenantId, academicYearId: toYearId, isDeleted: false, isActive: true },
       select: { id: true },
     }),
     db.section.findFirst({
-      where: { id: toSectionId, tenantId, classId: toClassId, academicYearId: toYearId, isDeleted: false },
+      where: { id: toSectionId, tenantId, classId: toClassId, academicYearId: toYearId, isDeleted: false, isActive: true },
       select: { id: true },
     }),
   ]);

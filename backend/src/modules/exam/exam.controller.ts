@@ -35,7 +35,7 @@ import {
 /////////////////////////
 export const generateCustomSeating = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const result = await generateCustomSeatingService(req.body, tenantId);
     return res.json({ success: true, data: result });
   } catch (error: any) {
@@ -49,7 +49,7 @@ export const generateCustomSeating = async (req: any, res: Response) => {
 /////////////////////////
 export const aiArrangeSeating = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const result = await aiArrangeSeatingService(req.body, tenantId);
     return res.json({ success: true, data: result });
   } catch (error: any) {
@@ -63,7 +63,7 @@ export const aiArrangeSeating = async (req: any, res: Response) => {
 /////////////////////////
 export const createExam = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     if (!req.academicYearId) {
       return res.status(409).json({ success: false, code: "ACADEMIC_YEAR_REQUIRED", message: "Select an academic year before creating an exam." });
     }
@@ -81,7 +81,7 @@ export const createExam = async (req: any, res: Response) => {
 /////////////////////////
 export const updateExam = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const examId = req.params.id;
     const result = await updateExamService(examId, req.body, tenantId);
     return res.json({ success: true, data: result });
@@ -96,7 +96,7 @@ export const updateExam = async (req: any, res: Response) => {
 /////////////////////////
 export const getExams = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const classId = req.query.classId;
     const academicYearId = req.academicYearId;
     if (!academicYearId) {
@@ -115,7 +115,7 @@ export const getExams = async (req: any, res: Response) => {
 /////////////////////////
 export const getExamById = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const examId = req.params.id;
     const result = await getExamByIdService(examId, tenantId);
     return res.json({ success: true, data: result });
@@ -130,7 +130,7 @@ export const getExamById = async (req: any, res: Response) => {
 /////////////////////////
 export const deleteExam = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const examId = req.params.id;
     await deleteExamService(examId, tenantId);
     return res.json({ success: true, message: "Exam deleted successfully" });
@@ -146,7 +146,7 @@ export const deleteExam = async (req: any, res: Response) => {
 /////////////////////////
 export const moveExam = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const examId = req.params.id;
     const { direction } = req.body;
     if (direction !== "up" && direction !== "down") {
@@ -165,7 +165,7 @@ export const moveExam = async (req: any, res: Response) => {
 /////////////////////////
 export const addExamSubjects = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const result = await addExamSubjectsService(req.body, tenantId);
     return res.json({ success: true, data: result });
   } catch (error: any) {
@@ -179,7 +179,7 @@ export const addExamSubjects = async (req: any, res: Response) => {
 /////////////////////////
 export const getExamSubjects = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const examId = req.params.id;
     const result = await getExamSubjectsService(examId, tenantId);
     return res.json({ success: true, data: result });
@@ -194,7 +194,7 @@ export const getExamSubjects = async (req: any, res: Response) => {
 /////////////////////////
 export const enterMarks = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const result = await enterMarksService(req.body, tenantId);
     return res.json({ success: true, data: result });
   } catch (error: any) {
@@ -212,7 +212,7 @@ export const enterMarks = async (req: any, res: Response) => {
 /////////////////////////
 export const getMarks = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const examId = req.params.id;
     const result: any = await getMarksService(examId, tenantId);
     // Section-only class teacher: only their own section's students.
@@ -232,7 +232,7 @@ export const getMarks = async (req: any, res: Response) => {
 /////////////////////////
 export const generateResults = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const examId = req.params.id;
     const result = await generateResultService(examId, tenantId);
     return res.json({ success: true, data: result });
@@ -247,7 +247,7 @@ export const generateResults = async (req: any, res: Response) => {
 /////////////////////////
 export const getResults = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const examId = req.params.id;
     const [result, resultsOutdated, sectionInfo] = await Promise.all([
       getResultsService(examId, tenantId),
@@ -269,7 +269,7 @@ export const getResults = async (req: any, res: Response) => {
 /////////////////////////
 export const getReportCard = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const { examId, studentId } = req.params;
 
     // Validate ObjectID format
@@ -292,7 +292,7 @@ export const getReportCard = async (req: any, res: Response) => {
 /////////////////////////
 export const getAggregatedReport = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const { examId, studentId } = req.params;
     const scope = req.query.scope === "full" ? "full" : "half-yearly";
 
@@ -315,7 +315,7 @@ export const getAggregatedReport = async (req: any, res: Response) => {
 /////////////////////////
 export const getBulkReportCards = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const { examId } = req.params;
     const studentIdsRaw = req.query.studentIds;
     const studentIds = typeof studentIdsRaw === "string"
@@ -339,7 +339,7 @@ export const getBulkReportCards = async (req: any, res: Response) => {
 /////////////////////////
 export const getConsolidatedReport = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const { studentId } = req.params;
     const academicYearId = req.academicYearId;
     if (!academicYearId) {
@@ -377,7 +377,7 @@ export const getConsolidatedReport = async (req: any, res: Response) => {
 /////////////////////////
 export const getBulkConsolidatedReport = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     // Accepts GET (query) or POST (JSON body). POST is used for big classes
     // so a long student list never hits the URL length limit.
     const src = req.method === "POST" ? { ...req.query, ...(req.body || {}) } : req.query;
@@ -441,7 +441,7 @@ import {
 /////////////////////////
 export const createExamSchedule = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const result = await createExamScheduleService(req.body, tenantId);
     return res.status(201).json({ success: true, data: result, message: "Schedule created successfully" });
   } catch (error: any) {
@@ -455,7 +455,7 @@ export const createExamSchedule = async (req: any, res: Response) => {
 /////////////////////////
 export const getExamSchedule = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const examId = req.params.id || req.params.examId;
     const result = await getExamScheduleService(examId, tenantId);
     return res.json({ success: true, data: result });
@@ -470,7 +470,7 @@ export const getExamSchedule = async (req: any, res: Response) => {
 /////////////////////////
 export const updateExamSchedule = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const scheduleId = req.params.scheduleId;
     const result = await updateExamScheduleService(scheduleId, req.body, tenantId);
     return res.json({ success: true, data: result, message: "Schedule updated" });
@@ -485,7 +485,7 @@ export const updateExamSchedule = async (req: any, res: Response) => {
 /////////////////////////
 export const deleteExamSchedule = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const scheduleId = req.params.scheduleId;
     const result = await deleteExamScheduleService(scheduleId, tenantId);
     return res.json({ success: true, data: result });
@@ -500,7 +500,7 @@ export const deleteExamSchedule = async (req: any, res: Response) => {
 /////////////////////////
 export const generateSeating = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const result = await generateSeatingService(req.body, tenantId);
     return res.json({ success: true, data: result, message: "Seating generated successfully" });
   } catch (error: any) {
@@ -514,7 +514,7 @@ export const generateSeating = async (req: any, res: Response) => {
 /////////////////////////
 export const getSeatingBySchedule = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const scheduleId = req.params.scheduleId;
     const result = await getSeatingByScheduleService(scheduleId, tenantId);
     return res.json({ success: true, data: result });
@@ -529,7 +529,7 @@ export const getSeatingBySchedule = async (req: any, res: Response) => {
 /////////////////////////
 export const generateAdmitCards = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const result = await generateAdmitCardsService(req.body, tenantId);
     return res.json({ success: true, data: result, message: "Admit cards generated" });
   } catch (error: any) {
@@ -543,7 +543,7 @@ export const generateAdmitCards = async (req: any, res: Response) => {
 /////////////////////////
 export const getAdmitCard = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const { examId, studentId } = req.params;
     const result = await getAdmitCardService(examId, studentId, tenantId);
     return res.json({ success: true, data: result });
@@ -558,7 +558,7 @@ export const getAdmitCard = async (req: any, res: Response) => {
 /////////////////////////
 export const getAdmitCards = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const examId = req.params.examId || req.params.id;
     const result = await getAdmitCardsService(examId, tenantId);
     return res.json({ success: true, data: result });
@@ -573,7 +573,7 @@ export const getAdmitCards = async (req: any, res: Response) => {
 /////////////////////////
 export const uploadQuestionPaper = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const userId = req.user?.userId;
     const result = await uploadQuestionPaperService(req.body, tenantId, userId);
     return res.status(201).json({ success: true, data: result, message: "Question paper uploaded" });
@@ -588,7 +588,7 @@ export const uploadQuestionPaper = async (req: any, res: Response) => {
 /////////////////////////
 export const getQuestionPapers = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const examId = req.params.examId || req.params.id;
     const result = await getQuestionPapersService(examId, tenantId);
     return res.json({ success: true, data: result });
@@ -603,7 +603,7 @@ export const getQuestionPapers = async (req: any, res: Response) => {
 /////////////////////////
 export const deleteQuestionPaper = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const paperId = req.params.paperId;
     const result = await deleteQuestionPaperService(paperId, tenantId);
     return res.json({ success: true, data: result });
@@ -618,7 +618,7 @@ export const deleteQuestionPaper = async (req: any, res: Response) => {
 /////////////////////////
 export const assignInvigilator = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const result = await assignInvigilatorService(req.body, tenantId);
     return res.status(201).json({ success: true, data: result, message: "Invigilator assigned" });
   } catch (error: any) {
@@ -632,7 +632,7 @@ export const assignInvigilator = async (req: any, res: Response) => {
 /////////////////////////
 export const getInvigilators = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const scheduleId = req.params.scheduleId;
     const result = await getInvigilatorsService(scheduleId, tenantId);
     return res.json({ success: true, data: result });
@@ -647,7 +647,7 @@ export const getInvigilators = async (req: any, res: Response) => {
 /////////////////////////
 export const removeInvigilator = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const assignmentId = req.params.assignmentId;
     const result = await removeInvigilatorService(assignmentId, tenantId);
     return res.json({ success: true, data: result });
@@ -663,7 +663,7 @@ export const removeInvigilator = async (req: any, res: Response) => {
 /////////////////////////
 export const getExamDashboard = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     // ✅ Primary: middleware-injected academicYearId, fallback: query param
     const academicYearId = req.academicYearId;
     const classId = req.query.classId;
@@ -683,7 +683,7 @@ export const getExamDashboard = async (req: any, res: Response) => {
 /////////////////////////
 export const getExamReports = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const examId = req.query.examId as string;
     const reportType = req.query.reportType as string || "result_summary";
     const subjectId = req.query.subjectId as string | undefined;
@@ -705,7 +705,7 @@ export const getExamReports = async (req: any, res: Response) => {
 /////////////////////////
 export const bulkCreateExam = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     if (!req.academicYearId) {
       return res.status(409).json({ success: false, code: "ACADEMIC_YEAR_REQUIRED", message: "Select an academic year before creating exams." });
     }

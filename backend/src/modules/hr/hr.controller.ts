@@ -174,7 +174,7 @@ export const rejectLeaveHandler = async (req: any, res: Response) => {
 
 export const getLeaveBalanceHandler = async (req: any, res: Response) => {
   try {
-    const result = await hrService.getLeaveBalance(req.params.staffId, req.tenantId);
+    const result = await hrService.getLeaveBalance(req.params.staffId, req.tenantId, req.academicYearId);
     res.json({ success: true, data: result });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });

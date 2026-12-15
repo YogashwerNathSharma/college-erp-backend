@@ -18,7 +18,7 @@ export const getReportCardExtras = async (req: any, res: Response) => {
     return res.json({ success: true, data });
   } catch (error: any) {
     console.error("GET REPORT CARD EXTRAS ERROR:", error);
-    return res.status(500).json({ success: false, message: error.message || "Error fetching report card extras" });
+    return res.status(error?.statusCode || 500).json({ success: false, message: error.message || "Error fetching report card extras" });
   }
 };
 
@@ -34,7 +34,7 @@ export const saveLifeSkills = async (req: any, res: Response) => {
     return res.json({ success: true, data });
   } catch (error: any) {
     console.error("SAVE LIFE SKILLS ERROR:", error);
-    return res.status(500).json({ success: false, message: error.message || "Error saving life skills" });
+    return res.status(error?.statusCode || 500).json({ success: false, message: error.message || "Error saving life skills" });
   }
 };
 
@@ -50,6 +50,6 @@ export const saveHealth = async (req: any, res: Response) => {
     return res.json({ success: true, data });
   } catch (error: any) {
     console.error("SAVE HEALTH ERROR:", error);
-    return res.status(500).json({ success: false, message: error.message || "Error saving health" });
+    return res.status(error?.statusCode || 500).json({ success: false, message: error.message || "Error saving health" });
   }
 };

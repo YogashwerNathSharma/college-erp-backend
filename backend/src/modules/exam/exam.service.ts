@@ -2030,15 +2030,23 @@ export const createExamScheduleService = async (
   data: ExamScheduleInput,
   tenantId: string
 ) => {
-  // Resolve subjectId — either from data.subjectId or by finding/creating from subjectName
+  const exam = await prisma.exam.findFirst({
+    where: { id: data.examId, tenantId, isDeleted: false },
+  });
+  if (!exam) throw new Error("Exam not found");
+
+  // A schedule may only reference a subject from the same tenant, class
+  // and academic year as its exam.
   let subjectId = data.subjectId;
   if (!subjectId && (data as any).subjectName) {
-    // Find the exam to get classId
-    const exam = await prisma.exam.findFirst({ where: { id: data.examId, tenantId } });
-    if (!exam) throw new Error("Exam not found");
-
     let subject = await prisma.subject.findFirst({
-      where: { name: (data as any).subjectName, classId: exam.classId, tenantId },
+      where: {
+        name: (data as any).subjectName,
+        classId: exam.classId,
+        academicYearId: exam.academicYearId,
+        tenantId,
+        isDeleted: false,
+      },
     });
     if (!subject) {
       subject = await prisma.subject.create({
@@ -2052,25 +2060,47 @@ export const createExamScheduleService = async (
     }
     subjectId = subject.id;
   }
+  if (!subjectId) throw new Error("A valid subject is required");
+  const subject = await prisma.subject.findFirst({
+    where: {
+      id: subjectId,
+      classId: exam.classId,
+      academicYearId: exam.academicYearId,
+      tenantId,
+      isDeleted: false,
+    },
+    select: { id: true },
+  });
+  if (!subject) throw new Error("Subject does not belong to this exam's class and academic year");
+
+  let roomId = data.roomId;
+  if (roomId) {
+    const room = await prisma.examRoom.findFirst({
+      where: { id: roomId, tenantId, isDeleted: false },
+      select: { id: true },
+    });
+    if (!room) throw new Error("Room not found for this tenant");
+  } else {
+    let defaultRoom = await prisma.examRoom.findFirst({
+      where: { tenantId, name: "Default", isDeleted: false },
+    });
+    if (!defaultRoom) {
+      defaultRoom = await prisma.examRoom.create({
+        data: { name: "Default", capacity: 100, tenantId },
+      });
+    }
+    roomId = defaultRoom.id;
+  }
 
   return prisma.examSchedule.create({
     data: {
-      examId: data.examId,
-      subjectId: subjectId!,
+      examId: exam.id,
+      subjectId,
       tenantId,
       examDate: new Date(data.examDate),
       startTime: data.startTime || "",
       endTime: data.endTime || "",
-      roomId: data.roomId || await (async () => {
-        // Get or create a default room for this tenant
-        let defaultRoom = await prisma.examRoom.findFirst({ where: { tenantId, name: "Default" } });
-        if (!defaultRoom) {
-          defaultRoom = await prisma.examRoom.create({
-            data: { name: "Default", capacity: 100, tenantId },
-          });
-        }
-        return defaultRoom.id;
-      })(),
+      roomId,
       isDeleted: false,
     },
   });
@@ -2083,6 +2113,11 @@ export const getExamScheduleService = async (
   examId: string,
   tenantId: string
 ) => {
+  const exam = await prisma.exam.findFirst({
+    where: { id: examId, tenantId, isDeleted: false },
+    select: { academicYearId: true, classId: true },
+  });
+  if (!exam) throw new Error("Exam not found");
   const schedules = await prisma.examSchedule.findMany({
     where: { examId, tenantId, isDeleted: false },
     orderBy: { examDate: "asc" },
@@ -2092,8 +2127,8 @@ export const getExamScheduleService = async (
   const roomIds = [...new Set<any>(schedules.map((s) => s.roomId).filter(Boolean))];
 
   const [subjects, rooms] = await Promise.all([
-    subjectIds.length > 0 ? prisma.subject.findMany({ where: { id: { in: subjectIds } } }) : [],
-    roomIds.length > 0 ? prisma.examRoom.findMany({ where: { id: { in: roomIds } } }) : [],
+    subjectIds.length > 0 ? prisma.subject.findMany({ where: { id: { in: subjectIds }, tenantId, academicYearId: exam.academicYearId, classId: exam.classId } }) : [],
+    roomIds.length > 0 ? prisma.examRoom.findMany({ where: { id: { in: roomIds }, tenantId } }) : [],
   ]);
 
   return schedules.map((sch) => {

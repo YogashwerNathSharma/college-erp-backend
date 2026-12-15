@@ -230,16 +230,14 @@ export const mergeStudents = async (
     // Prevent attendance identity collisions before moving history. Attendance
     // has no database unique key yet, so merging two students who both have an
     // active record for the same tenant/year/date would create an ambiguous day.
-    const [primaryAttendance, duplicateAttendance] = await Promise.all([
-      tx.attendance.findMany({
-        where: { studentId: primaryId, tenantId, isDeleted: false },
-        select: { academicYearId: true, date: true },
-      }),
-      tx.attendance.findMany({
-        where: { studentId: duplicateId, tenantId, isDeleted: false },
-        select: { academicYearId: true, date: true },
-      }),
-    ]);
+    const primaryAttendance = await tx.attendance.findMany({
+      where: { studentId: primaryId, tenantId, isDeleted: false },
+      select: { academicYearId: true, date: true },
+    });
+    const duplicateAttendance = await tx.attendance.findMany({
+      where: { studentId: duplicateId, tenantId, isDeleted: false },
+      select: { academicYearId: true, date: true },
+    });
     const primaryAttendanceDays = new Set(
       primaryAttendance.map((record) => `${record.academicYearId}:${record.date.toISOString()}`)
     );

@@ -21,6 +21,7 @@ import { resolveTenant } from "../../middleware/tenant.middleware";
 import { resolveAcademicYear, requireAcademicYear } from "../../middleware/academicYear.middleware";
 import { requirePermission } from "../../middleware/permission.middleware";
 import { createFeeRefundController } from "./feeRefund.controller";
+import { createFeeAdjustmentController } from "./feeAdjustment.controller";
 
 const router = Router();
 
@@ -34,6 +35,7 @@ router.post("/assign/class", requirePermission("fees.collect"), assignFeesToClas
 router.post("/collect", requirePermission("fees.collect"), collectPaymentController);
 router.post("/collect-auto", requirePermission("fees.collect"), collectAutoSplitPaymentController);
 router.post("/refund", requirePermission("fees.collect"), createFeeRefundController);
+router.post("/adjustment", requirePermission("fees.collect"), createFeeAdjustmentController);
 router.post("/discount", requirePermission("fees.collect"), applyDiscountController);
 router.post("/item-concession", requirePermission("fees.collect"), setItemConcessionController);
 router.post("/item-transport", requirePermission("fees.collect"), setInstallmentTransportController);

@@ -184,9 +184,22 @@ export const unassignStudent = async (tenantId: string, academicYearId: string, 
 // Purane / galat records ko dobara fee se milana
 export const resyncAssignmentFee = async (tenantId: string, academicYearId: string, id: string) => {
   ensureContext(academicYearId);
-  const a = await getAssignmentById(tenantId, academicYearId, id);
-  if (!a) return null;
-  return syncFee(tenantId, academicYearId, a.status === "ACTIVE" ? a : { ...a, status: "ACTIVE", endDate: a.endDate || a.updatedAt });
+  return prisma.$transaction(async (tx: any) => {
+    const a = await tx.transportAssignment.findFirst({
+      where: { id, tenantId, isDeleted: false, academicYearId },
+      include: { route: true, stop: true, vehicle: true },
+    });
+    if (!a) return null;
+    const feeSync = await syncFee(
+      tenantId,
+      academicYearId,
+      a.status === "ACTIVE" ? a : { ...a, status: "ACTIVE", endDate: a.endDate || a.updatedAt },
+      true,
+      tx
+    );
+    if (!feeSync.success) throw new Error(feeSync.message || "Transport fee resynchronization failed");
+    return feeSync;
+  });
 };
 
 export const getAssignmentFeeStatus = async (tenantId: string, academicYearId: string, id: string) => {

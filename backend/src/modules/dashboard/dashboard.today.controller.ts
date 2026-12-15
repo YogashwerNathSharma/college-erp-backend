@@ -45,8 +45,16 @@ const inflight = new Map<string, Promise<any>>();
 export const getTodayDashboard = async (req: Request, res: Response) => {
   const { tenantId } = (req.user as any) || {};
   if (!tenantId) return res.status(400).json({ success: false, message: "Tenant not found" });
-  const academicYearId: string | undefined = (req as any).academicYearId || (req.query.academicYearId as string) || undefined;
-  const key = `${tenantId}|${academicYearId || "-"}`;
+  // Use only the year validated by resolveAcademicYear middleware.
+  const academicYearId = (req as any).academicYearId as string | undefined;
+  if (!academicYearId) {
+    return res.status(409).json({
+      success: false,
+      code: "ACADEMIC_YEAR_REQUIRED",
+      message: "Please select or activate an academic year to view today's dashboard.",
+    });
+  }
+  const key = `${tenantId}|${academicYearId}`;
   const fresh = req.query.fresh === "1";
   const hit = cache.get(key);
   const refresh = () => {
@@ -89,7 +97,7 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
     // 1st of the current month, IST midnight
     const nowI = new Date(Date.now() + IST);
     const monthStart = new Date(Date.UTC(nowI.getUTCFullYear(), nowI.getUTCMonth(), 1) - IST);
-    const ay = academicYearId ? { academicYearId } : {};
+    const ay = { academicYearId };
     const enrWhere: any = { tenantId, isDeleted: false, status: "active", ...ay };
     const warnings: string[] = [];
 
@@ -99,21 +107,21 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
     const [enrollments, teachers, classes, classList, sections, todayPaymentsRaw, weekPayments, dueFeesAll, attendanceToday, allStudents, pendingLeaves, monthAgg] =
       await Promise.all([
         safe("enrollments", prisma.enrollment.findMany({ where: enrWhere, select: { id: true, studentId: true, classId: true, sectionId: true, createdAt: true } }), [] as any[], warnings),
-        safe("teachers", prisma.teacher.count({ where: { tenantId, isDeleted: false } }), 0, warnings),
+        safe("teachers", prisma.teacher.count({ where: { tenantId, isDeleted: false, academicYearId } }), 0, warnings),
         safe("classes", prisma.class.count({ where: { tenantId, isDeleted: false, ...ay } }), 0, warnings),
-        safe("classList", prisma.class.findMany({ where: { tenantId }, select: { id: true, name: true } }), [] as any[], warnings),
+        safe("classList", prisma.class.findMany({ where: { tenantId, isDeleted: false, academicYearId }, select: { id: true, name: true } }), [] as any[], warnings),
         safe("sections", prisma.section.findMany({ where: { tenantId, ...ay } as any, select: { id: true, name: true, classId: true } }), [] as any[], warnings),
         safe("todayPayments", prisma.payment.findMany({
-          where: { tenantId, isDeleted: false, paymentDate: { gte: today, lt: tomorrow } },
+          where: { tenantId, isDeleted: false, paymentDate: { gte: today, lt: tomorrow }, studentFee: { enrollment: { tenantId, academicYearId, isDeleted: false } } },
           orderBy: { paymentDate: "desc" },
           select: { id: true, amount: true, method: true, receiptNo: true, paymentDate: true, studentFeeId: true },
         }), [] as any[], warnings),
         safe("weekPayments", prisma.payment.findMany({
-          where: { tenantId, isDeleted: false, paymentDate: { gte: weekStart, lt: tomorrow } },
+          where: { tenantId, isDeleted: false, paymentDate: { gte: weekStart, lt: tomorrow }, studentFee: { enrollment: { tenantId, academicYearId, isDeleted: false } } },
           select: { amount: true, paymentDate: true },
         }), [] as any[], warnings),
         safe("dueFees", prisma.studentFee.findMany({
-          where: { tenantId, isDeleted: false, balanceAmount: { gt: 0 } } as any,
+          where: { tenantId, isDeleted: false, balanceAmount: { gt: 0 }, enrollment: { tenantId, academicYearId, isDeleted: false, status: "active" } } as any,
           select: { enrollmentId: true, balanceAmount: true, dueDate: true },
         }), [] as any[], warnings),
         safe("attendance", prisma.attendance.findMany({
@@ -121,13 +129,13 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
           select: { sectionId: true, status: true, studentId: true },
         }), [] as any[], warnings),
         safe("students", prisma.student.findMany({
-          where: { tenantId, isDeleted: false },
+          where: { tenantId, isDeleted: false, enrollments: { some: { tenantId, academicYearId, isDeleted: false, status: "active" } } },
           select: { id: true, firstName: true, lastName: true, admissionNo: true, fatherPhone: true, phone: true, dob: true },
         }), [] as any[], warnings),
-        safe("leaves", prisma.leave.count({ where: { tenantId, isDeleted: false, status: "PENDING" } as any }), 0, warnings),
+        safe("leaves", prisma.leave.count({ where: { tenantId, academicYearId, isDeleted: false, status: "PENDING" } as any }), 0, warnings),
         // this month's collection — one aggregate, no rows loaded
         safe("monthPayments", prisma.payment.aggregate({
-          where: { tenantId, isDeleted: false, paymentDate: { gte: monthStart, lt: tomorrow } },
+          where: { tenantId, isDeleted: false, paymentDate: { gte: monthStart, lt: tomorrow }, studentFee: { enrollment: { tenantId, academicYearId, isDeleted: false } } },
           _sum: { amount: true },
           _count: { _all: true },
         }), { _sum: { amount: 0 }, _count: { _all: 0 } } as any, warnings),
@@ -161,7 +169,7 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
       const missing: string[] = [];
       for (const id of uniq) { const e = enrById.get(id); if (e) out.set(id, e); else missing.push(id); }
       if (!missing.length) return out;
-      const enr = await safe("resolveEnrollments", prisma.enrollment.findMany({ where: { id: { in: missing } }, select: { id: true, studentId: true, classId: true, sectionId: true } }), [] as any[], warnings);
+      const enr = await safe("resolveEnrollments", prisma.enrollment.findMany({ where: { id: { in: missing }, tenantId, academicYearId, isDeleted: false }, select: { id: true, studentId: true, classId: true, sectionId: true } }), [] as any[], warnings);
       for (const e of enr) out.set(e.id, { ...e, student: stuMap.get(e.studentId) || null, className: classLabel(e.classId, e.sectionId) });
       return out;
     };
@@ -172,7 +180,7 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
     // Payment -> enrollment (flat lookup)
     const feeIds = Array.from(new Set(todayPaymentsRaw.map((p: any) => p.studentFeeId).filter(Boolean)));
     const feeRows = feeIds.length
-      ? await safe("paymentFees", prisma.studentFee.findMany({ where: { id: { in: feeIds as string[] } }, select: { id: true, enrollmentId: true } }), [] as any[], warnings)
+      ? await safe("paymentFees", prisma.studentFee.findMany({ where: { id: { in: feeIds as string[] }, tenantId, isDeleted: false, enrollment: { tenantId, academicYearId, isDeleted: false } }, select: { id: true, enrollmentId: true } }), [] as any[], warnings)
       : [];
     const feeToEnr = new Map<string, string>(feeRows.map((f: any) => [f.id, f.enrollmentId]));
     const payEnr = await resolveEnrollments(feeRows.map((f: any) => f.enrollmentId));

@@ -12,6 +12,7 @@ import {
   toggleTenantStatus,
   cloneTenant,
   impersonateTenant,
+  resetTenantPassword,
   restoreTenant,
   getTenantActivity,
   getSuperAdminSettings,
@@ -76,6 +77,7 @@ router.delete("/tenants/:id", deleteTenant);
 router.patch("/tenants/:id/toggle-status", toggleTenantStatus);
 router.post("/tenants/:id/clone", cloneTenant);
 router.post("/tenants/:id/impersonate", impersonateTenant);
+router.post("/tenants/:id/reset-password", resetTenantPassword);
 router.post("/tenants/:id/restore", restoreTenant);
 router.get("/tenants/:id/activity", getTenantActivity);
 

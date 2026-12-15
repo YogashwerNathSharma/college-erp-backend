@@ -3,6 +3,7 @@
 import prisma from "../../utils/prisma";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import { resetPasswordService } from "./user-management.service";
 
 //////////////////////////////////////////////////////
 // 📊 DASHBOARD SERVICE
@@ -566,6 +567,28 @@ export const impersonateTenantService = async (tenantId: string) => {
       type: tenant.type,
     },
   };
+};
+
+//////////////////////////////////////////////////////
+// 🔑 RESET TENANT ADMIN PASSWORD
+//////////////////////////////////////////////////////
+
+export const resetTenantPasswordService = async (
+  tenantId: string,
+  newPassword: string,
+  actorId?: string,
+  reason?: string
+) => {
+  const tenant = await prisma.tenant.findUnique({ where: { id: tenantId } });
+  if (!tenant || tenant.isDeleted) throw new Error("Tenant not found");
+
+  const adminUser = await prisma.user.findFirst({
+    where: { tenantId, role: "ADMIN", isDeleted: false },
+    orderBy: { createdAt: "asc" },
+  });
+  if (!adminUser) throw new Error("No admin user found for this tenant");
+
+  return resetPasswordService(adminUser.id, newPassword, actorId, reason || `Tenant password reset: ${tenant.name}`);
 };
 
 //////////////////////////////////////////////////////

@@ -148,7 +148,7 @@ export const updateTeacher = async (id: string, data: any, tenantId: string) => 
     if (classes.length !== [...new Set(classIds)].length) throw new Error("Invalid class(es) for selected academic year");
   }
   return prisma.$transaction(async tx => {
-    const teacher = await tx.teacher.update({ where: { id }, data: {
+    const teacher = await tx.teacher.update({ where: { id, tenantId }, data: {
       firstName: data.firstName || existing.firstName, lastName: data.lastName !== undefined ? String(data.lastName).trim() : existing.lastName,
       name: data.firstName ? `${String(data.firstName).trim()} ${data.lastName !== undefined ? String(data.lastName).trim() : existing.lastName || ""}`.trim() : existing.name,
       email: existing.email, phone: data.phone || existing.phone,
@@ -207,7 +207,7 @@ export const setTeacherActive = async (id: string, tenantId: string, active: boo
   const existing = await prisma.teacher.findFirst({ where: { id, tenantId, isDeleted: false }, select: { id: true, email: true, isActive: true } });
   if (!existing) throw new Error("Teacher not found");
   return prisma.$transaction(async (tx: any) => {
-    await tx.teacher.update({ where: { id }, data: { isActive: active, deactivatedAt: active ? null : new Date() } });
+    await tx.teacher.update({ where: { id, tenantId }, data: { isActive: active, deactivatedAt: active ? null : new Date() } });
     // Block / allow this teacher's login
     if (existing.email) await tx.user.updateMany({ where: { tenantId, email: existing.email }, data: { isActive: active } });
     const freed = active ? { subjects: 0, classes: 0, classTeacherOf: 0, periods: 0 } : await freeTeacherWork(tx, id, tenantId);
@@ -219,7 +219,7 @@ export const deleteTeacher = async (id: string, tenantId: string, academicYearId
   const existing = await prisma.teacher.findFirst({ where: { id, tenantId, isDeleted: false, ...(academicYearId ? { academicYearId } : {}) } });
   if (!existing) throw new Error("Teacher not found");
   await prisma.$transaction(async tx => {
-    await tx.teacher.update({ where: { id }, data: { isDeleted: true, deletedAt: new Date() } });
+    await tx.teacher.update({ where: { id, tenantId }, data: { isDeleted: true, deletedAt: new Date() } });
     await freeTeacherWork(tx, id, tenantId);
     if (existing.email) await tx.user.updateMany({ where: { tenantId, email: existing.email }, data: { isActive: false } });
   });

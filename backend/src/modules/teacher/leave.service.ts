@@ -31,6 +31,7 @@ export const applyLeave = async (data: any, tenantId: string) => {
   // Check overlapping leaves
   const overlapping = await prisma.leave.findFirst({
     where: {
+      tenantId,
       teacherId: data.teacherId,
       isDeleted: false,
       status: { not: "REJECTED" },
@@ -147,7 +148,7 @@ export const updateLeaveStatus = async (
   }
 
   const updated = await prisma.leave.update({
-    where: { id },
+    where: { id, tenantId },
     data: { status, approvedBy, approvedAt: new Date() },
   });
 
@@ -167,7 +168,7 @@ export const cancelLeave = async (id: string, tenantId: string, academicYearId?:
   }
 
   await prisma.leave.update({
-    where: { id },
+    where: { id, tenantId },
     data: { isDeleted: true, deletedAt: new Date() },
   });
 };

@@ -5,6 +5,7 @@ import {
   getTenantsService,
   cloneTenantService,
   impersonateTenantService,
+  resetTenantPasswordService,
   restoreTenantService,
   getTenantActivityService,
   createTenantService,
@@ -270,6 +271,24 @@ export const impersonateTenant = async (req: any, res: Response) => {
   try {
     const { id } = req.params;
     const result = await impersonateTenantService(id);
+    res.json({ success: true, data: result });
+  } catch (error: any) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+};
+
+//////////////////////////////////////////////////////
+// 🔑 RESET TENANT PASSWORD
+//////////////////////////////////////////////////////
+
+export const resetTenantPassword = async (req: any, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { newPassword, reason } = req.body || {};
+    if (!newPassword || String(newPassword).length < 6) {
+      return res.status(400).json({ success: false, message: "Password must be at least 6 characters" });
+    }
+    const result = await resetTenantPasswordService(id, newPassword, req.user?.userId, reason);
     res.json({ success: true, data: result });
   } catch (error: any) {
     res.status(400).json({ success: false, message: error.message });

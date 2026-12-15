@@ -35,7 +35,7 @@ export const createPerformance = async (data: any, tenantId: string) => {
   if (existing) {
     // Update existing
     const updated = await prisma.teacherPerformance.update({
-      where: { id: existing.id },
+      where: { id: existing.id, tenantId },
       data: {
         parameters,
         overallRating: Math.round(overallRating * 10) / 10,

@@ -75,7 +75,7 @@ export const deleteDocument = async (id: string, tenantId: string) => {
   }
 
   await prisma.teacherDocument.update({
-    where: { id },
+    where: { id, tenantId },
     data: { isDeleted: true, deletedAt: new Date() },
   });
 };

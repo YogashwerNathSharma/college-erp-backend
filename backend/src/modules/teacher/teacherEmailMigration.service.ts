@@ -56,8 +56,8 @@ export const migrateTeacherEmails = async (tenantId: string, apply: boolean) => 
       });
       row.newEmail = newEmail;
       if (apply) {
-        const ops: any[] = [prisma.teacher.update({ where: { id: t.id }, data: { email: newEmail } })];
-        if (login) ops.push(prisma.user.update({ where: { id: login.id }, data: { email: newEmail } }));
+        const ops: any[] = [prisma.teacher.update({ where: { id: t.id, tenantId: t.tenantId }, data: { email: newEmail } })];
+        if (login) ops.push(prisma.user.update({ where: { id: login.id, tenantId: t.tenantId }, data: { email: newEmail } }));
         await prisma.$transaction(ops);
       }
       row.status = apply ? "UPDATED" : "WILL_UPDATE";

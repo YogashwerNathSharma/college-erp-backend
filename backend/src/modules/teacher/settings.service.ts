@@ -58,7 +58,7 @@ export const updateSettings = async (data: any, tenantId: string) => {
 
   // Update existing
   const updated = await prisma.teacherSettings.update({
-    where: { id: settings.id },
+    where: { id: settings.id, tenantId },
     data: {
       dateFormat: data.dateFormat ?? settings.dateFormat,
       timeFormat: data.timeFormat ?? settings.timeFormat,

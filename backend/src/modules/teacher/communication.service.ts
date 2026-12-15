@@ -61,7 +61,7 @@ export const deleteCommunication = async (id: string, tenantId: string) => {
   }
 
   await prisma.communication.update({
-    where: { id },
+    where: { id, tenantId },
     data: { isDeleted: true, deletedAt: new Date() },
   });
 };

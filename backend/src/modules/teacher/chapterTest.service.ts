@@ -59,7 +59,7 @@ export const getMyChapterTestHistoryService = async (user: TeacherUser, academic
 
   const subjectIds = Array.from(new Set(rows.map((r) => r.subjectId)));
   const subjects = subjectIds.length
-    ? await prisma.subject.findMany({ where: { id: { in: subjectIds } }, select: { id: true, name: true } })
+    ? await prisma.subject.findMany({ where: { id: { in: subjectIds }, tenantId: user.tenantId }, select: { id: true, name: true } })
     : [];
   // Explicit generic + loop (not `.map()` into `new Map()`) — avoids the
   // tuple-inference issue where `.get()` returns `unknown` on this
@@ -111,7 +111,7 @@ export const getMyClassRosterForChapterTestService = async (
   if (studentIds.length === 0) return { section, students: [] };
 
   const students = await prisma.student.findMany({
-    where: { id: { in: studentIds }, isDeleted: false },
+    where: { id: { in: studentIds }, tenantId: user.tenantId, isDeleted: false },
     select: { id: true, firstName: true, lastName: true, rollNumber: true },
     orderBy: { firstName: "asc" },
   });
@@ -233,7 +233,7 @@ export const bulkSaveChapterTestService = async (
 
       if (existingId) {
         await prisma.chapterTest.update({
-          where: { id: existingId },
+          where: { id: existingId, tenantId: user.tenantId },
           data: {
             marksObtained: marksObtained ?? undefined,
             isAbsent,

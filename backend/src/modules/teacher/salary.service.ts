@@ -159,7 +159,7 @@ export const updateSalary = async (id: string, data: any, tenantId: string, acad
   const netSalary = basicSalary + totalAllowances - totalDeductions;
 
   const updated = await prisma.teacherSalary.update({
-    where: { id },
+    where: { id, tenantId },
     data: {
       basicSalary,
       allowances,

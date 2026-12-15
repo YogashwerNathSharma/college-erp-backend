@@ -60,7 +60,7 @@ export const uploadMyPhoto = async (req: Request, res: Response) => {
     }
 
     const photoUrl = await uploadToCloudinary(req.file.buffer, "teachers");
-    await prisma.teacher.update({ where: { id: found.teacher.id }, data: { photoUrl } });
+    await prisma.teacher.update({ where: { id: found.teacher.id, tenantId: found.teacher.tenantId }, data: { photoUrl } });
 
     return res.json({ success: true, data: { photoUrl } });
   } catch (error: any) {

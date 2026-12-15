@@ -481,7 +481,7 @@ export const undoPromotion = async (
   userId: string
 ) => {
   const promotion = await prisma.promotion.findFirst({
-    where: { id: promotionId, tenantId },
+    where: { id: promotionId, tenantId, isUndone: false },
   });
 
   if (!promotion) throw new Error("Promotion record not found");
@@ -553,8 +553,19 @@ export const undoPromotion = async (
       throw new Error("Previous-year enrollment could not be restored uniquely. Undo was cancelled.");
     }
 
-    // 3. Delete promotion record
-    await tx.promotion.delete({ where: { id: promotionId } });
+    // 3. Preserve the original promotion as an immutable audit event and
+    // atomically mark it undone. A second request cannot undo it again.
+    const markedUndone = await tx.promotion.updateMany({
+      where: { id: promotionId, tenantId, isUndone: false },
+      data: {
+        isUndone: true,
+        undoneAt: new Date(),
+        undoneBy: userId,
+      },
+    });
+    if (markedUndone.count !== 1) {
+      throw new Error("This promotion has already been undone or changed. Refresh the promotion history.");
+    }
 
     // 4. Log undo to history
     await tx.studentHistory.create({

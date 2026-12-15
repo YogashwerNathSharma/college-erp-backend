@@ -124,38 +124,61 @@ export const getAssignmentById = async (tenantId: string, academicYearId: string
 
 export const updateAssignment = async (tenantId: string, academicYearId: string, id: string, data: any) => {
   ensureContext(academicYearId);
-  const assignment = await getAssignmentById(tenantId, academicYearId, id);
-  if (!assignment) return null;
-  const updateData: any = {};
-  if (data.studentName !== undefined) updateData.studentName = data.studentName;
-  if (data.classInfo !== undefined) updateData.classInfo = data.classInfo;
-  if (data.routeId) updateData.routeId = data.routeId;
-  if (data.vehicleId) updateData.vehicleId = data.vehicleId;
-  if (data.stopId !== undefined) updateData.stopId = data.stopId || null;
-  if (data.assignmentType) updateData.assignmentType = data.assignmentType;
-  if (data.monthlyFee !== undefined && data.monthlyFee !== "") updateData.monthlyFee = parseFloat(data.monthlyFee) || 0;
-  if (data.startDate) updateData.startDate = new Date(data.startDate);
-  if (data.endDate !== undefined) updateData.endDate = data.endDate ? new Date(data.endDate) : null;
-  if (data.status) updateData.status = data.status;
-  if (!(assignment as any).academicYearId) updateData.academicYearId = academicYearId;
+  return prisma.$transaction(async (tx: any) => {
+    const assignment = await tx.transportAssignment.findFirst({
+      where: { id, tenantId, isDeleted: false, academicYearId },
+      include: { route: true, stop: true, vehicle: true },
+    });
+    if (!assignment) return null;
+    const updateData: any = {};
+    if (data.studentName !== undefined) updateData.studentName = data.studentName;
+    if (data.classInfo !== undefined) updateData.classInfo = data.classInfo;
+    if (data.routeId) {
+      const route = await tx.route.findFirst({ where: { id: data.routeId, tenantId, isDeleted: false } });
+      if (!route) throw new Error("Route not found");
+      updateData.routeId = data.routeId;
+    }
+    if (data.vehicleId) {
+      const vehicle = await tx.vehicle.findFirst({ where: { id: data.vehicleId, tenantId, isDeleted: false } });
+      if (!vehicle) throw new Error("Vehicle not found");
+      updateData.vehicleId = data.vehicleId;
+    }
+    if (data.stopId !== undefined) updateData.stopId = data.stopId || null;
+    if (data.assignmentType) updateData.assignmentType = data.assignmentType;
+    if (data.monthlyFee !== undefined && data.monthlyFee !== "") updateData.monthlyFee = parseFloat(data.monthlyFee) || 0;
+    if (data.startDate) updateData.startDate = new Date(data.startDate);
+    if (data.endDate !== undefined) updateData.endDate = data.endDate ? new Date(data.endDate) : null;
+    if (data.status) updateData.status = data.status;
 
-  const updated = await prisma.transportAssignment.update({ where: { id }, data: updateData, include: { route: true, stop: true, vehicle: true } });
-  const feeSync = await syncFee(tenantId, academicYearId, updated);
-  return { ...updated, feeSync };
+    const updated = await tx.transportAssignment.update({
+      where: { id },
+      data: updateData,
+      include: { route: true, stop: true, vehicle: true },
+    });
+    const feeSync = await syncFee(tenantId, academicYearId, updated, true, tx);
+    if (!feeSync.success) throw new Error(feeSync.message || "Transport fee synchronization failed; assignment update was rolled back");
+    return { ...updated, feeSync };
+  });
 };
 
 // Transport band: aaj tak ki fee rahegi, aage ke unpaid mahino se transport hat jayega
 export const unassignStudent = async (tenantId: string, academicYearId: string, id: string) => {
   ensureContext(academicYearId);
-  const assignment = await getAssignmentById(tenantId, academicYearId, id);
-  if (!assignment) return null;
-  const result = await prisma.transportAssignment.update({
-    where: { id },
-    data: { status: "INACTIVE", endDate: new Date() },
-    include: { route: true, stop: true, vehicle: true },
+  return prisma.$transaction(async (tx: any) => {
+    const assignment = await tx.transportAssignment.findFirst({
+      where: { id, tenantId, isDeleted: false, academicYearId },
+      include: { route: true, stop: true, vehicle: true },
+    });
+    if (!assignment) return null;
+    const result = await tx.transportAssignment.update({
+      where: { id },
+      data: { status: "INACTIVE", endDate: new Date() },
+      include: { route: true, stop: true, vehicle: true },
+    });
+    const feeSync = await syncFee(tenantId, academicYearId, { ...result, status: "ACTIVE" }, false, tx);
+    if (!feeSync.success) throw new Error(feeSync.message || "Transport fee synchronization failed; unassignment was rolled back");
+    return { ...result, feeSync };
   });
-  const feeSync = await syncFee(tenantId, academicYearId, { ...result, status: "ACTIVE" });
-  return { ...result, feeSync };
 };
 
 // Purane / galat records ko dobara fee se milana

@@ -53,6 +53,12 @@ export const createAssignment = async (tenantId: string, academicYearId: string,
 
   const route = await prisma.route.findFirst({ where: { id: data.routeId, tenantId, isDeleted: false } });
   if (!route) throw new Error("Route not found");
+  const vehicleOk = await prisma.vehicle.findFirst({ where: { id: data.vehicleId, tenantId, isDeleted: false }, select: { id: true } });
+  if (!vehicleOk) throw new Error("Vehicle not found");
+  if (data.stopId) {
+    const stopOk = await prisma.routeStop.findFirst({ where: { id: data.stopId, tenantId, routeId: data.routeId, isDeleted: false }, select: { id: true } });
+    if (!stopOk) throw new Error("Stop not found on the selected route");
+  }
   const fee = data.monthlyFee === undefined || data.monthlyFee === "" ? route.monthlyFee || 0 : parseFloat(data.monthlyFee) || 0;
 
   const assignment = await prisma.transportAssignment.create({
@@ -135,7 +141,7 @@ export const updateAssignment = async (tenantId: string, academicYearId: string,
   if (data.status) updateData.status = data.status;
   if (!(assignment as any).academicYearId) updateData.academicYearId = academicYearId;
 
-  const updated = await prisma.transportAssignment.update({ where: { id }, data: updateData, include: { route: true, stop: true, vehicle: true } });
+  const updated = await prisma.transportAssignment.update({ where: { id, tenantId }, data: updateData, include: { route: true, stop: true, vehicle: true } });
   const feeSync = await syncFee(tenantId, academicYearId, updated);
   return { ...updated, feeSync };
 };
@@ -146,7 +152,7 @@ export const unassignStudent = async (tenantId: string, academicYearId: string, 
   const assignment = await getAssignmentById(tenantId, academicYearId, id);
   if (!assignment) return null;
   const result = await prisma.transportAssignment.update({
-    where: { id },
+    where: { id, tenantId },
     data: { status: "INACTIVE", endDate: new Date() },
     include: { route: true, stop: true, vehicle: true },
   });
@@ -188,7 +194,7 @@ export const markAttendance = async (tenantId: string, academicYearId: string, d
     });
     if (existing) {
       results.push(await prisma.transportAttendance.update({
-        where: { id: existing.id },
+        where: { id: existing.id, tenantId },
         data: { status: record.status as any, remarks: record.remarks || null, markedBy: data.markedBy },
       }));
     } else {

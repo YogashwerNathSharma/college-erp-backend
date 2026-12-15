@@ -178,7 +178,7 @@ class TransportService {
     if (data.permitExpiry) updateData.permitExpiry = new Date(data.permitExpiry);
 
     return prisma.vehicle.update({
-      where: { id },
+      where: { id, tenantId },
       data: updateData,
     });
   }
@@ -191,7 +191,7 @@ class TransportService {
     if (!vehicle) return null;
 
     return prisma.vehicle.update({
-      where: { id },
+      where: { id, tenantId },
       data: { isDeleted: true },
     });
   }
@@ -231,7 +231,7 @@ class TransportService {
     }
 
     return prisma.route.findFirst({
-      where: { id: route.id },
+      where: { id: route.id, tenantId },
       include: { stops: { where: { isDeleted: false }, orderBy: { sequence: "asc" } } },
     });
   }
@@ -317,12 +317,12 @@ class TransportService {
     const { stops, ...routeData } = data;
 
     const updated = await prisma.route.update({
-      where: { id },
+      where: { id, tenantId },
       data: routeData,
     });
 
     return prisma.route.findFirst({
-      where: { id },
+      where: { id, tenantId },
       include: { stops: { where: { isDeleted: false }, orderBy: { sequence: "asc" } } },
     });
   }
@@ -340,7 +340,7 @@ class TransportService {
     });
 
     return prisma.route.update({
-      where: { id },
+      where: { id, tenantId },
       data: { isDeleted: true },
     });
   }
@@ -377,7 +377,7 @@ class TransportService {
     if (!stop) return null;
 
     return prisma.routeStop.update({
-      where: { id: stopId },
+      where: { id: stopId, tenantId },
       data: {
         name: data.name,
         pickupTime: data.pickupTime,
@@ -397,7 +397,7 @@ class TransportService {
     if (!stop) return null;
 
     return prisma.routeStop.update({
-      where: { id: stopId },
+      where: { id: stopId, tenantId },
       data: { isDeleted: true },
     });
   }
@@ -416,6 +416,17 @@ class TransportService {
   async createAssignment(tenantId: string, data: any) {
   // @ts-ignore - dynamic import for circular dependency avoidance
   const { addTransportFeeToStudent } = await import("../fees/feeIntegration.service");
+
+  const routeOk = await prisma.route.findFirst({ where: { id: data.routeId, tenantId, isDeleted: false }, select: { id: true } });
+  if (!routeOk) throw new Error("Route not found");
+  const vehicleOk = await prisma.vehicle.findFirst({ where: { id: data.vehicleId, tenantId, isDeleted: false }, select: { id: true } });
+  if (!vehicleOk) throw new Error("Vehicle not found");
+  if (data.stopId) {
+    const stopOk = await prisma.routeStop.findFirst({ where: { id: data.stopId, tenantId, routeId: data.routeId, isDeleted: false }, select: { id: true } });
+    if (!stopOk) throw new Error("Stop not found on the selected route");
+  }
+  const studentOk = await prisma.student.findFirst({ where: { id: data.studentId, tenantId, isDeleted: false }, select: { id: true } });
+  if (!studentOk) throw new Error("Student not found");
 
   const createData: any = {
     studentId: data.studentId,
@@ -529,7 +540,7 @@ class TransportService {
     if (data.endDate) updateData.endDate = new Date(data.endDate);
 
     return prisma.transportAssignment.update({
-      where: { id },
+      where: { id, tenantId },
       data: updateData,
       include: { route: true, stop: true, vehicle: true },
     });
@@ -543,7 +554,7 @@ class TransportService {
     if (!assignment) return null;
 
     const result = await prisma.transportAssignment.update({
-      where: { id },
+      where: { id, tenantId },
       data: { status: "INACTIVE", endDate: new Date(), isDeleted: true },
     });
 
@@ -590,7 +601,7 @@ class TransportService {
 
       if (existing) {
         const updated = await prisma.transportAttendance.update({
-          where: { id: existing.id },
+          where: { id: existing.id, tenantId },
           data: {
             status: record.status as any,
             remarks: record.remarks || null,

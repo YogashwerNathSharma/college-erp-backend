@@ -320,7 +320,7 @@ class TrackingService {
     const endTime = new Date();
 
     const updatedTrip = await db.tripLog.update({
-      where: { id: tripId },
+      where: { id: tripId, tenantId },
       data: {
         endLat,
         endLng,
@@ -516,7 +516,7 @@ class TrackingService {
     }
 
     return db.transportAlert.update({
-      where: { id: alertId },
+      where: { id: alertId, tenantId },
       data: {
         status: "RESOLVED",
         resolvedBy,

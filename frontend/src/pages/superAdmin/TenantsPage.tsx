@@ -28,6 +28,7 @@ import {
   ExternalLink,
   Clock,
   Package,
+  Key,
 } from "lucide-react";
 import {
   DataTable,
@@ -861,6 +862,32 @@ export default function TenantsPage() {
   const [cloneTarget, setCloneTarget] = useState<Tenant | null>(null);
   const [showCloneDialog, setShowCloneDialog] = useState(false);
 
+  // Reset password
+  const [resetTarget, setResetTarget] = useState<Tenant | null>(null);
+  const [resetPw, setResetPw] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+
+  const handleResetPassword = async () => {
+    if (!resetTarget) return;
+    if (resetPw.length < 6) { toast.error("Password must be at least 6 characters"); return; }
+    setResetBusy(true);
+    try {
+      const token = localStorage.getItem("token");
+      const res = await axios.post(
+        getFullUrl(`/api/super-admin/tenants/${resetTarget.id}/reset-password`),
+        { newPassword: resetPw },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      toast.success(`Password reset for ${res.data?.data?.email || resetTarget.name}`);
+      setResetTarget(null);
+      setResetPw("");
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to reset password");
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
   // Activity log
   const [activityTenantId, setActivityTenantId] = useState<string | null>(null);
   const [showActivityLog, setShowActivityLog] = useState(false);
@@ -1079,7 +1106,6 @@ export default function TenantsPage() {
         <div className="min-w-0">
           <p className="text-sm text-slate-700 dark:text-slate-300 truncate">{row.email || "—"}</p>
           <p className="text-xs text-slate-400">{row.phone || ""}</p>
-          <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">🔑 Username: {row.email} | Pwd: 123456</p>
         </div>
       ),
     },
@@ -1159,6 +1185,13 @@ export default function TenantsPage() {
             title="Edit"
           >
             <ExternalLink className="w-4 h-4" />
+          </button>
+          <button
+            onClick={(e) => { e.stopPropagation(); setResetTarget(row); setResetPw(""); }}
+            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
+            title="Reset Tenant Password"
+          >
+            <Key className="w-4 h-4" />
           </button>
           <button
             onClick={(e) => { e.stopPropagation(); handleToggleStatus(row); }}
@@ -1353,6 +1386,38 @@ export default function TenantsPage() {
         tenant={cloneTarget}
         onSuccess={fetchTenants}
       />
+
+      {/* Reset Tenant Password Modal */}
+      {resetTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setResetTarget(null)} />
+          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 p-6 space-y-4">
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Reset Tenant Password</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {resetTarget.name} ke admin ({resetTarget.email || "admin"}) ka password reset hoga.
+            </p>
+            <input
+              type="text"
+              value={resetPw}
+              onChange={(e) => setResetPw(e.target.value)}
+              placeholder="New password (min 6 characters)"
+              className="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+            />
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setResetTarget(null)} className="px-4 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300">
+                Cancel
+              </button>
+              <button
+                onClick={handleResetPassword}
+                disabled={resetBusy}
+                className="px-5 py-2 text-sm font-medium bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white rounded-xl flex items-center gap-2"
+              >
+                <Key className="w-4 h-4" /> {resetBusy ? "Resetting..." : "Reset Password"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Activity Log Modal */}
       <ActivityLogModal

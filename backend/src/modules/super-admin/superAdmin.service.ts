@@ -168,7 +168,7 @@ export const createTenantService = async (data: any) => {
     });
 
     // 2️⃣ Auto-generate Admin User for this tenant
-    const adminEmail = data.email || `admin.${tenant.id}@erp.com`;
+    const adminEmail = String(data.email || `admin.${tenant.id}@erp.com`).toLowerCase().trim();
     const defaultPassword = "123456";
     const hashedPassword = await bcrypt.hash(defaultPassword, 10);
 

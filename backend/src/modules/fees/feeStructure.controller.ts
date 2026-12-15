@@ -9,7 +9,9 @@ const getAll = async (req: any, res: any) => {
     }
 
     // Use middleware-resolved academicYearId as primary, fall back to query param
-    const academicYearId = (req as any).academicYearId || req.query.academicYearId as string | undefined;
+    // The year the page explicitly asks for wins; the globally selected year is only the fallback.
+    // (tenantId is always part of the query, so another school's year id can never match.)
+    const academicYearId = (req.query.academicYearId as string | undefined) || (req as any).academicYearId;
 
     const filters = {
       academicYearId,

@@ -151,8 +151,8 @@ export const createAdmission = async (body: any, user: any) => {
 
     // Only create fee if we have a valid fee structure
     if (resolvedFeeStructureId) {
-      const feeStructure = await tx.feeStructure.findUnique({
-        where: { id: resolvedFeeStructureId },
+      const feeStructure = await tx.feeStructure.findFirst({
+        where: { id: resolvedFeeStructureId, tenantId, academicYearId },
       });
 
       if (feeStructure) {

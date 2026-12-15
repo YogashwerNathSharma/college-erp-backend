@@ -2277,6 +2277,11 @@ model StudentFee {
   installmentNo  Int
   dueDate        DateTime
   status         FeeStatus    @default(PENDING)
+  // Previous-year balance carried into the next year's first installment.
+  carriedForward         Boolean   @default(false)
+  carriedForwardAmount   Float     @default(0)
+  carriedForwardAt       DateTime?
+  carriedForwardToFeeId  String?   @db.ObjectId
   enrollment     Enrollment   @relation(fields: [enrollmentId], references: [id])
   feeStructure   FeeStructure @relation(fields: [feeStructureId], references: [id])
   tenant         Tenant       @relation(fields: [tenantId], references: [id])

@@ -1005,6 +1005,9 @@ export const collectPayment = async (data: {
 
   if (!studentFee) throw new Error("Student fee record not found");
   if (studentFee.status === "PAID") throw new Error("This fee is already fully paid");
+  if ((studentFee as any).carriedForward) {
+    throw new Error("This balance was carried forward to the new academic year. Collect it from the new year's first installment (Previous Balance).");
+  }
 
   // Validate: amount + discount should not exceed balance
   const totalSettlement = amount + discountAmount;

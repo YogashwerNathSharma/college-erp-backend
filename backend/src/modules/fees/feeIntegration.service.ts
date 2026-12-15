@@ -499,8 +499,8 @@ export const syncTransportFee = async (params: {
 
     if (Math.abs(delta) >= 0.001 || Math.abs(concDelta) >= 0.001) {
       const balanceAmount = r2(Math.max(0, fee.balanceAmount + netDelta));
-      await prisma.studentFee.update({
-        where: { id: fee.id },
+      await prisma.studentFee.updateMany({
+        where: { id: fee.id, tenantId },
         data: {
           totalAmount: r2(fee.totalAmount + delta),
           discountAmount: r2(Math.max(0, (fee.discountAmount || 0) + concDelta)),

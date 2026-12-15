@@ -5,6 +5,7 @@ import "./index.css";
 import "./responsive.css";
 import "./dark-mode-fixes.css";
 import "./student-themes.css";
+import "./portal-dark-themes.css";
 
 //////////////////////////////////////////////////////
 // LOAD THEME EARLY (before React renders — no flash)

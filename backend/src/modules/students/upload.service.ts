@@ -69,8 +69,8 @@ export const uploadStudentPhoto = async (
   }
 
   // Update student record
-  await prisma.student.update({
-    where: { id: studentId },
+  await prisma.student.updateMany({
+    where: { id: studentId, tenantId },
     data: { photoUrl },
   });
   console.log("[Photo Upload] ✅ Student photo updated in DB for:", studentId);

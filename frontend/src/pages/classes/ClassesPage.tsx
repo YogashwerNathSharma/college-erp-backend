@@ -143,9 +143,12 @@ const ClassesPage: React.FC = () => {
     }
   }, []);
 
-  const fetchClasses = useCallback(async () => {
+  const fetchClasses = useCallback(async (yearId: string = "all") => {
     try {
-      const res = await axios.get(`${API_BASE}/api/class`, getAuthHeaders());
+      // Ask the server for the year chosen in the filter (or every year), so a class
+      // created in another session is never hidden by the globally selected year.
+      const params = yearId === "all" ? { allYears: "true" } : { academicYearId: yearId };
+      const res = await axios.get(`${API_BASE}/api/class`, { ...getAuthHeaders(), params });
       if (res.data.success) {
         const classList: Class[] = Array.isArray(res.data.data)
           ? res.data.data
@@ -175,8 +178,8 @@ const ClassesPage: React.FC = () => {
   const loadData = useCallback(async () => {
     setLoading(true);
     const years = await fetchAcademicYears();
-    await fetchClasses();
     const active = years.find((y: AcademicYear) => y.isActive);
+    await fetchClasses(active ? active.id : "all");
     if (active) {
       setFilterYearId(active.id);
     }
@@ -186,6 +189,16 @@ const ClassesPage: React.FC = () => {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Reload the list whenever the year filter is changed by the user
+  const yearFilterReady = React.useRef(false);
+  useEffect(() => {
+    if (!yearFilterReady.current) {
+      yearFilterReady.current = true;
+      return;
+    }
+    fetchClasses(filterYearId);
+  }, [filterYearId, fetchClasses]);
 
   useEffect(() => {
     if (!formAcademicYearId) {

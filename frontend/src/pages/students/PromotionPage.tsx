@@ -70,7 +70,7 @@ const PromotionPage = () => {
       try {
         const [yearRes, classRes] = await Promise.all([
           axios.get(getFullUrl("/api/academic")),
-          axios.get(getFullUrl("/api/class")),
+          axios.get(getFullUrl("/api/class?allYears=true")),
         ]);
         setAcademicYears(yearRes.data.data || []);
         setClasses(classRes.data.data || []);
@@ -89,8 +89,8 @@ const PromotionPage = () => {
       return;
     }
     axios
-      .get(`/api/section?classId=${fromClassId}`)
-      .then((res) => setFromSections(res.data.data || []))
+      .get(`/api/section?classId=${fromClassId}&allYears=true`)
+      .then((res) => setFromSections((res.data.data || []).filter((x: any) => x.isActive !== false)))
       .catch(() => setFromSections([]));
   }, [fromClassId]);
 
@@ -101,10 +101,27 @@ const PromotionPage = () => {
       return;
     }
     axios
-      .get(`/api/section?classId=${toClassId}`)
-      .then((res) => setToSections(res.data.data || []))
+      .get(`/api/section?classId=${toClassId}&allYears=true`)
+      .then((res) => setToSections((res.data.data || []).filter((x: any) => x.isActive !== false)))
       .catch(() => setToSections([]));
   }, [toClassId]);
+
+  // Promotion always goes from last year to a LATER year: find the year that follows `yearId`
+  const startOf = (id: string) => new Date((academicYears.find((y) => y.id === id) as any)?.startDate || 0).getTime();
+  const laterYears = (yearId: string) =>
+    yearId ? academicYears.filter((y) => startOf(y.id) > startOf(yearId)).sort((a, b) => startOf(a.id) - startOf(b.id)) : academicYears;
+  const handleFromYearChange = (yearId: string) => {
+    setFromYearId(yearId);
+    setFromClassId("");
+    setFromSectionId("");
+    setEligibleStudents([]);
+    setSelectedStudents([]);
+    // Connect to the next year automatically (the user can still pick another later year)
+    const next = laterYears(yearId)[0];
+    setToYearId(next ? next.id : "");
+    setToClassId("");
+    setToSectionId("");
+  };
 
   // Fetch eligible students
   const fetchEligible = async () => {
@@ -234,6 +251,25 @@ const PromotionPage = () => {
     setTimeout(() => setToast(null), 4000);
   };
 
+  // Take a student back: reverses the promotion (old enrollment becomes active again)
+  const [undoingId, setUndoingId] = useState("");
+  const handleUndo = async (promotionId: string, name: string) => {
+    if (!promotionId) return;
+    if (!window.confirm(`Take "${name}" back to the previous class?\nThe promotion will be reversed.`)) return;
+    setUndoingId(promotionId);
+    try {
+      await axios.post(getFullUrl(`/api/students/promote/undo/${promotionId}`), {});
+      showToast(`${name} moved back to the previous class`, "success");
+      await fetchPromotedHistory();
+      setEligibleStudents([]);
+      setSelectedStudents([]);
+    } catch (err: any) {
+      showToast(err.response?.data?.message || "Could not undo this promotion", "error");
+    } finally {
+      setUndoingId("");
+    }
+  };
+
   // Fetch promoted students history
   const fetchPromotedHistory = async () => {
     setHistoryLoading(true);
@@ -294,7 +330,7 @@ const PromotionPage = () => {
           <div className="space-y-3">
             <select
               value={fromYearId}
-              onChange={(e) => setFromYearId(e.target.value)}
+              onChange={(e) => handleFromYearChange(e.target.value)}
               className="w-full px-3 py-2 border dark:border-[var(--border)] dark:bg-[var(--surface-overlay)] dark:text-gray-100 rounded-lg focus:ring-2 focus:ring-orange-300"
             >
               <option value="">Select Academic Year</option>
@@ -308,7 +344,7 @@ const PromotionPage = () => {
               className="w-full px-3 py-2 border dark:border-[var(--border)] dark:bg-[var(--surface-overlay)] dark:text-gray-100 rounded-lg focus:ring-2 focus:ring-orange-300"
             >
               <option value="">Select Class</option>
-              {classes.map((c) => (
+              {classes.filter((c: any) => !fromYearId || c.academicYearId === fromYearId).map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
@@ -338,11 +374,15 @@ const PromotionPage = () => {
           <div className="space-y-3">
             <select
               value={toYearId}
-              onChange={(e) => setToYearId(e.target.value)}
+              onChange={(e) => { setToYearId(e.target.value); setToClassId(""); setToSectionId(""); }}
               className="w-full px-3 py-2 border dark:border-[var(--border)] dark:bg-[var(--surface-overlay)] dark:text-gray-100 rounded-lg focus:ring-2 focus:ring-green-300"
             >
-              <option value="">Select Academic Year</option>
-              {academicYears.map((y) => (
+              <option value="">
+                {fromYearId && laterYears(fromYearId).length === 0
+                  ? "No later year - create the next Academic Year first"
+                  : "Select Academic Year"}
+              </option>
+              {laterYears(fromYearId).map((y) => (
                 <option key={y.id} value={y.id}>{y.name}</option>
               ))}
             </select>
@@ -352,7 +392,7 @@ const PromotionPage = () => {
               className="w-full px-3 py-2 border dark:border-[var(--border)] dark:bg-[var(--surface-overlay)] dark:text-gray-100 rounded-lg focus:ring-2 focus:ring-green-300"
             >
               <option value="">Select Class</option>
-              {classes.map((c) => (
+              {classes.filter((c: any) => !toYearId || c.academicYearId === toYearId).map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
@@ -519,6 +559,7 @@ const PromotionPage = () => {
                         <th className="p-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">To Section</th>
                         <th className="p-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Type</th>
                         <th className="p-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Date</th>
+                        <th className="p-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y dark:divide-[var(--border)]">
@@ -540,6 +581,16 @@ const PromotionPage = () => {
                           </td>
                           <td className="p-3 text-gray-500 dark:text-gray-400 text-xs">
                             {new Date(s.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                          </td>
+                          <td className="p-3">
+                            <button
+                              type="button"
+                              disabled={!s.promotionId || undoingId === s.promotionId}
+                              onClick={() => handleUndo(s.promotionId, s.studentName)}
+                              className="px-3 py-1 text-xs font-semibold rounded-lg border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              {undoingId === s.promotionId ? "Moving back..." : "↩ Take back"}
+                            </button>
                           </td>
                         </tr>
                       ))}

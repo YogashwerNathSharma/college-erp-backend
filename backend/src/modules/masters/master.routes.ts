@@ -5,6 +5,7 @@
 import { Router } from 'express';
 import { authMiddleware } from '../../middleware/auth.middleware';
 import { resolveTenant } from '../../middleware/tenant.middleware';
+import { resolveAcademicYear } from '../../middleware/academicYear.middleware';
 import {
   getCategories,
   listEntries,
@@ -28,6 +29,7 @@ const router = Router();
 // ─────────────────────────────────────────────────────────────────
 router.use(authMiddleware);
 router.use(resolveTenant);
+router.use(resolveAcademicYear);
 
 // ─────────────────────────────────────────────────────────────────
 // Categories (no modelName param)

@@ -1,5 +1,6 @@
 
 
+
 import prisma from "../../utils/prisma";
 
 
@@ -651,6 +652,64 @@ export const assignFeesToSelectedStudents = async (
   // 7. Build all StudentFee records in memory
 
 
+  // 6b. PREVIOUS BALANCE: unpaid dues of EARLIER academic years of the same student
+  //     are added (once) to the FIRST installment of the new year as "Previous Balance".
+  const prevBalanceByEnrollment: Record<string, number> = {};
+  const prevFeesByEnrollment: Record<string, { id: string; balance: number }[]> = {};
+  const prevStructureByEnrollment: Record<string, string> = {};
+  const newFeeIdByEnrollment: Record<string, string> = {};
+  let previousBalanceHeadId: string | null = null;
+  {
+    const oldFees = await prisma.studentFee.findMany({
+      where: {
+        tenantId,
+        isDeleted: false,
+        carriedForward: { not: true },
+        balanceAmount: { gt: 0.001 },
+        enrollment: { studentId: { in: studentIds }, tenantId, isDeleted: false },
+      },
+      select: {
+        id: true,
+        balanceAmount: true,
+        enrollment: {
+          select: { studentId: true, academicYearId: true, academicYear: { select: { startDate: true } } },
+        },
+      },
+    });
+    const usedOldFeeIds = new Set<string>();
+    for (const en of eligibleEnrollments) {
+      const targetStart = new Date(en.academicYear.startDate).getTime();
+      for (const f of oldFees) {
+        if (usedOldFeeIds.has(f.id)) continue;
+        if (f.enrollment.studentId !== en.studentId) continue;
+        if (f.enrollment.academicYearId === en.academicYearId) continue;
+        if (new Date(f.enrollment.academicYear.startDate).getTime() >= targetStart) continue; // only EARLIER years
+        usedOldFeeIds.add(f.id);
+        prevBalanceByEnrollment[en.id] = (prevBalanceByEnrollment[en.id] || 0) + f.balanceAmount;
+        (prevFeesByEnrollment[en.id] = prevFeesByEnrollment[en.id] || []).push({ id: f.id, balance: f.balanceAmount });
+      }
+    }
+    if (Object.keys(prevBalanceByEnrollment).length > 0) {
+      const head =
+        (await prisma.feeHead.findFirst({
+          where: { tenantId, name: { equals: "Previous Balance", mode: "insensitive" }, isDeleted: false },
+        })) ||
+        (await prisma.feeHead.create({
+          data: {
+            tenantId,
+            name: "Previous Balance",
+            code: "PREV",
+            type: "ONE_TIME",
+            category: "Previous Balance",
+            sourceModule: "FeeCarryForward",
+            isTaxable: false,
+            isRefundable: false,
+          },
+        }));
+      previousBalanceHeadId = head.id;
+    }
+  }
+
   const allStudentFees: any[] = [];
 
 
@@ -768,6 +827,12 @@ export const assignFeesToSelectedStudents = async (
 
 
         if (i === 1) installmentAmount += oneTimeTotal;
+
+        // Previous-year balance goes ONLY into installment #1 of the first matching structure
+        if (i === 1 && prevBalanceByEnrollment[enrollment.id] && !prevStructureByEnrollment[enrollment.id]) {
+          prevStructureByEnrollment[enrollment.id] = structure.id;
+          installmentAmount += prevBalanceByEnrollment[enrollment.id];
+        }
 
 
         if (transportFee > 0) installmentAmount += transportFee;
@@ -1073,6 +1138,25 @@ export const assignFeesToSelectedStudents = async (
     }
 
 
+    // Previous Balance item (carried forward from earlier years) - only installment #1 of the chosen structure
+    const prevAmt = prevBalanceByEnrollment[fee.enrollmentId] || 0;
+    if (
+      prevAmt > 0 &&
+      previousBalanceHeadId &&
+      fee.installmentNo === 1 &&
+      prevStructureByEnrollment[fee.enrollmentId] === fee.feeStructureId &&
+      !newFeeIdByEnrollment[fee.enrollmentId]
+    ) {
+      newFeeIdByEnrollment[fee.enrollmentId] = fee.id;
+      allFeeItems.push({
+        studentFeeId: fee.id,
+        feeHeadId: previousBalanceHeadId,
+        name: "Previous Balance",
+        amount: prevAmt,
+        frequency: "ONE_TIME",
+      });
+    }
+
     // Transport fee item
 
 
@@ -1154,6 +1238,28 @@ export const assignFeesToSelectedStudents = async (
   }
 
 
+  // 12. Close the old-year fee records that were carried forward (so dues are never counted twice)
+  let carriedForwardTotal = 0;
+  for (const [enrId, oldFees] of Object.entries(prevFeesByEnrollment)) {
+    const newFeeId = newFeeIdByEnrollment[enrId];
+    if (!newFeeId) continue; // only close old records if the new installment really holds the amount
+    await Promise.all(
+      oldFees.map((old) =>
+        prisma.studentFee.updateMany({
+          where: { id: old.id, tenantId, carriedForward: { not: true } },
+          data: {
+            carriedForward: true,
+            carriedForwardAmount: old.balance,
+            carriedForwardAt: new Date(),
+            carriedForwardToFeeId: newFeeId,
+            balanceAmount: 0,
+          },
+        })
+      )
+    );
+    carriedForwardTotal += oldFees.reduce((sum, o) => sum + o.balance, 0);
+  }
+
   const successCount = eligibleEnrollments.length;
 
 
@@ -1179,6 +1285,7 @@ export const assignFeesToSelectedStudents = async (
 
 
       totalFeeItemsCreated: allFeeItems.length,
+      carriedForwardTotal,
 
 
     },
@@ -1286,6 +1393,24 @@ export const unassignFeesForStudents = async (
   const affectedEnrollments = new Set(feesToDelete.map((f) => f.enrollmentId));
 
 
+  // 1b. If one of these fees carried a previous-year balance, give it back to the old-year record
+  const carriedOld = await prisma.studentFee.findMany({
+    where: { tenantId, carriedForward: true, carriedForwardToFeeId: { in: feeIds } },
+    select: { id: true, carriedForwardAmount: true },
+  });
+  for (const old of carriedOld) {
+    await prisma.studentFee.updateMany({
+      where: { id: old.id, tenantId },
+      data: {
+        balanceAmount: old.carriedForwardAmount,
+        carriedForward: false,
+        carriedForwardAmount: 0,
+        carriedForwardAt: null,
+        carriedForwardToFeeId: null,
+      },
+    });
+  }
+
   // 2. Delete StudentFeeItems first (child records)
 
 
@@ -1304,7 +1429,7 @@ export const unassignFeesForStudents = async (
   const deletedFees = await prisma.studentFee.deleteMany({
 
 
-    where: { id: { in: feeIds } },
+    where: { id: { in: feeIds }, tenantId },
 
 
   });

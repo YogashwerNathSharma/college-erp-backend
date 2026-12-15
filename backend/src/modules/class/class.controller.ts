@@ -48,10 +48,14 @@ export const createClass = async (req: Request, res: Response) => {
 export const getClasses = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId;
-    // ✅ Primary: middleware-injected academicYearId, fallback: query param
+    // Year the user is currently working in (header) - used for teacher scope
     const academicYearId = (req as any).academicYearId || (req.query.academicYearId as string | undefined);
+    // The Classes page can ask for one specific year, or every year (tenantId always applies below)
+    const listYearId = req.query.allYears === "true"
+      ? undefined
+      : ((req.query.academicYearId as string | undefined) || academicYearId);
 
-    let classes = await getClassesService(tenantId, academicYearId);
+    let classes = await getClassesService(tenantId, listYearId);
 
     // Teacher: only the class(es) where this teacher is the CLASS TEACHER (current year)
     const scope = await getTeacherStudentScope((req as any).user, academicYearId);

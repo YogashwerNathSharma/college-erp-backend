@@ -679,19 +679,20 @@ export const getDashboardStats = async (req: Request, res: Response) => {
 
 async function processNotification(queueId: string, config: any) {
   try {
-    await prisma.notificationQueue.update({
-      where: { id: queueId },
+    const tenantScope = config?.tenantId;
+    await prisma.notificationQueue.updateMany({
+      where: { id: queueId, ...(tenantScope ? { tenantId: tenantScope } : {}) },
       data: { status: "PROCESSING", lastAttemptAt: new Date(), attempts: { increment: 1 } },
     });
 
-    const notification = await prisma.notificationQueue.findUnique({ where: { id: queueId } });
+    const notification = await prisma.notificationQueue.findFirst({ where: { id: queueId, ...(tenantScope ? { tenantId: tenantScope } : {}) } });
     if (!notification) return;
 
     const result = await sendViaProvider(config, notification.to, notification.subject || "", notification.body);
 
     if (result.success) {
-      await prisma.notificationQueue.update({
-        where: { id: queueId },
+      await prisma.notificationQueue.updateMany({
+        where: { id: queueId, ...(tenantScope ? { tenantId: tenantScope } : {}) },
         data: { status: "SENT", sentAt: new Date(), externalId: result.messageId },
       });
 
@@ -715,8 +716,8 @@ async function processNotification(queueId: string, config: any) {
       const attempts = notification.attempts + 1;
       const maxAttempts = notification.maxAttempts;
 
-      await prisma.notificationQueue.update({
-        where: { id: queueId },
+      await prisma.notificationQueue.updateMany({
+        where: { id: queueId, tenantId: notification.tenantId },
         data: {
           status: attempts >= maxAttempts ? "FAILED" : "QUEUED",
           error: result.error,

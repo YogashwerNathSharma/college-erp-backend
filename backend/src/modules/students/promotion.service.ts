@@ -60,6 +60,65 @@ export const promoteStudent = async (
   rollNumber?: string,
   promotionType: string = "promotion"
 ) => {
+  // Promotion is always "last year -> a LATER year" of the same school.
+  const years = await prisma.academicYear.findMany({
+    where: { id: { in: [fromYearId, toYearId] }, tenantId, isDeleted: false },
+    select: { id: true, startDate: true },
+  });
+  const fromYear = years.find((y) => y.id === fromYearId);
+  const toYear = years.find((y) => y.id === toYearId);
+  if (!fromYear || !toYear) {
+    throw new Error("Academic year not found for this school");
+  }
+  if (new Date(toYear.startDate).getTime() <= new Date(fromYear.startDate).getTime()) {
+    throw new Error("Target academic year must be later than the From academic year");
+  }
+
+  // The student must really be in the FROM class/section of the FROM year
+  const fromClass = await prisma.class.findFirst({
+    where: { id: fromClassId, tenantId, academicYearId: fromYearId },
+    select: { id: true },
+  });
+  if (!fromClass) {
+    throw new Error("Selected From class does not belong to the From academic year");
+  }
+  const fromEnrollment = await prisma.enrollment.findFirst({
+    where: {
+      studentId, classId: fromClassId, sectionId: fromSectionId, academicYearId: fromYearId,
+      tenantId, status: "active", isDeleted: false,
+    },
+    select: { id: true },
+  });
+  if (!fromEnrollment) {
+    throw new Error("Student has no active enrollment in the From class/section/year");
+  }
+
+  // ...and must not already be enrolled in the target year (no duplicate enrollment)
+  const alreadyInTarget = await prisma.enrollment.findFirst({
+    where: { studentId, academicYearId: toYearId, tenantId, status: "active", isDeleted: false },
+    select: { id: true },
+  });
+  if (alreadyInTarget) {
+    throw new Error("Student is already enrolled in the target academic year");
+  }
+
+  // The target class/section must belong to THIS school and to the TARGET year,
+  // otherwise the student lands in a class of another year and never shows up there.
+  const targetClass = await prisma.class.findFirst({
+    where: { id: toClassId, tenantId, academicYearId: toYearId, NOT: { isDeleted: true } },
+    select: { id: true },
+  });
+  if (!targetClass) {
+    throw new Error("Selected class does not belong to the target academic year");
+  }
+  const targetSection = await prisma.section.findFirst({
+    where: { id: toSectionId, tenantId, classId: toClassId },
+    select: { id: true },
+  });
+  if (!targetSection) {
+    throw new Error("Selected section does not belong to the target class");
+  }
+
   return prisma.$transaction(async (tx) => {
     // 1. Mark old enrollment as "promoted"
     await tx.enrollment.updateMany({
@@ -226,6 +285,23 @@ export const undoPromotion = async (
   });
 
   if (!promotion) throw new Error("Promotion record not found");
+
+  // Do not undo while the new year already has fees for this student - they would be left orphaned.
+  const newEnrollments = await prisma.enrollment.findMany({
+    where: {
+      studentId: promotion.studentId, classId: promotion.toClassId, sectionId: promotion.toSectionId,
+      academicYearId: promotion.toAcademicYearId, tenantId, status: "active", isDeleted: false,
+    },
+    select: { id: true },
+  });
+  if (newEnrollments.length > 0) {
+    const feeCount = await prisma.studentFee.count({
+      where: { tenantId, isDeleted: false, enrollmentId: { in: newEnrollments.map((e) => e.id) } },
+    });
+    if (feeCount > 0) {
+      throw new Error("This student already has fees in the new year. Unassign the new year's fees first (Fees > Assign Structure), then undo the promotion.");
+    }
+  }
 
   return prisma.$transaction(async (tx) => {
     // 1. Soft-delete new enrollment

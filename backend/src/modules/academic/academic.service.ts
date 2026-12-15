@@ -53,6 +53,15 @@ export const getDeletedAcademicYears = async (tenantId: string) => {
 // ─── Set Active Year (only one can be active at a time) ──────────────
 
 export const setActiveYear = async (id: string, tenantId: string) => {
+  // The year must belong to THIS tenant (and not be deleted) before anything changes
+  const target = await prisma.academicYear.findFirst({
+    where: { id, tenantId, isDeleted: false },
+    select: { id: true },
+  });
+  if (!target) {
+    throw new Error("Academic year not found");
+  }
+
   // Deactivate all first
   await prisma.academicYear.updateMany({
     where: { tenantId },
@@ -60,10 +69,11 @@ export const setActiveYear = async (id: string, tenantId: string) => {
   });
 
   // Activate selected
-  const year = await prisma.academicYear.update({
-    where: { id },
+  await prisma.academicYear.updateMany({
+    where: { id, tenantId },
     data: { isActive: true, isCurrent: true },
   });
+  const year = await prisma.academicYear.findFirst({ where: { id, tenantId } });
 
   // Invalidate the middleware's current-year cache for this tenant
   invalidateAcademicYearCache(tenantId);

@@ -191,6 +191,18 @@ export default function LoginPage() {
         @media (max-width: 1100px) {
           .right-content { display: none !important; }
           .login-card { margin: 0 auto !important; }
+          .page-bg {
+            height: auto !important;
+            min-height: 100vh;
+            min-height: 100dvh;
+            overflow-x: hidden !important;
+            overflow-y: auto !important;
+            align-items: flex-start !important;
+            padding-top: 58px !important;
+            padding-bottom: 24px;
+            background-attachment: scroll;
+          }
+          .login-card { max-height: none !important; }
         }
         @media (max-width: 480px) {
           .login-card { width: 90% !important; margin: 0 auto !important; padding: 28px 20px 20px !important; }

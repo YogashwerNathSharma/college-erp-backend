@@ -683,6 +683,7 @@ export const getPromotionReportHandler = async (req: any, res: Response) => {
     const yearMap = new Map(years.map((y: any) => [y.id, y.name]));
 
     const report = promotions.map((p: any) => ({
+      promotionId: p.id,
       studentName: p.student?.fullName || `${p.student?.firstName} ${p.student?.lastName}`,
       admissionNo: p.student?.admissionNo,
       fromClass: classMap.get(p.fromClassId) || "-",

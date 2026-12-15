@@ -189,7 +189,7 @@ export default function FeeDashboardPage() {
 
   const kpis: { label: string; value: any; sub: string; t: Tone; link: string; to: string }[] = [
     { label: "Total collection", value: v(inr(paid)), sub: total ? `${Math.round(paidPct)}% of ${inr(total)}` : "Nothing receivable yet", t: "green", link: "Receipts", to: "/fees/receipts" },
-    { label: "Pending fees", value: v(inr(outstanding)), sub: outstanding ? "Still to collect" : "All fees collected", t: outstanding ? "amber" : "teal", link: "Collect", to: "/fees/collection" },
+    { label: "Pending fees", value: v(inr(outstanding)), sub: outstanding ? "Still to collect" : (total > 0 ? "All fees collected" : "No fees assigned yet"), t: outstanding ? "amber" : "teal", link: "Collect", to: "/fees/collection" },
     { label: "Overdue", value: v(inr(overdue)), sub: overdue ? "Past due date — send reminder" : "Nothing overdue", t: overdue ? "red" : "teal", link: "Remind", to: "/fees/reminders" },
     { label: "Today's collection", value: v(inr(todayCollection)), sub: "Received today", t: "blue", link: "Today", to: `/fees/receipts?date=${localISO()}&view=day` },
     { label: "Discounts given", value: v(inr(sm.totalDiscount)), sub: "Concessions this session", t: "purple", link: "Discounts", to: "/fees/discounts" },
@@ -199,6 +199,9 @@ export default function FeeDashboardPage() {
   const todo: { text: string; to: string }[] = [];
   if (overdue > 0) todo.push({ text: `Send reminders — ${inr(overdue)} overdue`, to: "/fees/reminders" });
   if (outstanding > 0) todo.push({ text: `Collect pending fees — ${inr(outstanding)}`, to: "/fees/collection" });
+  // Nothing receivable at all means fees were never assigned for this year - not "all collected"
+  const noFeesAssigned = !!data && total <= 0;
+  if (noFeesAssigned) todo.push({ text: "No fees assigned for this academic year — assign fees", to: "/fees/assign" });
 
   const bar = (
     <div className="flex items-center gap-2 flex-none">

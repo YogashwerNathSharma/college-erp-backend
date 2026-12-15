@@ -136,8 +136,12 @@ export const resolveAcademicYear = async (
     next();
   } catch (error) {
     console.error("AcademicYear Middleware Error:", error);
-    // Don't block the request on middleware failure — let it proceed without year context
-    next();
+    // Fail CLOSED: never continue without a validated academic year, otherwise
+    // downstream queries could mix data from every year.
+    return res.status(500).json({
+      success: false,
+      message: "Could not verify the academic year. Please try again.",
+    });
   }
 };
 

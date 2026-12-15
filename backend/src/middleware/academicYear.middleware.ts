@@ -172,11 +172,13 @@ export const requireAcademicYear = (
  *
  *   const where = { ...tenantFilter(req), ...academicYearFilter(req), ...otherFilters };
  *
- * Returns an empty filter only for callers that intentionally use this helper
- * without a resolved year. Year-dependent HTTP routes must use requireAcademicYear.
+ * This helper is intentionally fail-closed: a caller that needs an academic-year
+ * filter must not silently turn a missing year into an unscoped query.
  */
-export const academicYearFilter = (req: Request): { academicYearId?: string } => {
-  const yearId = (req as any).academicYearId;
-  if (!yearId) return {};
+export const academicYearFilter = (req: Request): { academicYearId: string } => {
+  const yearId = (req as any).academicYearId as string | undefined;
+  if (!yearId) {
+    throw new Error("Academic year context is required for this query");
+  }
   return { academicYearId: yearId };
 };

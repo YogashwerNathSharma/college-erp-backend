@@ -1,4 +1,5 @@
 import prisma from "../../utils/prisma";
+import { claimAllocationGuard, releaseAllocationGuard } from "../shared/allocationGuard.service";
 
 const enrollmentStudentIds = async (tenantId: string, academicYearId: string) => {
   const enrollments = await prisma.enrollment.findMany({
@@ -53,6 +54,7 @@ export const createAssignment = async (tenantId: string, academicYearId: string,
       where: { tenantId, studentId: data.studentId, isDeleted: false, status: "ACTIVE", academicYearId },
     });
     if (existing) throw new Error("This student already has transport — edit that record");
+    await claimAllocationGuard(tx, tenantId, data.studentId, academicYearId, "TRANSPORT");
 
     const route = await tx.route.findFirst({ where: { id: data.routeId, tenantId, isDeleted: false } });
     if (!route) throw new Error("Route not found");
@@ -166,11 +168,24 @@ export const updateAssignment = async (tenantId: string, academicYearId: string,
     if (data.endDate !== undefined) updateData.endDate = data.endDate ? new Date(data.endDate) : null;
     if (data.status) updateData.status = data.status;
 
+    const nextStatus = updateData.status || assignment.status;
+    if (assignment.status !== "ACTIVE" && nextStatus === "ACTIVE") {
+      const duplicate = await tx.transportAssignment.findFirst({
+        where: { tenantId, studentId: assignment.studentId, academicYearId, isDeleted: false, status: "ACTIVE", id: { not: id } },
+        select: { id: true },
+      });
+      if (duplicate) throw new Error("Student already has an active transport assignment in this academic year");
+      await claimAllocationGuard(tx, tenantId, assignment.studentId, academicYearId, "TRANSPORT");
+    }
+
     const updated = await tx.transportAssignment.update({
       where: { id },
       data: updateData,
       include: { route: true, stop: true, vehicle: true },
     });
+    if (assignment.status === "ACTIVE" && nextStatus !== "ACTIVE") {
+      await releaseAllocationGuard(tx, tenantId, assignment.studentId, academicYearId, "TRANSPORT");
+    }
     const feeSync = await syncFee(tenantId, academicYearId, updated, true, tx);
     if (!feeSync.success) throw new Error(feeSync.message || "Transport fee synchronization failed; assignment update was rolled back");
     return { ...updated, feeSync };
@@ -193,6 +208,7 @@ export const unassignStudent = async (tenantId: string, academicYearId: string, 
     });
     const feeSync = await syncFee(tenantId, academicYearId, { ...result, status: "ACTIVE" }, false, tx);
     if (!feeSync.success) throw new Error(feeSync.message || "Transport fee synchronization failed; unassignment was rolled back");
+    await releaseAllocationGuard(tx, tenantId, assignment.studentId, academicYearId, "TRANSPORT");
     return { ...result, feeSync };
   });
 };

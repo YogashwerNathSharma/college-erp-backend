@@ -75,6 +75,7 @@ import { teacherExamGuard, teacherStudentGuard } from "./exam-teacher-scope.midd
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
 import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
+import prisma from "../../utils/prisma";
 import { allowRoles } from "../../middleware/role.middleware";
 import { requirePermission, requireAnyPermission } from "../../middleware/permission.middleware";
 
@@ -98,6 +99,56 @@ const canViewExams = requireAnyPermission("exams.view", "marks.view");
 // Apply auth + tenant + academic year + staff-only ONCE for every route below
 // (per-route authMiddleware was running a second time on each request).
 router.use(authMiddleware, resolveTenant, resolveAcademicYear, staffOnly);
+
+// Year guard: ID-based endpoints must target an exam of the selected academic year
+// (same tenant is not enough). Skipped when no year is resolved.
+const enforceExamYearScope = async (req: any, res: any, next: any) => {
+  try {
+    const tenantId = req.tenantId;
+    const yearId = req.academicYearId;
+    if (!tenantId || !yearId) return next();
+    const p = req.params || {};
+    // :id is an exam id everywhere except the skill-master routes
+    const idIsExam = !String(req.baseUrl + req.path).includes("/report-card-skills/");
+    let examId = p.examId || (idIsExam ? p.id : undefined);
+    if (!examId && p.scheduleId) {
+      const s = await prisma.examSchedule.findFirst({ where: { id: p.scheduleId, tenantId, isDeleted: false }, select: { examId: true } });
+      if (!s) return res.status(404).json({ success: false, message: "Exam schedule not found" });
+      examId = s.examId;
+    }
+    if (!examId && p.paperId) {
+      const q = await prisma.questionPaper.findFirst({ where: { id: p.paperId, tenantId, isDeleted: false }, select: { examId: true } });
+      if (!q) return res.status(404).json({ success: false, message: "Question paper not found" });
+      examId = q.examId;
+    }
+    if (!examId && p.assignmentId) {
+      const a = await prisma.invigilatorAssignment.findFirst({ where: { id: p.assignmentId, tenantId, isDeleted: false }, select: { examSchedule: { select: { examId: true } } } });
+      if (!a) return res.status(404).json({ success: false, message: "Invigilator assignment not found" });
+      examId = a.examSchedule.examId;
+    }
+    if (!examId && p.templateId) {
+      const tpl = await prisma.reportCardTemplate.findFirst({ where: { id: p.templateId, tenantId }, select: { examId: true } });
+      if (!tpl) return res.status(404).json({ success: false, message: "Report card template not found" });
+      examId = tpl.examId;
+    }
+    if (!examId) return next();
+    const exam = await prisma.exam.findFirst({ where: { id: examId, tenantId, isDeleted: false }, select: { academicYearId: true } });
+    if (!exam) return res.status(404).json({ success: false, message: "Exam not found" });
+    if (exam.academicYearId !== yearId) {
+      return res.status(403).json({ success: false, message: "This exam does not belong to the selected academic year." });
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+};
+
+router.param("examId", (req, res, next) => enforceExamYearScope(req, res, next));
+router.param("id", (req, res, next) => enforceExamYearScope(req, res, next));
+router.param("scheduleId", (req, res, next) => enforceExamYearScope(req, res, next));
+router.param("paperId", (req, res, next) => enforceExamYearScope(req, res, next));
+router.param("assignmentId", (req, res, next) => enforceExamYearScope(req, res, next));
+router.param("templateId", (req, res, next) => enforceExamYearScope(req, res, next));
 
 // ═══════════════════════════════════════════════════════
 // STATIC ROUTES FIRST (before :id routes)

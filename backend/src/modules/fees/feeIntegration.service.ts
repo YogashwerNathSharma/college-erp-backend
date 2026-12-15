@@ -198,15 +198,17 @@ export const addHostelFeeToStudent = async (
   studentId: string,
   tenantId: string,
   monthlyFee: number,
-  hostelName?: string
+  hostelName: string | undefined,
+  academicYearId: string
 ) => {
+  if (!academicYearId) return { success: false, message: "Academic year is required" };
   if (monthlyFee <= 0) return { success: true, message: "No hostel fee to add" };
 
   const enrollment = await prisma.enrollment.findFirst({
-    where: { studentId, tenantId, isDeleted: false, status: "active" },
+    where: { studentId, tenantId, academicYearId, isDeleted: false },
   });
 
-  if (!enrollment) return { success: false, message: "No active enrollment found" };
+  if (!enrollment) return { success: false, message: "No enrollment found in selected academic year" };
 
   const hostelHead = await findOrCreateFeeHead(tenantId, "Hostel Fee", {
     code: "HST",
@@ -267,13 +269,15 @@ export const addHostelFeeToStudent = async (
 
 export const removeHostelFeeFromStudent = async (
   studentId: string,
-  tenantId: string
+  tenantId: string,
+  academicYearId: string
 ) => {
+  if (!academicYearId) return { success: false, message: "Academic year is required" };
   const enrollment = await prisma.enrollment.findFirst({
-    where: { studentId, tenantId, isDeleted: false, status: "active" },
+    where: { studentId, tenantId, academicYearId, isDeleted: false },
   });
 
-  if (!enrollment) return { success: false, message: "No active enrollment found" };
+  if (!enrollment) return { success: false, message: "No enrollment found in selected academic year" };
 
   const hostelHead = await prisma.feeHead.findFirst({
     where: { tenantId, name: { contains: "hostel", mode: "insensitive" }, isDeleted: false },

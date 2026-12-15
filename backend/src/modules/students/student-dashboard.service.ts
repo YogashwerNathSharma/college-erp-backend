@@ -94,6 +94,7 @@ export const getDashboardStats = async (
     baseWhere.enrollments = {
       some: {
         tenantId,
+        tenantId,
         academicYearId,
         status: "active",
         isDeleted: false,
@@ -174,6 +175,7 @@ export const getBirthdayToday = async (
   if (academicYearId) {
     studentWhere.enrollments = {
       some: {
+        tenantId,
         tenantId,
         academicYearId,
         status: "active",
@@ -341,7 +343,7 @@ export const getSectionStrength = async (
         where: {
           status: "active",
           isDeleted: false,
-          ...(academicYearId && { academicYearId }),
+          ...(academicYearId && { tenantId, academicYearId }),
         },
         select: { id: true },
       },
@@ -374,7 +376,7 @@ export const getMonthlyAdmissionTrend = async (
       tenantId,
       isDeleted: false,
       admissionDate: { gte: twelveMonthsAgo },
-      ...(academicYearId && { enrollments: { some: { academicYearId, isDeleted: false } } }),
+      ...(academicYearId && { enrollments: { some: { tenantId, academicYearId, isDeleted: false } } }),
     },
     select: { admissionDate: true },
   });
@@ -499,6 +501,7 @@ export const getGenderRatio = async (
   if (academicYearId) {
     where.enrollments = {
       some: {
+        tenantId,
         academicYearId,
         isDeleted: false,
       },
@@ -534,6 +537,7 @@ export const getCategoryDistribution = async (
   if (academicYearId) {
     where.enrollments = {
       some: {
+        tenantId,
         academicYearId,
         isDeleted: false,
       },
@@ -701,6 +705,7 @@ const getRecentAdmissions = async (
   if (academicYearId) {
     studentWhere.enrollments = {
       some: {
+        tenantId,
         academicYearId,
         status: "active",
         isDeleted: false,
@@ -717,7 +722,7 @@ const getRecentAdmissions = async (
         where: {
           status: "active",
           isDeleted: false,
-          ...(academicYearId ? { academicYearId } : {}),
+          ...(academicYearId ? { tenantId, academicYearId } : {}),
         },
         include: {
           class: { select: { name: true } },

@@ -1218,6 +1218,9 @@ export const generateResultService = async (
   const enrollWhere: any = { classId: exam.classId, academicYearId: exam.academicYearId, tenantId, status: "active", isDeleted: false };
   if (exam.sectionId) enrollWhere.sectionId = exam.sectionId;
   const enrollments = await prisma.enrollment.findMany({ where: enrollWhere, select: { studentId: true, sectionId: true } });
+  if (enrollments.length === 0) {
+    throw new Error("No active students are enrolled in this exam's academic year and class. Existing results were not changed.");
+  }
   const sectionByStudentForRank = new Map<any, any>(enrollments.map((e: any) => [e.studentId, e.sectionId]));
   const allowedStudentIds = new Set<any>(enrollments.map((e) => e.studentId));
 

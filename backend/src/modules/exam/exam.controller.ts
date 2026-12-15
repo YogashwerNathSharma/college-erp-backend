@@ -98,9 +98,11 @@ export const getExams = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
     const classId = req.query.classId;
-    // ✅ Primary: middleware-injected academicYearId, fallback: query param
-    const academicYearId = req.academicYearId || req.query.academicYearId;
-    const result = await getExamsService(tenantId, classId as string, academicYearId as string);
+    const academicYearId = req.academicYearId;
+    if (!academicYearId) {
+      return res.status(409).json({ success: false, code: "ACADEMIC_YEAR_REQUIRED", message: "Select an academic year to view exams." });
+    }
+    const result = await getExamsService(tenantId, classId as string | undefined, academicYearId);
     return res.json({ success: true, data: result });
   } catch (error: any) {
     console.error("GET EXAMS ERROR:", error);
@@ -339,8 +341,10 @@ export const getConsolidatedReport = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
     const { studentId } = req.params;
-    // ✅ Primary: middleware-injected academicYearId, fallback: query param
-    const academicYearId = req.academicYearId || req.query.academicYearId;
+    const academicYearId = req.academicYearId;
+    if (!academicYearId) {
+      return res.status(409).json({ success: false, code: "ACADEMIC_YEAR_REQUIRED", message: "Select an academic year to view the exam dashboard." });
+    }
     const classId = req.query.classId;
 
     if (!studentId || !academicYearId || !classId) {
@@ -663,7 +667,7 @@ export const getExamDashboard = async (req: any, res: Response) => {
     // ✅ Primary: middleware-injected academicYearId, fallback: query param
     const academicYearId = req.academicYearId || req.query.academicYearId;
     const classId = req.query.classId;
-    const cacheKey = `exam-dash:${tenantId}:${academicYearId || "all"}:${classId || "all"}`;
+    const cacheKey = `exam-dash:${tenantId}:${academicYearId}:${classId || "all"}`;
     const run = () => getExamDashboardService(tenantId, academicYearId as string, classId as string);
     // ?fresh=1 (Refresh button) skips the 20s cache
     const result = req.query.fresh ? await run() : await cached(cacheKey, 20000, run);

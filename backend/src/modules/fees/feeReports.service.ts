@@ -1058,9 +1058,52 @@ export const getAdvanceBalanceReport = async (tenantId: string, academicYearId: 
 
 export const getRefundReport = async (tenantId: string, academicYearId: string) => {
   if (!tenantId || !academicYearId) throw new Error("Tenant and validated academic year are required");
-  const academicYear = await prisma.academicYear.findFirst({ where: { id: academicYearId, tenantId, isDeleted: false }, select: { id: true } });
+  const academicYear = await prisma.academicYear.findFirst({
+    where: { id: academicYearId, tenantId, isDeleted: false },
+    select: { id: true, name: true },
+  });
   if (!academicYear) throw new Error("Selected academic year does not belong to this institution");
-  return { records: [], summary: { totalRefunds: 0, totalAmount: 0 }, message: "Refund module coming soon" };
+
+  const refunds = await prisma.feeRefund.findMany({
+    where: { tenantId, academicYearId },
+    orderBy: { refundDate: "desc" },
+    include: {
+      payment: { select: { id: true, receiptNo: true, paymentDate: true, method: true } },
+      studentFee: {
+        include: {
+          enrollment: {
+            include: {
+              student: { select: { firstName: true, lastName: true, admissionNo: true } },
+              class: { select: { name: true } },
+              section: { select: { name: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const totalAmount = refunds.reduce((sum: number, refund: any) => sum + Number(refund.amount || 0), 0);
+  return {
+    academicYear: academicYear.name,
+    records: refunds.map((refund: any) => ({
+      id: refund.id,
+      refundDate: refund.refundDate,
+      amount: refund.amount,
+      method: refund.method,
+      reason: refund.reason,
+      reference: refund.reference,
+      paymentId: refund.paymentId,
+      originalReceiptNo: refund.payment?.receiptNo || null,
+      originalPaymentDate: refund.payment?.paymentDate || null,
+      studentName: [refund.studentFee?.enrollment?.student?.firstName, refund.studentFee?.enrollment?.student?.lastName].filter(Boolean).join(" "),
+      admissionNo: refund.studentFee?.enrollment?.student?.admissionNo || "",
+      className: refund.studentFee?.enrollment?.class?.name || "",
+      section: refund.studentFee?.enrollment?.section?.name || "",
+      processedBy: refund.processedBy,
+    })),
+    summary: { totalRefunds: refunds.length, totalAmount },
+  };
 };
 
 // ═══════════════════════════════════════════════════════════════════════════

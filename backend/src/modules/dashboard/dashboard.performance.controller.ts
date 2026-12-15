@@ -107,7 +107,7 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
       const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
       const sevenDaysAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-      const genderEnrollmentFilter = { enrollments: { some: { academicYearId, status: "active", isDeleted: false } } };
+      const genderEnrollmentFilter = { enrollments: { some: { tenantId, academicYearId, status: "active", isDeleted: false } } };
       const attendanceYearFilter = { academicYearId };
       const classYearFilter = { academicYearId };
 
@@ -139,7 +139,7 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
       const [classStrength, recentPaymentsRaw, defaultersRaw, upcomingEvents, allStudents] = await Promise.all([
         prisma.enrollment.groupBy({ by: ["classId"], where: enrollmentWhere, _count: { id: true } }),
         prisma.payment.findMany({
-          where: { tenantId, isDeleted: false, studentFee: { enrollment: { academicYearId, isDeleted: false } } },
+          where: { tenantId, isDeleted: false, studentFee: { tenantId, enrollment: { tenantId, academicYearId, isDeleted: false } } },
           orderBy: { paymentDate: "desc" }, take: 5,
           select: { amount: true, paymentDate: true, receiptNo: true, method: true, studentFee: { select: { enrollment: { select: { student: { select: { firstName: true, lastName: true } }, class: { select: { name: true } }, section: { select: { name: true } } } } } } },
         }),
@@ -150,8 +150,8 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
         }),
         prisma.event.findMany({ where: { tenantId, startDate: { gte: new Date() } }, orderBy: { startDate: "asc" }, take: 10, select: { title: true, startDate: true, type: true, venue: true } }),
         prisma.student.findMany({
-          where: { tenantId, isDeleted: false, enrollments: { some: { academicYearId, status: "active", isDeleted: false } } },
-          select: { firstName: true, lastName: true, dob: true, enrollments: { where: { isDeleted: false, status: "active", academicYearId }, orderBy: { createdAt: "desc" }, take: 1, select: { class: { select: { name: true } }, section: { select: { name: true } } } } },
+          where: { tenantId, isDeleted: false, enrollments: { some: { tenantId, academicYearId, status: "active", isDeleted: false } } },
+          select: { firstName: true, lastName: true, dob: true, enrollments: { where: { tenantId, isDeleted: false, status: "active", academicYearId }, orderBy: { createdAt: "desc" }, take: 1, select: { class: { select: { name: true } }, section: { select: { name: true } } } } },
         }),
       ]);
 

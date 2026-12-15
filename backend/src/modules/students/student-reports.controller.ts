@@ -673,9 +673,9 @@ export const getPromotionReportHandler = async (req: any, res: Response) => {
     const yearIds = [...new Set(promotions.map((p: any) => p.toAcademicYearId))];
 
     const [classes, sections, years] = await Promise.all([
-      prisma.class.findMany({ where: { id: { in: classIds } }, select: { id: true, name: true } }),
-      prisma.section.findMany({ where: { id: { in: sectionIds } }, select: { id: true, name: true } }),
-      prisma.academicYear.findMany({ where: { id: { in: yearIds } }, select: { id: true, name: true } }),
+      prisma.class.findMany({ where: { id: { in: classIds }, tenantId }, select: { id: true, name: true } }),
+      prisma.section.findMany({ where: { id: { in: sectionIds }, tenantId }, select: { id: true, name: true } }),
+      prisma.academicYear.findMany({ where: { id: { in: yearIds }, tenantId }, select: { id: true, name: true } }),
     ]);
 
     const classMap = new Map(classes.map((c: any) => [c.id, c.name]));
@@ -684,14 +684,17 @@ export const getPromotionReportHandler = async (req: any, res: Response) => {
 
     const report = promotions.map((p: any) => ({
       promotionId: p.id,
-      studentName: p.student?.fullName || `${p.student?.firstName} ${p.student?.lastName}`,
-      admissionNo: p.student?.admissionNo,
+      studentName: p.student?.fullName || [p.student?.firstName, p.student?.lastName].filter(Boolean).join(" ") || "Deleted student",
+      admissionNo: p.student?.admissionNo || "-",
       fromClass: classMap.get(p.fromClassId) || "-",
       fromSection: sectionMap.get(p.fromSectionId) || "-",
       toClass: classMap.get(p.toClassId) || "-",
       toSection: sectionMap.get(p.toSectionId) || "-",
       academicYear: yearMap.get(p.toAcademicYearId) || "-",
       promotionType: p.type || "promotion",
+      status: p.isUndone ? "UNDONE" : "ACTIVE",
+      undoneAt: p.undoneAt || null,
+      undoneBy: p.undoneBy || null,
       date: p.promotedAt || p.createdAt,
     }));
 

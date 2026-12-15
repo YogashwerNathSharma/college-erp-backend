@@ -985,66 +985,113 @@ export const getClassLedger = async (
 // 17. CASH BOOK (Only CASH payments)
 // ═══════════════════════════════════════════════════════════════════════════
 
+// ═══════════════════════════════════════════════════════════════════════════
+// 17. CASH BOOK (Cash inflows and cash refund outflows)
+// ═══════════════════════════════════════════════════════════════════════════
+
+const buildCashBankBook = async (
+  tenantId: string,
+  options: { fromDate?: string; toDate?: string; academicYearId?: string },
+  methods: string[],
+) => {
+  if (!tenantId || !options.academicYearId) {
+    throw new Error("Tenant and validated academic year are required");
+  }
+  const dateFilter = buildDateFilter(options.fromDate, options.toDate);
+  const yearScope = paymentAcademicYearScope(tenantId, options.academicYearId);
+  const [payments, refunds] = await Promise.all([
+    prisma.payment.findMany({
+      where: {
+        tenantId, isDeleted: false, method: { in: methods as any },
+        ...(dateFilter ? { paymentDate: dateFilter } : {}),
+        ...yearScope,
+      },
+      include: {
+        studentFee: { include: { enrollment: { include: {
+          student: { select: { firstName: true, lastName: true, admissionNo: true } },
+          class: { select: { name: true } },
+        } } } },
+      },
+      orderBy: { paymentDate: "asc" },
+    }),
+    prisma.feeRefund.findMany({
+      where: {
+        tenantId, academicYearId: options.academicYearId, method: { in: methods as any },
+        ...(dateFilter ? { refundDate: dateFilter } : {}),
+      },
+      include: {
+        studentFee: { include: { enrollment: { include: {
+          student: { select: { firstName: true, lastName: true, admissionNo: true } },
+          class: { select: { name: true } },
+        } } } },
+      },
+      orderBy: { refundDate: "asc" },
+    }),
+  ]);
+
+  const nameOf = (student: any) => {
+    const first = student?.firstName ?? "";
+    const last = student?.lastName ?? "";
+    return first.toLowerCase() === last.toLowerCase() ? first : `${first} ${last}`.trim();
+  };
+  const inflows = payments.map((payment: any) => ({
+    date: payment.paymentDate,
+    receiptNo: payment.receiptNo,
+    reference: payment.reference || "",
+    studentName: nameOf(payment.studentFee.enrollment.student),
+    admissionNo: payment.studentFee.enrollment.student.admissionNo,
+    class: payment.studentFee.enrollment.class.name,
+    amount: Math.round(payment.amount * 100) / 100,
+    method: payment.method,
+    transactionType: "INFLOW",
+    debit: 0,
+    credit: Math.round(payment.amount * 100) / 100,
+  }));
+  const outflows = refunds.map((refund: any) => ({
+    date: refund.refundDate,
+    receiptNo: `REFUND-${refund.id}`,
+    reference: refund.reference || refund.reason || "",
+    studentName: nameOf(refund.studentFee.enrollment.student),
+    admissionNo: refund.studentFee.enrollment.student.admissionNo,
+    class: refund.studentFee.enrollment.class.name,
+    amount: Math.round(refund.amount * 100) / 100,
+    method: refund.method,
+    transactionType: "OUTFLOW",
+    debit: Math.round(refund.amount * 100) / 100,
+    credit: 0,
+  }));
+  const records = [...inflows, ...outflows]
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    .map((record, index) => ({ sNo: index + 1, ...record }));
+  const totalInflow = inflows.reduce((sum, row) => sum + row.amount, 0);
+  const totalOutflow = outflows.reduce((sum, row) => sum + row.amount, 0);
+  return {
+    records,
+    summary: {
+      totalReceipts: inflows.length,
+      totalRefunds: outflows.length,
+      totalInflow: Math.round(totalInflow * 100) / 100,
+      totalOutflow: Math.round(totalOutflow * 100) / 100,
+      netAmount: Math.round((totalInflow - totalOutflow) * 100) / 100,
+      // Backward-compatible alias for existing screens; now represents net cash/bank movement.
+      totalAmount: Math.round((totalInflow - totalOutflow) * 100) / 100,
+    },
+  };
+};
+
 export const getCashBook = async (
   tenantId: string,
   options: { fromDate?: string; toDate?: string; academicYearId?: string }
-) => {
-  return await getCollectionRegister(tenantId, { ...options, method: "CASH" });
-};
+) => buildCashBankBook(tenantId, options, ["CASH"]);
 
 // ═══════════════════════════════════════════════════════════════════════════
-// 18. BANK BOOK (Online, UPI, Bank Transfer, Cheque, DD)
+// 18. BANK BOOK (Bank inflows and bank refund outflows)
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const getBankBook = async (
   tenantId: string,
   options: { fromDate?: string; toDate?: string; academicYearId?: string }
-) => {
-  const dateFilter = buildDateFilter(options.fromDate, options.toDate);
-
-  const payments = await prisma.payment.findMany({
-    where: {
-      tenantId,
-      isDeleted: false,
-      method: { in: ["ONLINE", "UPI", "BANK_TRANSFER", "CHEQUE", "DD"] },
-      ...(dateFilter ? { paymentDate: dateFilter } : {}),
-      ...paymentAcademicYearScope(tenantId, options.academicYearId),
-    },
-    include: {
-      studentFee: {
-        include: {
-          enrollment: {
-            include: {
-              student: { select: { firstName: true, lastName: true, admissionNo: true } },
-              class: { select: { name: true } },
-            },
-          },
-        },
-      },
-    },
-    orderBy: { paymentDate: "asc" },
-  });
-
-  const records = payments.map((p, idx) => ({
-    sNo: idx + 1,
-    date: p.paymentDate,
-    receiptNo: p.receiptNo,
-    studentName: (() => { const fn = p.studentFee.enrollment.student.firstName ?? ""; const ln = p.studentFee.enrollment.student.lastName ?? ""; return fn.toLowerCase() === ln.toLowerCase() ? fn : `${fn} ${ln}`.trim(); })(),
-    admissionNo: p.studentFee.enrollment.student.admissionNo,
-    class: p.studentFee.enrollment.class.name,
-    amount: Math.round(p.amount),
-    method: p.method,
-    reference: p.reference || "",
-  }));
-
-  return {
-    records,
-    summary: {
-      totalReceipts: records.length,
-      totalAmount: records.reduce((s, r) => s + r.amount, 0),
-    },
-  };
-};
+) => buildCashBankBook(tenantId, options, ["ONLINE", "UPI", "BANK_TRANSFER", "CHEQUE", "DD", "CARD", "WALLET"]);
 
 // ═══════════════════════════════════════════════════════════════════════════
 // 19. ADVANCE BALANCE REPORT

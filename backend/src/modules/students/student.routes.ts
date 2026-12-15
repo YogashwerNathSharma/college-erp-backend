@@ -8,7 +8,7 @@ import { generateAdmissionNumber } from "./admission-number.service";
 
 import { validate } from "../../middleware/validate.middleware";
 
-import { createStudentSchema, updateStudentSchema } from "./student.validator";
+import { createStudentSchema, updateStudentSchema, promoteStudentSchema, bulkPromoteSchema } from "./student.validator";
 
 import { authMiddleware } from "../../middleware/auth.middleware";
 
@@ -794,9 +794,9 @@ router.patch("/age-config/:configId/toggle", requirePermission("students.edit"),
 
 router.get("/promotion/eligible", getEligibleStudentsHandler);
 
-router.post("/promote", requirePermission("students.create"), promoteStudentHandler);
+router.post("/promote", requirePermission("students.create"), validate(promoteStudentSchema), promoteStudentHandler);
 
-router.post("/promote/bulk", requirePermission("students.create"), bulkPromoteHandler);
+router.post("/promote/bulk", requirePermission("students.create"), validate(bulkPromoteSchema), bulkPromoteHandler);
 
 router.post("/promote/undo/:promotionId", requirePermission("students.create"), undoPromotionHandler);
 

@@ -118,8 +118,20 @@ export const generatePayroll = async (data: any, tenantId: string, academicYearI
   const existing = await prisma.payroll.findFirst({ where: { staffId, month: Number(month), year: Number(year), tenantId } });
   if (existing) throw new Error("Payroll already generated for this month");
   const payrollData = calculatePayroll(staff, Number(month), Number(year));
+  // Persist only fields defined by the Payroll Prisma model.
+  const allowances = payrollData.hra + payrollData.da + payrollData.ta + payrollData.otherAllowances;
   return prisma.payroll.create({
-    data: { ...payrollData, staffId, month: Number(month), year: Number(year), tenantId, status: "GENERATED" },
+    data: {
+      staffId,
+      month: Number(month),
+      year: Number(year),
+      tenantId,
+      basicSalary: payrollData.basicSalary,
+      allowances,
+      deductions: payrollData.totalDeductions,
+      netSalary: payrollData.netSalary,
+      status: "GENERATED",
+    },
   });
 };
 

@@ -665,7 +665,7 @@ export const getExamDashboard = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
     // ✅ Primary: middleware-injected academicYearId, fallback: query param
-    const academicYearId = req.academicYearId || req.query.academicYearId;
+    const academicYearId = req.academicYearId;
     const classId = req.query.classId;
     const cacheKey = `exam-dash:${tenantId}:${academicYearId}:${classId || "all"}`;
     const run = () => getExamDashboardService(tenantId, academicYearId as string, classId as string);

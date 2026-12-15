@@ -59,6 +59,8 @@ const PromotionPage = () => {
   const [promoting, setPromoting] = useState(false);
   const [promotionType, setPromotionType] = useState("promotion");
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+  const [promotionErrors, setPromotionErrors] = useState<string[]>([]);
+  const [promotionSummary, setPromotionSummary] = useState<{ requested: number; attempted: number; skipped: number } | null>(null);
   
   // Promoted students history
   const [promotedHistory, setPromotedHistory] = useState<any[]>([]);
@@ -163,7 +165,7 @@ const PromotionPage = () => {
     );
   };
 
-  // PROMOTE
+  // PROMOTE SELECTED STUDENTS
   const handlePromote = async () => {
     if (!toClassId || !toSectionId || !toYearId) {
       showToast("Select all TO fields (Year, Class, Section)", "error");
@@ -174,6 +176,8 @@ const PromotionPage = () => {
       return;
     }
 
+    setPromotionErrors([]);
+    setPromotionSummary(null);
     setPromoting(true);
     try {
       const res = await axios.post(getFullUrl("/api/students/promote/bulk"), {
@@ -188,12 +192,17 @@ const PromotionPage = () => {
       });
 
       const data = res.data.data;
+      setPromotionErrors(Array.isArray(data.errors) ? data.errors : []);
+      setPromotionSummary({
+        requested: Number(data.requested ?? (data.promoted || 0) + (data.failed || 0)),
+        attempted: Number(data.attempted ?? (data.promoted || 0) + (data.failed || 0)),
+        skipped: Number(data.skipped || 0),
+      });
       showToast(
-        `✅ Promoted: ${data.promoted}, Failed: ${data.failed}`,
+        `Promoted: ${data.promoted}, Failed: ${data.failed}`,
         data.failed > 0 ? "error" : "success"
       );
 
-      // Refresh eligible list
       fetchEligible();
       fetchPromotedHistory();
     } catch (err: any) {
@@ -218,6 +227,8 @@ const PromotionPage = () => {
       return;
     }
 
+    setPromotionErrors([]);
+    setPromotionSummary(null);
     setPromoting(true);
     try {
       const res = await axios.post(getFullUrl("/api/students/promote/bulk"), {
@@ -227,13 +238,19 @@ const PromotionPage = () => {
         toClassId,
         toSectionId,
         toYearId,
-        // No studentIds = promote ALL
+        // Omitted studentIds explicitly means Promote All.
         promotionType,
       });
 
       const data = res.data.data;
+      setPromotionErrors(Array.isArray(data.errors) ? data.errors : []);
+      setPromotionSummary({
+        requested: Number(data.requested ?? (data.promoted || 0) + (data.failed || 0)),
+        attempted: Number(data.attempted ?? (data.promoted || 0) + (data.failed || 0)),
+        skipped: Number(data.skipped || 0),
+      });
       showToast(
-        `✅ Promoted: ${data.promoted}, Failed: ${data.failed}`,
+        `Promoted: ${data.promoted}, Failed: ${data.failed}`,
         data.failed > 0 ? "error" : "success"
       );
       setEligibleStudents([]);
@@ -303,6 +320,25 @@ const PromotionPage = () => {
           }`}
         >
           {toast.message}
+        </div>
+      )}
+
+      {promotionSummary && (
+        <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100">
+          <div className="font-semibold">Bulk promotion result</div>
+          <div className="mt-1">
+            Requested: {promotionSummary.requested} · Attempted: {promotionSummary.attempted} · Skipped: {promotionSummary.skipped}
+          </div>
+          {promotionErrors.length > 0 && (
+            <div className="mt-3">
+              <div className="mb-1 font-semibold">Failed / skipped student details</div>
+              <ul className="max-h-56 list-disc space-y-1 overflow-y-auto pl-5">
+                {promotionErrors.map((error, index) => (
+                  <li key={`${index}-${error}`}>{error}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 

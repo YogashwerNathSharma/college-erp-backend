@@ -103,13 +103,17 @@ export const resolveAcademicYear = async (
     // ─── 3. Auto-resolve: find tenant's current active year ───
     // Redis is shared by all backend instances. If it is unavailable, use
     // the database directly instead of trusting a process-local stale value.
-    const redis = await getRedisClient();
+    const redis = await getRedisClient().catch(() => null);
     const cacheKey = currentYearCacheKey(tenantId);
     if (redis) {
-      const cachedId = await redis.get(cacheKey);
-      if (cachedId) {
-        (req as any).academicYearId = cachedId;
-        return next();
+      try {
+        const cachedId = await redis.get(cacheKey);
+        if (cachedId) {
+          (req as any).academicYearId = cachedId;
+          return next();
+        }
+      } catch (cacheError) {
+        console.warn("[AcademicYear] Redis read failed; falling back to DB:", cacheError);
       }
     }
 
@@ -132,7 +136,9 @@ export const resolveAcademicYear = async (
 
     if (currentYear) {
       if (redis) {
-        await redis.setEx(cacheKey, CURRENT_YEAR_CACHE_TTL_SECONDS, currentYear.id);
+        await redis.setEx(cacheKey, CURRENT_YEAR_CACHE_TTL_SECONDS, currentYear.id).catch((cacheError) => {
+          console.warn("[AcademicYear] Redis write failed:", cacheError);
+        });
       }
       (req as any).academicYearId = currentYear.id;
     }

@@ -93,6 +93,8 @@ export const getDashboardStats = async (
   if (academicYearId) {
     baseWhere.enrollments = {
       some: {
+        tenantId,
+        tenantId,
         academicYearId,
         status: "active",
         isDeleted: false,
@@ -198,7 +200,7 @@ export const getBirthdayToday = async (
 
   // Only fetch full details for birthday students (usually 0-5 students)
   const birthdayStudents = await prisma.student.findMany({
-    where: { id: { in: birthdayIds } },
+    where: { tenantId, id: { in: birthdayIds }, isDeleted: false },
     select: {
       id: true, firstName: true, lastName: true, admissionNo: true,
       dob: true, photoUrl: true, fatherPhone: true,
@@ -206,7 +208,7 @@ export const getBirthdayToday = async (
         where: {
           status: "active",
           isDeleted: false,
-          ...(academicYearId ? { academicYearId } : {}),
+          ...(academicYearId ? { tenantId, academicYearId } : {}),
         },
         select: {
           class: { select: { name: true } },
@@ -623,7 +625,7 @@ const getFeeDefaulterCount = async (
         tenantId,
         isDeleted: false,
         balanceAmount: { gt: 0 },
-        ...(academicYearId && { enrollment: { academicYearId } }),
+        ...(academicYearId && { enrollment: { tenantId, academicYearId, isDeleted: false } }),
       },
       select: { enrollmentId: true },
       distinct: ["enrollmentId"],
@@ -648,7 +650,7 @@ const getFeeDefaulters = async (
         tenantId,
         isDeleted: false,
         balanceAmount: { gt: 0 },
-        ...(academicYearId && { enrollment: { academicYearId } }),
+        ...(academicYearId && { enrollment: { tenantId, academicYearId, isDeleted: false } }),
       },
       include: {
         enrollment: {

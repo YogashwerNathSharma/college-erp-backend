@@ -74,7 +74,7 @@ import {
 import { teacherExamGuard, teacherStudentGuard } from "./exam-teacher-scope.middleware";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
-import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
+import { resolveAcademicYear, requireAcademicYear } from "../../middleware/academicYear.middleware";
 import { allowRoles } from "../../middleware/role.middleware";
 import { requirePermission, requireAnyPermission } from "../../middleware/permission.middleware";
 
@@ -141,6 +141,9 @@ router.post("/report-card-bulk/:examId", requirePermission("marks.entry"), teach
 // School-wide report card toolbox settings — everyone reads, only Admin saves.
 router.get("/report-card-appearance", getReportCardAppearance);
 router.put("/report-card-appearance", allowRoles("ADMIN", "SUPER_ADMIN", "TENANT_ADMIN"), saveReportCardAppearance);
+
+// Every route registered below is exam/year data, unlike tenant-level skill and appearance settings.
+router.use(requireAcademicYear);
 
 // Save marks for ONE student only (other students are not touched)
 router.post("/:id/marks/student", requirePermission("marks.entry"), teacherExamGuard, saveStudentMarks);

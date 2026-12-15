@@ -187,19 +187,19 @@ router.get("/dashboard", requirePermission("marks.view"), getExamDashboard);
 
 // Bulk Create Exam (All Classes + Schedule at once)
 router.post("/bulk-create", allowRoles("ADMIN", "SUPER_ADMIN"), bulkCreateExam);
-router.get("/reports", requirePermission("marks.view"), getExamReports);
+router.get("/reports", requireTenantExamYear, enforceExamYearScope, requirePermission("marks.view"), getExamReports);
 
 router.post("/subjects", requireTenantExamYear, enforceExamYearScope, allowRoles("ADMIN", "SUPER_ADMIN"), addExamSubjects);
 router.post("/marks", requireTenantExamYear, enforceExamYearScope, requirePermission("marks.entry"), teacherExamGuard, enterMarks);
 
-router.get("/consolidated-report/:studentId", requirePermission("marks.view"), teacherStudentGuard, getConsolidatedReport);
-router.get("/consolidated-report-bulk", requirePermission("marks.view"), teacherStudentGuard, getBulkConsolidatedReport);
-router.post("/consolidated-report-bulk", requirePermission("marks.view"), teacherStudentGuard, getBulkConsolidatedReport);
+router.get("/consolidated-report/:studentId", requireTenantExamYear, requirePermission("marks.view"), teacherStudentGuard, getConsolidatedReport);
+router.get("/consolidated-report-bulk", requireTenantExamYear, requirePermission("marks.view"), teacherStudentGuard, getBulkConsolidatedReport);
+router.post("/consolidated-report-bulk", requireTenantExamYear, requirePermission("marks.view"), teacherStudentGuard, getBulkConsolidatedReport);
 
 // Report card extras: Life Skills + Health (DB-backed, per student per session)
-router.get("/report-card-extras/:studentId", requirePermission("marks.view"), teacherStudentGuard, getReportCardExtras);
-router.post("/report-card-extras/:studentId/life-skills", requirePermission("marks.entry"), teacherStudentGuard, saveLifeSkills);
-router.post("/report-card-extras/:studentId/health", requirePermission("marks.entry"), teacherStudentGuard, saveHealth);
+router.get("/report-card-extras/:studentId", requireTenantExamYear, requirePermission("marks.view"), teacherStudentGuard, getReportCardExtras);
+router.post("/report-card-extras/:studentId/life-skills", requireTenantExamYear, requirePermission("marks.entry"), teacherStudentGuard, saveLifeSkills);
+router.post("/report-card-extras/:studentId/health", requireTenantExamYear, requirePermission("marks.entry"), teacherStudentGuard, saveHealth);
 
 // Skill master (admin-managed list of report card life skills)
 router.get("/report-card-skills", requirePermission("marks.view"), listSkillMasters);

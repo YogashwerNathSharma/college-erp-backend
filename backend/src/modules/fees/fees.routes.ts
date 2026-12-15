@@ -4,7 +4,7 @@ import { Router } from "express";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
 import { requirePermission } from "../../middleware/permission.middleware";
-import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
+import { resolveAcademicYear, requireAcademicYear } from "../../middleware/academicYear.middleware";
 
 import { addTransportFeeToStudent, addHostelFeeToStudent, removeTransportFeeFromStudent, removeHostelFeeFromStudent, addModuleFeeToStudent } from "./feeIntegration.service";
 // Existing sub-module routes
@@ -154,9 +154,10 @@ router.get("/ledger/:enrollmentId", requirePermission("fees.view"), getStudentLe
 // ═══════════════════════════════════════════════════════════════════════════
 // FEE ASSIGN
 // ═══════════════════════════════════════════════════════════════════════════
-router.get("/assign/students", requirePermission("fees.view"), getAssignStudentsController);
-router.post("/assign/students", requirePermission("fees.collect"), assignFeesToStudentsController);
-router.delete("/assign/students", requirePermission("fees.collect"), unassignFeesController);
+const requireFeeAssignmentContext = [resolveTenant, resolveAcademicYear, requireAcademicYear];
+router.get("/assign/students", ...requireFeeAssignmentContext, requirePermission("fees.view"), getAssignStudentsController);
+router.post("/assign/students", ...requireFeeAssignmentContext, requirePermission("fees.collect"), assignFeesToStudentsController);
+router.delete("/assign/students", ...requireFeeAssignmentContext, requirePermission("fees.collect"), unassignFeesController);
 
 // ═══════════════════════════════════════════════════════════════════════════
 // FEE SETTINGS

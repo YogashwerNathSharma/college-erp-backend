@@ -1223,7 +1223,7 @@ export const generateResultService = async (
 
   const allMarks = (await prisma.marksEntry.findMany({
     where: { examId, tenantId, isDeleted: false },
-  })).filter((m) => allowedStudentIds.size === 0 || allowedStudentIds.has(m.studentId));
+  })).filter((m) => allowedStudentIds.has(m.studentId));
 
 
   // Only marks of subjects that are in this exam's subject list (active
@@ -1440,7 +1440,7 @@ export const getResultSectionsService = async (examId: string, tenantId: string)
   const exam = await prisma.exam.findFirst({ where: { id: examId, tenantId, isDeleted: false }, select: { classId: true, academicYearId: true, sectionId: true } });
   if (!exam) return { sections: [], enrolledCountBySection: {} };
   const [sections, enrollments] = await Promise.all([
-    prisma.section.findMany({ where: { classId: exam.classId, tenantId, isActive: true, isDeleted: false }, select: { id: true, name: true } }),
+    prisma.section.findMany({ where: { classId: exam.classId, academicYearId: exam.academicYearId, tenantId, isActive: true, isDeleted: false }, select: { id: true, name: true } }),
     prisma.enrollment.findMany({
       where: { classId: exam.classId, academicYearId: exam.academicYearId, tenantId, status: "active", isDeleted: false, ...(exam.sectionId ? { sectionId: exam.sectionId } : {}) },
       select: { sectionId: true },

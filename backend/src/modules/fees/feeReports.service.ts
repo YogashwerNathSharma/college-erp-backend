@@ -41,6 +41,17 @@ const buildDateFilter = (fromDate?: string, toDate?: string) => {
   return Object.keys(filter).length > 0 ? filter : undefined;
 };
 
+const paymentAcademicYearScope = (tenantId: string, academicYearId?: string) => {
+  if (!academicYearId) throw new Error("Validated academic year is required for fee collection reports");
+  return {
+    studentFee: {
+      tenantId,
+      isDeleted: false,
+      enrollment: { tenantId, academicYearId, isDeleted: false },
+    },
+  };
+};
+
 // ═══════════════════════════════════════════════════════════════════════════
 // 1. DAILY COLLECTION REPORT
 // ═══════════════════════════════════════════════════════════════════════════
@@ -61,6 +72,7 @@ export const getDailyCollection = async (
       tenantId,
       isDeleted: false,
       paymentDate: { gte: startOfDay, lte: endOfDay },
+      ...paymentAcademicYearScope(tenantId, options.academicYearId),
     },
     include: {
       studentFee: {
@@ -132,6 +144,7 @@ export const getMonthlyCollection = async (
       tenantId,
       isDeleted: false,
       paymentDate: dateFilter,
+      ...paymentAcademicYearScope(tenantId, options.academicYearId),
     },
     select: { amount: true, method: true, paymentDate: true },
   });
@@ -187,6 +200,7 @@ export const getHeadWiseCollection = async (
       tenantId,
       isDeleted: false,
       ...(dateFilter ? { paymentDate: dateFilter } : {}),
+      ...paymentAcademicYearScope(tenantId, options.academicYearId),
     },
     include: {
       studentFee: {
@@ -293,11 +307,14 @@ export const getPendingFeeReport = async (
     isDeleted: false,
     balanceAmount: { gt: 0 },
     enrollment: {
+      tenantId,
       isDeleted: false,
       status: "active",
       ...(options.classId ? { classId: options.classId } : {}),
       ...(options.sectionId ? { sectionId: options.sectionId } : {}),
-      ...(options.academicYearId ? { academicYearId: options.academicYearId } : {}),
+      tenantId,
+      tenantId,
+      academicYearId: options.academicYearId,
     },
   };
 
@@ -684,6 +701,7 @@ export const getCollectionRegister = async (
       isDeleted: false,
       ...(dateFilter ? { paymentDate: dateFilter } : {}),
       ...(options.method ? { method: options.method as any } : {}),
+      ...paymentAcademicYearScope(tenantId, options.academicYearId),
     },
     include: {
       studentFee: {
@@ -736,9 +754,9 @@ export const getReceiptRegister = async (
 // 15. STUDENT LEDGER (Per-student debit/credit/balance timeline)
 // ═══════════════════════════════════════════════════════════════════════════
 
-export const getStudentLedger = async (enrollmentId: string, tenantId: string) => {
+export const getStudentLedger = async (enrollmentId: string, tenantId: string, academicYearId: string) => {
   const fees = await prisma.studentFee.findMany({
-    where: { enrollmentId, tenantId, isDeleted: false },
+    where: { enrollmentId, tenantId, isDeleted: false, enrollment: { tenantId, academicYearId, isDeleted: false } },
     include: {
       payments: { orderBy: { paymentDate: "asc" } },
       items: { include: { feeHead: true } },
@@ -845,7 +863,7 @@ export const getClassLedger = async (
   options: { academicYearId?: string; fromDate?: string; toDate?: string }
 ) => {
   const classes = await prisma.class.findMany({
-    where: { tenantId, isDeleted: false },
+    where: { tenantId, academicYearId: options.academicYearId, isDeleted: false },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });
@@ -920,6 +938,7 @@ export const getBankBook = async (
       isDeleted: false,
       method: { in: ["ONLINE", "UPI", "BANK_TRANSFER", "CHEQUE", "DD"] },
       ...(dateFilter ? { paymentDate: dateFilter } : {}),
+      ...paymentAcademicYearScope(tenantId, options.academicYearId),
     },
     include: {
       studentFee: {
@@ -1040,19 +1059,14 @@ export const getClassWiseStudentFeeSummary = async (
   tenantId: string,
   options: { classId?: string; sectionId?: string; academicYearId?: string }
 ) => {
-  // Get active academic year if not provided
-  let academicYearId = options.academicYearId;
-  if (!academicYearId) {
-    const activeAY = await prisma.academicYear.findFirst({
-      where: { tenantId, isActive: true, isDeleted: false },
-      select: { id: true, name: true },
-    });
-    academicYearId = activeAY?.id;
-  }
+  const academicYearId = options.academicYearId;
+  if (!academicYearId) throw new Error("Validated academic year is required for class-wise fee summary");
 
-  const academicYear = academicYearId
-    ? await prisma.academicYear.findFirst({ where: { id: academicYearId }, select: { name: true } })
-    : null;
+  const academicYear = await prisma.academicYear.findFirst({
+    where: { id: academicYearId, tenantId, isDeleted: false },
+    select: { name: true },
+  });
+  if (!academicYear) throw new Error("Selected academic year does not belong to this institution");
 
   // Get tenant info for print header
   const tenant = await prisma.tenant.findFirst({
@@ -1197,7 +1211,7 @@ export const getIndividualStudentFeeReport = async (
   });
 
   const enrollment = await prisma.enrollment.findFirst({
-    where: { id: enrollmentId, tenantId, isDeleted: false },
+    where: { id: enrollmentId, tenantId, academicYearId: optionsAcademicYearId, isDeleted: false },
     include: {
       student: { select: { firstName: true, lastName: true, admissionNo: true, fatherName: true, phone: true, dob: true, gender: true } },
       class: { select: { name: true } },

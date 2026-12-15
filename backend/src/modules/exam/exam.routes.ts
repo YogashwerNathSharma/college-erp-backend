@@ -73,7 +73,7 @@ import {
 } from "./exam-misc.controller";
 import { teacherExamGuard, teacherStudentGuard } from "./exam-teacher-scope.middleware";
 import { authMiddleware } from "../../middleware/auth.middleware";
-import { resolveTenant } from "../../middleware/tenant.middleware";
+import { resolveExamTenant } from "../../middleware/tenant.middleware";
 import { resolveAcademicYear, requireAcademicYear } from "../../middleware/academicYear.middleware";
 import { allowRoles } from "../../middleware/role.middleware";
 import { requirePermission, requireAnyPermission } from "../../middleware/permission.middleware";
@@ -191,7 +191,7 @@ const canViewExams = requireAnyPermission("exams.view", "marks.view");
 
 // Apply auth + tenant + academic year + staff-only ONCE for every route below
 // (per-route authMiddleware was running a second time on each request).
-router.use(authMiddleware, resolveTenant, resolveAcademicYear, staffOnly);
+router.use(authMiddleware, resolveExamTenant, resolveAcademicYear, staffOnly);
 
 // ═══════════════════════════════════════════════════════
 // STATIC ROUTES FIRST (before :id routes)

@@ -3441,18 +3441,6 @@ export const generateCustomSeatingService = async (
     if (exam) {
       // Create a temp schedule so we can store seating (FK constraint requires valid examScheduleId)
       // Get a valid subjectId from ANY of the selected classes (not just exam's class)
-      const validClasses = await prisma.class.findMany({
-        where: {
-          id: { in: classIds },
-          tenantId,
-          academicYearId: exam.academicYearId,
-          isDeleted: false,
-        },
-        select: { id: true },
-      });
-      if (validClasses.length !== new Set(classIds).size) {
-        throw new Error("All selected classes must belong to the exam's academic year.");
-      }
       let firstSubject = await prisma.subject.findFirst({
         where: {
           classId: { in: classIds },

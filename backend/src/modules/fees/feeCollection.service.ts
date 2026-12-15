@@ -198,6 +198,7 @@ export const assignFeesToStudent = async (
     where: {
       studentId: enrollment.studentId,
       tenantId,
+      academicYearId: enrollment.academicYearId,
       status: "ACTIVE",
       isDeleted: false,
     },
@@ -214,6 +215,7 @@ export const assignFeesToStudent = async (
       where: {
         studentId: enrollment.studentId,
         tenantId,
+        academicYearId: enrollment.academicYearId,
         status: "ACTIVE",
       },
       include: {

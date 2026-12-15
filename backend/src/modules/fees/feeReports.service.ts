@@ -893,15 +893,31 @@ export const getStudentLedger = async (enrollmentId: string, tenantId: string, a
     };
   });
 
-  const totalDebit = entries.reduce((sum, entry) => sum + entry.debit, 0);
-  const totalCredit = entries.reduce((sum, entry) => sum + entry.credit, 0);
+  const totalCharged = entries
+    .filter((entry) => ["DEMAND", "FINE", "ADJUSTMENT_DEBIT"].includes(entry.type))
+    .reduce((sum, entry) => sum + entry.debit, 0);
+  const totalPaid = entries
+    .filter((entry) => entry.type === "PAYMENT")
+    .reduce((sum, entry) => sum + entry.credit, 0);
+  const totalRefunded = entries
+    .filter((entry) => entry.type === "REFUND")
+    .reduce((sum, entry) => sum + entry.debit, 0);
+  const totalDiscount = entries
+    .filter((entry) => entry.type === "DISCOUNT")
+    .reduce((sum, entry) => sum + entry.credit, 0);
+  const netAdjustment = entries
+    .filter((entry) => entry.type === "ADJUSTMENT_DEBIT" || entry.type === "ADJUSTMENT_CREDIT")
+    .reduce((sum, entry) => sum + entry.debit - entry.credit, 0);
 
   return {
     student,
     entries,
     summary: {
-      totalCharged: Math.round(totalDebit * 100) / 100,
-      totalPaid: Math.round(totalCredit * 100) / 100,
+      totalCharged: Math.round(totalCharged * 100) / 100,
+      totalPaid: Math.round(totalPaid * 100) / 100,
+      totalRefunded: Math.round(totalRefunded * 100) / 100,
+      totalDiscount: Math.round(totalDiscount * 100) / 100,
+      netAdjustment: Math.round(netAdjustment * 100) / 100,
       currentBalance: Math.round(runningBalance * 100) / 100,
     },
   };

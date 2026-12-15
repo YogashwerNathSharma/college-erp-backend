@@ -381,7 +381,7 @@ export const getBulkConsolidatedReport = async (req: any, res: Response) => {
     // Accepts GET (query) or POST (JSON body). POST is used for big classes
     // so a long student list never hits the URL length limit.
     const src = req.method === "POST" ? { ...req.query, ...(req.body || {}) } : req.query;
-    const academicYearId = req.academicYearId || src.academicYearId;
+    const academicYearId = req.academicYearId;
     const classId = src.classId;
     const studentIdsRaw = src.students;
     const studentIds = typeof studentIdsRaw === "string"

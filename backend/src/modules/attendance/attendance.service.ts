@@ -86,37 +86,45 @@ export const markAttendanceService = async (
   // Normalize to UTC midnight of the calendar date, so local (IST) and Render (UTC) store the same day
   const attendanceDate = new Date(`${String(date).slice(0, 10)}T00:00:00.000Z`);
 
-  // ⚡ PERF: Single bulk query instead of N+1
-  const existingRecords = await prisma.attendance.findMany({
-    where: {
-      date: attendanceDate,
-      tenantId,
-      academicYearId,
-      isDeleted: false,
-      studentId: { in: students.map(s => s.studentId) },
-    },
-    select: { studentId: true },
-  });
-
-  const existingIds = new Set(existingRecords.map(r => r.studentId));
-
-  const attendanceData = students
-    .filter(s => !existingIds.has(s.studentId))
-    .map(s => ({
-      studentId: s.studentId,
-      classId,
-      sectionId,
-      academicYearId,
-      tenantId,
-      date: attendanceDate,
-      status: s.status,
-    }));
-
-  if (attendanceData.length > 0) {
-    await prisma.attendance.createMany({
-      data: attendanceData,
+  // Keep the duplicate check and inserts in one MongoDB transaction so a
+  // failed bulk insert cannot leave a partially marked class.
+  const attendanceData = await prisma.$transaction(async (tx) => {
+    const existingRecords = await tx.attendance.findMany({
+      where: {
+        date: attendanceDate,
+        tenantId,
+        academicYearId,
+        isDeleted: false,
+        studentId: { in: students.map(s => s.studentId) },
+      },
+      select: { studentId: true },
     });
-  }
+
+    const existingCounts = new Map<string, number>();
+    for (const record of existingRecords) {
+      existingCounts.set(record.studentId, (existingCounts.get(record.studentId) || 0) + 1);
+    }
+    const duplicateIds = [...existingCounts.entries()].filter(([, count]) => count > 1).map(([id]) => id);
+    if (duplicateIds.length) {
+      throw new AttendanceValidationError("Duplicate attendance records already exist for one or more students; reconcile the records before marking attendance");
+    }
+
+    const existingIds = new Set(existingRecords.map(r => r.studentId));
+    const rows = students
+      .filter(s => !existingIds.has(s.studentId))
+      .map(s => ({
+        studentId: s.studentId,
+        classId,
+        sectionId,
+        academicYearId,
+        tenantId,
+        date: attendanceDate,
+        status: s.status,
+      }));
+
+    if (rows.length > 0) await tx.attendance.createMany({ data: rows });
+    return rows;
+  });
 
   // ⚡ Invalidate attendance dashboard cache
   await invalidateCache(CacheKeys.attendanceReport(tenantId, attendanceDate.toISOString().split("T")[0], academicYearId)).catch(() => {});
@@ -148,48 +156,53 @@ export const updateAttendanceService = async (
   await validateAttendanceWriteContext(classId, sectionId, academicYearId, students, tenantId);
   const attendanceDate = new Date(`${String(date).slice(0, 10)}T00:00:00.000Z`);
 
-  // ⚡ PERF: Single bulk query to find all existing records
-  const existingRecords = await prisma.attendance.findMany({
-    where: {
-      classId,
-      sectionId,
-      academicYearId,
-      date: attendanceDate,
-      tenantId,
-      isDeleted: false,
-      studentId: { in: students.map(s => s.studentId) },
-    },
-  });
+  // Apply all updates/inserts atomically. Sequential writes inside the
+  // transaction avoid Promise.all on a shared MongoDB transaction session.
+  const updatedCount = await prisma.$transaction(async (tx) => {
+    const existingRecords = await tx.attendance.findMany({
+      where: {
+        classId,
+        sectionId,
+        academicYearId,
+        date: attendanceDate,
+        tenantId,
+        isDeleted: false,
+        studentId: { in: students.map(s => s.studentId) },
+      },
+    });
 
-  const existingMap = new Map(existingRecords.map((r: any) => [r.studentId, r]));
-
-  // ⚡ PERF: Batch updates and creates
-  const updatePromises: Promise<any>[] = [];
-  const createData: any[] = [];
-
-  for (const s of students) {
-    const existing: any = existingMap.get(s.studentId);
-    if (existing) {
-      updatePromises.push(
-        prisma.attendance.update({
-          where: { id: existing.id },
-          data: { status: s.status, updatedAt: new Date() },
-        })
-      );
-    } else {
-      createData.push({
-        studentId: s.studentId, classId, sectionId, academicYearId,
-        tenantId, date: attendanceDate, status: s.status,
-      });
+    const existingCounts = new Map<string, number>();
+    for (const record of existingRecords) {
+      existingCounts.set(record.studentId, (existingCounts.get(record.studentId) || 0) + 1);
     }
-  }
+    const duplicateIds = [...existingCounts.entries()].filter(([, count]) => count > 1).map(([id]) => id);
+    if (duplicateIds.length) {
+      throw new AttendanceValidationError("Duplicate attendance records already exist for one or more students; reconcile the records before updating attendance");
+    }
 
-  await Promise.all([
-    ...updatePromises,
-    createData.length > 0 ? prisma.attendance.createMany({ data: createData }) : Promise.resolve(),
-  ]);
+    const existingMap = new Map(existingRecords.map((record: any) => [record.studentId, record]));
+    const createData: any[] = [];
+    let count = 0;
 
-  const updatedCount = updatePromises.length + createData.length;
+    for (const student of students) {
+      const existing: any = existingMap.get(student.studentId);
+      if (existing) {
+        await tx.attendance.update({
+          where: { id: existing.id },
+          data: { status: student.status, updatedAt: new Date() },
+        });
+      } else {
+        createData.push({
+          studentId: student.studentId, classId, sectionId, academicYearId,
+          tenantId, date: attendanceDate, status: student.status,
+        });
+      }
+      count++;
+    }
+
+    if (createData.length > 0) await tx.attendance.createMany({ data: createData });
+    return count;
+  });
 
   // ⚡ Invalidate attendance dashboard cache
   await invalidateCache(CacheKeys.attendanceReport(tenantId, attendanceDate.toISOString().split("T")[0], academicYearId)).catch(() => {});

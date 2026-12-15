@@ -105,7 +105,7 @@ const enforceExamYearScope = async (req: any, res: any, next: any) => {
     if (String(req.user?.role || "").toUpperCase() === "SUPER_ADMIN") return next();
     const tenantId = req.tenantId || req.user?.tenantId;
     const academicYearId = req.academicYearId;
-    const scheduleId = req.params?.scheduleId;
+    const scheduleId = req.params?.scheduleId || req.body?.scheduleId || req.body?.examScheduleId || req.query?.scheduleId;
     const paperId = req.params?.paperId;
     const assignmentId = req.params?.assignmentId;
     const templateId = req.params?.templateId;

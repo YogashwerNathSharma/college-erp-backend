@@ -8,7 +8,7 @@ import {
 
 export const listSkillMasters = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const academicYearId = req.academicYearId;
     const classId = req.query.classId;
     const includeInactive = req.query.includeInactive === "true";
@@ -22,7 +22,7 @@ export const listSkillMasters = async (req: any, res: Response) => {
 
 export const createSkillMaster = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const academicYearId = req.academicYearId;
     const data = await createSkillMasterService(
       { ...req.body, academicYearId },
@@ -37,7 +37,7 @@ export const createSkillMaster = async (req: any, res: Response) => {
 
 export const updateSkillMaster = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     const data = await updateSkillMasterService(req.params.id, req.body, tenantId);
     return res.json({ success: true, data });
   } catch (error: any) {

@@ -188,6 +188,29 @@ export const mergeStudents = async (
   }
 
   const result = await prisma.$transaction(async (tx) => {
+    // Enrollment has a unique (studentId, academicYearId) key. Detect a collision
+    // before transferring any related records so the merge fails with a clear,
+    // actionable message instead of a generic database uniqueness error.
+    const primaryEnrollments = await tx.enrollment.findMany({
+      where: { studentId: primaryId, tenantId },
+      select: { academicYearId: true },
+    });
+    const duplicateEnrollments = await tx.enrollment.findMany({
+      where: { studentId: duplicateId, tenantId },
+      select: { academicYearId: true },
+    });
+    const primaryEnrollmentYears = new Set(
+      primaryEnrollments.map((enrollment) => enrollment.academicYearId)
+    );
+    const enrollmentCollision = duplicateEnrollments.some((enrollment) =>
+      primaryEnrollmentYears.has(enrollment.academicYearId)
+    );
+    if (enrollmentCollision) {
+      throw new Error(
+        "Cannot merge students: both records have an enrollment in the same academic year. Reconcile the duplicate enrollment before merging."
+      );
+    }
+
     // 1. Update primary with merged fields
     if (Object.keys(mergeData).length > 0) {
       await tx.student.update({

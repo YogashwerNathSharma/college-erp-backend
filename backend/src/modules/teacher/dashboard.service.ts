@@ -12,10 +12,10 @@ export const getDashboardStats = async (tenantId: string, academicYearId?: strin
       where: { tenantId, isDeleted: false, ...(academicYearId ? { academicYearId } : {}) },
     }),
     prisma.teacher.count({
-      where: { tenantId, isDeleted: false, gender: "MALE" },
+      where: { tenantId, isDeleted: false, gender: "MALE", ...(academicYearId ? { academicYearId } : {}) },
     }),
     prisma.teacher.count({
-      where: { tenantId, isDeleted: false, gender: "FEMALE" },
+      where: { tenantId, isDeleted: false, gender: "FEMALE", ...(academicYearId ? { academicYearId } : {}) },
     }),
   ]);
 

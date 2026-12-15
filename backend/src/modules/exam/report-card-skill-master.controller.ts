@@ -9,7 +9,7 @@ import {
 export const listSkillMasters = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
-    const academicYearId = req.academicYearId || req.query.academicYearId;
+    const academicYearId = req.academicYearId;
     const classId = req.query.classId;
     const includeInactive = req.query.includeInactive === "true";
     const data = await listSkillMastersService(tenantId, academicYearId, classId, includeInactive);
@@ -23,7 +23,7 @@ export const listSkillMasters = async (req: any, res: Response) => {
 export const createSkillMaster = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
-    const academicYearId = req.academicYearId || req.body.academicYearId;
+    const academicYearId = req.academicYearId;
     const data = await createSkillMasterService(
       { ...req.body, academicYearId },
       tenantId

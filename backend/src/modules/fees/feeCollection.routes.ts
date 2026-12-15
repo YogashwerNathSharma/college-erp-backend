@@ -17,11 +17,13 @@ import {
   getAllPaymentsController,
 } from "./feeCollection.controller";
 import { authMiddleware } from "../../middleware/auth.middleware";
+import { resolveTenant } from "../../middleware/tenant.middleware";
+import { resolveAcademicYear, requireAcademicYear } from "../../middleware/academicYear.middleware";
 
 const router = Router();
 
 // All routes require authentication
-router.use(authMiddleware);
+router.use(authMiddleware, resolveTenant, resolveAcademicYear, requireAcademicYear);
 
 // POST routes
 router.post("/assign/student", assignFeesToStudentController);

@@ -551,6 +551,7 @@ model Tenant {
   studentDocuments  StudentDocument[]
   enrollments       Enrollment[]
   studentHistories  StudentHistory[]
+  feeRefunds        FeeRefund[]
   promotions        Promotion[]
   classAgeConfigs   ClassAgeConfig[]
   admissionCounters AdmissionCounter[]
@@ -566,7 +567,6 @@ model Tenant {
   fineRules     FineRule[]
   studentFees   StudentFee[]
   payments      Payment[]
-  refunds       FeeRefund[]
   receiptCounters ReceiptCounter[]
   paymentRequests PaymentRequest[]
   feeRefunds FeeRefund[]
@@ -2290,6 +2290,7 @@ model StudentFee {
   feeStructure   FeeStructure @relation(fields: [feeStructureId], references: [id])
   tenant         Tenant       @relation(fields: [tenantId], references: [id])
   payments       Payment[]
+  refunds        FeeRefund[]
   discounts      StudentFeeDiscount[]
   items          StudentFeeItem[]
   isDeleted Boolean   @default(false)

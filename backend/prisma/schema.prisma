@@ -1646,12 +1646,16 @@ model Promotion {
   type               String
   remarks            String?
   promotedBy         String
+  isUndone           Boolean  @default(false)
+  undoneAt           DateTime?
+  undoneBy           String?
   student            Student  @relation(fields: [studentId], references: [id])
   tenant             Tenant   @relation(fields: [tenantId], references: [id])
   promotedAt         DateTime @default(now())
   createdAt          DateTime @default(now())
 
   @@index([tenantId, fromAcademicYearId])
+  @@index([tenantId, isUndone, createdAt])
   @@index([studentId])
   @@map("promotions")
 }

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import prisma from "../utils/prisma";
+import { getRedisClient } from "../config/redis";
 
 /**
  * Academic Year Resolution Middleware
@@ -22,18 +23,22 @@ import prisma from "../utils/prisma";
  * ═══════════════════════════════════════════════════════════════
  */
 
-// In-memory cache for tenant -> current academic year ID
-// Avoids a DB hit on every single request when no year header is sent.
-// Invalidated when academic year is created/toggled/set-active.
-const currentYearCache = new Map<string, { id: string; expiry: number }>();
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+// Shared Redis cache for current academic year. If Redis is unavailable,
+// skip caching and read the authoritative DB value on each request; a local
+// process cache could otherwise leave other backend instances stale.
+const CURRENT_YEAR_CACHE_TTL_SECONDS = 300;
+const currentYearCacheKey = (tenantId: string) => `academic-year:current:${tenantId}`;
 
 /**
- * Clear the current-year cache for a tenant.
- * Call this whenever an academic year is created, toggled, or set active.
+ * Clear the shared current-year cache after a successful year mutation.
  */
-export const invalidateAcademicYearCache = (tenantId: string): void => {
-  currentYearCache.delete(tenantId);
+export const invalidateAcademicYearCache = async (tenantId: string): Promise<void> => {
+  try {
+    const redis = await getRedisClient();
+    if (redis) await redis.del(currentYearCacheKey(tenantId));
+  } catch (error) {
+    console.warn("[AcademicYear] Redis cache invalidation failed:", error);
+  }
 };
 
 /**
@@ -96,16 +101,19 @@ export const resolveAcademicYear = async (
     }
 
     // ─── 3. Auto-resolve: find tenant's current active year ───
-    // Check in-memory cache first
-    const now = Date.now();
-    const cached = currentYearCache.get(tenantId);
-    if (cached && cached.expiry > now) {
-      (req as any).academicYearId = cached.id;
-      return next();
+    // Redis is shared by all backend instances. If it is unavailable, use
+    // the database directly instead of trusting a process-local stale value.
+    const redis = await getRedisClient();
+    const cacheKey = currentYearCacheKey(tenantId);
+    if (redis) {
+      const cachedId = await redis.get(cacheKey);
+      if (cachedId) {
+        (req as any).academicYearId = cachedId;
+        return next();
+      }
     }
 
-    // Cache miss — query DB
-    // ⚡ Perf: concurrent misses for the same tenant share ONE query
+    // Cache miss — query DB. Concurrent misses within this process share one query.
     let pendingYear = currentYearInflight.get(tenantId);
     if (!pendingYear) {
       pendingYear = Promise.resolve(
@@ -123,11 +131,9 @@ export const resolveAcademicYear = async (
     const currentYear = await pendingYear;
 
     if (currentYear) {
-      // Cache it
-      currentYearCache.set(tenantId, {
-        id: currentYear.id,
-        expiry: now + CACHE_TTL_MS,
-      });
+      if (redis) {
+        await redis.setEx(cacheKey, CURRENT_YEAR_CACHE_TTL_SECONDS, currentYear.id);
+      }
       (req as any).academicYearId = currentYear.id;
     }
     // If no current year found, academicYearId stays undefined.

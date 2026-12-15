@@ -3431,13 +3431,34 @@ export const generateCustomSeatingService = async (
     if (exam) {
       // Create a temp schedule so we can store seating (FK constraint requires valid examScheduleId)
       // Get a valid subjectId from ANY of the selected classes (not just exam's class)
+      const validClasses = await prisma.class.findMany({
+        where: {
+          id: { in: classIds },
+          tenantId,
+          academicYearId: exam.academicYearId,
+          isDeleted: false,
+        },
+        select: { id: true },
+      });
+      if (validClasses.length !== new Set(classIds).size) {
+        throw new Error("All selected classes must belong to the exam's academic year.");
+      }
       let firstSubject = await prisma.subject.findFirst({
-        where: { classId: { in: classIds }, tenantId },
+        where: {
+          classId: { in: classIds },
+          tenantId,
+          academicYearId: exam.academicYearId,
+          isDeleted: false,
+        },
       });
       if (!firstSubject) {
-        // Fallback: try exam's own class
         firstSubject = await prisma.subject.findFirst({
-          where: { classId: exam.classId, tenantId },
+          where: {
+            classId: exam.classId,
+            tenantId,
+            academicYearId: exam.academicYearId,
+            isDeleted: false,
+          },
         });
       }
       if (!firstSubject) throw new Error("No subjects found for selected classes. Please add subjects first.");
@@ -3459,9 +3480,21 @@ export const generateCustomSeatingService = async (
   }
   if (!exam) throw new Error("Exam not found. Please create an exam schedule first.");
 
-  // Fetch students from selected classes
-  // Try with exam's academic year first; if no results, try current active year
-  let enrollments = await prisma.enrollment.findMany({
+  // Seating must use the exam's own academic year. Never substitute the
+  // tenant's current year when an older exam has no matching enrollments.
+  const selectedClasses = await prisma.class.findMany({
+    where: {
+      id: { in: classIds },
+      tenantId,
+      academicYearId: exam.academicYearId,
+      isDeleted: false,
+    },
+    select: { id: true },
+  });
+  if (selectedClasses.length !== new Set(classIds).size) {
+    throw new Error("All selected classes must belong to the exam's academic year.");
+  }
+  const enrollments = await prisma.enrollment.findMany({
     where: {
       classId: { in: classIds },
       academicYearId: exam.academicYearId,
@@ -3470,25 +3503,6 @@ export const generateCustomSeatingService = async (
       isDeleted: false,
     },
   });
-
-  // Fallback: if no enrollments found, try with current active academic year
-  if (enrollments.length === 0) {
-    const activeYear = await prisma.academicYear.findFirst({
-      where: { tenantId, isDeleted: false, OR: [{ isCurrent: true }, { isActive: true }] },
-    });
-    if (activeYear && activeYear.id !== exam.academicYearId) {
-      enrollments = await prisma.enrollment.findMany({
-        where: {
-          classId: { in: classIds },
-          academicYearId: activeYear.id,
-          tenantId,
-          status: "active",
-          isDeleted: false,
-        },
-      });
-      debugLog("🪑 [SEATING] Used active year fallback:", activeYear.id, "| Enrollments:", enrollments.length);
-    }
-  }
 
   // Deduplicate students (one per studentId)
   const studentIds = [...new Set<any>(enrollments.map((e: any) => e.studentId))];

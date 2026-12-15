@@ -44,11 +44,11 @@ router.delete("/staff/:id", allowRoles("ADMIN"), deleteStaffHandler);
 // ============================================
 // PAYROLL ROUTES
 // ============================================
-router.get("/payroll", allowRoles("ADMIN"), getPayrollListHandler);
-router.patch("/payroll/mark-paid", allowRoles("ADMIN"), markPayrollPaidHandler);
-router.get("/payroll/:id", allowRoles("ADMIN"), getPayslipHandler);
-router.post("/payroll/generate", allowRoles("ADMIN"), generatePayrollHandler);
-router.post("/payroll/:id/process", allowRoles("ADMIN"), processPayrollHandler);
+router.get("/payroll", allowRoles("ADMIN"), requireAcademicYear, getPayrollListHandler);
+router.patch("/payroll/mark-paid", allowRoles("ADMIN"), requireAcademicYear, markPayrollPaidHandler);
+router.get("/payroll/:id", allowRoles("ADMIN"), requireAcademicYear, getPayslipHandler);
+router.post("/payroll/generate", allowRoles("ADMIN"), requireAcademicYear, generatePayrollHandler);
+router.post("/payroll/:id/process", allowRoles("ADMIN"), requireAcademicYear, processPayrollHandler);
 
 // ============================================
 // LEAVE MANAGEMENT
@@ -69,8 +69,8 @@ router.post("/leave/:id/reject",
 // ============================================
 // STAFF ATTENDANCE
 // ============================================
-router.get("/attendance", getStaffAttendanceHandler);
-router.get("/attendance/report", allowRoles("ADMIN"), getStaffAttendanceReportHandler);
-router.post("/attendance/mark", allowRoles("ADMIN"), markStaffAttendanceHandler);
+router.get("/attendance", requireAcademicYear, getStaffAttendanceHandler);
+router.get("/attendance/report", allowRoles("ADMIN"), requireAcademicYear, getStaffAttendanceReportHandler);
+router.post("/attendance/mark", allowRoles("ADMIN"), requireAcademicYear, markStaffAttendanceHandler);
 
 export default router;

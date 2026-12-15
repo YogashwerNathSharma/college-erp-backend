@@ -83,9 +83,7 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
       if (!academicYear) throw new Error("Selected academic year does not belong to this institution");
 
       const [totalStudents, totalClasses, totalTeachers, fees, tenant] = await Promise.all([
-        academicYearId
-          ? prisma.student.count({ where: { tenantId, isDeleted: false, enrollments: { some: { academicYearId, status: "active", isDeleted: false } } } })
-          : prisma.student.count({ where: { tenantId, isDeleted: false } }),
+        prisma.student.count({ where: { tenantId, isDeleted: false, enrollments: { some: { academicYearId, status: "active", isDeleted: false } } } }),
         prisma.class.count({ where: { tenantId, isDeleted: false, academicYearId } }),
         prisma.teacher.count({ where: { tenantId, isDeleted: false, academicYearId } }),
         prisma.studentFee.aggregate({
@@ -109,18 +107,16 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
       const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
       const sevenDaysAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-      const genderEnrollmentFilter: any = academicYearId
-        ? { enrollments: { some: { academicYearId, status: "active", isDeleted: false } } }
-        : {};
-      const attendanceYearFilter: any = academicYearId ? { academicYearId } : {};
-      const classYearFilter: any = academicYearId ? { academicYearId } : {};
+      const genderEnrollmentFilter = { enrollments: { some: { academicYearId, status: "active", isDeleted: false } } };
+      const attendanceYearFilter = { academicYearId };
+      const classYearFilter = { academicYearId };
 
       const [maleCount, femaleCount, otherCount, totalAttendanceToday, presentToday, classRecords, weekRecords] = await Promise.all([
         prisma.student.count({ where: { tenantId, isDeleted: false, gender: "MALE", ...genderEnrollmentFilter } }),
         prisma.student.count({ where: { tenantId, isDeleted: false, gender: "FEMALE", ...genderEnrollmentFilter } }),
         prisma.student.count({ where: { tenantId, isDeleted: false, gender: "OTHER", ...genderEnrollmentFilter } }),
-        prisma.attendance.count({ where: { tenantId, date: { gte: today, lt: tomorrow }, ...attendanceYearFilter } }),
-        prisma.attendance.count({ where: { tenantId, date: { gte: today, lt: tomorrow }, status: { in: ["PRESENT", "LATE"] }, ...attendanceYearFilter } }),
+        prisma.attendance.count({ where: { tenantId, isDeleted: false, date: { gte: today, lt: tomorrow }, ...attendanceYearFilter } }),
+        prisma.attendance.count({ where: { tenantId, isDeleted: false, date: { gte: today, lt: tomorrow }, status: { in: ["PRESENT", "LATE"] }, ...attendanceYearFilter } }),
         prisma.class.findMany({ where: { tenantId, isDeleted: false, ...classYearFilter }, select: { id: true, name: true } }),
         prisma.attendance.findMany({ where: { tenantId, isDeleted: false, date: { gte: sevenDaysAgo, lt: tomorrow }, ...attendanceYearFilter }, select: { date: true, status: true } }),
       ]);
@@ -148,14 +144,14 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
           select: { amount: true, paymentDate: true, receiptNo: true, method: true, studentFee: { select: { enrollment: { select: { student: { select: { firstName: true, lastName: true } }, class: { select: { name: true } }, section: { select: { name: true } } } } } } },
         }),
         prisma.studentFee.findMany({
-          where: { tenantId, isDeleted: false, balanceAmount: { gt: 0 }, enrollment: { status: "active", isDeleted: false, ...(academicYearId ? { academicYearId } : {}) } },
+          where: { tenantId, isDeleted: false, balanceAmount: { gt: 0 }, enrollment: { status: "active", isDeleted: false, academicYearId } },
           orderBy: { balanceAmount: "desc" }, take: 5,
           select: { balanceAmount: true, enrollment: { select: { student: { select: { firstName: true, lastName: true } }, class: { select: { name: true } }, section: { select: { name: true } } } } },
         }),
         prisma.event.findMany({ where: { tenantId, startDate: { gte: new Date() } }, orderBy: { startDate: "asc" }, take: 10, select: { title: true, startDate: true, type: true, venue: true } }),
         prisma.student.findMany({
           where: { tenantId, isDeleted: false, enrollments: { some: { academicYearId, status: "active", isDeleted: false } } },
-          select: { firstName: true, lastName: true, dob: true, enrollments: { where: { isDeleted: false, status: "active", ...(academicYearId ? { academicYearId } : {}) }, orderBy: { createdAt: "desc" }, take: 1, select: { class: { select: { name: true } }, section: { select: { name: true } } } } },
+          select: { firstName: true, lastName: true, dob: true, enrollments: { where: { isDeleted: false, status: "active", academicYearId }, orderBy: { createdAt: "desc" }, take: 1, select: { class: { select: { name: true } }, section: { select: { name: true } } } } },
         }),
       ]);
 
@@ -225,8 +221,8 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
       // Bounded monthly read: selected academic year, or only the last 12 months
       // when no year is selected. This removes the previous unbounded tenant-wide
       // payment scan from the dashboard hot path.
-      const rangeStart = academicYear?.startDate || new Date(today.getTime() - 365 * 24 * 60 * 60 * 1000);
-      const rangeEnd = academicYear?.endDate || tomorrow;
+      const rangeStart = academicYear.startDate;
+      const rangeEnd = academicYear.endDate;
       const boundedPayments = await prisma.payment.findMany({
         where: { tenantId, isDeleted: false, paymentDate: { gte: rangeStart, lt: rangeEnd }, studentFee: { enrollment: { academicYearId, isDeleted: false } } },
         select: { amount: true, paymentDate: true },
@@ -255,11 +251,11 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
         classWiseStrength, attendanceTrend,
         todayTimetable, events: upcomingEvents, notifications: [], birthdays,
         announcements: [], upcomingExams: [], assignments, tenant,
-        academicYearId: academicYearId || null,
+        academicYearId,
       };
     }, DASHBOARD_CACHE_TTL);
 
-    console.log(`✅ Dashboard loaded in ${Date.now() - startedAt}ms (year: ${academicYearId || "all"})`);
+    console.log(`✅ Dashboard loaded in ${Date.now() - startedAt}ms (year: ${academicYearId})`);
     return res.json({ success: true, data });
   } catch (err: any) {
     console.error("🔥 DASHBOARD ERROR:", err.message);

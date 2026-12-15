@@ -1499,7 +1499,7 @@ export const collectAutoSplitPayment = async (data: {
  * rows, any time later. Pass any of the numbers — the "-N" suffix is ignored.
  * Read-only: nothing is changed.
  */
-export const getCombinedReceipt = async (receiptNo: string, tenantId: string) => {
+export const getCombinedReceipt = async (receiptNo: string, tenantId: string, academicYearId: string) => {
   const base = String(receiptNo || "").trim().replace(/-\d+$/, "");
   if (!base) throw new Error("receiptNo is required");
   const payments = await prisma.payment.findMany({
@@ -1507,6 +1507,7 @@ export const getCombinedReceipt = async (receiptNo: string, tenantId: string) =>
       tenantId,
       isDeleted: false,
       OR: [{ receiptNo: base }, { receiptNo: { startsWith: `${base}-` } }],
+      studentFee: { isDeleted: false, enrollment: { isDeleted: false, academicYearId } },
     },
     include: {
       studentFee: {
@@ -1773,7 +1774,7 @@ export const getDefaulters = async (
  * NOTE: monthsCovered is calculated per-enrollment (student-level),
  * so it shows the cumulative month status at the time of this report.
  */
-export const getDailyCollection = async (tenantId: string, date: string) => {
+export const getDailyCollection = async (tenantId: string, date: string, academicYearId: string) => {
   // Day = IST midnight to midnight (same as the Today Dashboard). The server runs in UTC,
   // so setHours() made the day start at 5:30 AM IST and early-morning receipts fell on the previous date.
   const IST_MS = 5.5 * 3600000;
@@ -1787,6 +1788,7 @@ export const getDailyCollection = async (tenantId: string, date: string) => {
       tenantId,
       isDeleted: false,
       paymentDate: { gte: startOfDay, lte: endOfDay },
+      studentFee: { isDeleted: false, enrollment: { isDeleted: false, academicYearId } },
     },
     include: {
       studentFee: {

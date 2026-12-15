@@ -359,7 +359,7 @@ export const getCombinedReceiptController = async (req: any, res: any) => {
     const tenantId = req.user?.tenantId;
     const receiptNo = String(req.query.receiptNo || "");
     if (!receiptNo) return res.status(400).json({ error: "receiptNo is required" });
-    const data = await getCombinedReceipt(receiptNo, tenantId);
+    const data = await getCombinedReceipt(receiptNo, tenantId, getAcademicYearId(req));
     return res.json({ success: true, data });
   } catch (error: any) {
     return res.status(404).json({ error: error.message || "Receipt not found" });

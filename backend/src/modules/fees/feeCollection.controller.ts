@@ -171,6 +171,7 @@ export const collectPaymentController = async (req: any, res: any) => {
       discountId: discountId || undefined,
       fineAmount: parsedFine,
       selectedItems: selectedItems || undefined,
+      academicYearId: getAcademicYearId(req),
     });
 
     res.status(201).json(result);

@@ -2610,6 +2610,23 @@ export const uploadQuestionPaperService = async (
   tenantId: string,
   userId: string
 ) => {
+  const exam = await prisma.exam.findFirst({
+    where: { id: data.examId, tenantId, isDeleted: false },
+    select: { classId: true, academicYearId: true },
+  });
+  if (!exam) throw new Error("Exam not found");
+  const subject = await prisma.subject.findFirst({
+    where: {
+      id: data.subjectId,
+      classId: exam.classId,
+      academicYearId: exam.academicYearId,
+      tenantId,
+      isDeleted: false,
+      isActive: true,
+    },
+    select: { id: true },
+  });
+  if (!subject) throw new Error("Subject does not belong to this exam's class and academic year");
   return prisma.questionPaper.create({
     data: {
       examId: data.examId,
@@ -2635,9 +2652,16 @@ export const getQuestionPapersService = async (
     orderBy: { uploadedAt: "desc" },
   });
 
+  const exam = await prisma.exam.findFirst({
+    where: { id: examId, tenantId, isDeleted: false },
+    select: { classId: true, academicYearId: true },
+  });
+  if (!exam) throw new Error("Exam not found");
   const subjectIds = papers.map((p: any) => p.subjectId);
   const subjects = subjectIds.length > 0
-    ? await prisma.subject.findMany({ where: { id: { in: subjectIds } } })
+    ? await prisma.subject.findMany({
+        where: { id: { in: subjectIds }, classId: exam.classId, academicYearId: exam.academicYearId, tenantId },
+      })
     : [];
 
   return papers.map((p: any) => {
@@ -2668,6 +2692,16 @@ export const assignInvigilatorService = async (
   data: InvigilatorInput,
   tenantId: string
 ) => {
+  const schedule = await prisma.examSchedule.findFirst({
+    where: { id: data.examScheduleId, tenantId, isDeleted: false },
+    select: { examId: true },
+  });
+  if (!schedule) throw new Error("Exam schedule not found");
+  const teacher = await prisma.teacher.findFirst({
+    where: { id: data.teacherId, tenantId, isDeleted: false },
+    select: { id: true },
+  });
+  if (!teacher) throw new Error("Teacher not found for this tenant");
   const existing = await prisma.invigilatorAssignment.findFirst({
     where: {
       examScheduleId: data.examScheduleId,

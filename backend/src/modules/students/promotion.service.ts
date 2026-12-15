@@ -168,8 +168,27 @@ export const promoteStudent = async (
     where: { studentId, academicYearId: toYearId, tenantId },
     select: { id: true, status: true, isDeleted: true },
   });
+  let undoneTargetEnrollmentId: string | null = null;
   if (alreadyInTarget) {
-    throw new Error("An enrollment record already exists for this student in the target academic year. Review the existing enrollment before promoting again.");
+    if (alreadyInTarget.isDeleted && alreadyInTarget.status === "cancelled") {
+      const undoHistory = await prisma.studentHistory.findMany({
+        where: { studentId, tenantId, action: "PROMOTION_UNDONE" },
+        select: { details: true },
+      });
+      const matchingUndo = undoHistory.some((entry: any) => {
+        try {
+          const details = JSON.parse(entry.details || "{}");
+          return details.toAcademicYearId === toYearId &&
+            details.targetEnrollmentId === alreadyInTarget.id;
+        } catch {
+          return false;
+        }
+      });
+      if (matchingUndo) undoneTargetEnrollmentId = alreadyInTarget.id;
+    }
+    if (!undoneTargetEnrollmentId) {
+      throw new Error("An enrollment record already exists for this student in the target academic year. Review the existing enrollment before promoting again.");
+    }
   }
 
   // The target class/section must belong to THIS school and to the TARGET year,
@@ -219,10 +238,32 @@ export const promoteStudent = async (
 
     const targetYearEnrollment = await tx.enrollment.findFirst({
       where: { studentId, academicYearId: toYearId, tenantId },
-      select: { id: true },
+      select: { id: true, status: true, isDeleted: true },
     });
+    let reusableTargetEnrollmentId: string | null = null;
     if (targetYearEnrollment) {
-      throw new Error("An enrollment record already exists for this student in the target academic year.");
+      if (targetYearEnrollment.isDeleted && targetYearEnrollment.status === "cancelled") {
+        const undoHistory = await tx.studentHistory.findMany({
+          where: { studentId, tenantId, action: "PROMOTION_UNDONE" },
+          select: { details: true },
+        });
+        const matchingUndo = undoHistory.some((entry: any) => {
+          try {
+            const details = JSON.parse(entry.details || "{}");
+            return details.toAcademicYearId === toYearId &&
+              details.targetEnrollmentId === targetYearEnrollment.id;
+          } catch {
+            return false;
+          }
+        });
+        if (matchingUndo) reusableTargetEnrollmentId = targetYearEnrollment.id;
+      }
+      if (!reusableTargetEnrollmentId) {
+        throw new Error("An enrollment record already exists for this student in the target academic year.");
+      }
+    }
+    if (undoneTargetEnrollmentId && reusableTargetEnrollmentId !== undoneTargetEnrollmentId) {
+      throw new Error("The target-year enrollment changed after promotion validation. Refresh and try again.");
     }
 
     // 1. Mark old enrollment as "promoted"
@@ -247,17 +288,29 @@ export const promoteStudent = async (
     }
 
     // 2. Create new enrollment in target class/section/year
-    const newEnrollment = await tx.enrollment.create({
-      data: {
-        student: { connect: { id: studentId } },
-        class: { connect: { id: toClassId } },
-        section: { connect: { id: toSectionId } },
-        academicYear: { connect: { id: toYearId } },
-        tenant: { connect: { id: tenantId } },
-        rollNumber: rollNumber || null,
-        status: "active",
-      },
-    });
+    const newEnrollment = reusableTargetEnrollmentId
+      ? await tx.enrollment.update({
+          where: { id: reusableTargetEnrollmentId },
+          data: {
+            classId: toClassId,
+            sectionId: toSectionId,
+            rollNumber: rollNumber || null,
+            status: "active",
+            isDeleted: false,
+            deletedAt: null,
+          },
+        })
+      : await tx.enrollment.create({
+          data: {
+            student: { connect: { id: studentId } },
+            class: { connect: { id: toClassId } },
+            section: { connect: { id: toSectionId } },
+            academicYear: { connect: { id: toYearId } },
+            tenant: { connect: { id: tenantId } },
+            rollNumber: rollNumber || null,
+            status: "active",
+          },
+        });
 
     // 3. Create Promotion record
     const promotion = await tx.promotion.create({
@@ -482,6 +535,10 @@ export const undoPromotion = async (
         action: "PROMOTION_UNDONE",
         details: JSON.stringify({
           promotionId,
+          targetEnrollmentId: newEnrollments[0].id,
+          toAcademicYearId: promotion.toAcademicYearId,
+          toClassId: promotion.toClassId,
+          toSectionId: promotion.toSectionId,
           undoneAt: new Date().toISOString(),
         }),
         fromClassId: promotion.toClassId,

@@ -243,11 +243,11 @@ export const rejectLeave = async (id: string, tenantId: string, academicYearId: 
   return prisma.leave.findFirst({ where: { id, tenantId, academicYearId } });
 };
 
-export const getLeaveBalance = async (staffId: string, tenantId: string) => {
-  const staff = await prisma.staff.findFirst({ where: { id: staffId, tenantId } });
+export const getLeaveBalance = async (staffId: string, tenantId: string, academicYearId: string) => {
+  await getAcademicYearRange(tenantId, academicYearId);
+  const staff = await prisma.staff.findFirst({ where: { id: staffId, tenantId, isDeleted: false } });
   if (!staff) throw new Error("Staff not found");
-
-  return calculateLeaveBalance(staffId, tenantId);
+  return calculateLeaveBalance(staffId, tenantId, academicYearId);
 };
 
 // ============================================

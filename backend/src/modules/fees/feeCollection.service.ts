@@ -1503,8 +1503,17 @@ export const collectAutoSplitPayment = async (data: {
       const netAmount = f.totalAmount - f.discountAmount + f.fineAmount;
       const paidAmount = f.paidAmount + r.paidNow;
       const bal = netAmount - paidAmount;
-      await tx.studentFee.update({
-        where: { id: r.studentFeeId },
+      const feeUpdate = await tx.studentFee.updateMany({
+        where: {
+          id: r.studentFeeId,
+          tenantId,
+          isDeleted: false,
+          totalAmount: f.totalAmount,
+          discountAmount: f.discountAmount,
+          fineAmount: f.fineAmount,
+          paidAmount: f.paidAmount,
+          balanceAmount: f.balanceAmount,
+        },
         data: {
           netAmount,
           paidAmount,
@@ -1512,6 +1521,9 @@ export const collectAutoSplitPayment = async (data: {
           status: bal <= 0.009 ? "PAID" : paidAmount > 0 ? "PARTIAL" : "PENDING",
         },
       });
+      if (feeUpdate.count !== 1) {
+        throw new Error("A fee installment changed during auto-split collection. Refresh and try again.");
+      }
       created.push(payment);
     }
     return { plan, created };

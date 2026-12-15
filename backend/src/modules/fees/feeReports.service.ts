@@ -126,16 +126,33 @@ export const getMonthlyCollection = async (
   tenantId: string,
   options: { year?: number; month?: number; academicYearId?: string }
 ) => {
-  const year = options.year || new Date().getFullYear();
-  const month = options.month; // 1-12, if undefined = all months
+  if (!options.academicYearId) throw new Error("Validated academic year is required for monthly collection report");
+  const academicYear = await prisma.academicYear.findFirst({
+    where: { id: options.academicYearId, tenantId, isDeleted: false },
+    select: { startDate: true, endDate: true },
+  });
+  if (!academicYear) throw new Error("Selected academic year does not belong to this institution");
+
+  const month = options.month; // 1-12, if undefined = complete selected academic year
+  const startYear = new Date(academicYear.startDate).getFullYear();
+  const endYear = new Date(academicYear.endDate).getFullYear();
+  const year = options.year || startYear;
 
   let dateFilter: any = {};
   if (month) {
-    const startOfMonth = new Date(year, month - 1, 1);
-    const endOfMonth = new Date(year, month, 0, 23, 59, 59, 999);
+    const monthYear = options.year || (
+      month - 1 >= new Date(academicYear.startDate).getMonth() ? startYear : endYear
+    );
+    const startOfMonth = new Date(monthYear, month - 1, 1);
+    const endOfMonth = new Date(monthYear, month, 0, 23, 59, 59, 999);
     dateFilter = { gte: startOfMonth, lte: endOfMonth };
-  } else {
+  } else if (options.year) {
     dateFilter = { gte: new Date(year, 0, 1), lte: new Date(year, 11, 31, 23, 59, 59, 999) };
+  } else {
+    dateFilter = {
+      gte: new Date(academicYear.startDate),
+      lte: new Date(academicYear.endDate),
+    };
   }
 
   // Get month-wise aggregation

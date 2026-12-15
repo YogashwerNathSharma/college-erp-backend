@@ -73,7 +73,8 @@ export const resolveExamTenant = async (
   req: Request,
   res: Response,
   next: NextFunction
-) => {
+ ) => {
+  try {
   const role = req.user?.role;
   const authenticatedTenantId = req.user?.tenantId;
 

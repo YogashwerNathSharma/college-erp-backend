@@ -104,11 +104,31 @@ export const resolveAcademicYear = async (
       try {
         const cachedId = await redis.get(cacheKey);
         if (cachedId) {
-          (req as any).academicYearId = cachedId;
-          return next();
+          // A cache entry can outlive a failed year-change invalidation or
+          // point to a year that has since been soft-deleted. Never trust the
+          // cached ID until the tenant-owned, non-deleted row is confirmed.
+          const cachedYear = await prisma.academicYear.findFirst({
+            where: {
+              id: cachedId,
+              tenantId,
+              isDeleted: false,
+            },
+            select: { id: true },
+          });
+
+          if (cachedYear) {
+            (req as any).academicYearId = cachedYear.id;
+            return next();
+          }
+
+          // Remove stale/foreign cache data and continue with the authoritative
+          // current-year lookup below.
+          await redis.del(cacheKey).catch((cacheError) => {
+            console.warn("[AcademicYear] Stale cache removal failed:", cacheError);
+          });
         }
       } catch (cacheError) {
-        console.warn("[AcademicYear] Redis read failed; falling back to DB:", cacheError);
+        console.warn("[AcademicYear] Redis/cache validation failed; falling back to DB:", cacheError);
       }
     }
 

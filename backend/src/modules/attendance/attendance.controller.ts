@@ -38,8 +38,12 @@ export const markAttendance = async (req: Request, res: Response): Promise<void>
     const tenantId = (req as any).tenantId;
     if (!tenantId) return void res.status(401).json({ message: "Unauthorized" });
     const body = req.body as MarkAttendanceBody;
-    if (!body.academicYearId) body.academicYearId = (req as any).academicYearId;
-    if (!body.academicYearId) return void res.status(400).json({ message: "academicYearId is required" });
+    const resolvedAcademicYearId = (req as any).academicYearId as string | undefined;
+    if (!resolvedAcademicYearId) return void res.status(400).json({ message: "academicYearId is required" });
+    if (body.academicYearId && body.academicYearId !== resolvedAcademicYearId) {
+      return void res.status(400).json({ message: "Request academicYearId does not match the validated academic-year context" });
+    }
+    body.academicYearId = resolvedAcademicYearId;
     res.json(await markAttendanceService(body, tenantId));
   } catch (error) {
     console.error("MARK ATTENDANCE ERROR:", error);
@@ -52,8 +56,12 @@ export const updateAttendance = async (req: Request, res: Response): Promise<voi
     const tenantId = (req as any).tenantId;
     if (!tenantId) return void res.status(401).json({ message: "Unauthorized" });
     const body = req.body as UpdateAttendanceBody;
-    if (!body.academicYearId) body.academicYearId = (req as any).academicYearId;
-    if (!body.academicYearId) return void res.status(400).json({ message: "academicYearId is required" });
+    const resolvedAcademicYearId = (req as any).academicYearId as string | undefined;
+    if (!resolvedAcademicYearId) return void res.status(400).json({ message: "academicYearId is required" });
+    if (body.academicYearId && body.academicYearId !== resolvedAcademicYearId) {
+      return void res.status(400).json({ message: "Request academicYearId does not match the validated academic-year context" });
+    }
+    body.academicYearId = resolvedAcademicYearId;
     res.json(await updateAttendanceService(body, tenantId));
   } catch (error) {
     console.error("UPDATE ATTENDANCE ERROR:", error);

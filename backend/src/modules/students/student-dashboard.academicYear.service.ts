@@ -32,6 +32,7 @@ export const getFullDashboardDataAcademicYear = async (
         tenantId,
         academicYearId,
         status: "ACTIVE",
+        isActive: true,
       },
     }).catch(() => 0),
   ]);

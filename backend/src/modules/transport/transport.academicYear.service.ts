@@ -154,7 +154,7 @@ export const updateAssignment = async (tenantId: string, academicYearId: string,
     if (data.stopId !== undefined) updateData.stopId = data.stopId || null;
     const nextRouteId = updateData.routeId || assignment.routeId;
     const nextStopId = data.stopId !== undefined ? (data.stopId || null) : assignment.stopId;
-    if (nextStopId) {
+    if (nextStopId && (data.stopId !== undefined || data.routeId)) {
       const stop = await tx.routeStop.findFirst({
         where: { id: nextStopId, routeId: nextRouteId, tenantId, isDeleted: false },
       });

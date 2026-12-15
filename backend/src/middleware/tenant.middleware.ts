@@ -69,7 +69,7 @@ export const tenantFilter = (req: Request) => {
  * Used by all module routes as middleware after authMiddleware.
  * Also enforces cross-tenant isolation.
  */
-export const resolveTenant = async (
+export const resolveExamTenant = async (
   req: Request,
   res: Response,
   next: NextFunction
@@ -138,5 +138,44 @@ export const resolveTenant = async (
     req.body.tenantId = authenticatedTenantId;
   }
 
+  return next();
+};
+
+
+/**
+ * General tenant resolver retained for non-exam modules. SUPER_ADMIN remains
+ * cross-tenant here; modules needing tenant-owned data must define their own
+ * explicit tenant-selection contract rather than inheriting an exam selector.
+ */
+export const resolveTenant = (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  const role = req.user?.role;
+  const authenticatedTenantId = req.user?.tenantId;
+  if (role === "SUPER_ADMIN") {
+    (req as any).tenantId = null;
+    return next();
+  }
+  if (!authenticatedTenantId) {
+    return res.status(403).json({
+      success: false,
+      message: "Tenant context is missing. Access denied.",
+    });
+  }
+  const suppliedTenantIds = [
+    req.body?.tenantId,
+    req.params?.tenantId,
+    req.query?.tenantId,
+  ].filter((value) => value !== undefined && value !== null && value !== "");
+  if (suppliedTenantIds.some((value) => String(value) !== String(authenticatedTenantId))) {
+    return res.status(403).json({
+      success: false,
+      message: "Cross-tenant access is forbidden.",
+    });
+  }
+  (req as any).tenantId = authenticatedTenantId;
+  if (req.body && typeof req.body === "object") req.body.tenantId = authenticatedTenantId;
   return next();
 };

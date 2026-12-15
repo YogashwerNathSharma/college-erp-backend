@@ -227,7 +227,32 @@ export const mergeStudents = async (
       data: { studentId: primaryId },
     });
 
-    // Transfer attendance
+    // Prevent attendance identity collisions before moving history. Attendance
+    // has no database unique key yet, so merging two students who both have an
+    // active record for the same tenant/year/date would create an ambiguous day.
+    const [primaryAttendance, duplicateAttendance] = await Promise.all([
+      tx.attendance.findMany({
+        where: { studentId: primaryId, tenantId, isDeleted: false },
+        select: { academicYearId: true, date: true },
+      }),
+      tx.attendance.findMany({
+        where: { studentId: duplicateId, tenantId, isDeleted: false },
+        select: { academicYearId: true, date: true },
+      }),
+    ]);
+    const primaryAttendanceDays = new Set(
+      primaryAttendance.map((record) => `${record.academicYearId}:${record.date.toISOString()}`)
+    );
+    const attendanceCollision = duplicateAttendance.some((record) =>
+      primaryAttendanceDays.has(`${record.academicYearId}:${record.date.toISOString()}`)
+    );
+    if (attendanceCollision) {
+      throw new Error(
+        "Cannot merge students: both records have attendance on the same date in the same academic year. Reconcile attendance history first."
+      );
+    }
+
+    // Transfer attendance only after the collision check succeeds.
     await tx.attendance.updateMany({
       where: { studentId: duplicateId, tenantId },
       data: { studentId: primaryId },

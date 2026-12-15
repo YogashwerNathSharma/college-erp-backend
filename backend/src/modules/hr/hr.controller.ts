@@ -64,7 +64,7 @@ export const deleteStaffHandler = async (req: any, res: Response) => {
 
 export const generatePayrollHandler = async (req: any, res: Response) => {
   try {
-    const result = await hrService.generatePayroll(req.body, req.tenantId);
+    const result = await hrService.generatePayroll(req.body, req.tenantId, req.academicYearId);
     res.status(201).json({ success: true, data: result });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });
@@ -75,7 +75,7 @@ export const getPayrollListHandler = async (req: any, res: Response) => {
   try {
     const { month, year, staffId, status } = req.query;
     const ym = /^(\d{4})-(\d{1,2})$/.exec(String(month || "")); // Payroll page sends "2026-12"
-    const result = await hrService.getPayrollList(req.tenantId, {
+    const result = await hrService.getPayrollList(req.tenantId, req.academicYearId, {
       month: ym ? parseInt(ym[2]) : month ? parseInt(month) : undefined,
       year: ym ? parseInt(ym[1]) : year ? parseInt(year) : undefined,
       staffId,
@@ -89,7 +89,7 @@ export const getPayrollListHandler = async (req: any, res: Response) => {
 
 export const getPayslipHandler = async (req: any, res: Response) => {
   try {
-    const result = await hrService.getPayslip(req.params.id, req.tenantId);
+    const result = await hrService.getPayslip(req.params.id, req.tenantId, req.academicYearId);
     if (!result) return res.status(404).json({ success: false, message: "Payslip not found" });
     res.json({ success: true, data: result });
   } catch (err: any) {
@@ -101,7 +101,7 @@ export const markPayrollPaidHandler = async (req: any, res: Response) => {
   try {
     const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
     if (!ids.length) return res.status(400).json({ success: false, message: "ids required" });
-    const result = await hrService.markPayrollPaid(ids, req.tenantId);
+    const result = await hrService.markPayrollPaid(ids, req.tenantId, req.academicYearId);
     res.json({ success: true, data: result });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });
@@ -124,7 +124,7 @@ export const updateLeaveStatusHandler = async (req: any, res: Response) => {
 
 export const processPayrollHandler = async (req: any, res: Response) => {
   try {
-    const result = await hrService.processPayroll(req.params.id, req.tenantId);
+    const result = await hrService.processPayroll(req.params.id, req.tenantId, req.academicYearId);
     res.json({ success: true, data: result });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });
@@ -187,7 +187,7 @@ export const getLeaveBalanceHandler = async (req: any, res: Response) => {
 
 export const markStaffAttendanceHandler = async (req: any, res: Response) => {
   try {
-    const result = await hrService.markStaffAttendance(req.body, req.tenantId);
+    const result = await hrService.markStaffAttendance(req.body, req.tenantId, req.academicYearId);
     res.status(201).json({ success: true, data: result });
   } catch (err: any) {
     res.status(400).json({ success: false, message: err.message });
@@ -197,7 +197,7 @@ export const markStaffAttendanceHandler = async (req: any, res: Response) => {
 export const getStaffAttendanceHandler = async (req: any, res: Response) => {
   try {
     const { staffId, date, month, year } = req.query;
-    const result = await hrService.getStaffAttendance(req.tenantId, { staffId, date, month: month ? parseInt(month) : undefined, year: year ? parseInt(year) : undefined });
+    const result = await hrService.getStaffAttendance(req.tenantId, req.academicYearId, { staffId, date, month: month ? parseInt(month) : undefined, year: year ? parseInt(year) : undefined });
     res.json({ success: true, data: result });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });
@@ -207,7 +207,7 @@ export const getStaffAttendanceHandler = async (req: any, res: Response) => {
 export const getStaffAttendanceReportHandler = async (req: any, res: Response) => {
   try {
     const { month, year } = req.query;
-    const result = await hrService.getStaffAttendanceReport(req.tenantId, parseInt(month), parseInt(year));
+    const result = await hrService.getStaffAttendanceReport(req.tenantId, req.academicYearId, parseInt(month), parseInt(year));
     res.json({ success: true, data: result });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });

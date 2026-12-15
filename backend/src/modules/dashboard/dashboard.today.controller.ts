@@ -117,7 +117,7 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
           select: { id: true, amount: true, method: true, receiptNo: true, paymentDate: true, studentFeeId: true },
         }), [] as any[], warnings),
         safe("weekPayments", prisma.payment.findMany({
-          where: { tenantId, isDeleted: false, paymentDate: { gte: weekStart, lt: tomorrow }, studentFee: { enrollment: { tenantId, academicYearId, isDeleted: false } } },
+          where: { tenantId, isDeleted: false, paymentDate: { gte: weekStart, lt: tomorrow }, studentFee: { tenantId, enrollment: { tenantId, academicYearId, isDeleted: false } } },
           select: { amount: true, paymentDate: true },
         }), [] as any[], warnings),
         safe("dueFees", prisma.studentFee.findMany({

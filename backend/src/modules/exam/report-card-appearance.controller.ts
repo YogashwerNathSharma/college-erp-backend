@@ -13,7 +13,7 @@ const ADMIN_ROLES = ["ADMIN", "SUPER_ADMIN", "TENANT_ADMIN"];
 
 export const getReportCardAppearance = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     if (!tenantId) return res.status(400).json({ success: false, message: "Tenant missing" });
     const row = await prisma.designerSettings.findFirst({ where: { tenantId, type: TYPE } });
     return res.json({
@@ -29,7 +29,7 @@ export const getReportCardAppearance = async (req: any, res: Response) => {
 
 export const saveReportCardAppearance = async (req: any, res: Response) => {
   try {
-    const tenantId = req.user?.tenantId;
+    const tenantId = req.tenantId;
     if (!tenantId) return res.status(400).json({ success: false, message: "Tenant missing" });
     const incoming = req.body?.settings;
     if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) {

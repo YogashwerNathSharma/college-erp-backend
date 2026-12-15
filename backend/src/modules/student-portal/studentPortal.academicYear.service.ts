@@ -116,7 +116,7 @@ export const getMyDashboardServiceAY = async (userId: string, tenantId: string, 
       select: { status: true },
     }),
     prisma.subject.findMany({
-      where: { classId, tenantId, isDeleted: false },
+      where: { classId, tenantId, academicYearId, isDeleted: false },
       select: { id: true },
     }),
     prisma.studentFee.findMany({
@@ -130,7 +130,14 @@ export const getMyDashboardServiceAY = async (userId: string, tenantId: string, 
       select: { id: true, name: true, type: true, startDate: true, endDate: true },
     }),
     prisma.timetable.count({
-      where: { classId, sectionId, tenantId, day: (["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as any)[now.getDay()], isDeleted: false },
+      where: {
+        classId,
+        sectionId,
+        tenantId,
+        day: (["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as any)[now.getDay()],
+        isDeleted: false,
+        subject: { is: { tenantId, academicYearId, isDeleted: false } },
+      },
     }),
   ]);
 
@@ -165,7 +172,14 @@ export const getMyTimetableServiceAY = async (userId: string, tenantId: string, 
   else if (day) queryDay = day.toUpperCase();
 
   const timetable = await prisma.timetable.findMany({
-    where: { classId: enrollment.class.id, sectionId: enrollment.section.id, tenantId, isDeleted: false, ...(queryDay ? { day: queryDay } : {}) },
+    where: {
+      classId: enrollment.class.id,
+      sectionId: enrollment.section.id,
+      tenantId,
+      isDeleted: false,
+      subject: { is: { tenantId, academicYearId, isDeleted: false } },
+      ...(queryDay ? { day: queryDay } : {}),
+    },
     orderBy: [{ day: "asc" }, { period: "asc" }],
     include: {
       subject: { select: { id: true, name: true } },
@@ -264,7 +278,20 @@ export const getMyMarksServiceAY = async (userId: string, tenantId: string, acad
 
 export const getMySubjectsServiceAY = async (userId: string, tenantId: string, academicYearId: string) => {
   const { enrollment } = await getEnrollmentContext(userId, tenantId, academicYearId);
-  const subjects = await prisma.subject.findMany({ where: { classId: enrollment.class.id, tenantId, isDeleted: false }, include: { teachers: { include: { teacher: { select: { id: true, name: true, firstName: true, lastName: true, photoUrl: true } } } } } });
+  const subjects = await prisma.subject.findMany({
+    where: { classId: enrollment.class.id, tenantId, academicYearId, isDeleted: false },
+    include: {
+      teachers: {
+        where: {
+          isDeleted: false,
+          teacher: { is: { tenantId, academicYearId, isDeleted: false } },
+        },
+        include: {
+          teacher: { select: { id: true, name: true, firstName: true, lastName: true, photoUrl: true } },
+        },
+      },
+    },
+  });
   return subjects.map(s => ({ id: s.id, name: s.name, periodsPerWeek: s.periodsPerWeek, teachers: s.teachers.map(t => ({ id: t.teacher.id, name: t.teacher.name || `${t.teacher.firstName} ${t.teacher.lastName}`, photoUrl: t.teacher.photoUrl })) }));
 };
 

@@ -24,6 +24,27 @@ export interface HealthInput {
   classTeacherRemark?: string | null;
 }
 
+// A report-card extras row is valid only for a student actively enrolled
+// in the requested tenant and academic year. Never trust the URL studentId
+// alone: historical or foreign-year IDs must not create orphaned annual data.
+const assertStudentEnrollment = async (studentId: string, academicYearId: string, tenantId: string) => {
+  const enrollment = await prisma.enrollment.findFirst({
+    where: {
+      studentId,
+      academicYearId,
+      tenantId,
+      status: "active",
+      isDeleted: false,
+    },
+    select: { id: true },
+  });
+  if (!enrollment) {
+    const error: any = new Error("Student is not actively enrolled in the selected academic year");
+    error.statusCode = 404;
+    throw error;
+  }
+};
+
 export const getReportCardExtrasService = async (
   studentId: string,
   academicYearId: string,

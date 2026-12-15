@@ -146,6 +146,11 @@ export const processPayroll = async (id: string, tenantId: string) => {
 
 export const applyLeave = async (data: any, tenantId: string, userId: string, academicYearId: string) => {
   if (!academicYearId) throw new Error("Academic year context is required");
+  const staff = await prisma.staff.findFirst({
+    where: { id: data.staffId, tenantId, isDeleted: false },
+    select: { id: true },
+  });
+  if (!staff) throw new Error("Staff member not found in this institution");
   const startDate = new Date(data.startDate);
   const endDate = new Date(data.endDate);
 
@@ -231,8 +236,14 @@ export const markStaffAttendance = async (data: any, tenantId: string) => {
 
   const records = [];
   for (const member of staffMembers) {
+    const staff = await prisma.staff.findFirst({
+      where: { id: member.staffId, tenantId, isDeleted: false },
+      select: { id: true },
+    });
+    if (!staff) throw new Error("A selected staff member does not belong to this institution");
+
     const existing = await prisma.staffAttendance.findFirst({
-      where: { staffId: member.staffId, date: attendanceDate, tenantId },
+      where: { staffId: staff.id, date: attendanceDate, tenantId },
     });
 
     if (existing) {
@@ -244,7 +255,7 @@ export const markStaffAttendance = async (data: any, tenantId: string) => {
     } else {
       const created = await prisma.staffAttendance.create({
         data: {
-          staffId: member.staffId,
+          staffId: staff.id,
           tenantId,
           date: attendanceDate,
           status: member.status,

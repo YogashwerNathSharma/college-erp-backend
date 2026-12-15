@@ -53,7 +53,18 @@ export const generateInterleavedSeatingService = async (data: any) => {
   debugLog('[SEATING] exam:', exam?.id || 'NOT FOUND');
   if (!exam) throw new Error(`Exam not found for schedule: ${examScheduleId}`);
 
-  const academicYearId = data.academicYearId || exam.academicYearId;
+  // The schedule's exam is authoritative; never trust a client-supplied year.
+  const academicYearId = exam.academicYearId;
+  if (data.academicYearId && data.academicYearId !== academicYearId) {
+    throw new Error("Selected academic year does not match the exam schedule.");
+  }
+  const selectedClasses = await prisma.class.findMany({
+    where: { id: { in: classIds }, tenantId, academicYearId, isDeleted: false },
+    select: { id: true },
+  });
+  if (selectedClasses.length !== new Set(classIds).size) {
+    throw new Error("All selected classes must belong to the exam's academic year.");
+  }
 
   // ─ Normalize room configs
   let roomConfigs: RoomConfig[] = [];
@@ -90,7 +101,7 @@ export const generateInterleavedSeatingService = async (data: any) => {
     const allEnr = await prisma.enrollment.findMany({
       where: {
         classId: { in: classIds },
-        ...(academicYearId ? { academicYearId } : {}),
+        academicYearId,
         tenantId,
         isDeleted: false,
       },
@@ -102,27 +113,13 @@ export const generateInterleavedSeatingService = async (data: any) => {
       enrolledByClass.get(e.classId)!.push(e.studentId);
     });
   } catch (e: any) {
-    console.warn('[SEATING] Enrollment query failed:', e.message);
+    console.error('[SEATING] Enrollment query failed:', e.message);
+    throw e;
   }
 
-  // Speed: was 2 DB queries PER class. Now: classes with no enrollment rows
-  // get ONE fallback query together, and admission numbers for every student
-  // come from ONE query. Same students, same roll-number order.
+  // Seating must use year-scoped Enrollment records only. Do not fall back
+  // to Student.classId when a class has no enrollment in the exam year.
   const classesWithoutEnrollment = classIds.filter((cid: string) => !(enrolledByClass.get(cid) || []).length);
-  if (classesWithoutEnrollment.length > 0) {
-    try {
-      const direct = await prisma.student.findMany({
-        where: { classId: { in: classesWithoutEnrollment }, tenantId, isDeleted: false },
-        select: { id: true, classId: true },
-      });
-      direct.forEach((st: any) => {
-        if (!enrolledByClass.has(st.classId)) enrolledByClass.set(st.classId, []);
-        enrolledByClass.get(st.classId)!.push(st.id);
-      });
-    } catch (e: any) {
-      console.warn('[SEATING] Student direct query failed:', e.message);
-    }
-  }
 
   const everyStudentId = [...new Set(classIds.flatMap((cid: string) => enrolledByClass.get(cid) || []))];
   const admissionNoById = new Map<string, string>();

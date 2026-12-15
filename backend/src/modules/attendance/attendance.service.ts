@@ -5,6 +5,70 @@ import prisma from "../../config/prisma";
 import { cacheAside, invalidateCache, CacheKeys } from "../../utils/cache";
 import { notifyAbsentParents } from "./absentNotification.service";
 import { MarkAttendanceBody, UpdateAttendanceBody } from "./attendance.types";
+/**
+ * Validate attendance writes against the exact tenant/class/section/year
+ * enrollment. "promoted" is allowed so historical attendance for a closed
+ * source year can still be corrected after a student moves to the next year.
+ */
+const validateAttendanceWriteContext = async (
+  classId: string,
+  sectionId: string,
+  academicYearId: string,
+  students: { studentId: string; status: any }[],
+  tenantId: string
+) => {
+  if (!classId || !sectionId || !academicYearId) {
+    throw new Error("Class, section and academic year are required");
+  }
+  if (!Array.isArray(students) || students.length === 0) {
+    throw new Error("At least one student is required");
+  }
+  const studentIds = students.map((student) => student?.studentId);
+  if (studentIds.some((id) => typeof id !== "string" || !id.trim())) {
+    throw new Error("Every attendance row must contain a valid student ID");
+  }
+  if (new Set(studentIds).size !== studentIds.length) {
+    throw new Error("Duplicate student IDs are not allowed in one attendance request");
+  }
+
+  const [year, schoolClass, section] = await Promise.all([
+    prisma.academicYear.findFirst({
+      where: { id: academicYearId, tenantId, isDeleted: false },
+      select: { id: true },
+    }),
+    prisma.class.findFirst({
+      where: { id: classId, tenantId, academicYearId, isDeleted: false },
+      select: { id: true },
+    }),
+    prisma.section.findFirst({
+      where: { id: sectionId, classId, tenantId, academicYearId, isDeleted: false },
+      select: { id: true },
+    }),
+  ]);
+  if (!year) throw new Error("Academic year does not belong to this institution");
+  if (!schoolClass) throw new Error("Class does not belong to the selected academic year");
+  if (!section) throw new Error("Section does not belong to the selected class and academic year");
+
+  const enrollments = await prisma.enrollment.findMany({
+    where: {
+      studentId: { in: studentIds },
+      classId,
+      sectionId,
+      academicYearId,
+      tenantId,
+      isDeleted: false,
+      status: { in: ["active", "promoted"] },
+      student: { tenantId, isDeleted: false },
+    },
+    select: { studentId: true },
+  });
+  const enrolledIds = new Set(enrollments.map((enrollment) => enrollment.studentId));
+  const invalidIds = studentIds.filter((id) => !enrolledIds.has(id));
+  if (invalidIds.length) {
+    throw new Error(`Some students are not enrolled in the selected class, section and academic year: ${invalidIds.slice(0, 10).join(", ")}${invalidIds.length > 10 ? "…" : ""}`);
+  }
+};
+
 
 // ========================================
 // MARK ATTENDANCE (Bulk - first time)
@@ -14,6 +78,7 @@ export const markAttendanceService = async (
   tenantId: string
 ) => {
   const { classId, sectionId, academicYearId, date, students } = data;
+  await validateAttendanceWriteContext(classId, sectionId, academicYearId, students, tenantId);
   // Normalize to UTC midnight of the calendar date, so local (IST) and Render (UTC) store the same day
   const attendanceDate = new Date(`${String(date).slice(0, 10)}T00:00:00.000Z`);
 
@@ -76,6 +141,7 @@ export const updateAttendanceService = async (
   tenantId: string
 ) => {
   const { classId, sectionId, academicYearId, date, students } = data;
+  await validateAttendanceWriteContext(classId, sectionId, academicYearId, students, tenantId);
   const attendanceDate = new Date(`${String(date).slice(0, 10)}T00:00:00.000Z`);
 
   // ⚡ PERF: Single bulk query to find all existing records

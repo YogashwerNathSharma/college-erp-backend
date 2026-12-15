@@ -34,6 +34,38 @@ interface GetAllFilters {
   classId?: string;
 }
 
+
+// Validate all related records before creating or changing a fee structure.
+// IDs supplied by the client must belong to the same tenant and academic year.
+const validateFeeStructureScope = async (
+  tenantId: string,
+  classId: string,
+  academicYearId: string,
+  items?: FeeStructureItemInput[]
+) => {
+  const [cls, year] = await Promise.all([
+    prisma.class.findFirst({ where: { id: classId, tenantId, isDeleted: false } }),
+    prisma.academicYear.findFirst({ where: { id: academicYearId, tenantId, isDeleted: false } }),
+  ]);
+
+  if (!cls) throw new Error("Class not found for this institution");
+  if (!year) throw new Error("Academic year not found for this institution");
+  if (cls.academicYearId !== academicYearId) {
+    throw new Error("Class does not belong to the selected academic year");
+  }
+
+  if (items?.length) {
+    const feeHeadIds = [...new Set(items.map((item) => item.feeHeadId))];
+    const validHeads = await prisma.feeHead.findMany({
+      where: { id: { in: feeHeadIds }, tenantId, isActive: true, isDeleted: false },
+      select: { id: true },
+    });
+    if (validHeads.length !== feeHeadIds.length) {
+      throw new Error("One or more fee heads are invalid for this institution");
+    }
+  }
+};
+
 // Get all fee structures for a tenant with optional filters
 const getAll = async (tenantId: string, filters?: GetAllFilters) => {
   const where: any = {
@@ -71,8 +103,8 @@ const getAll = async (tenantId: string, filters?: GetAllFilters) => {
   const yearIds = [...new Set(feeStructures.map((f) => f.academicYearId).filter(Boolean))];
 
   const [classList, yearList] = await Promise.all([
-    prisma.class.findMany({ where: { id: { in: classIds } } }),
-    prisma.academicYear.findMany({ where: { id: { in: yearIds } } }),
+    prisma.class.findMany({ where: { id: { in: classIds }, tenantId } }),
+    prisma.academicYear.findMany({ where: { id: { in: yearIds }, tenantId } }),
   ]);
 
   const classMap = new Map(classList.map((c) => [c.id, c]));
@@ -111,8 +143,8 @@ const getById = async (id: string, tenantId: string) => {
 
   // Attach class/year null-safely (relations may be orphaned)
   const [cls, year] = await Promise.all([
-    prisma.class.findUnique({ where: { id: feeStructure.classId } }),
-    prisma.academicYear.findUnique({ where: { id: feeStructure.academicYearId } }),
+    prisma.class.findFirst({ where: { id: feeStructure.classId, tenantId } }),
+    prisma.academicYear.findFirst({ where: { id: feeStructure.academicYearId, tenantId } }),
   ]);
 
   return { ...feeStructure, class: cls || null, academicYear: year || null };
@@ -120,6 +152,7 @@ const getById = async (id: string, tenantId: string) => {
 
 // Create a fee structure with items
 const create = async (data: CreateFeeStructureInput) => {
+  await validateFeeStructureScope(data.tenantId, data.classId, data.academicYearId, data.items);
   const totalAmount = data.items.reduce((sum, item) => sum + item.amount, 0);
 
   // A fee structure is unique per (tenantId, classId, academicYearId).
@@ -220,6 +253,10 @@ const update = async (id: string, data: UpdateFeeStructureInput, tenantId: strin
   if (!existing) {
     throw new Error("Fee structure not found");
   }
+
+  const targetClassId = data.classId || existing.classId;
+  const targetAcademicYearId = data.academicYearId || existing.academicYearId;
+  await validateFeeStructureScope(tenantId, targetClassId, targetAcademicYearId, data.items);
 
   // Calculate new total if items are provided
   const totalAmount = data.items

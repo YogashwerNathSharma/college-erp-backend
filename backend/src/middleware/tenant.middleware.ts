@@ -73,13 +73,48 @@ export const resolveTenant = (
   res: Response,
   next: NextFunction
 ) => {
-  // Inject tenantId directly on req for route handlers that read req.tenantId
-  (req as any).tenantId = req.user?.tenantId || null;
+  const role = req.user?.role;
+  const authenticatedTenantId = req.user?.tenantId;
 
-  // For authenticated users, tenantId already comes from JWT (set by authMiddleware)
-  // This middleware ensures it's also available in req.body for downstream services
-  if (req.user?.tenantId && req.body && typeof req.body === "object") {
-    req.body.tenantId = req.user.tenantId;
+  // SUPER_ADMIN is intentionally cross-tenant; tenant-scoped handlers must
+  // still apply an explicitly selected tenant before querying tenant data.
+  if (role === "SUPER_ADMIN") {
+    (req as any).tenantId = null;
+    return next();
   }
-  next();
+
+  if (!authenticatedTenantId) {
+    return res.status(403).json({
+      success: false,
+      message: "Tenant context is missing. Access denied.",
+    });
+  }
+
+  // Reject, rather than silently overwrite, a client-supplied tenant selector.
+  // This protects routes even when the global isolation middleware executes
+  // before route-level authentication and therefore cannot see req.user.
+  const suppliedTenantIds = [
+    req.body?.tenantId,
+    req.params?.tenantId,
+    req.query?.tenantId,
+  ].filter((value) => value !== undefined && value !== null && value !== "");
+
+  const hasMismatch = suppliedTenantIds.some(
+    (value) => String(value) !== String(authenticatedTenantId)
+  );
+  if (hasMismatch) {
+    return res.status(403).json({
+      success: false,
+      message: "Cross-tenant access is forbidden.",
+    });
+  }
+
+  (req as any).tenantId = authenticatedTenantId;
+
+  // Keep the authenticated tenant context available to downstream create/update handlers.
+  if (req.body && typeof req.body === "object") {
+    req.body.tenantId = authenticatedTenantId;
+  }
+
+  return next();
 };

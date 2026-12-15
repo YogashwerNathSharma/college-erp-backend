@@ -28,14 +28,15 @@ import prisma from "../../utils/prisma";
 const findOrCreateFeeHead = async (
   tenantId: string,
   name: string,
-  options?: { code?: string; category?: string; sourceModule?: string }
+  options?: { code?: string; category?: string; sourceModule?: string },
+  db: any = prisma
 ) => {
-  let head = await prisma.feeHead.findFirst({
+  let head = await db.feeHead.findFirst({
     where: { tenantId, name: { equals: name, mode: "insensitive" }, isDeleted: false },
   });
 
   if (!head) {
-    head = await prisma.feeHead.create({
+    head = await db.feeHead.create({
       data: {
         tenantId,
         name,
@@ -84,7 +85,7 @@ export const addTransportFeeToStudent = async (
   });
 
   // Find student's existing fee records (PENDING or PARTIAL)
-  const pendingFees = await prisma.studentFee.findMany({
+  const pendingFees = await db.studentFee.findMany({
     where: {
       enrollmentId: enrollment.id,
       tenantId,
@@ -121,7 +122,7 @@ export const addTransportFeeToStudent = async (
     });
 
     // Update StudentFee totals
-    await prisma.studentFee.update({
+    await db.studentFee.update({
       where: { id: fee.id },
       data: {
         totalAmount: { increment: monthlyFee },
@@ -171,10 +172,10 @@ export const removeTransportFeeFromStudent = async (
   for (const fee of pendingFees) {
     for (const item of fee.items) {
       // Remove the transport item
-      await prisma.studentFeeItem.delete({ where: { id: item.id } });
+      await db.studentFeeItem.delete({ where: { id: item.id } });
 
       // Update StudentFee totals
-      await prisma.studentFee.update({
+      await db.studentFee.update({
         where: { id: fee.id },
         data: {
           totalAmount: { decrement: item.amount },
@@ -199,12 +200,13 @@ export const addHostelFeeToStudent = async (
   tenantId: string,
   monthlyFee: number,
   hostelName: string | undefined,
-  academicYearId: string
+  academicYearId: string,
+  db: any = prisma
 ) => {
   if (!academicYearId) return { success: false, message: "Academic year is required" };
   if (monthlyFee <= 0) return { success: true, message: "No hostel fee to add" };
 
-  const enrollment = await prisma.enrollment.findFirst({
+  const enrollment = await db.enrollment.findFirst({
     where: { studentId, tenantId, academicYearId, isDeleted: false },
   });
 
@@ -214,9 +216,9 @@ export const addHostelFeeToStudent = async (
     code: "HST",
     category: "Hostel",
     sourceModule: "Hostel",
-  });
+  }, db);
 
-  const pendingFees = await prisma.studentFee.findMany({
+  const pendingFees = await db.studentFee.findMany({
     where: {
       enrollmentId: enrollment.id,
       tenantId,
@@ -232,13 +234,13 @@ export const addHostelFeeToStudent = async (
 
   let added = 0;
   for (const fee of pendingFees) {
-    const existing = await prisma.studentFeeItem.findFirst({
+    const existing = await db.studentFeeItem.findFirst({
       where: { studentFeeId: fee.id, feeHeadId: hostelHead.id },
     });
 
     if (existing) continue;
 
-    await prisma.studentFeeItem.create({
+    await db.studentFeeItem.create({
       data: {
         studentFeeId: fee.id,
         feeHeadId: hostelHead.id,
@@ -270,16 +272,17 @@ export const addHostelFeeToStudent = async (
 export const removeHostelFeeFromStudent = async (
   studentId: string,
   tenantId: string,
-  academicYearId: string
+  academicYearId: string,
+  db: any = prisma
 ) => {
   if (!academicYearId) return { success: false, message: "Academic year is required" };
-  const enrollment = await prisma.enrollment.findFirst({
+  const enrollment = await db.enrollment.findFirst({
     where: { studentId, tenantId, academicYearId, isDeleted: false },
   });
 
   if (!enrollment) return { success: false, message: "No enrollment found in selected academic year" };
 
-  const hostelHead = await prisma.feeHead.findFirst({
+  const hostelHead = await db.feeHead.findFirst({
     where: { tenantId, name: { contains: "hostel", mode: "insensitive" }, isDeleted: false },
   });
 
@@ -407,9 +410,9 @@ const feeStatusFor = (paid: number, balance: number, current: string) => {
   return current === "OVERDUE" ? "OVERDUE" : "PENDING";
 };
 
-const findTransportEnrollment = async (studentId: string, tenantId: string, academicYearId: string) => {
+const findTransportEnrollment = async (studentId: string, tenantId: string, academicYearId: string, db: any = prisma) => {
   if (!academicYearId) throw new Error("Academic year is required for transport fee integration");
-  return prisma.enrollment.findFirst({
+  return db.enrollment.findFirst({
     where: { studentId, tenantId, academicYearId, isDeleted: false },
   });
 };
@@ -423,21 +426,21 @@ export const syncTransportFee = async (params: {
   startDate?: Date | string | null;
   endDate?: Date | string | null;
   active: boolean;
-}) => {
+}, db: any = prisma) => {
   const { studentId, tenantId } = params;
   const result = { success: true, enrollmentId: "" as string, added: 0, updated: 0, removed: 0, locked: 0, months: [] as string[], message: "" };
   if (!params.academicYearId) {
     return { ...result, success: false, message: "Academic year is required — transport fee was not synchronized" };
   }
 
-  const enrollment = await findTransportEnrollment(studentId, tenantId, params.academicYearId);
+  const enrollment = await findTransportEnrollment(studentId, tenantId, params.academicYearId, db);
   if (!enrollment) {
     return { ...result, success: false, message: "Student enrollment not found — transport was not added to fee" };
   }
   result.enrollmentId = enrollment.id;
 
-  const head = await findOrCreateFeeHead(tenantId, "Transport Fee", { code: "TRN", category: "Transport", sourceModule: "Transport" });
-  const fees = await prisma.studentFee.findMany({
+  const head = await findOrCreateFeeHead(tenantId, "Transport Fee", { code: "TRN", category: "Transport", sourceModule: "Transport" }, db);
+  const fees = await db.studentFee.findMany({
     where: { enrollmentId: enrollment.id, tenantId, isDeleted: false },
     include: { items: true },
     orderBy: [{ dueDate: "asc" }, { installmentNo: "asc" }],
@@ -475,7 +478,7 @@ export const syncTransportFee = async (params: {
     if (target === 0 && existing.length === 0) continue;
     if (target > 0 && existing.length === 1 && Math.abs(delta) < 0.001) {
       if (existing[0].name !== itemName) {
-        await prisma.studentFeeItem.update({ where: { id: existing[0].id }, data: { name: itemName } });
+        await db.studentFeeItem.update({ where: { id: existing[0].id }, data: { name: itemName } });
       }
       result.months.push(label(due));
       continue;
@@ -488,24 +491,24 @@ export const syncTransportFee = async (params: {
 
     if (target > 0) {
       if (existing.length > 0) {
-        await prisma.studentFeeItem.update({ where: { id: existing[0].id }, data: { amount: target, name: itemName, feeHeadId: head.id, concession: newConc } as any });
-        for (const extra of existing.slice(1)) await prisma.studentFeeItem.delete({ where: { id: extra.id } });
+        await db.studentFeeItem.update({ where: { id: existing[0].id }, data: { amount: target, name: itemName, feeHeadId: head.id, concession: newConc } as any });
+        for (const extra of existing.slice(1)) await db.studentFeeItem.delete({ where: { id: extra.id } });
         result.updated++;
       } else {
-        await prisma.studentFeeItem.create({
+        await db.studentFeeItem.create({
           data: { studentFeeId: fee.id, feeHeadId: head.id, name: itemName, amount: target, frequency: "PER_INSTALLMENT" },
         });
         result.added++;
       }
       result.months.push(label(due));
     } else {
-      for (const it of existing) await prisma.studentFeeItem.delete({ where: { id: it.id } });
+      for (const it of existing) await db.studentFeeItem.delete({ where: { id: it.id } });
       result.removed++;
     }
 
     if (Math.abs(delta) >= 0.001 || Math.abs(concDelta) >= 0.001) {
       const balanceAmount = r2(Math.max(0, fee.balanceAmount + netDelta));
-      await prisma.studentFee.updateMany({
+      await db.studentFee.updateMany({
         where: { id: fee.id, tenantId },
         data: {
           totalAmount: r2(fee.totalAmount + delta),

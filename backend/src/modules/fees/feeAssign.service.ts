@@ -1346,7 +1346,9 @@ export const unassignFeesForStudents = async (
 
       enrollmentId: { in: enrollmentIds },
       tenantId,
-      enrollment: { academicYearId },
+      enrollment: { tenantId, academicYearId, isDeleted: false },
+
+
       paidAmount: 0,
 
 
@@ -1395,8 +1397,16 @@ export const unassignFeesForStudents = async (
     select: { id: true, carriedForwardAmount: true },
   });
   for (const old of carriedOld) {
-    await tx.studentFee.updateMany({
-      where: { id: old.id, tenantId },
+    const restored = await tx.studentFee.updateMany({
+      where: {
+        id: old.id,
+        tenantId,
+        isDeleted: false,
+        carriedForward: true,
+        carriedForwardToFeeId: { in: feeIds },
+        carriedForwardAmount: old.carriedForwardAmount,
+        balanceAmount: 0,
+      },
       data: {
         balanceAmount: old.carriedForwardAmount,
         carriedForward: false,
@@ -1405,6 +1415,9 @@ export const unassignFeesForStudents = async (
         carriedForwardToFeeId: null,
       },
     });
+    if (restored.count !== 1) {
+      throw new Error("Previous-year balance could not be restored safely. No changes were saved; refresh and retry.");
+    }
   }
 
   // 2. Delete StudentFeeItems first (child records)
@@ -1423,12 +1436,18 @@ export const unassignFeesForStudents = async (
 
 
   const deletedFees = await tx.studentFee.deleteMany({
-
-
-    where: { id: { in: feeIds }, tenantId },
-
-
+    where: {
+      id: { in: feeIds },
+      tenantId,
+      paidAmount: 0,
+      isDeleted: false,
+      enrollment: { tenantId, academicYearId, isDeleted: false },
+    },
   });
+
+  if (deletedFees.count !== feeIds.length) {
+    throw new Error("Some fee records changed or received a payment during unassignment. No changes were saved; refresh and retry.");
+  }
 
 
   return {

@@ -139,7 +139,7 @@ export const allocateRoom = async (data: any, tenantId: string, academicYearId: 
     const monthlyFee = (allocation.room as any)?.monthlyFee || (allocation.room as any)?.rentPerBed || data.monthlyFee || 0;
     if (monthlyFee > 0) {
       const hostelName = (allocation.room as any)?.roomNumber || "";
-      await addHostelFeeToStudent(data.studentId, tenantId, monthlyFee, hostelName);
+      await addHostelFeeToStudent(data.studentId, tenantId, monthlyFee, hostelName, academicYearId);
     }
   } catch (err) {
     console.error("Auto hostel fee add failed (non-blocking):", err);
@@ -168,7 +168,7 @@ export const deallocateRoom = async (allocationId: string, tenantId: string, aca
     try {
       // @ts-ignore - dynamic import for circular dependency avoidance
       const { removeHostelFeeFromStudent } = await import("../fees/feeIntegration.service");
-      await removeHostelFeeFromStudent(allocation.studentId, tenantId);
+      await removeHostelFeeFromStudent(allocation.studentId, tenantId, academicYearId);
     } catch (err) {
       console.error("Auto hostel fee remove failed (non-blocking):", err);
     }

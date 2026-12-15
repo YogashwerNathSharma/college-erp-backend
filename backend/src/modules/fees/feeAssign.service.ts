@@ -338,8 +338,7 @@ export const assignFeesToSelectedStudents = async (
 
 
   tenantId: string,
-
-
+  academicYearId: string,
   selectedItems?: SelectedFeeItem[]
 
 
@@ -356,11 +355,8 @@ export const assignFeesToSelectedStudents = async (
 
 
       id: { in: enrollmentIds },
-
-
       tenantId,
-
-
+      academicYearId,
       isDeleted: false,
 
 
@@ -392,11 +388,8 @@ export const assignFeesToSelectedStudents = async (
 
 
       enrollmentId: { in: enrollmentIds },
-
-
       tenantId,
-
-
+      enrollment: { academicYearId },
       isDeleted: false,
 
 
@@ -452,9 +445,6 @@ export const assignFeesToSelectedStudents = async (
 
 
   const classIds = [...new Set(eligibleEnrollments.map((e) => e.classId))];
-
-
-  const academicYearIds = [...new Set(eligibleEnrollments.map((e) => e.academicYearId))];
 
 
   const feeStructures = await prisma.feeStructure.findMany({
@@ -1328,14 +1318,9 @@ export const unassignFeesForStudents = async (
 
 
   enrollmentIds: string[],
-
-
-  tenantId: string
-
-
+  tenantId: string,
+  academicYearId: string
 ) => {
-
-
   // 1. Find all StudentFee records that are unpaid for these enrollments
 
 
@@ -1346,11 +1331,8 @@ export const unassignFeesForStudents = async (
 
 
       enrollmentId: { in: enrollmentIds },
-
-
       tenantId,
-
-
+      enrollment: { academicYearId },
       paidAmount: 0,
 
 

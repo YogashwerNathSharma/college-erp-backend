@@ -778,7 +778,7 @@ export const getStudentLedger = async (enrollmentId: string, tenantId: string, a
   const fees = await prisma.studentFee.findMany({
     where: { enrollmentId, tenantId, isDeleted: false, enrollment: { tenantId, academicYearId, isDeleted: false } },
     include: {
-      payments: { orderBy: { paymentDate: "asc" } },
+      payments: { where: { isDeleted: false }, orderBy: { paymentDate: "asc" } },
       items: { include: { feeHead: true } },
       enrollment: {
         include: {
@@ -1001,10 +1001,17 @@ export const getBankBook = async (
 // 19. ADVANCE BALANCE REPORT
 // ═══════════════════════════════════════════════════════════════════════════
 
-export const getAdvanceBalanceReport = async (tenantId: string) => {
-  // Students with negative balance (overpaid) across all installments
+export const getAdvanceBalanceReport = async (tenantId: string, academicYearId: string) => {
+  if (!tenantId || !academicYearId) throw new Error("Tenant and validated academic year are required");
+  const academicYear = await prisma.academicYear.findFirst({
+    where: { id: academicYearId, tenantId, isDeleted: false },
+    select: { id: true },
+  });
+  if (!academicYear) throw new Error("Selected academic year does not belong to this institution");
+
+  // Advance is calculated only within the selected academic year.
   const enrollments = await prisma.enrollment.findMany({
-    where: { tenantId, isDeleted: false, status: "active" },
+    where: { tenantId, academicYearId, isDeleted: false, status: "active" },
     include: {
       student: { select: { firstName: true, lastName: true, admissionNo: true } },
       class: { select: { name: true } },
@@ -1049,7 +1056,10 @@ export const getAdvanceBalanceReport = async (tenantId: string) => {
 // 20. REFUND REPORT (Placeholder — future module)
 // ═══════════════════════════════════════════════════════════════════════════
 
-export const getRefundReport = async (tenantId: string) => {
+export const getRefundReport = async (tenantId: string, academicYearId: string) => {
+  if (!tenantId || !academicYearId) throw new Error("Tenant and validated academic year are required");
+  const academicYear = await prisma.academicYear.findFirst({ where: { id: academicYearId, tenantId, isDeleted: false }, select: { id: true } });
+  if (!academicYear) throw new Error("Selected academic year does not belong to this institution");
   return { records: [], summary: { totalRefunds: 0, totalAmount: 0 }, message: "Refund module coming soon" };
 };
 
@@ -1057,7 +1067,10 @@ export const getRefundReport = async (tenantId: string) => {
 // 21. ADJUSTMENT REPORT (Placeholder — future module)
 // ═══════════════════════════════════════════════════════════════════════════
 
-export const getAdjustmentReport = async (tenantId: string) => {
+export const getAdjustmentReport = async (tenantId: string, academicYearId: string) => {
+  if (!tenantId || !academicYearId) throw new Error("Tenant and validated academic year are required");
+  const academicYear = await prisma.academicYear.findFirst({ where: { id: academicYearId, tenantId, isDeleted: false }, select: { id: true } });
+  if (!academicYear) throw new Error("Selected academic year does not belong to this institution");
   return { records: [], summary: { totalAdjustments: 0, totalAmount: 0 }, message: "Adjustment module coming soon" };
 };
 

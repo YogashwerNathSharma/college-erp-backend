@@ -254,10 +254,17 @@ export const getLeaveBalance = async (staffId: string, tenantId: string) => {
 // STAFF ATTENDANCE
 // ============================================
 
-export const markStaffAttendance = async (data: any, tenantId: string) => {
+export const markStaffAttendance = async (data: any, tenantId: string, academicYearId: string) => {
+  const academicYear = await getAcademicYearRange(tenantId, academicYearId);
   const { staffMembers, date } = data;
+  if (!Array.isArray(staffMembers) || !staffMembers.length) throw new Error("At least one staff member is required");
   const attendanceDate = new Date(date);
+  if (Number.isNaN(attendanceDate.getTime())) throw new Error("A valid attendance date is required");
   attendanceDate.setHours(0, 0, 0, 0);
+  if (attendanceDate < new Date(academicYear.startDate).setHours(0, 0, 0, 0) ||
+      attendanceDate > new Date(academicYear.endDate).setHours(23, 59, 59, 999)) {
+    throw new Error("Attendance date is outside the selected academic year");
+  }
 
   const records = [];
   for (const member of staffMembers) {
@@ -295,27 +302,31 @@ export const markStaffAttendance = async (data: any, tenantId: string) => {
   return { message: "Attendance marked successfully", count: records.length };
 };
 
-export const getStaffAttendance = async (tenantId: string, filters?: {
-  staffId?: string;
-  date?: string;
-  month?: number;
-  year?: number;
+export const getStaffAttendance = async (tenantId: string, academicYearId: string, filters?: {
+  staffId?: string; date?: string; month?: number; year?: number;
 }) => {
-  const where: any = { tenantId };
+  const academicYear = await getAcademicYearRange(tenantId, academicYearId);
+  const where: any = {
+    tenantId,
+    date: { gte: academicYear.startDate, lte: academicYear.endDate },
+  };
   if (filters?.staffId) where.staffId = filters.staffId;
-
   if (filters?.date) {
     const d = new Date(filters.date);
+    if (Number.isNaN(d.getTime())) throw new Error("A valid attendance date is required");
     d.setHours(0, 0, 0, 0);
-    const next = new Date(d);
-    next.setDate(next.getDate() + 1);
+    if (d < new Date(academicYear.startDate).setHours(0, 0, 0, 0) ||
+        d > new Date(academicYear.endDate).setHours(23, 59, 59, 999)) return [];
+    const next = new Date(d); next.setDate(next.getDate() + 1);
     where.date = { gte: d, lt: next };
   } else if (filters?.month && filters?.year) {
-    const start = new Date(filters.year, filters.month - 1, 1);
-    const end = new Date(filters.year, filters.month, 1);
-    where.date = { gte: start, lt: end };
+    const monthStart = new Date(filters.year, filters.month - 1, 1);
+    const monthEnd = new Date(filters.year, filters.month, 0, 23, 59, 59, 999);
+    const start = monthStart > academicYear.startDate ? monthStart : academicYear.startDate;
+    const end = monthEnd < academicYear.endDate ? monthEnd : academicYear.endDate;
+    if (start > end) return [];
+    where.date = { gte: start, lte: end };
   }
-
   return prisma.staffAttendance.findMany({
     where,
     include: { staff: { select: { firstName: true, lastName: true, employeeId: true, departmentId: true } } },
@@ -323,6 +334,13 @@ export const getStaffAttendance = async (tenantId: string, filters?: {
   });
 };
 
-export const getStaffAttendanceReport = async (tenantId: string, month: number, year: number) => {
-  return getAttendanceSummary(tenantId, month, year);
+export const getStaffAttendanceReport = async (tenantId: string, academicYearId: string, month: number, year: number) => {
+  const academicYear = await getAcademicYearRange(tenantId, academicYearId);
+  if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year)) throw new Error("A valid attendance month and year are required");
+  const monthStart = new Date(year, month - 1, 1);
+  const monthEnd = new Date(year, month, 0, 23, 59, 59, 999);
+  const start = monthStart > academicYear.startDate ? monthStart : academicYear.startDate;
+  const end = monthEnd < academicYear.endDate ? monthEnd : academicYear.endDate;
+  if (start > end) return [];
+  return getAttendanceSummary(tenantId, month, year, start, end);
 };

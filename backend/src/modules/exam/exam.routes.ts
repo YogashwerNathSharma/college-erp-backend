@@ -77,6 +77,7 @@ import { resolveTenant } from "../../middleware/tenant.middleware";
 import { resolveAcademicYear, requireAcademicYear } from "../../middleware/academicYear.middleware";
 import { allowRoles } from "../../middleware/role.middleware";
 import { requirePermission, requireAnyPermission } from "../../middleware/permission.middleware";
+import prisma from "../../utils/prisma";
 
 const router = express.Router();
 
@@ -96,6 +97,45 @@ const requireTenantExamYear = (req: any, res: any, next: any) =>
   String(req.user?.role || "").toUpperCase() === "SUPER_ADMIN"
     ? next()
     : requireAcademicYear(req, res, next);
+
+// For ID-based exam/schedule endpoints, ensure the target belongs to the
+// currently selected academic year, not merely to the same tenant.
+const enforceExamYearScope = async (req: any, res: any, next: any) => {
+  try {
+    if (String(req.user?.role || "").toUpperCase() === "SUPER_ADMIN") return next();
+    const tenantId = req.tenantId || req.user?.tenantId;
+    const academicYearId = req.academicYearId;
+    const examId = req.params?.examId || req.params?.id || req.body?.examId || req.query?.examId;
+    const scheduleId = req.params?.scheduleId;
+    let targetExamId = examId;
+
+    if (!targetExamId && scheduleId) {
+      const schedule = await prisma.examSchedule.findFirst({
+        where: { id: scheduleId, tenantId, isDeleted: false },
+        select: { examId: true },
+      });
+      if (!schedule) return res.status(404).json({ success: false, message: "Exam schedule not found" });
+      targetExamId = schedule.examId;
+    }
+
+    if (!targetExamId) return next();
+    const exam = await prisma.exam.findFirst({
+      where: { id: targetExamId, tenantId, isDeleted: false },
+      select: { id: true, academicYearId: true },
+    });
+    if (!exam) return res.status(404).json({ success: false, message: "Exam not found" });
+    if (exam.academicYearId !== academicYearId) {
+      return res.status(403).json({
+        success: false,
+        code: "EXAM_ACADEMIC_YEAR_MISMATCH",
+        message: "This exam does not belong to the selected academic year.",
+      });
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+};
 
 const canViewMarks = requirePermission("marks.view");
 const canViewExams = requireAnyPermission("exams.view", "marks.view");
@@ -148,7 +188,7 @@ router.get("/report-card-appearance", getReportCardAppearance);
 router.put("/report-card-appearance", allowRoles("ADMIN", "SUPER_ADMIN", "TENANT_ADMIN"), saveReportCardAppearance);
 
 // Every route registered below is exam/year data, unlike tenant-level skill and appearance settings.
-router.use(requireTenantExamYear);
+router.use(requireTenantExamYear, enforceExamYearScope);
 
 // Save marks for ONE student only (other students are not touched)
 router.post("/:id/marks/student", requirePermission("marks.entry"), teacherExamGuard, saveStudentMarks);

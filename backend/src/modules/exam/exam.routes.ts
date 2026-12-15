@@ -175,13 +175,13 @@ router.post("/report-card-skills", allowRoles("ADMIN", "SUPER_ADMIN"), createSki
 router.put("/report-card-skills/:id", allowRoles("ADMIN", "SUPER_ADMIN"), updateSkillMaster);
 
 // Report card template per exam (layout + ordered skills)
-router.get("/:examId/report-card-template", requirePermission("marks.view"), teacherExamGuard, getTemplateByExam);
-router.put("/:examId/report-card-template", allowRoles("ADMIN", "SUPER_ADMIN"), upsertTemplate);
+router.get("/:examId/report-card-template", requireTenantExamYear, enforceExamYearScope, requirePermission("marks.view"), teacherExamGuard, getTemplateByExam);
+router.put("/:examId/report-card-template", requireTenantExamYear, enforceExamYearScope, allowRoles("ADMIN", "SUPER_ADMIN"), upsertTemplate);
 router.put("/report-card-template/:templateId/skills", allowRoles("ADMIN", "SUPER_ADMIN"), setTemplateSkills);
 
 // Bulk life-skill entry for a whole exam (class-wide, Marks Entry style)
-router.get("/report-card-bulk/:examId", requirePermission("marks.view"), teacherExamGuard, getBulkLifeSkills);
-router.post("/report-card-bulk/:examId", requirePermission("marks.entry"), teacherExamGuard, saveBulkLifeSkills);
+router.get("/report-card-bulk/:examId", requireTenantExamYear, enforceExamYearScope, requirePermission("marks.view"), teacherExamGuard, getBulkLifeSkills);
+router.post("/report-card-bulk/:examId", requireTenantExamYear, enforceExamYearScope, requirePermission("marks.entry"), teacherExamGuard, saveBulkLifeSkills);
 
 // School-wide report card toolbox settings — everyone reads, only Admin saves.
 router.get("/report-card-appearance", getReportCardAppearance);

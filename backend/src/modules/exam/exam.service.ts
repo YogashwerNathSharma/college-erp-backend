@@ -804,7 +804,7 @@ export const getBulkReportCardsService = async (
       },
     }),
     prisma.enrollment.findMany({
-      where: { studentId: { in: studentIds }, classId: exam.classId, academicYearId: exam.academicYearId, tenantId, isDeleted: false },
+      where: { studentId: { in: studentIds }, classId: exam.classId, academicYearId: exam.academicYearId, tenantId, status: "active", isDeleted: false },
     }),
     prisma.marksEntry.findMany({ where: { examId, studentId: { in: studentIds }, tenantId, isDeleted: false } }),
     prisma.resultSummary.findMany({ where: { examId, studentId: { in: studentIds }, tenantId, isDeleted: false } }),
@@ -2565,6 +2565,7 @@ export const getAdmitCardsService = async (
         include: {
           enrollments: {
             where: {
+              tenantId,
               classId: exam.classId,
               academicYearId: exam.academicYearId,
               ...(exam.sectionId ? { sectionId: exam.sectionId } : {}),

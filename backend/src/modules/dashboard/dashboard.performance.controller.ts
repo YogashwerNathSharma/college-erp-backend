@@ -83,12 +83,12 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
       if (!academicYear) throw new Error("Selected academic year does not belong to this institution");
 
       const [totalStudents, totalClasses, totalTeachers, fees, tenant] = await Promise.all([
-        prisma.student.count({ where: { tenantId, isDeleted: false, enrollments: { some: { academicYearId, status: "active", isDeleted: false } } } }),
+        prisma.student.count({ where: { tenantId, isDeleted: false, enrollments: { some: { tenantId, academicYearId, status: "active", isDeleted: false } } } }),
         prisma.class.count({ where: { tenantId, isDeleted: false, academicYearId } }),
         prisma.teacher.count({ where: { tenantId, isDeleted: false, academicYearId } }),
         prisma.studentFee.aggregate({
           _sum: { paidAmount: true, balanceAmount: true, totalAmount: true },
-          where: { tenantId, isDeleted: false, enrollment: { academicYearId, isDeleted: false } },
+          where: { tenantId, isDeleted: false, enrollment: { tenantId, academicYearId, isDeleted: false } },
         }),
         prisma.tenant.findUnique({
           where: { id: tenantId },
@@ -144,7 +144,7 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
           select: { amount: true, paymentDate: true, receiptNo: true, method: true, studentFee: { select: { enrollment: { select: { student: { select: { firstName: true, lastName: true } }, class: { select: { name: true } }, section: { select: { name: true } } } } } } },
         }),
         prisma.studentFee.findMany({
-          where: { tenantId, isDeleted: false, balanceAmount: { gt: 0 }, enrollment: { status: "active", isDeleted: false, academicYearId } },
+          where: { tenantId, isDeleted: false, balanceAmount: { gt: 0 }, enrollment: { tenantId, status: "active", isDeleted: false, academicYearId } },
           orderBy: { balanceAmount: "desc" }, take: 5,
           select: { balanceAmount: true, enrollment: { select: { student: { select: { firstName: true, lastName: true } }, class: { select: { name: true } }, section: { select: { name: true } } } } },
         }),
@@ -192,7 +192,7 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
       const DOW_MAP = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
       const todayDow = DOW_MAP[today.getDay()];
       const todayTimetableRaw = await prisma.timetable.findMany({
-        where: { tenantId, isDeleted: false, day: todayDow as any, class: { academicYearId } },
+        where: { tenantId, isDeleted: false, day: todayDow as any, class: { tenantId, academicYearId } },
         orderBy: { period: "asc" },
         take: 10,
         include: {
@@ -208,7 +208,7 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
 
       // ─── Upcoming Assignments / Homework (tenant-wide) ───
       const assignmentsRaw = await prisma.notice.findMany({
-        where: { tenantId, isDeleted: false, type: "HOMEWORK", OR: [{ dueDate: { gte: today } }, { dueDate: null }], AND: [{ OR: [{ classId: null }, { class: { academicYearId } }] }] },
+        where: { tenantId, isDeleted: false, type: "HOMEWORK", OR: [{ dueDate: { gte: today } }, { dueDate: null }], AND: [{ OR: [{ classId: null }, { class: { tenantId, academicYearId } }] }] },
         orderBy: { createdAt: "desc" },
         take: 5,
         select: { title: true, dueDate: true, class: { select: { name: true } } },

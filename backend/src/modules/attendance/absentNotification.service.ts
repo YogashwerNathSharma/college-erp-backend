@@ -41,8 +41,8 @@ export const notifyAbsentParents = async (input: AbsentNotifyInput): Promise<voi
   try {
     const [tenant, cls, section, students] = await Promise.all([
       prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
-      prisma.class.findUnique({ where: { id: classId }, select: { name: true } }),
-      prisma.section.findUnique({ where: { id: sectionId }, select: { name: true } }),
+      prisma.class.findUnique({ where: { id: classId, tenantId }, select: { name: true } }),
+      prisma.section.findUnique({ where: { id: sectionId, tenantId }, select: { name: true } }),
       prisma.student.findMany({
         where: { id: { in: studentIds }, tenantId, isDeleted: false },
         select: { id: true, firstName: true, lastName: true, fatherPhone: true, motherPhone: true, guardianPhone: true },

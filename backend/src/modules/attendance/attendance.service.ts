@@ -102,7 +102,7 @@ export const updateAttendanceService = async (
     if (existing) {
       updatePromises.push(
         prisma.attendance.update({
-          where: { id: existing.id },
+          where: { id: existing.id, tenantId },
           data: { status: s.status, updatedAt: new Date() },
         })
       );
@@ -413,7 +413,7 @@ export const getDashboardStatsService = async (
   // Class-wise attendance (today or overall if no today data)
   const classIds = [...new Set(enrollments.map((e: any) => e.classId).filter(Boolean))];
   const classes = classIds.length > 0
-    ? await prisma.class.findMany({ where: { id: { in: classIds } }, select: { id: true, name: true } })
+    ? await prisma.class.findMany({ where: { id: { in: classIds }, tenantId }, select: { id: true, name: true } })
     : [];
 
   // Build enrollment map per class
@@ -448,7 +448,7 @@ export const getDashboardStatsService = async (
   if (absentRecords.length > 0) {
     const absentStudentIds = absentRecords.map((r) => r.studentId);
     const students = await prisma.student.findMany({
-      where: { id: { in: absentStudentIds }, isDeleted: false },
+      where: { id: { in: absentStudentIds }, tenantId, isDeleted: false },
       select: {
         id: true, firstName: true, lastName: true, phone: true,
         enrollments: {

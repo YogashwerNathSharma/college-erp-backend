@@ -47,7 +47,7 @@ export const getAttendanceDashboardPerformance = async (
 
   const classIds = [...new Set(enrollments.map(e => e.classId).filter(Boolean))];
   const classes = classIds.length
-    ? await prisma.class.findMany({ where: { id: { in: classIds } }, select: { id: true, name: true } })
+    ? await prisma.class.findMany({ where: { id: { in: classIds }, tenantId }, select: { id: true, name: true } })
     : [];
 
   const enrollmentClass = new Map<string, string>();
@@ -123,7 +123,7 @@ export const getAttendanceDashboardPerformance = async (
   let absentStudents: any[] = [];
   if (absentIds.length) {
     const students = await prisma.student.findMany({
-      where: { id: { in: absentIds }, isDeleted: false },
+      where: { id: { in: absentIds }, tenantId, isDeleted: false },
       select: {
         id: true, firstName: true, lastName: true, phone: true,
         enrollments: {

@@ -67,17 +67,23 @@ export const setActiveYear = async (id: string, tenantId: string) => {
   // Switch current year atomically so a failed activation cannot leave
   // the tenant with zero current years or two competing current years.
   const year = await prisma.$transaction(async (tx) => {
+    const activeTarget = await tx.academicYear.findFirst({
+      where: { id, tenantId, isDeleted: false },
+      select: { id: true },
+    });
+    if (!activeTarget) throw new Error("Academic year not found");
+
     await tx.academicYear.updateMany({
       where: { tenantId },
       data: { isActive: false, isCurrent: false },
     });
 
     await tx.academicYear.updateMany({
-      where: { id, tenantId },
+      where: { id, tenantId, isDeleted: false },
       data: { isActive: true, isCurrent: true },
     });
 
-    return tx.academicYear.findFirst({ where: { id, tenantId } });
+    return tx.academicYear.findFirst({ where: { id, tenantId, isDeleted: false } });
   });
 
   // Invalidate the middleware's current-year cache for this tenant
@@ -90,7 +96,7 @@ export const setActiveYear = async (id: string, tenantId: string) => {
 
 export const toggleAcademicYearStatus = async (id: string, tenantId: string) => {
   const year = await prisma.academicYear.findFirst({
-    where: { id, tenantId },
+    where: { id, tenantId, isDeleted: false },
   });
 
   if (!year) {
@@ -130,7 +136,7 @@ export const toggleAcademicYearStatus = async (id: string, tenantId: string) => 
 
 export const softDeleteAcademicYear = async (id: string, tenantId: string) => {
   const year = await prisma.academicYear.findFirst({
-    where: { id, tenantId },
+    where: { id, tenantId, isDeleted: false },
   });
 
   if (!year) {

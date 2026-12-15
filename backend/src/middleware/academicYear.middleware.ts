@@ -146,12 +146,34 @@ export const resolveAcademicYear = async (
 };
 
 /**
+ * Route guard for endpoints whose data is always tied to one academic year.
+ * Keep resolveAcademicYear optional for year-independent routes (profiles, documents,
+ * academic-year setup), and attach this guard only to year-scoped endpoints.
+ */
+export const requireAcademicYear = (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  const academicYearId = (req as any).academicYearId as string | undefined;
+  if (!academicYearId) {
+    return res.status(409).json({
+      success: false,
+      code: "ACADEMIC_YEAR_REQUIRED",
+      message: "No academic year is selected or configured for this institution. Please select or activate an academic year and try again.",
+    });
+  }
+  return next();
+};
+
+/**
  * Helper: Get academic-year-scoped prisma filter.
  * Use this in services to scope queries:
  *
  *   const where = { ...tenantFilter(req), ...academicYearFilter(req), ...otherFilters };
  *
- * Returns {} if no academicYearId is set (graceful fallback).
+ * Returns an empty filter only for callers that intentionally use this helper
+ * without a resolved year. Year-dependent HTTP routes must use requireAcademicYear.
  */
 export const academicYearFilter = (req: Request): { academicYearId?: string } => {
   const yearId = (req as any).academicYearId;

@@ -469,7 +469,7 @@ export const assignFeesToSelectedStudents = async (
       classId: { in: classIds },
 
 
-      academicYearId: { in: academicYearIds },
+      academicYearId,
 
 
       isDeleted: false,

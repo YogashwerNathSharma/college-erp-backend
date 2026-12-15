@@ -50,8 +50,8 @@ export const getFullDashboardHandler = async (req: any, res: Response) => {
 
     // ─── BATCH 2: Secondary counts ───
     const [transportCount, hostelCount, recentAdmissions, feeDefaulters, leavingStudents] = await Promise.all([
-      prisma.transportAssignment.count({ where: { tenantId, status: "ACTIVE" } }).catch(() => 0),
-      prisma.hostelAllocation.count({ where: { tenantId, status: "ACTIVE" } }).catch(() => 0),
+      prisma.transportAssignment.count({ where: { tenantId, ...(academicYearId ? { academicYearId } : {}), status: "ACTIVE" } }).catch(() => 0),
+      prisma.hostelAllocation.count({ where: { tenantId, ...(academicYearId ? { academicYearId } : {}), status: "ACTIVE" } }).catch(() => 0),
       prisma.student.count({
         where: {
           ...studentBaseWhere,
@@ -220,7 +220,7 @@ export const getStudentGrowthHandler = async (req: any, res: Response) => {
 export const getTransportCountHandler = async (req: any, res: Response) => {
   try {
     const count = await prisma.transportAssignment.count({
-      where: { tenantId: req.tenantId, status: "ACTIVE" },
+      where: { tenantId: req.tenantId, ...(req.academicYearId ? { academicYearId: req.academicYearId } : {}), status: "ACTIVE" },
     }).catch(() => 0);
 
     res.json({ success: true, data: { count } });
@@ -235,7 +235,7 @@ export const getTransportCountHandler = async (req: any, res: Response) => {
 export const getHostelCountHandler = async (req: any, res: Response) => {
   try {
     const count = await prisma.hostelAllocation.count({
-      where: { tenantId: req.tenantId, status: "ACTIVE" },
+      where: { tenantId: req.tenantId, ...(req.academicYearId ? { academicYearId: req.academicYearId } : {}), status: "ACTIVE" },
     }).catch(() => 0);
 
     res.json({ success: true, data: { count } });

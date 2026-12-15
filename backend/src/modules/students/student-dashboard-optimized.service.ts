@@ -152,7 +152,7 @@ export const getBirthdayTodayOptimized = async (
   if (birthdayIds.length === 0) return [];
 
   const details = await prisma.student.findMany({
-    where: { id: { in: birthdayIds } },
+    where: { id: { in: birthdayIds }, tenantId },
     select: {
       id: true,
       firstName: true,
@@ -252,7 +252,7 @@ export const getCategoryDistributionOptimized = async (
 
   const categories = categoryIds.length > 0
     ? await prisma.category.findMany({
-        where: { id: { in: categoryIds } },
+        where: { id: { in: categoryIds }, tenantId },
         select: { id: true, name: true },
       })
     : [];

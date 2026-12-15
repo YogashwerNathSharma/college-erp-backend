@@ -142,7 +142,7 @@ export const deleteStudentDocument = async (
   if (!doc) throw new Error("Document not found");
 
   await prisma.studentDocument.update({
-    where: { id: docId },
+    where: { id: docId, tenantId },
     data: { isDeleted: true, deletedAt: new Date() },
   });
   return { success: true, message: "Document moved to Recycle Bin" };
@@ -174,7 +174,7 @@ export const restoreStudentDocument = async (
   if (!doc) throw new Error("Deleted document not found");
 
   await prisma.studentDocument.update({
-    where: { id: docId },
+    where: { id: docId, tenantId },
     data: { isDeleted: false, deletedAt: null },
   });
   return { success: true, message: "Document restored" };
@@ -199,7 +199,7 @@ export const deleteStudentPhoto = async (
   }
 
   await prisma.student.update({
-    where: { id: studentId },
+    where: { id: studentId, tenantId },
     data: { photoUrl: null },
   });
 

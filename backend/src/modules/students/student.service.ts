@@ -511,7 +511,7 @@ export const createEnrollmentForStudent = async (
   tenantId: string
 ) => {
   const existing = await prisma.enrollment.findFirst({
-    where: { studentId, academicYearId: data.academicYearId, isDeleted: false },
+    where: { studentId, tenantId, academicYearId: data.academicYearId, isDeleted: false },
   });
 
   if (existing) {
@@ -546,7 +546,7 @@ export const bulkCreateEnrollments = async (
   for (const s of students) {
     try {
       const existing = await prisma.enrollment.findFirst({
-        where: { studentId: s.studentId, academicYearId, isDeleted: false },
+        where: { studentId: s.studentId, tenantId, academicYearId, isDeleted: false },
       });
 
       if (existing) { results.skipped++; continue; }

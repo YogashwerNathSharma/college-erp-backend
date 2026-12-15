@@ -275,7 +275,7 @@ export async function updateAgeConfig(
   }
 
   return prisma.classAgeConfig.update({
-    where: { id },
+    where: { id, tenantId },
     data,
   });
 }
@@ -292,7 +292,7 @@ export async function toggleAgeConfigStatus(id: string, tenantId: string) {
   }
 
   return prisma.classAgeConfig.update({
-    where: { id },
+    where: { id, tenantId },
     data: { isActive: !config.isActive },
   });
 }
@@ -309,7 +309,7 @@ export async function deleteAgeConfig(id: string, tenantId: string) {
   }
 
   return prisma.classAgeConfig.update({
-    where: { id },
+    where: { id, tenantId },
     data: { isActive: false },
   });
 }

@@ -36,7 +36,7 @@ export const changeStatusHandler = async (req: any, res: Response) => {
     const previousStatus = student.status;
 
     await prisma.student.update({
-      where: { id: studentId },
+      where: { id: studentId, tenantId },
       data: {
         status: finalStatus,
         statusChangedAt: new Date(),
@@ -132,7 +132,7 @@ export const transferStudentHandler = async (req: any, res: Response) => {
 
     // Update student status
     await prisma.student.update({
-      where: { id: studentId },
+      where: { id: studentId, tenantId },
       data: {
         status: "transferred",
         statusChangedAt: effectiveDate ? new Date(effectiveDate) : new Date(),
@@ -283,7 +283,7 @@ export const resetPasswordHandler = async (req: any, res: Response) => {
     const passwordHash = await bcrypt.hash(newPassword, 10);
 
     await prisma.studentCredential.update({
-      where: { studentId },
+      where: { studentId, tenantId },
       data: { passwordHash },
     });
 
@@ -332,6 +332,7 @@ export const cloneStudentHandler = async (req: any, res: Response) => {
       ...(overrides || {}),
       admissionNo: newAdmissionNo,
       srNo: newSrNo,
+      tenantId,
       admissionDate: new Date(),
       status: "active",
       fullName: overrides?.firstName || overrides?.lastName
@@ -434,12 +435,12 @@ export const mergeStudentsHandler = async (req: any, res: Response) => {
         }
       }
       if (Object.keys(updateData).length > 0) {
-        await tx.student.update({ where: { id: primaryId }, data: updateData });
+        await tx.student.update({ where: { id: primaryId, tenantId }, data: updateData });
       }
 
       // Soft-delete the duplicate
       await tx.student.update({
-        where: { id: duplicateId },
+        where: { id: duplicateId, tenantId },
         data: { isDeleted: true, deletedAt: new Date(), status: "deleted", statusReason: `Merged into ${primary.admissionNo}` },
       });
 
@@ -1407,10 +1408,11 @@ export const addVaccinationHandler = async (req: any, res: Response) => {
 export const updateVaccinationHandler = async (req: any, res: Response) => {
   try {
     const vaccinationId = req.params.vid;
+    const tenantId = req.tenantId;
     const { vaccineName, doseNumber, dateGiven, nextDueDate, hospital, doctorName, batchNo, remarks, documentUrl } = req.body;
 
     const vaccination = await prisma.studentVaccination.update({
-      where: { id: vaccinationId },
+      where: { id: vaccinationId, tenantId },
       data: {
         ...(vaccineName && { vaccineName }),
         ...(doseNumber && { doseNumber: parseInt(doseNumber) }),

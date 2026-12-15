@@ -338,7 +338,7 @@ router.get("/next-admission-no", async (req: any, res: any) => {
 
     const academicYear = await prisma.academicYear.findFirst({
 
-      where: { id: yearId },
+      where: { id: yearId, tenantId },
 
       select: { name: true },
 

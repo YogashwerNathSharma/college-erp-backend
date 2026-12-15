@@ -58,7 +58,7 @@ const applyAdmissionStatus = async (tenantId: string, studentId: string, wanted:
   if (!student) throw new Error("Student not found");
   return prisma.$transaction(async (tx) => {
     const updated = await tx.student.update({
-      where: { id: student.id },
+      where: { id: student.id, tenantId },
       data: {
         status: target,
         ...(target === "verified" ? { verificationStatus: "verified" } : {}),
@@ -398,11 +398,13 @@ router.post("/:id/vaccinations", async (req: any, res: Response) => {
 
 router.put("/:id/vaccinations/:vid", async (req: any, res: Response) => {
   try {
-    const data: any = { ...req.body };
+    const tenantId = req.tenantId;
+    const { tenantId: _t, id: _i, studentId: _s, ...body } = req.body || {};
+    const data: any = { ...body };
     if (data.dateGiven) data.dateGiven = new Date(data.dateGiven);
     if (data.nextDueDate) data.nextDueDate = new Date(data.nextDueDate);
     const vaccination = await prisma.studentVaccination.update({
-      where: { id: req.params.vid },
+      where: { id: req.params.vid, tenantId },
       data,
     });
     res.json({ success: true, data: vaccination });

@@ -338,7 +338,7 @@ export const undoPromotion = async (
     });
 
     // 3. Delete promotion record
-    await tx.promotion.delete({ where: { id: promotionId } });
+    await tx.promotion.delete({ where: { id: promotionId, tenantId } });
 
     // 4. Log undo to history
     await tx.studentHistory.create({

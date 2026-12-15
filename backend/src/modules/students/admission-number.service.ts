@@ -8,7 +8,7 @@ export const generateAdmissionNumber = async (
   academicYearId: string
 ): Promise<string> => {
   const academicYear = await prisma.academicYear.findFirst({
-    where: { id: academicYearId },
+    where: { id: academicYearId, tenantId },
     select: { name: true },
   });
 

@@ -121,7 +121,7 @@ export const processStudentImportFast = async (req: Request, res: Response) => {
     if (job.module !== "STUDENT") return processImport(req, res);
     if (!job.fileUrl || !fs.existsSync(job.fileUrl)) return res.status(404).json({ success: false, message: "Uploaded file not found on server" });
 
-    await prisma.importJob.update({ where: { id: jobId }, data: { status: "PROCESSING", startedAt: new Date() } });
+    await prisma.importJob.update({ where: { id: jobId, tenantId }, data: { status: "PROCESSING", startedAt: new Date() } });
 
     const parsed = getRows(job.fileUrl);
     const mapping = (job.mapping || {}) as Record<string, string>;
@@ -182,7 +182,7 @@ export const processStudentImportFast = async (req: Request, res: Response) => {
 
         const student = mapped.admissionNo ? studentByAdmission.get(mapped.admissionNo) : null;
         let savedStudent: any;
-        if (student) savedStudent = await prisma.student.update({ where: { id: student.id }, data: studentData });
+        if (student) savedStudent = await prisma.student.update({ where: { id: student.id, tenantId }, data: studentData });
         else savedStudent = await prisma.student.create({ data: studentData });
         if (mapped.admissionNo) studentByAdmission.set(mapped.admissionNo, savedStudent);
 
@@ -196,7 +196,7 @@ export const processStudentImportFast = async (req: Request, res: Response) => {
             rollNumber: mapped.rollNumber || null,
             status: "active",
           };
-          if (existingEnrollment) await prisma.enrollment.update({ where: { id: existingEnrollment.id }, data: enrollmentData });
+          if (existingEnrollment) await prisma.enrollment.update({ where: { id: existingEnrollment.id, tenantId }, data: enrollmentData });
           else await prisma.enrollment.create({ data: { student: { connect: { id: savedStudent.id } }, ...enrollmentData } });
         }
         return { ok: true };
@@ -212,12 +212,12 @@ export const processStudentImportFast = async (req: Request, res: Response) => {
         if (result.ok) successRows++;
         else { failedRows++; errors.push(result.error); }
       }
-      await prisma.importJob.update({ where: { id: jobId }, data: { processedRows: successRows + failedRows, successRows, failedRows } });
+      await prisma.importJob.update({ where: { id: jobId, tenantId }, data: { processedRows: successRows + failedRows, successRows, failedRows } });
     }
 
     const processedRows = successRows + failedRows;
     await prisma.importJob.update({
-      where: { id: jobId },
+      where: { id: jobId, tenantId },
       data: { status: "COMPLETED", processedRows, successRows, failedRows, errors: errors.length ? errors : undefined, completedAt: new Date() },
     });
 
@@ -227,7 +227,7 @@ export const processStudentImportFast = async (req: Request, res: Response) => {
     return res.json({ success: true, data: { processedRows, successRows, failedRows, errors }, message: `Import completed: ${successRows} successful, ${failedRows} failed` });
   } catch (error: any) {
     console.error("Error processing fast student import:", error);
-    await prisma.importJob.update({ where: { id: jobId }, data: { status: "FAILED", completedAt: new Date(), errors: [{ row: 0, errors: [error?.message || "Import processing failed"] }] } }).catch(() => {});
+    await prisma.importJob.update({ where: { id: jobId, tenantId }, data: { status: "FAILED", completedAt: new Date(), errors: [{ row: 0, errors: [error?.message || "Import processing failed"] }] } }).catch(() => {});
     return res.status(500).json({ success: false, message: error?.message || "Import processing failed" });
   }
 };

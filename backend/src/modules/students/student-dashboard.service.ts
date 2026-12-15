@@ -118,8 +118,8 @@ export const getDashboardStats = async (
     }),
     getNewAdmissionsCount(tenantId, 30, academicYearId),
     getLeavingStudentsCount(tenantId, 30),
-    getTransportStudentCount(tenantId),
-    getHostelStudentCount(tenantId),
+    getTransportStudentCount(tenantId, academicYearId),
+    getHostelStudentCount(tenantId, academicYearId),
     getScholarshipStudentCount(tenantId),
     getFeeDefaulterCount(tenantId, academicYearId),
     getBirthdayTodayCount(tenantId, academicYearId),
@@ -198,7 +198,7 @@ export const getBirthdayToday = async (
 
   // Only fetch full details for birthday students (usually 0-5 students)
   const birthdayStudents = await prisma.student.findMany({
-    where: { id: { in: birthdayIds } },
+    where: { id: { in: birthdayIds }, tenantId },
     select: {
       id: true, firstName: true, lastName: true, admissionNo: true,
       dob: true, photoUrl: true, fatherPhone: true,
@@ -441,10 +441,10 @@ export const getStudentGrowth = async (tenantId: string): Promise<StudentGrowthI
 // ============================================
 // TRANSPORT STUDENT COUNT
 // ============================================
-export const getTransportStudentCount = async (tenantId: string): Promise<number> => {
+export const getTransportStudentCount = async (tenantId: string, academicYearId?: string): Promise<number> => {
   try {
     const count = await prisma.transportAssignment.count({
-      where: { tenantId, status: "ACTIVE" },
+      where: { tenantId, ...(academicYearId ? { academicYearId } : {}), status: "ACTIVE" },
     });
     return count;
   } catch {
@@ -456,10 +456,10 @@ export const getTransportStudentCount = async (tenantId: string): Promise<number
 // ============================================
 // HOSTEL STUDENT COUNT
 // ============================================
-export const getHostelStudentCount = async (tenantId: string): Promise<number> => {
+export const getHostelStudentCount = async (tenantId: string, academicYearId?: string): Promise<number> => {
   try {
     const count = await prisma.hostelAllocation.count({
-      where: { tenantId, status: "ACTIVE" },
+      where: { tenantId, ...(academicYearId ? { academicYearId } : {}), status: "ACTIVE" },
     });
     return count;
   } catch {

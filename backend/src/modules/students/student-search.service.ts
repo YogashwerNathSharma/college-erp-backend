@@ -318,7 +318,7 @@ export const updateSavedFilter = async (
   }
 
   return prisma.studentSavedFilter.update({
-    where: { id },
+    where: { id, tenantId },
     data: {
       ...(input.name && { name: input.name }),
       ...(input.description !== undefined && { description: input.description }),
@@ -338,7 +338,7 @@ export const deleteSavedFilter = async (id: string, tenantId: string, userId: st
 
   // Soft delete -> Recycle Bin
   await prisma.studentSavedFilter.update({
-    where: { id },
+    where: { id, tenantId },
     data: { isDeleted: true, deletedAt: new Date() },
   });
   return { success: true, message: "Filter moved to Recycle Bin" };
@@ -360,7 +360,7 @@ export const restoreSavedFilter = async (id: string, tenantId: string, userId: s
   if (!filter) throw new Error("Deleted filter not found");
 
   await prisma.studentSavedFilter.update({
-    where: { id },
+    where: { id, tenantId },
     data: { isDeleted: false, deletedAt: null },
   });
   return { success: true, message: "Filter restored" };

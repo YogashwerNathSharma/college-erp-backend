@@ -118,8 +118,8 @@ export const getStudentsSimple = async (
     const categoryIds = [...new Set(students.map((s: any) => s.categoryId).filter(Boolean))];
     const religionIds = [...new Set(students.map((s: any) => s.religionId).filter(Boolean))];
     const [categories, religions] = await Promise.all([
-      categoryIds.length ? prisma.category.findMany({ where: { id: { in: categoryIds } }, select: { id: true, name: true } }) : [],
-      religionIds.length ? prisma.religion.findMany({ where: { id: { in: religionIds } }, select: { id: true, name: true } }) : [],
+      categoryIds.length ? prisma.category.findMany({ where: { id: { in: categoryIds }, tenantId }, select: { id: true, name: true } }) : [],
+      religionIds.length ? prisma.religion.findMany({ where: { id: { in: religionIds }, tenantId }, select: { id: true, name: true } }) : [],
     ]);
     const categoryMap = new Map(categories.map((c: any) => [c.id, c.name]));
     const religionMap = new Map(religions.map((r: any) => [r.id, r.name]));

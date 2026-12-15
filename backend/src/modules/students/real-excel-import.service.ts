@@ -602,7 +602,7 @@ export async function importRealRmsExcel(
 
           student = await prisma.student.update({
 
-            where: { id: student.id },
+            where: { id: student.id, tenantId },
 
             data: {
 
@@ -664,7 +664,7 @@ export async function importRealRmsExcel(
 
           await prisma.enrollment.update({
 
-            where: { id: existingEnrollment.id },
+            where: { id: existingEnrollment.id, tenantId },
 
             data: { classId, sectionId, rollNumber, status: "active", isDeleted: false },
 

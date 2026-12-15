@@ -191,7 +191,7 @@ export const mergeStudents = async (
     // 1. Update primary with merged fields
     if (Object.keys(mergeData).length > 0) {
       await tx.student.update({
-        where: { id: primaryId },
+        where: { id: primaryId, tenantId },
         data: { ...mergeData, updatedBy: userId },
       });
     }
@@ -235,7 +235,7 @@ export const mergeStudents = async (
 
     // 3. Soft-delete the duplicate
     await tx.student.update({
-      where: { id: duplicateId },
+      where: { id: duplicateId, tenantId },
       data: {
         isDeleted: true,
         deletedAt: new Date(),

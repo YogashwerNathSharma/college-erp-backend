@@ -61,7 +61,7 @@ export async function validateStudentImport(req: Request, res: Response) {
       return { row: index + 2, data: row, isValid: errors.length === 0, errors };
     });
 
-    await prisma.importJob.update({ where: { id: jobId }, data: { mapping, totalRows: parsed.rows.length } });
+    await prisma.importJob.update({ where: { id: jobId, tenantId }, data: { mapping, totalRows: parsed.rows.length } });
     const validCount = validationResults.filter((r: any) => r.isValid).length;
     const invalidCount = validationResults.length - validCount;
     const limit = Math.max(1, Math.min(Number(previewRows) || 100, 100));

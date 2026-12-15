@@ -40,7 +40,7 @@ export const changeStatus = async (
   // Update student status
   const result = await prisma.$transaction(async (tx) => {
     const updated = await tx.student.update({
-      where: { id: studentId },
+      where: { id: studentId, tenantId },
       data: {
         status: newStatus,
         statusChangedAt: effectiveDate ? new Date(effectiveDate) : new Date(),
@@ -144,7 +144,7 @@ export const transferStudent = async (
   return prisma.$transaction(async (tx) => {
     // 1. Update status to transferred
     const updated = await tx.student.update({
-      where: { id: studentId },
+      where: { id: studentId, tenantId },
       data: {
         status: "transferred",
         statusChangedAt: new Date(effectiveDate),
@@ -361,7 +361,7 @@ export const resetPassword = async (
   const passwordHash = await bcrypt.hash(newPassword, 10);
 
   await prisma.studentCredential.update({
-    where: { studentId },
+    where: { studentId, tenantId },
     data: { passwordHash, updatedAt: new Date() },
   });
 
@@ -422,7 +422,7 @@ export const regenerateLogin = async (
       }).catch(() => {});
     }
 
-    await prisma.studentCredential.delete({ where: { studentId } });
+    await prisma.studentCredential.delete({ where: { studentId, tenantId } });
   }
 
   // Re-create with the current format (same logic as generateLogin)

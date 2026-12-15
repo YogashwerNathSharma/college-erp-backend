@@ -10,7 +10,7 @@ export const getReportCardExtras = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
     const { studentId } = req.params;
-    const academicYearId = req.academicYearId || req.query.academicYearId;
+    const academicYearId = req.academicYearId;
     if (!studentId || !academicYearId) {
       return res.status(400).json({ success: false, message: "studentId and academicYearId are required" });
     }
@@ -26,7 +26,7 @@ export const saveLifeSkills = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
     const { studentId } = req.params;
-    const academicYearId = req.academicYearId || req.body.academicYearId;
+    const academicYearId = req.academicYearId;
     if (!studentId || !academicYearId) {
       return res.status(400).json({ success: false, message: "studentId and academicYearId are required" });
     }

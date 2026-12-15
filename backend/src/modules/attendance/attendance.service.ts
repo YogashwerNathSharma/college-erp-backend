@@ -267,9 +267,7 @@ export const getAttendanceReportService = async (
       lte: endDate,
     },
   };
-  if (academicYearId) {
-    where.academicYearId = academicYearId;
-  }
+  where.academicYearId = academicYearId;
 
   const records = await prisma.attendance.findMany({ where });
 

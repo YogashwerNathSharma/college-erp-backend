@@ -125,7 +125,8 @@ export const collectPaymentController = async (req: any, res: any) => {
   try {
     const tenantId = req.user?.tenantId;
     const userId = req.user?.userId;
-    const { studentFeeId, amount, method, reference, remarks, discountAmount, discountId, paymentDate, fineAmount, selectedItems } = req.body;
+    const { studentFeeId, amount, method, reference, remarks, discountAmount, discountId, paymentDate, fineAmount, selectedItems, idempotencyKey: bodyIdempotencyKey } = req.body;
+    const idempotencyKey = String(req.get?.("Idempotency-Key") || req.headers?.["idempotency-key"] || bodyIdempotencyKey || "").trim() || undefined;
 
     if (!studentFeeId || !method) {
       return res.status(400).json({ error: "studentFeeId and method are required" });
@@ -172,6 +173,7 @@ export const collectPaymentController = async (req: any, res: any) => {
       fineAmount: parsedFine,
       selectedItems: selectedItems || undefined,
       academicYearId: getAcademicYearId(req),
+      idempotencyKey,
     });
 
     res.status(201).json(result);
@@ -337,7 +339,8 @@ export const collectAutoSplitPaymentController = async (req: any, res: any) => {
   try {
     const tenantId = req.user?.tenantId;
     const userId = req.user?.userId;
-    const { enrollmentId, amount, method, reference, remarks, dryRun } = req.body || {};
+    const { enrollmentId, amount, method, reference, remarks, dryRun, idempotencyKey: bodyIdempotencyKey } = req.body || {};
+    const idempotencyKey = String(req.get?.("Idempotency-Key") || req.headers?.["idempotency-key"] || bodyIdempotencyKey || "").trim() || undefined;
     if (!enrollmentId) return res.status(400).json({ error: "enrollmentId is required" });
     if (!dryRun && !method) return res.status(400).json({ error: "method is required" });
     const parsed = parseFloat(amount) || 0;
@@ -345,7 +348,7 @@ export const collectAutoSplitPaymentController = async (req: any, res: any) => {
     await assertEnrollmentInYear(enrollmentId, tenantId, getAcademicYearId(req));
     const result = await collectAutoSplitPayment({
       enrollmentId, amount: parsed, method: method || "CASH", reference, remarks,
-      collectedBy: userId, tenantId, dryRun: !!dryRun,
+      collectedBy: userId, tenantId, academicYearId: getAcademicYearId(req), idempotencyKey, dryRun: !!dryRun,
     });
     return res.status(dryRun ? 200 : 201).json(result);
   } catch (error: any) {

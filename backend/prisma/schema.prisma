@@ -566,6 +566,7 @@ model Tenant {
   fineRules     FineRule[]
   studentFees   StudentFee[]
   payments      Payment[]
+  receiptCounters ReceiptCounter[]
 
   // ─── Attendance ───
   attendances Attendance[]
@@ -2330,6 +2331,20 @@ model StudentFeeDiscount {
 
   @@unique([studentFeeId, feeDiscountId])
   @@map("student_fee_discounts")
+}
+
+model ReceiptCounter {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId  String   @db.ObjectId
+  year      Int
+  lastNumber Int     @default(0)
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, year])
+  @@index([tenantId, year])
+  @@map("receipt_counters")
 }
 
 model Payment {

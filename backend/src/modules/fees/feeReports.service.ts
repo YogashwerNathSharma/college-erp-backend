@@ -313,7 +313,6 @@ export const getPendingFeeReport = async (
       ...(options.classId ? { classId: options.classId } : {}),
       ...(options.sectionId ? { sectionId: options.sectionId } : {}),
       tenantId,
-      tenantId,
       academicYearId: options.academicYearId,
     },
   };
@@ -388,11 +387,12 @@ export const getDefaulterReport = async (
     isDeleted: false,
     status: { in: ["PENDING", "OVERDUE", "PARTIAL"] },
     enrollment: {
+      tenantId,
       isDeleted: false,
       status: "active",
       ...(options.classId ? { classId: options.classId } : {}),
       ...(options.sectionId ? { sectionId: options.sectionId } : {}),
-      ...(options.academicYearId ? { academicYearId: options.academicYearId } : {}),
+      academicYearId: options.academicYearId,
     },
   };
 
@@ -464,6 +464,8 @@ export const getFineReport = async (
     isDeleted: false,
     fineAmount: { gt: 0 },
     enrollment: {
+      tenantId,
+      academicYearId: options.academicYearId,
       isDeleted: false,
       ...(options.classId ? { classId: options.classId } : {}),
     },
@@ -516,9 +518,10 @@ export const getConcessionReport = async (
         tenantId,
         isDeleted: false,
         enrollment: {
+          tenantId,
+          academicYearId: options.academicYearId,
           isDeleted: false,
           ...(options.classId ? { classId: options.classId } : {}),
-          ...(options.academicYearId ? { academicYearId: options.academicYearId } : {}),
         },
       },
     },
@@ -583,7 +586,7 @@ export const getScholarshipReport = async (tenantId: string, options: { academic
       studentFee: {
         tenantId,
         isDeleted: false,
-        ...(options.academicYearId ? { enrollment: { academicYearId: options.academicYearId } } : {}),
+        enrollment: { tenantId, academicYearId: options.academicYearId, isDeleted: false },
       },
     },
     include: {
@@ -639,10 +642,11 @@ export const getModuleWiseFeeReport = async (
         },
       },
       enrollment: {
+        tenantId,
         isDeleted: false,
         status: "active",
         ...(options.classId ? { classId: options.classId } : {}),
-        ...(options.academicYearId ? { academicYearId: options.academicYearId } : {}),
+        academicYearId: options.academicYearId,
       },
     },
     include: {
@@ -879,7 +883,8 @@ export const getClassLedger = async (
           classId: cls.id,
           isDeleted: false,
           status: "active",
-          ...(options.academicYearId ? { academicYearId: options.academicYearId } : {}),
+          tenantId,
+          academicYearId: options.academicYearId,
         },
       },
       _sum: { netAmount: true, paidAmount: true, balanceAmount: true, fineAmount: true, discountAmount: true },

@@ -117,6 +117,7 @@ export default function LoginPage() {
           display: flex;
           align-items: center;
           padding-top: 38px;
+          padding-bottom: 8px;
           box-sizing: border-box;
         }
 
@@ -124,7 +125,7 @@ export default function LoginPage() {
           content: '';
           position: absolute;
           inset: 0;
-          background: linear-gradient(135deg, rgba(15,23,42,0.88), rgba(30,58,138,0.78));
+          background: linear-gradient(135deg, rgba(15,23,42,0.82), rgba(49,46,129,0.70) 55%, rgba(30,58,138,0.62));
           z-index: 1;
         }
 
@@ -167,8 +168,9 @@ export default function LoginPage() {
         .right-content {
           position: relative;
           z-index: 2;
-          margin-left: 80px;
-          max-width: 500px;
+          margin-left: 50px;
+          margin-right: 30px;
+          max-width: 880px;
         }
 
         .form-input {
@@ -185,8 +187,42 @@ export default function LoginPage() {
         }
         .form-input:focus {
           border-color: #6366f1;
-          box-shadow: 0 0 0 3px rgba(99,102,241,0.08);
+          box-shadow: 0 0 0 4px rgba(99,102,241,0.15);
+          background: #ffffff;
         }
+
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+        .login-card { animation: fadeUp 0.5s ease-out both; border: 1px solid rgba(255,255,255,0.6); box-shadow: 0 30px 70px rgba(2,6,23,0.45), 0 0 0 1px rgba(99,102,241,0.08) !important; }
+        .login-card h1 { background: linear-gradient(135deg, #1e1b4b, #4f46e5); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; letter-spacing: 0.3px; }
+        .form-input { color-scheme: light; background: #f1f5f9 !important; color: #0f172a !important; border: 1.5px solid #e2e8f0; transition: border-color 0.2s, box-shadow 0.2s, background 0.2s; }
+        .form-input::placeholder { color: #94a3b8; }
+        .form-input:-webkit-autofill { -webkit-box-shadow: 0 0 0 100px #f1f5f9 inset !important; -webkit-text-fill-color: #0f172a !important; }
+        .login-card button { transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease; }
+        .login-card button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(99,102,241,0.35); }
+        .login-card button:active:not(:disabled) { transform: translateY(0); }
+        .right-content { animation: fadeUp 0.7s ease-out both; }
+        .right-content h2 { text-shadow: 0 2px 12px rgba(0,0,0,0.35); }
+        .page-bg::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+          background-image: radial-gradient(rgba(255,255,255,0.10) 1.2px, transparent 1.2px), radial-gradient(circle at 80% 20%, rgba(99,102,241,0.35), transparent 45%), radial-gradient(circle at 15% 90%, rgba(236,72,153,0.18), transparent 40%);
+          background-size: 26px 26px, 100% 100%, 100% 100%; }
+        .rc-sec { font-size: clamp(12px, 2.1vh, 21px); font-weight: 700; color: #fff; margin: 1.6vh 0 0.9vh; letter-spacing: 0.3px; }
+        .rc-features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1vh 10px; }
+        .rc-feature { display: flex; gap: 10px; align-items: flex-start; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 1.1vh 12px; }
+        .rc-feature .ic { width: clamp(28px, 4.6vh, 46px); height: clamp(28px, 4.6vh, 46px); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: clamp(14px, 2.2vh, 22px); flex-shrink: 0; }
+        .rc-feature h4 { color: #fff; font-size: clamp(12px, 1.9vh, 19px); font-weight: 600; margin-bottom: 2px; }
+        .rc-feature p { color: rgba(255,255,255,0.88); font-size: clamp(10.5px, 1.5vh, 15px); line-height: 1.3; }
+        .modules-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.9vh 8px; }
+        .module-tile { display: flex; flex-direction: column; align-items: center; gap: 0.5vh; padding: 0.9vh 4px; border-radius: 12px; background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); transition: transform .2s, background .2s; }
+        .module-tile:hover { transform: translateY(-3px); background: rgba(255,255,255,0.18); }
+        .module-icon { width: clamp(26px, 4.6vh, 48px); height: clamp(26px, 4.6vh, 48px); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: clamp(14px, 2.5vh, 26px); box-shadow: 0 5px 12px rgba(0,0,0,0.25); }
+        .module-tile span { color: #fff; font-size: clamp(10.5px, 1.4vh, 14.5px); font-weight: 600; text-align: center; line-height: 1.15; }
+        .why-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+        .why-item { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 1vh 11px; transition: transform .2s, background .2s; }
+        .why-item:hover { transform: translateY(-2px); background: rgba(255,255,255,0.14); }
+        .why-item b { display: block; color: #fff; font-size: clamp(11.5px, 1.7vh, 17px); margin-bottom: 2px; }
+        .why-item span { display: block; color: rgba(255,255,255,0.85); font-size: clamp(10px, 1.4vh, 14.5px); line-height: 1.3; }
+        .rc-secure { margin-top: 1.2vh; display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 0.9vh 14px; color: rgba(255,255,255,0.95); font-size: clamp(11px, 1.6vh, 16px); }
+        .rc-secure b { color: #fff; font-size: clamp(11.5px, 1.7vh, 17px); }
 
         @media (max-width: 1100px) {
           .right-content { display: none !important; }
@@ -281,29 +317,46 @@ export default function LoginPage() {
 
         {/* ===== RIGHT — Features (floating text) ===== */}
         <div className="right-content">
-          <h2 style={{ fontSize: 32, fontWeight: 700, color: "#fff", lineHeight: 1.3, marginBottom: 8 }}>A Complete Digital Solution<br/>for Modern Schools</h2>
-          <div style={{ width: 50, height: 4, background: "#6366f1", borderRadius: 2, marginBottom: 18 }} />
-          <p style={{ fontSize: 15, color: "rgba(255,255,255,0.8)", marginBottom: 30 }}>Streamline administration, enhance learning<br/>and build a better future.</p>
+          <h2 style={{ fontSize: "clamp(22px, 4.4vh, 42px)", fontWeight: 700, color: "#fff", lineHeight: 1.2, marginBottom: 6 }}>A Complete Digital Solution for Modern Schools</h2>
+          <div style={{ width: 50, height: 4, background: "#6366f1", borderRadius: 2, marginBottom: 12 }} />
+          <p style={{ fontSize: "clamp(12px, 1.9vh, 18px)", color: "rgba(255,255,255,0.95)", lineHeight: 1.4 }}>YN-School ERP manages admissions, attendance, fees, exams, library, transport and HR on a single platform. Reduce paperwork and errors, save time and money, and grow with software that keeps evolving alongside your school.</p>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-            <div style={{ display: "flex", alignItems: "flex-start", gap: 14, paddingBottom: 18, borderBottom: "1px solid rgba(255,255,255,0.15)" }}>
-              <div style={{ width: 44, height: 44, borderRadius: "50%", background: "#6366f1", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>👥</div>
-              <div><h4 style={{ color: "#fff", fontSize: 15, fontWeight: 600, marginBottom: 3 }}>Smart Administration</h4><p style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, lineHeight: 1.5 }}>Automate admissions, attendance, fees, examinations and more.</p></div>
-            </div>
-            <div style={{ display: "flex", alignItems: "flex-start", gap: 14, paddingBottom: 18, borderBottom: "1px solid rgba(255,255,255,0.15)" }}>
-              <div style={{ width: 44, height: 44, borderRadius: "50%", background: "#3b82f6", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>💬</div>
-              <div><h4 style={{ color: "#fff", fontSize: 15, fontWeight: 600, marginBottom: 3 }}>Better Learning</h4><p style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, lineHeight: 1.5 }}>Digital classrooms, e-learning, assignments and performance tracking.</p></div>
-            </div>
-            <div style={{ display: "flex", alignItems: "flex-start", gap: 14, paddingBottom: 18, borderBottom: "1px solid rgba(255,255,255,0.15)" }}>
-              <div style={{ width: 44, height: 44, borderRadius: "50%", background: "#22c55e", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>📊</div>
-              <div><h4 style={{ color: "#fff", fontSize: 15, fontWeight: 600, marginBottom: 3 }}>Real-Time Insights</h4><p style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, lineHeight: 1.5 }}>Powerful reports and analytics for better decision making.</p></div>
-            </div>
+          <div className="rc-sec">Why schools choose us</div>
+          <div className="rc-features">
+            <div className="rc-feature"><div className="ic" style={{ background: "#6366f1" }}>👥</div><div><h4>Smart Administration</h4><p>Automate admissions, attendance, fees, examinations and more.</p></div></div>
+            <div className="rc-feature"><div className="ic" style={{ background: "#3b82f6" }}>💬</div><div><h4>Better Learning</h4><p>Digital classrooms, e-learning, assignments and performance tracking.</p></div></div>
+            <div className="rc-feature"><div className="ic" style={{ background: "#22c55e" }}>📊</div><div><h4>Real-Time Insights</h4><p>Powerful reports and analytics for better decision making.</p></div></div>
           </div>
 
-          <div style={{ marginTop: 24, background: "rgba(255,255,255,0.08)", backdropFilter: "blur(4px)", borderRadius: 12, padding: "14px 18px", display: "flex", alignItems: "center", gap: 12, border: "1px solid rgba(255,255,255,0.12)" }}>
-            <div style={{ fontSize: 22 }}>🛡️</div>
-            <div><h5 style={{ color: "#fff", fontSize: 13, fontWeight: 600, marginBottom: 2 }}>Your data is safe with us</h5><p style={{ color: "rgba(255,255,255,0.7)", fontSize: 11 }}>We use enterprise-grade security to protect your information.</p></div>
+          <div className="rc-sec">All modules included in one price</div>
+          <div className="modules-grid">
+            {[
+              { icon: "👨‍🎓", label: "Student Portal", bg: "linear-gradient(135deg,#6366f1,#8b5cf6)" },
+              { icon: "👩‍🏫", label: "Teacher Portal", bg: "linear-gradient(135deg,#3b82f6,#06b6d4)" },
+              { icon: "🏛️", label: "Principal Module", bg: "linear-gradient(135deg,#f59e0b,#ef4444)" },
+              { icon: "💰", label: "Fee Manager", bg: "linear-gradient(135deg,#22c55e,#16a34a)" },
+              { icon: "📚", label: "Library", bg: "linear-gradient(135deg,#ec4899,#8b5cf6)" },
+              { icon: "🚌", label: "Transport", bg: "linear-gradient(135deg,#f97316,#eab308)" },
+              { icon: "📝", label: "Online Exams", bg: "linear-gradient(135deg,#0ea5e9,#6366f1)" },
+              { icon: "📊", label: "Analytics", bg: "linear-gradient(135deg,#14b8a6,#3b82f6)" },
+              { icon: "👨‍💼", label: "HR & Payroll", bg: "linear-gradient(135deg,#a855f7,#ec4899)" },
+              { icon: "📅", label: "Attendance", bg: "linear-gradient(135deg,#10b981,#3b82f6)" },
+              { icon: "🎓", label: "Admissions", bg: "linear-gradient(135deg,#f43f5e,#f59e0b)" },
+              { icon: "🔔", label: "Notifications", bg: "linear-gradient(135deg,#eab308,#f97316)" },
+            ].map((m) => (
+              <div className="module-tile" key={m.label}><div className="module-icon" style={{ background: m.bg }}>{m.icon}</div><span>{m.label}</span></div>
+            ))}
           </div>
+
+          <div className="rc-sec">Our promise</div>
+          <div className="why-grid">
+            <div className="why-item"><b>💰 One Single Cost</b><span>Every module is included in one price. No extra charges for any module.</span></div>
+            <div className="why-item"><b>🎓 All Portals Included</b><span>Admin, Principal, Teacher and Student portals in one plan.</span></div>
+            <div className="why-item"><b>🔔 New Portals, Instantly</b><span>When a new portal is released, you get a notification to start using it.</span></div>
+            <div className="why-item"><b>🚀 Future-ready</b><span>Cloud based with regular updates and no hidden or upgrade costs.</span></div>
+          </div>
+
+          <div className="rc-secure"><span style={{ fontSize: 20 }}>🛡️</span><div><b>Your data is safe with us.</b> We use enterprise-grade security to protect your information.</div></div>
         </div>
 
       </div>

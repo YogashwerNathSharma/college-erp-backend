@@ -13,7 +13,7 @@ export default function TenantAgreement({ onClose, onAccept }: TenantAgreementPr
       <div className="bg-slate-950 text-white px-6 py-5 flex items-center gap-4">
         <img src="/ynlogo.png" alt="YN Software" className="h-14 w-14 object-contain rounded-xl bg-white p-1" />
         <div className="flex-1">
-          <h1 className="text-xl md:text-2xl font-bold">YN Software School ERP</h1>
+          <h1 className="text-xl md:text-2xl font-bold" style={{ color: "#ffffff", WebkitTextFillColor: "#ffffff", background: "none" }}>YN Software School ERP</h1>
           <p className="text-slate-300 text-sm">SaaS Subscription &amp; Software License Agreement · Version {TENANT_AGREEMENT_VERSION}</p>
         </div>
         <div className="hidden sm:block text-right text-xs text-slate-300">

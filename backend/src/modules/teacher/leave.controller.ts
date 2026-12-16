@@ -62,7 +62,7 @@ export const getAll = async (req: any, res: Response) => {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    const data = await getLeaves({ ...req.query, academicYearId: (req as any).academicYearId || req.query.academicYearId }, tenantId);
+    const data = await getLeaves({ ...req.query, ...(req.ownTeacherId ? { teacherId: req.ownTeacherId } : {}), academicYearId: (req as any).academicYearId || req.query.academicYearId }, tenantId);
     return res.json({ success: true, data });
   } catch (e: any) {
     logger.error("GET LEAVES ERROR:", e);
@@ -78,7 +78,7 @@ export const stats = async (req: any, res: Response) => {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    const teacherId = req.query.teacherId as string | undefined;
+    const teacherId = (req.ownTeacherId || req.query.teacherId) as string | undefined;
     const data = await getLeaveStats(tenantId, teacherId, (req as any).academicYearId);
     return res.json({ success: true, data });
   } catch (e: any) {

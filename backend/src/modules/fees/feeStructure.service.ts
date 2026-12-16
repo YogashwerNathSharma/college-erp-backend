@@ -122,6 +122,18 @@ const getById = async (id: string, tenantId: string) => {
 const create = async (data: CreateFeeStructureInput) => {
   const totalAmount = data.items.reduce((sum, item) => sum + item.amount, 0);
 
+  // Class, academic year and fee heads must all belong to THIS school,
+  // and the class must belong to the chosen academic year.
+  const [clsOk, yearOk] = await Promise.all([
+    prisma.class.findFirst({ where: { id: data.classId, tenantId: data.tenantId, academicYearId: data.academicYearId }, select: { id: true } }),
+    prisma.academicYear.findFirst({ where: { id: data.academicYearId, tenantId: data.tenantId, isDeleted: false }, select: { id: true } }),
+  ]);
+  if (!yearOk) throw new Error("Academic year not found for this school");
+  if (!clsOk) throw new Error("Class not found for this school and academic year");
+  const headIds = Array.from(new Set(data.items.map((i) => i.feeHeadId)));
+  const headCount = await prisma.feeHead.count({ where: { id: { in: headIds }, tenantId: data.tenantId, isDeleted: false } });
+  if (headCount !== headIds.length) throw new Error("One or more fee heads do not belong to this school");
+
   // A fee structure is unique per (tenantId, classId, academicYearId).
   // Helper: revive a SOFT-DELETED row for this class+year with the new data.
   const reviveExisting = async (existingId: string) => {
@@ -219,6 +231,23 @@ const update = async (id: string, data: UpdateFeeStructureInput, tenantId: strin
 
   if (!existing) {
     throw new Error("Fee structure not found");
+  }
+
+  // Class / year / fee heads must belong to THIS school (and class to the year)
+  const newClassId = data.classId || existing.classId;
+  const newYearId = data.academicYearId || existing.academicYearId;
+  if (data.classId || data.academicYearId) {
+    const [clsOk, yearOk] = await Promise.all([
+      prisma.class.findFirst({ where: { id: newClassId, tenantId, academicYearId: newYearId }, select: { id: true } }),
+      prisma.academicYear.findFirst({ where: { id: newYearId, tenantId, isDeleted: false }, select: { id: true } }),
+    ]);
+    if (!yearOk) throw new Error("Academic year not found for this school");
+    if (!clsOk) throw new Error("Class not found for this school and academic year");
+  }
+  if (data.items) {
+    const headIds = Array.from(new Set(data.items.map((i) => i.feeHeadId)));
+    const headCount = await prisma.feeHead.count({ where: { id: { in: headIds }, tenantId, isDeleted: false } });
+    if (headCount !== headIds.length) throw new Error("One or more fee heads do not belong to this school");
   }
 
   // Calculate new total if items are provided

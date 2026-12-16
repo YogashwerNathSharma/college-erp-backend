@@ -68,6 +68,14 @@ export const resolveAcademicYear = async (
 
     // ─── 2. If provided, validate it belongs to this tenant ───
     if (academicYearId) {
+      // Malformed id (not a 24-char Mongo ObjectId) is a client error, not a 500
+      if (typeof academicYearId !== "string" || !/^[a-fA-F0-9]{24}$/.test(academicYearId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid academic year id.",
+        });
+      }
+
       const year = await prisma.academicYear.findFirst({
         where: {
           id: academicYearId,
@@ -130,8 +138,14 @@ export const resolveAcademicYear = async (
       });
       (req as any).academicYearId = currentYear.id;
     }
-    // If no current year found, academicYearId stays undefined.
-    // Controllers can handle this gracefully (e.g., show "No academic year set" message).
+    // No current year: fail CLOSED for data-changing requests, otherwise records
+    // would be written with no academic year. Reads continue (empty-state pages).
+    if (!currentYear && req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
+      return res.status(400).json({
+        success: false,
+        message: "No active academic year is set. Please set a current academic year first.",
+      });
+    }
 
     next();
   } catch (error) {
@@ -155,6 +169,10 @@ export const resolveAcademicYear = async (
  */
 export const academicYearFilter = (req: Request): { academicYearId?: string } => {
   const yearId = (req as any).academicYearId;
-  if (!yearId) return {};
+  if (!yearId) {
+    // SUPER_ADMIN works cross-tenant; everyone else must never see mixed years.
+    if (req.user?.role === "SUPER_ADMIN") return {};
+    return { academicYearId: "000000000000000000000000" }; // matches nothing
+  }
   return { academicYearId: yearId };
 };

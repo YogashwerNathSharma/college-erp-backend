@@ -155,6 +155,9 @@ export const loginService = async (email: string, password: string) => {
   if (!user) throw new Error("Invalid credentials");
   const isMatch = await bcrypt.compare(cleanPassword, user.password);
   if (!isMatch) throw new Error("Invalid credentials");
+  if (user.isActive === false || user.isDeleted === true) {
+    throw new Error("Account is deactivated. Please contact your administrator.");
+  }
 
   // ⚡ Perf (free-tier CPU): old hashes use cost 12 (~4x slower to verify).
   // After a successful login, silently re-hash the SAME password at cost 10.

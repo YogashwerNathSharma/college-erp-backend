@@ -120,8 +120,10 @@ export const promoteStudent = async (
   }
 
   return prisma.$transaction(async (tx) => {
-    // 1. Mark old enrollment as "promoted"
-    await tx.enrollment.updateMany({
+    // 1. Mark old enrollment as "promoted" - this is the atomic "claim".
+    //    A concurrent/retried request finds 0 active rows and is rejected, so a
+    //    student can never get two enrollments / two promotion records.
+    const claimed = await tx.enrollment.updateMany({
       where: {
         studentId,
         classId: fromClassId,
@@ -129,12 +131,25 @@ export const promoteStudent = async (
         academicYearId: fromYearId,
         tenantId,
         status: "active",
+        isDeleted: false,
       },
       data: {
         status: "promoted",
         updatedAt: new Date(),
       },
     });
+    if (claimed.count !== 1) {
+      throw new Error("Student was already promoted or has no active enrollment (duplicate request blocked)");
+    }
+
+    // Re-check inside the transaction (the check above ran before it started)
+    const dupTarget = await tx.enrollment.findFirst({
+      where: { studentId, academicYearId: toYearId, tenantId, status: "active", isDeleted: false },
+      select: { id: true },
+    });
+    if (dupTarget) {
+      throw new Error("Student is already enrolled in the target academic year");
+    }
 
     // 2. Create new enrollment in target class/section/year
     const newEnrollment = await tx.enrollment.create({
@@ -375,8 +390,36 @@ export const changeSectionService = async (
   tenantId: string,
   userId: string
 ) => {
+  if (!studentId || !fromSectionId || !toSectionId || !classId || !academicYearId) {
+    throw new Error("studentId, fromSectionId, toSectionId, classId and academicYearId are required");
+  }
+  if (fromSectionId === toSectionId) {
+    throw new Error("New section must be different from the current section");
+  }
+
+  // Target section must belong to the SAME school, class and academic year
+  const targetSection = await prisma.section.findFirst({
+    where: { id: toSectionId, tenantId, classId, academicYearId },
+    select: { id: true },
+  });
+  if (!targetSection) {
+    throw new Error("Selected section does not belong to this class and academic year");
+  }
+
+  // Student must really be active in the FROM section of this class/year
+  const currentEnrollment = await prisma.enrollment.findFirst({
+    where: {
+      studentId, classId, sectionId: fromSectionId, academicYearId,
+      tenantId, status: "active", isDeleted: false,
+    },
+    select: { id: true },
+  });
+  if (!currentEnrollment) {
+    throw new Error("Student has no active enrollment in the current class/section/year");
+  }
+
   return prisma.$transaction(async (tx) => {
-    await tx.enrollment.updateMany({
+    const updated = await tx.enrollment.updateMany({
       where: {
         studentId,
         classId,
@@ -391,6 +434,9 @@ export const changeSectionService = async (
         updatedAt: new Date(),
       },
     });
+    if (updated.count === 0) {
+      throw new Error("Section change failed: enrollment not found");
+    }
 
     await tx.studentHistory.create({
       data: {

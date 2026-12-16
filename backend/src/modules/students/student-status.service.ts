@@ -247,8 +247,8 @@ export const generateLogin = async (
   if (!student) throw new Error("Student not found");
 
   // Check if credentials already exist
-  const existing = await prisma.studentCredential.findUnique({
-    where: { studentId },
+  const existing = await prisma.studentCredential.findFirst({
+    where: { studentId, tenantId },
   });
 
   if (existing) {
@@ -271,6 +271,12 @@ export const generateLogin = async (
   // generate/regenerate call actually produces a new password.
   const rawPassword = `${student.firstName.slice(0, 4)}@${Date.now().toString().slice(-6)}`;
   const passwordHash = await bcrypt.hash(rawPassword, 10);
+
+  // Never take over a User that belongs to another school or is not a STUDENT account
+  const existingUser = await prisma.user.findUnique({ where: { email: username }, select: { tenantId: true, role: true } });
+  if (existingUser && (existingUser.tenantId !== tenantId || existingUser.role !== "STUDENT")) {
+    throw new Error("This login username is already used by another account. Please contact support.");
+  }
 
   // Create credential record
   await prisma.studentCredential.create({
@@ -348,8 +354,8 @@ export const resetPassword = async (
 
   if (!student) throw new Error("Student not found");
 
-  const credential = await prisma.studentCredential.findUnique({
-    where: { studentId },
+  const credential = await prisma.studentCredential.findFirst({
+    where: { studentId, tenantId },
   });
 
   if (!credential) {
@@ -404,7 +410,7 @@ export const regenerateLogin = async (
   });
   if (!student) throw new Error("Student not found");
 
-  const existing = await prisma.studentCredential.findUnique({ where: { studentId } });
+  const existing = await prisma.studentCredential.findFirst({ where: { studentId, tenantId } });
 
   // Remove the old User record tied to the old username/email, if any,
   // so the new User.create() below doesn't hit a unique-email conflict.

@@ -105,18 +105,23 @@ const getMonthForInstallment = (
 // ═══════════════════════════════════════════════════════════════════════
 
 /**
- * Generate auto-increment receipt number per tenant: RCP/YYYY/XXXXX
+ * Generate auto-increment receipt number per tenant: RCP/YYYY-YY/XXXXX
+ * The series follows the academic SESSION (April-March), so it does not change on 1 January.
  */
 export const generateReceiptNo = async (tenantId: string): Promise<string> => {
-  const year = new Date().getFullYear();
-  const prefix = `RCP/${year}/`;
+  const now = new Date();
+  const startYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1; // April = month 3
+  const session = `${startYear}-${String(startYear + 1).slice(-2)}`;
+  const prefix = `RCP/${session}/`;
 
   const lastPayment = await prisma.payment.findFirst({
     where: {
       tenantId,
       receiptNo: { startsWith: prefix },
     },
-    orderBy: { createdAt: "desc" },
+    // Sort by receiptNo (5-digit zero padded) so the existing unique index (tenantId, receiptNo)
+    // answers this directly, instead of loading + sorting every receipt by createdAt.
+    orderBy: { receiptNo: "desc" },
     select: { receiptNo: true },
   });
 
@@ -980,6 +985,11 @@ export const collectPayment = async (data: {
     if (disc) discountInfo = { name: disc.name, type: disc.type, value: disc.value };
   }
 
+  // A discount id must belong to this school, otherwise it is applied from another tenant
+  if (discountId && !discountInfo) {
+    throw new Error("Discount not found for this school");
+  }
+
   // Get the student fee with structure items, per-student items, and enrollment info
   const studentFee = await prisma.studentFee.findFirst({
     where: { id: studentFeeId, tenantId, isDeleted: false },
@@ -1024,11 +1034,24 @@ export const collectPayment = async (data: {
     throw new Error("Payment amount must be greater than zero");
   }
 
-  // Generate receipt number
-  const receiptNo = await generateReceiptNo(tenantId);
+  // Transaction: create payment + apply discount + update student fee.
+  // Receipt number is passed in; if another collector took the same number
+  // (unique tenantId+receiptNo) the whole transaction is retried with a new one.
+  const runCollect = (receiptNo: string) => prisma.$transaction(async (tx) => {
+    // 0. Re-read the fee INSIDE the transaction: the copy read above can be stale
+    //    if someone collected in the meantime (lost update / over-collection).
+    const fresh = await tx.studentFee.findFirst({
+      where: { id: studentFeeId, tenantId, isDeleted: false },
+      select: { totalAmount: true, discountAmount: true, fineAmount: true, paidAmount: true, balanceAmount: true, status: true },
+    });
+    if (!fresh) throw new Error("Student fee record not found");
+    if (fresh.status === "PAID") throw new Error("This fee is already fully paid");
+    if (amount + discountAmount > fresh.balanceAmount + 0.01) {
+      throw new Error(
+        `Payment (${amount}) + Discount (${discountAmount}) exceeds balance (${fresh.balanceAmount}). Fees changed meanwhile - please refresh and try again`
+      );
+    }
 
-  // Transaction: create payment + apply discount + update student fee
-  const result = await prisma.$transaction(async (tx) => {
     // 1. Create payment record
     const payment = await tx.payment.create({
       data: {
@@ -1062,11 +1085,11 @@ export const collectPayment = async (data: {
     }
 
     // 3. Update student fee amounts
-    const newDiscountAmount = studentFee.discountAmount + discountAmount;
+    const newDiscountAmount = fresh.discountAmount + discountAmount;
     // Manual fine: add to existing fineAmount
-    const newFineAmount = studentFee.fineAmount + fineAmount;
-    const newNetAmount = studentFee.totalAmount - newDiscountAmount + newFineAmount;
-    const newPaidAmount = studentFee.paidAmount + amount + fineAmount;
+    const newFineAmount = fresh.fineAmount + fineAmount;
+    const newNetAmount = fresh.totalAmount - newDiscountAmount + newFineAmount;
+    const newPaidAmount = fresh.paidAmount + amount + fineAmount;
     const newBalanceAmount = newNetAmount - newPaidAmount;
     const newStatus = newBalanceAmount <= 0 ? "PAID" : newPaidAmount > 0 ? "PARTIAL" : "PENDING";
 
@@ -1091,11 +1114,29 @@ export const collectPayment = async (data: {
     };
   });
 
-  // 4. Calculate month coverage AFTER payment is recorded
-  const monthCoverage = await calculateMonthsCovered(
-    studentFee.enrollmentId,
-    tenantId
-  );
+  let receiptNo = await generateReceiptNo(tenantId);
+  let result: Awaited<ReturnType<typeof runCollect>>;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      result = await runCollect(receiptNo);
+      break;
+    } catch (e: any) {
+      if (e?.code === "P2002" && attempt < 4) {
+        receiptNo = await generateReceiptNo(tenantId);
+        continue;
+      }
+      throw e;
+    }
+  }
+
+  // 4. Month coverage + all-installment totals: independent reads, run together (remote DB = 1 wait, not 2)
+  const [monthCoverage, allFees] = await Promise.all([
+    calculateMonthsCovered(studentFee.enrollmentId, tenantId),
+    prisma.studentFee.findMany({
+      where: { enrollmentId: studentFee.enrollmentId, tenantId, isDeleted: false },
+      select: { balanceAmount: true, totalAmount: true, paidAmount: true },
+    }),
+  ]);
 
   // Build feeItems array — prefer StudentFeeItem (per-student), fallback to FeeStructure items
   const feeItems =
@@ -1128,10 +1169,6 @@ export const collectPayment = async (data: {
   const feeHeadStr = feeItems.map((i: any) => i.name).join(", ") || studentFee.feeStructure.name;
 
   // Calculate remaining balance across ALL installments for this enrollment
-  const allFees = await prisma.studentFee.findMany({
-    where: { enrollmentId: studentFee.enrollmentId, tenantId, isDeleted: false },
-    select: { balanceAmount: true, totalAmount: true, paidAmount: true },
-  });
   const totalRemainingBalance = allFees.reduce((sum, f) => sum + f.balanceAmount, 0);
   const totalAnnualFee = allFees.reduce((sum, f) => sum + f.totalAmount, 0);
   const totalPaidTillDate = allFees.reduce((sum, f) => sum + f.paidAmount, 0);
@@ -1333,14 +1370,14 @@ export const collectAutoSplitPayment = async (data: {
     return { dryRun: true, totalDue: pre.totalDue, allocation: pre.rows, allocationSummary: summarize(pre.rows) };
   }
 
-  const baseReceipt = await generateReceiptNo(tenantId);
-  const tag = `[Auto-split receipt ${baseReceipt}]`;
+  let baseReceipt = await generateReceiptNo(tenantId);
 
   // Plan is built OUTSIDE the transaction (heavy read with includes). Inside it we
   // only re-check the touched rows (light read) — keeps the transaction short
   // on a remote database (default Prisma limit is 5 s).
   const plan = pre;
-  const result = await prisma.$transaction(async (tx: any) => {
+  const runSplit = (baseReceipt: string) => prisma.$transaction(async (tx: any) => {
+    const tag = `[Auto-split receipt ${baseReceipt}]`;
     const fresh = await tx.studentFee.findMany({
       where: { id: { in: plan.rows.map((r: any) => r.studentFeeId) }, tenantId, isDeleted: false },
       select: { id: true, totalAmount: true, discountAmount: true, fineAmount: true, paidAmount: true, balanceAmount: true },
@@ -1386,6 +1423,21 @@ export const collectAutoSplitPayment = async (data: {
     }
     return { plan, created };
   }, { maxWait: 15000, timeout: 60000 });
+
+  // Another collector may have taken the same receipt number (unique tenantId+receiptNo): retry with a new one
+  let result: Awaited<ReturnType<typeof runSplit>>;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      result = await runSplit(baseReceipt);
+      break;
+    } catch (e: any) {
+      if (e?.code === "P2002" && attempt < 4) {
+        baseReceipt = await generateReceiptNo(tenantId);
+        continue;
+      }
+      throw e;
+    }
+  }
 
   const rows = result.plan.rows;
   const first = result.created[0];

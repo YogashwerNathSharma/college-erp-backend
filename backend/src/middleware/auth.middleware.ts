@@ -3,9 +3,8 @@ import jwt from "jsonwebtoken";
 import prisma from ".././utils/prisma";
 
 // C2: a deactivated / deleted user must not keep working until the token expires.
-// Result is cached 45s per user so this adds ~no DB load. It is deliberately
-// fail-open: if the user row can't be read (DB hiccup, token for a non-User
-// record) the request continues exactly as before.
+// Result is cached 45s per user so this adds ~no DB load. Fail-CLOSED: if the
+// user row is missing or can't be read, the request is rejected (401 / 503).
 const userStateCache = new Map<string, { blocked: boolean; expires: number }>();
 const USER_STATE_TTL_MS = 45 * 1000;
 const USER_STATE_MAX = 5000;
@@ -18,12 +17,12 @@ const isUserBlocked = async (userId: string): Promise<boolean> => {
       where: { id: userId },
       select: { isActive: true, isDeleted: true },
     });
-    const blocked = !!u && (u.isActive === false || u.isDeleted === true);
+    const blocked = !u || u.isActive === false || u.isDeleted === true;
     if (userStateCache.size >= USER_STATE_MAX) userStateCache.clear();
     userStateCache.set(userId, { blocked, expires: Date.now() + USER_STATE_TTL_MS });
     return blocked;
-  } catch {
-    return false;
+  } catch (e) {
+    throw e; // caller answers 503 (fail-closed)
   }
 };
 
@@ -54,6 +53,17 @@ export const authMiddleware = async (
       tenantId: string;
       role: string;
     };
+
+    let blocked: boolean;
+    try {
+      blocked = await isUserBlocked(decoded.userId);
+    } catch (e) {
+      console.error("Auth user-state check failed:", e);
+      return res.status(503).json({ message: "Could not verify account. Please try again." });
+    }
+    if (blocked) {
+      return res.status(401).json({ message: "Account is deactivated or no longer exists." });
+    }
 
     req.user = decoded;
 

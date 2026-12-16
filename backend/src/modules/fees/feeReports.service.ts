@@ -1051,7 +1051,7 @@ export const getClassWiseStudentFeeSummary = async (
   }
 
   const academicYear = academicYearId
-    ? await prisma.academicYear.findFirst({ where: { id: academicYearId }, select: { name: true } })
+    ? await prisma.academicYear.findFirst({ where: { id: academicYearId, tenantId }, select: { name: true } })
     : null;
 
   // Get tenant info for print header

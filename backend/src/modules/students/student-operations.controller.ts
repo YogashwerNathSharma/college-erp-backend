@@ -214,8 +214,8 @@ export const generateLoginHandler = async (req: any, res: Response) => {
     if (!student) return res.status(404).json({ success: false, message: "Student not found" });
 
     // Check if already has credentials
-    const existing = await prisma.studentCredential.findUnique({
-      where: { studentId },
+    const existing = await prisma.studentCredential.findFirst({
+      where: { studentId, tenantId },
     }).catch(() => null);
 
     if (existing) {
@@ -271,8 +271,8 @@ export const resetPasswordHandler = async (req: any, res: Response) => {
     });
     if (!student) return res.status(404).json({ success: false, message: "Student not found" });
 
-    const credential = await prisma.studentCredential.findUnique({
-      where: { studentId },
+    const credential = await prisma.studentCredential.findFirst({
+      where: { studentId, tenantId },
     }).catch(() => null);
 
     if (!credential) {

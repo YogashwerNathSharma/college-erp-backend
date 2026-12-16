@@ -12,6 +12,14 @@ import {
 } from "./attendance.service";
 import { getAttendanceDashboardPerformance } from "./attendance.dashboard.performance.service";
 import { MarkAttendanceBody, UpdateAttendanceBody } from "./attendance.types";
+import { getTeacherStudentScope } from "../../utils/teacherStudentScope";
+
+// A TEACHER may only touch the sections they are class teacher of, or classes assigned to them.
+const teacherMayUse = async (req: Request, classId: string, sectionId: string, academicYearId: string): Promise<boolean> => {
+  const scope = await getTeacherStudentScope((req as any).user, academicYearId);
+  if (!scope) return true; // not a teacher: no extra restriction
+  return scope.sectionIds.includes(sectionId) || scope.classIds.includes(classId);
+};
 
 // ⚡ Cache TTL: 30 minutes
 const ATTENDANCE_DASH_CACHE_TTL = 1800;
@@ -40,10 +48,14 @@ export const markAttendance = async (req: Request, res: Response): Promise<void>
     const body = req.body as MarkAttendanceBody;
     if (!body.academicYearId) body.academicYearId = (req as any).academicYearId;
     if (!body.academicYearId) return void res.status(400).json({ message: "academicYearId is required" });
+    if (!(await teacherMayUse(req, body.classId, body.sectionId, body.academicYearId))) {
+      return void res.status(403).json({ message: "You can only mark attendance for your own class" });
+    }
     res.json(await markAttendanceService(body, tenantId));
-  } catch (error) {
+  } catch (error: any) {
     console.error("MARK ATTENDANCE ERROR:", error);
-    res.status(500).json({ message: "Error marking attendance" });
+    const clientError = /required|belong|enrolled|PRESENT|Too many|No students/.test(String(error?.message));
+    res.status(clientError ? 400 : 500).json({ message: clientError ? error.message : "Error marking attendance" });
   }
 };
 
@@ -54,10 +66,14 @@ export const updateAttendance = async (req: Request, res: Response): Promise<voi
     const body = req.body as UpdateAttendanceBody;
     if (!body.academicYearId) body.academicYearId = (req as any).academicYearId;
     if (!body.academicYearId) return void res.status(400).json({ message: "academicYearId is required" });
+    if (!(await teacherMayUse(req, body.classId, body.sectionId, body.academicYearId))) {
+      return void res.status(403).json({ message: "You can only update attendance for your own class" });
+    }
     res.json(await updateAttendanceService(body, tenantId));
-  } catch (error) {
+  } catch (error: any) {
     console.error("UPDATE ATTENDANCE ERROR:", error);
-    res.status(500).json({ message: "Error updating attendance" });
+    const clientError = /required|belong|enrolled|PRESENT|Too many|No students/.test(String(error?.message));
+    res.status(clientError ? 400 : 500).json({ message: clientError ? error.message : "Error updating attendance" });
   }
 };
 

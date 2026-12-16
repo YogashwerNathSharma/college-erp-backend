@@ -9,10 +9,35 @@ import { MarkAttendanceBody, UpdateAttendanceBody } from "./attendance.types";
 // ========================================
 // MARK ATTENDANCE (Bulk - first time)
 // ========================================
+// Class/section/year must belong to THIS school and every student must really be
+// enrolled (active) in that class + section + year, and status must be valid.
+const validateAttendanceTarget = async (data: MarkAttendanceBody, tenantId: string) => {
+  const { classId, sectionId, academicYearId, students } = data;
+  if (!classId || !sectionId || !academicYearId) throw new Error("classId, sectionId and academicYearId are required");
+  if (!Array.isArray(students) || students.length === 0) throw new Error("No students to mark");
+  if (students.length > 500) throw new Error("Too many students in one request");
+  for (const s of students) {
+    if (!s?.studentId || (s.status !== "PRESENT" && s.status !== "ABSENT")) {
+      throw new Error("Each student needs a studentId and status PRESENT or ABSENT");
+    }
+  }
+  const section = await prisma.section.findFirst({
+    where: { id: sectionId, classId, tenantId, academicYearId },
+    select: { id: true },
+  });
+  if (!section) throw new Error("Section does not belong to this class and academic year");
+  const ids = Array.from(new Set(students.map((s) => s.studentId)));
+  const enrolled = await prisma.enrollment.count({
+    where: { tenantId, classId, sectionId, academicYearId, status: "active", isDeleted: false, studentId: { in: ids } },
+  });
+  if (enrolled !== ids.length) throw new Error("One or more students are not enrolled in this class/section for the academic year");
+};
+
 export const markAttendanceService = async (
   data: MarkAttendanceBody,
   tenantId: string
 ) => {
+  await validateAttendanceTarget(data, tenantId);
   const { classId, sectionId, academicYearId, date, students } = data;
   // Normalize to UTC midnight of the calendar date, so local (IST) and Render (UTC) store the same day
   const attendanceDate = new Date(`${String(date).slice(0, 10)}T00:00:00.000Z`);
@@ -75,6 +100,7 @@ export const updateAttendanceService = async (
   data: UpdateAttendanceBody,
   tenantId: string
 ) => {
+  await validateAttendanceTarget(data, tenantId);
   const { classId, sectionId, academicYearId, date, students } = data;
   const attendanceDate = new Date(`${String(date).slice(0, 10)}T00:00:00.000Z`);
 

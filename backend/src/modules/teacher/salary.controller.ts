@@ -33,7 +33,7 @@ export const getAll = async (req: any, res: Response) => {
       return res.status(401).json({ success: false, message: "Unauthorized" });
     }
 
-    const data = await getSalaries({ ...req.query, academicYearId: (req as any).academicYearId || req.query.academicYearId }, tenantId);
+    const data = await getSalaries({ ...req.query, ...(req.ownTeacherId ? { teacherId: req.ownTeacherId } : {}), academicYearId: (req as any).academicYearId || req.query.academicYearId }, tenantId);
     return res.json({ success: true, data });
   } catch (e: any) {
     logger.error("GET SALARIES ERROR:", e);

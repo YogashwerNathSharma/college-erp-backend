@@ -8,6 +8,7 @@ import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
 import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
 import { allowRoles } from "../../middleware/role.middleware";
+import { teacherSelfScope } from "./teacherSelfScope.middleware";
 
 // Multer config
 const storage = multer.memoryStorage();
@@ -39,7 +40,7 @@ router.post(
 );
 
 // GET DOCUMENTS
-router.get("/", authMiddleware, resolveTenant, resolveAcademicYear, getByTeacher);
+router.get("/", authMiddleware, resolveTenant, resolveAcademicYear, teacherSelfScope(), getByTeacher);
 
 // DELETE DOCUMENT
 router.delete("/:id", authMiddleware, allowRoles("ADMIN"), resolveTenant, resolveAcademicYear, remove);

@@ -72,7 +72,8 @@ export const createExam = async (req: any, res: Response) => {
     return res.status(201).json({ success: true, data: result });
   } catch (error: any) {
     console.error("CREATE EXAM ERROR:", error);
-    return res.status(500).json({ success: false, message: error.message || "Error creating exam" });
+    const bad = /not found|does not belong|required|already assigned/i.test(String(error?.message));
+    return res.status(bad ? 400 : 500).json({ success: false, message: error.message || "Error creating exam" });
   }
 };
 
@@ -442,7 +443,8 @@ export const createExamSchedule = async (req: any, res: Response) => {
     return res.status(201).json({ success: true, data: result, message: "Schedule created successfully" });
   } catch (error: any) {
     console.error("CREATE SCHEDULE ERROR:", error);
-    return res.status(500).json({ success: false, message: error.message || "Error creating schedule" });
+    const bad = /not found|does not belong|required|already assigned/i.test(String(error?.message));
+    return res.status(bad ? 400 : 500).json({ success: false, message: error.message || "Error creating schedule" });
   }
 };
 
@@ -575,7 +577,8 @@ export const uploadQuestionPaper = async (req: any, res: Response) => {
     return res.status(201).json({ success: true, data: result, message: "Question paper uploaded" });
   } catch (error: any) {
     console.error("UPLOAD QP ERROR:", error);
-    return res.status(500).json({ success: false, message: error.message || "Error uploading question paper" });
+    const bad = /not found|does not belong|required|already assigned/i.test(String(error?.message));
+    return res.status(bad ? 400 : 500).json({ success: false, message: error.message || "Error uploading question paper" });
   }
 };
 
@@ -619,7 +622,8 @@ export const assignInvigilator = async (req: any, res: Response) => {
     return res.status(201).json({ success: true, data: result, message: "Invigilator assigned" });
   } catch (error: any) {
     console.error("ASSIGN INVIGILATOR ERROR:", error);
-    return res.status(500).json({ success: false, message: error.message || "Error assigning invigilator" });
+    const bad = /not found|does not belong|required|already assigned/i.test(String(error?.message));
+    return res.status(bad ? 400 : 500).json({ success: false, message: error.message || "Error assigning invigilator" });
   }
 };
 

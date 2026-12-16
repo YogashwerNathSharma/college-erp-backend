@@ -35,7 +35,7 @@ export const upload = async (req: any, res: Response) => {
 export const getByTeacher = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
-    const { teacherId } = req.query;
+    const teacherId = req.ownTeacherId || req.query.teacherId;
 
     if (!tenantId) {
       return res.status(401).json({ success: false, message: "Unauthorized" });

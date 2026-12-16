@@ -102,7 +102,11 @@ export const login = async (req: Request, res: Response) => {
         tenant: (result as any).tenant || null,
         data: result.user,
       });
-    } catch {
+    } catch (loginError: any) {
+      // Deactivated account (only thrown after the password was correct) gets a clear message
+      if (String(loginError?.message || "").startsWith("Account is deactivated")) {
+        return res.status(403).json({ success: false, message: "Your account is deactivated. Please contact your administrator." });
+      }
       recordLoginFailure(loginKey, now);
       // Audit failed login (fire and forget — no tenantId available)
       auditLogin("unknown", "unknown", normalizedEmail, "UNKNOWN", req, false, "Invalid credentials");

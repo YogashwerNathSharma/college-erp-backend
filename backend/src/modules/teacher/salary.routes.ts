@@ -6,6 +6,7 @@ import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
 import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
 import { allowRoles } from "../../middleware/role.middleware";
+import { teacherSelfScope } from "./teacherSelfScope.middleware";
 
 const router = express.Router();
 
@@ -13,10 +14,10 @@ const router = express.Router();
 router.post("/", authMiddleware, allowRoles("ADMIN"), resolveTenant, resolveAcademicYear, create);
 
 // GET ALL SALARIES
-router.get("/", authMiddleware, resolveTenant, resolveAcademicYear, getAll);
+router.get("/", authMiddleware, resolveTenant, resolveAcademicYear, teacherSelfScope(), getAll);
 
 // GET PAYSLIP
-router.get("/:teacherId/slip", authMiddleware, resolveTenant, resolveAcademicYear, slip);
+router.get("/:teacherId/slip", authMiddleware, resolveTenant, resolveAcademicYear, teacherSelfScope(), slip);
 
 // UPDATE SALARY
 router.put("/:id", authMiddleware, allowRoles("ADMIN"), resolveTenant, resolveAcademicYear, update);

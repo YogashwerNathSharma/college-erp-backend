@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { generateReceiptNo } from "../fees/feeCollection.service";
 import prisma from "../../utils/prisma";
 import crypto from "crypto";
 
@@ -29,6 +30,33 @@ async function finalizeSuccessfulPayment(
     gatewayResponse?: any;
     paymentMethod?: string;
   }
+) {
+  // Fee receipts use the SAME series as counter collection (RCP/YYYY/XXXXX).
+  // If another collector takes the same number (unique tenantId+receiptNo), retry with a new one.
+  let receiptNo = await generateReceiptNo(tenantId);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await finalizeWithReceipt(paymentId, tenantId, data, receiptNo);
+    } catch (e: any) {
+      if (e?.code === "P2002" && attempt < 4) {
+        receiptNo = await generateReceiptNo(tenantId);
+        continue;
+      }
+      throw e;
+    }
+  }
+}
+
+async function finalizeWithReceipt(
+  paymentId: string,
+  tenantId: string,
+  data: {
+    gatewayPaymentId?: string;
+    gatewaySignature?: string;
+    gatewayResponse?: any;
+    paymentMethod?: string;
+  },
+  receiptNo: string
 ) {
   return prisma.$transaction(async (tx) => {
     const now = new Date();
@@ -84,11 +112,31 @@ async function finalizeSuccessfulPayment(
             method: "ONLINE" as any,
             paymentMode: "ONLINE",
             paymentDate: now,
-            receiptNo: payment.orderId || `RCP-${Date.now()}`,
+            receiptNo,
             reference,
             remarks: "Online payment via Razorpay",
           },
         });
+
+        // Update the fee itself, otherwise it keeps showing as unpaid
+        const fee = await tx.studentFee.findFirst({
+          where: { id: payment.feeId, tenantId, isDeleted: false },
+          select: { totalAmount: true, discountAmount: true, fineAmount: true, paidAmount: true },
+        });
+        if (fee) {
+          const net = fee.totalAmount - fee.discountAmount + fee.fineAmount;
+          const paid = fee.paidAmount + payment.amount;
+          const bal = net - paid;
+          await tx.studentFee.update({
+            where: { id: payment.feeId, tenantId },
+            data: {
+              netAmount: net,
+              paidAmount: paid,
+              balanceAmount: Math.max(0, bal),
+              status: bal <= 0.009 ? "PAID" : "PARTIAL",
+            },
+          });
+        }
       }
     }
 
@@ -123,6 +171,23 @@ export const createOrder = async (req: Request, res: Response) => {
 
     if (!amount || !purpose) {
       return res.status(400).json({ success: false, message: "amount and purpose are required" });
+    }
+    if (!(Number(amount) > 0)) {
+      return res.status(400).json({ success: false, message: "amount must be greater than zero" });
+    }
+
+    // A fee payment must be for a fee of THIS school and not exceed what is due
+    if (feeId) {
+      const fee = await prisma.studentFee.findFirst({
+        where: { id: feeId, tenantId, isDeleted: false },
+        select: { balanceAmount: true, status: true },
+      });
+      if (!fee) {
+        return res.status(404).json({ success: false, message: "Fee record not found" });
+      }
+      if (fee.status === "PAID" || Number(amount) > fee.balanceAmount + 0.01) {
+        return res.status(400).json({ success: false, message: `Amount exceeds the pending balance (${fee.balanceAmount})` });
+      }
     }
 
     const gatewayConfig = await prisma.paymentGatewayConfig.findFirst({
@@ -557,7 +622,8 @@ export const updateConfig = async (req: Request, res: Response) => {
       update: { merchantId, apiKey, apiSecret, webhookSecret, callbackUrl, isActive, isTest },
     });
 
-    return res.status(200).json({ success: true, message: "Config updated", data: config });
+    const { apiSecret: _s, webhookSecret: _w, ...safeConfig } = config as any;
+    return res.status(200).json({ success: true, message: "Config updated", data: safeConfig });
   } catch (error: any) {
     console.error("Update config error:", error);
     return res.status(500).json({ success: false, message: error.message });

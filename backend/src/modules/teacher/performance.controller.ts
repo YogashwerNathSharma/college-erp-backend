@@ -63,7 +63,7 @@ export const getAll = async (req: any, res: Response) => {
 
     // Inject middleware academicYearId into query for the service to use
     const academicYearId = (req as any).academicYearId || req.query.academicYearId;
-    const data = await getAllPerformances({ ...req.query, academicYearId }, tenantId);
+    const data = await getAllPerformances({ ...req.query, ...(req.ownTeacherId ? { teacherId: req.ownTeacherId } : {}), academicYearId }, tenantId);
     return res.json({ success: true, data });
   } catch (e: any) {
     logger.error("GET ALL PERFORMANCES ERROR:", e);

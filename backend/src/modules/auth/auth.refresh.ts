@@ -31,11 +31,23 @@ export const refreshTokenHandler = async (req: Request, res: Response) => {
       role: string;
     };
 
+    // Account must still exist and be active; take tenant/role from the DB (not the old token)
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: { id: true, tenantId: true, role: true, isActive: true, isDeleted: true },
+    });
+    if (!user || user.isActive === false || user.isDeleted === true) {
+      return res.status(401).json({
+        success: false,
+        message: "Account is deactivated. Please contact your administrator.",
+      });
+    }
+
     // Generate new short-lived access token
     const newAccessToken = generateToken({
-      userId: decoded.userId,
-      tenantId: decoded.tenantId,
-      role: decoded.role,
+      userId: user.id,
+      tenantId: user.tenantId as any,
+      role: user.role as any,
     });
 
     return res.json({

@@ -1,6 +1,7 @@
 
 import { Router } from "express";
 import feeStructureController from "./feeStructure.controller";
+import { requirePermission } from "../../middleware/permission.middleware";
 import { authMiddleware } from "../../middleware/auth.middleware";
 
 const router = Router();
@@ -9,14 +10,14 @@ const router = Router();
 router.use(authMiddleware);
 
 // Static routes MUST come before /:id
-router.get("/by-class/:classId", feeStructureController.getByClass);
+router.get("/by-class/:classId", requirePermission("fees.view"), feeStructureController.getByClass);
 
 // CRUD routes
-router.get("/", feeStructureController.getAll);
-router.post("/", feeStructureController.create);
-router.get("/:id", feeStructureController.getById);
-router.put("/:id", feeStructureController.update);
-router.delete("/:id", feeStructureController.softDelete);
+router.get("/", requirePermission("fees.view"), feeStructureController.getAll);
+router.post("/", requirePermission("fees.edit"), feeStructureController.create);
+router.get("/:id", requirePermission("fees.view"), feeStructureController.getById);
+router.put("/:id", requirePermission("fees.edit"), feeStructureController.update);
+router.delete("/:id", requirePermission("fees.edit"), feeStructureController.softDelete);
 
 export default router;
 

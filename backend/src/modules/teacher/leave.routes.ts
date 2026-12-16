@@ -7,6 +7,7 @@ import { resolveTenant } from "../../middleware/tenant.middleware";
 import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
 import { allowRoles } from "../../middleware/role.middleware";
 import prisma from "../../utils/prisma";
+import { teacherSelfScope } from "./teacherSelfScope.middleware";
 
 const router = express.Router();
 
@@ -14,7 +15,7 @@ const router = express.Router();
 router.post("/", authMiddleware, resolveTenant, resolveAcademicYear, apply);
 
 // GET ALL LEAVES
-router.get("/", authMiddleware, resolveTenant, resolveAcademicYear, getAll);
+router.get("/", authMiddleware, resolveTenant, resolveAcademicYear, teacherSelfScope(), getAll);
 
 // LEAVE TYPES (dropdown for Teacher Portal "Apply Leave") - read only, this school's active types
 router.get("/types", authMiddleware, resolveTenant, resolveAcademicYear, async (req: any, res) => {
@@ -33,13 +34,13 @@ router.get("/types", authMiddleware, resolveTenant, resolveAcademicYear, async (
 });
 
 // GET LEAVE STATS
-router.get("/stats", authMiddleware, resolveTenant, resolveAcademicYear, stats);
+router.get("/stats", authMiddleware, resolveTenant, resolveAcademicYear, teacherSelfScope(), stats);
 
 // APPROVE / REJECT LEAVE
 router.put("/:id/approve", authMiddleware, allowRoles("ADMIN"), resolveTenant, resolveAcademicYear, approve);
 
 // CANCEL / DELETE LEAVE
-router.delete("/:id", authMiddleware, resolveTenant, resolveAcademicYear, remove);
+router.delete("/:id", authMiddleware, resolveTenant, resolveAcademicYear, teacherSelfScope({ leaveById: true }), remove);
 
 export default router;
 

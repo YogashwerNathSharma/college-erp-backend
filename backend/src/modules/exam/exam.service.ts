@@ -408,6 +408,17 @@ export const createExamService = async (
   data: CreateExamInput,
   tenantId: string
 ) => {
+  if (!data.name || !data.classId || !data.academicYearId) throw new Error("name, classId and academicYearId are required");
+  const [cls, year] = await Promise.all([
+    prisma.class.findFirst({ where: { id: data.classId, tenantId, academicYearId: data.academicYearId }, select: { id: true } }),
+    prisma.academicYear.findFirst({ where: { id: data.academicYearId, tenantId, isDeleted: false }, select: { id: true } }),
+  ]);
+  if (!year) throw new Error("Academic year not found for this school");
+  if (!cls) throw new Error("Class not found for this school and academic year");
+  if (data.sectionId) {
+    const sec = await prisma.section.findFirst({ where: { id: data.sectionId, classId: data.classId, tenantId }, select: { id: true } });
+    if (!sec) throw new Error("Section does not belong to this class");
+  }
   return prisma.exam.create({
     data: {
       name: data.name,
@@ -2029,6 +2040,17 @@ export const createExamScheduleService = async (
   data: ExamScheduleInput,
   tenantId: string
 ) => {
+  // Exam, subject and room must belong to THIS school (exam's class for the subject)
+  const examRow = await prisma.exam.findFirst({ where: { id: data.examId, tenantId, isDeleted: false }, select: { classId: true } });
+  if (!examRow) throw new Error("Exam not found");
+  if (data.subjectId) {
+    const subj = await prisma.subject.findFirst({ where: { id: data.subjectId, tenantId, classId: examRow.classId }, select: { id: true } });
+    if (!subj) throw new Error("Subject does not belong to this exam's class");
+  }
+  if (data.roomId) {
+    const room = await prisma.examRoom.findFirst({ where: { id: data.roomId, tenantId }, select: { id: true } });
+    if (!room) throw new Error("Room not found");
+  }
   // Resolve subjectId — either from data.subjectId or by finding/creating from subjectName
   let subjectId = data.subjectId;
   if (!subjectId && (data as any).subjectName) {
@@ -2539,6 +2561,10 @@ export const uploadQuestionPaperService = async (
   tenantId: string,
   userId: string
 ) => {
+  const exam = await prisma.exam.findFirst({ where: { id: data.examId, tenantId, isDeleted: false }, select: { classId: true } });
+  if (!exam) throw new Error("Exam not found");
+  const subj = await prisma.subject.findFirst({ where: { id: data.subjectId, tenantId, classId: exam.classId }, select: { id: true } });
+  if (!subj) throw new Error("Subject does not belong to this exam's class");
   return prisma.questionPaper.create({
     data: {
       examId: data.examId,
@@ -2597,6 +2623,12 @@ export const assignInvigilatorService = async (
   data: InvigilatorInput,
   tenantId: string
 ) => {
+  const [sched, teacher] = await Promise.all([
+    prisma.examSchedule.findFirst({ where: { id: data.examScheduleId, tenantId, isDeleted: false }, select: { id: true } }),
+    prisma.teacher.findFirst({ where: { id: data.teacherId, tenantId, isDeleted: false }, select: { id: true } }),
+  ]);
+  if (!sched) throw new Error("Exam schedule not found");
+  if (!teacher) throw new Error("Teacher not found");
   const existing = await prisma.invigilatorAssignment.findFirst({
     where: {
       examScheduleId: data.examScheduleId,

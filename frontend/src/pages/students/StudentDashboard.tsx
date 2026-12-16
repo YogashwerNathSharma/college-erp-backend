@@ -1050,7 +1050,7 @@ const StudentDashboard: React.FC = () => {
         <div className="space-y-4">
           {exams.map((exam) => (
             <div key={exam.id} className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-700 overflow-hidden">
-              <div className="p-5 bg-gradient-to-r from-indigo-50 to-purple-50 border-b border-gray-100 dark:border-slate-700">
+              <div className="p-5 bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-slate-800 dark:to-slate-800 border-b border-gray-100 dark:border-slate-700">
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-base font-semibold text-gray-800 dark:text-white">{exam.name}</h3>
@@ -1058,7 +1058,7 @@ const StudentDashboard: React.FC = () => {
                   </div>
                   <div className="text-right text-sm">
                     {exam.startDate && (
-                      <p className="text-indigo-600 font-medium">
+                      <p className="text-indigo-600 dark:text-indigo-300 font-medium">
                         {new Date(exam.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                         {exam.endDate && ` — ${new Date(exam.endDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`}
                       </p>

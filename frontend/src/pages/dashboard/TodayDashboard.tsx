@@ -228,7 +228,7 @@ const XL_KPI: Record<number, string> = { 1: "xl:grid-cols-1", 2: "xl:grid-cols-2
 function CustomizePanel({ prefs, onSave, onClose }: { prefs: Prefs; onSave: (p: Prefs) => void; onClose: () => void }) {
   const [actions, setActions] = useState<string[]>(prefs.actions);
   const [widgets, setWidgets] = useState<string[]>(prefs.widgets);
-  const [style, setStyle] = useState<string>(STYLE_IDS.includes(prefs.style || "") ? (prefs.style as string) : (() => { try { const v = localStorage.getItem("todayDash:styleId") || ""; return STYLE_IDS.includes(v) ? v : "basic"; } catch { return "basic"; } })());
+  const [style, setStyle] = useState<string>(() => { let v = ""; try { v = localStorage.getItem("todayDash:styleId") || ""; } catch {} return [v, prefs.style || ""].find((x) => STYLE_IDS.includes(x)) || "basic"; });
   // Only offer actions this user can open (from the sidebar menu), defaults always allowed
   const allowed = ACTIONS.filter((a) => canOpen(a.to));
   const available = allowed.filter((a) => !actions.includes(a.id));
@@ -537,7 +537,13 @@ export default function TodayDashboard() {
           dock: Array.isArray(sp.dock) ? sp.dock.filter((x: any) => typeof x === "string").slice(0, 20) : [],
           style: typeof sp.style === "string" ? sp.style : undefined,
         };
-        try { if (clean.style) localStorage.setItem("todayDash:styleId", clean.style); } catch {}
+        // The style the user picked in this browser wins over an older server copy; sync the server to it.
+        let localStyle = ""; try { localStyle = localStorage.getItem("todayDash:styleId") || ""; } catch {}
+        if (STYLE_IDS.includes(localStyle)) {
+          if (clean.style !== localStyle) { clean.style = localStyle; axios.put(`${API}/dashboard/prefs`, clean).catch(() => {}); }
+        } else if (clean.style && STYLE_IDS.includes(clean.style)) {
+          try { localStorage.setItem("todayDash:styleId", clean.style); } catch {}
+        }
         setPrefs(clean);
         try { localStorage.setItem(prefsKey(), JSON.stringify(clean)); } catch {}
       } else {
@@ -549,7 +555,11 @@ export default function TodayDashboard() {
   const show = (id: string) => prefs.widgets.includes(id);
   const [styleTick, setStyleTick] = useState(0);
   useEffect(() => {
-    const f = () => setStyleTick((n) => n + 1);
+    const f = () => {
+      setStyleTick((n) => n + 1);
+      let v = ""; try { v = localStorage.getItem("todayDash:styleId") || ""; } catch {}
+      if (STYLE_IDS.includes(v)) setPrefs((p0) => (p0.style === v ? p0 : { ...p0, style: v }));
+    };
     window.addEventListener("focus", f); window.addEventListener("storage", f); window.addEventListener("dashStyleChanged", f);
     return () => { window.removeEventListener("focus", f); window.removeEventListener("storage", f); window.removeEventListener("dashStyleChanged", f); };
   }, []);

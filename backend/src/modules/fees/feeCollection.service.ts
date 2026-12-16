@@ -122,8 +122,9 @@ export const generateReceiptNo = async (tenantId: string): Promise<string> => {
 
   let nextNum = 1;
   if (lastPayment?.receiptNo) {
-    const lastNum = parseInt(lastPayment.receiptNo.split("/").pop() || "0", 10);
-    nextNum = lastNum + 1;
+    // "RCP/2026/00001-3" (auto-split part) -> base number 1
+    const m = lastPayment.receiptNo.match(/\/(\d+)(?:-\d+)?$/);
+    nextNum = (m ? parseInt(m[1], 10) : 0) + 1;
   }
 
   return `${prefix}${String(nextNum).padStart(5, "0")}`;

@@ -3099,7 +3099,7 @@ const FeeCollectionPage: React.FC = () => {
     if (!hasDraft && excessAmount > 0) { toast.error(`Amount kul baki se ${formatCurrency(excessAmount)} zyada hai`); return; }
     // window click par hi kholo, warna browser popup block kar deta hai
     const win = window.open("", "_blank", "width=900,height=700");
-    win?.document.write("<p style='font-family:sans-serif;padding:24px'>Payment save ho raha hai, receipt khul rahi hai...</p>");
+    win?.document.write("<p style='font-family:sans-serif;padding:24px'>Saving payment, opening receipt...</p>");
     saveLockRef.current = true;
     setCollecting(true);
     try {
@@ -3524,7 +3524,7 @@ const FeeCollectionPage: React.FC = () => {
                     {excessAmount > 0 && <p className="text-red-600 font-semibold">Amount kul baki se {formatCurrency(excessAmount)} zyada hai</p>}
                   </div>
                 )}
-                <div className="max-h-[460px] overflow-auto p-2">
+                <div className="p-2">
                   <table className="w-full text-xs">
                     <thead className="sticky top-0 bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 text-left">
                       <tr>

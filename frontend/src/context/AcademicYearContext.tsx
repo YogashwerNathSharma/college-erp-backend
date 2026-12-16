@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import axios, { AxiosInstance, InternalAxiosRequestConfig } from "axios";
 import { getFullUrl } from "../utils/url";
 
@@ -114,6 +115,15 @@ export function AcademicYearProvider({ children }: { children: ReactNode }) {
     const token = localStorage.getItem("token");
     if (token) fetchAcademicYears();
   }, [fetchAcademicYears]);
+
+  // Login is an in-app navigation (no page reload), so the mount-time check above
+  // runs before the token exists. Fetch once the user lands on a page with a token.
+  const location = useLocation();
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (token && !selectedAcademicYear) fetchAcademicYears();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname]);
 
   const setSelectedAcademicYear = useCallback((year: AcademicYear) => {
     setSelectedState(year);

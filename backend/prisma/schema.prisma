@@ -2340,7 +2340,7 @@ model Payment {
   method       PaymentMethod
   reference    String?
   remarks      String?
-  receiptNo    String        @unique
+  receiptNo    String
   paymentDate  DateTime      @default(now())
   collectedBy  String?       @db.ObjectId
   status       String?
@@ -2350,6 +2350,7 @@ model Payment {
   isDeleted    Boolean       @default(false)
   deletedAt    DateTime?
   createdAt    DateTime      @default(now())
+  @@unique([tenantId, receiptNo])
   @@index([studentFeeId])
   @@index([tenantId, paymentDate])
   @@index([tenantId, isDeleted])

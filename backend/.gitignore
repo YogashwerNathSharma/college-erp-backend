@@ -22,3 +22,7 @@ scripts/output/load-test-*.json
 tests/student-tester/config.local.json
 tests/student-tester/reports/
 tests/student-tester/reports-*/
+
+# Workflow tester - local logins + reports (never commit)
+tests/workflow-tester/config.local.json
+tests/workflow-tester/reports/

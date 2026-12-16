@@ -34,9 +34,13 @@ export const refreshTokenHandler = async (req: Request, res: Response) => {
     // Account must still exist and be active; take tenant/role from the DB (not the old token)
     const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
-      select: { id: true, tenantId: true, role: true, isActive: true, isDeleted: true },
+      select: { id: true, tenantId: true, role: true, isActive: true, isDeleted: true, status: true },
     });
-    if (!user || user.isActive === false || user.isDeleted === true) {
+    const tenantRow = user && user.tenantId && user.role !== "SUPER_ADMIN"
+      ? await prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { isActive: true, isDeleted: true } })
+      : null;
+    const tenantOff = !!user && !!user.tenantId && user.role !== "SUPER_ADMIN" && (!tenantRow || tenantRow.isActive === false || tenantRow.isDeleted === true);
+    if (tenantOff || !user || user.isActive === false || user.isDeleted === true || ["INACTIVE", "SUSPENDED", "BLOCKED"].includes(String((user as any).status || "").toUpperCase())) {
       return res.status(401).json({
         success: false,
         message: "Account is deactivated. Please contact your administrator.",

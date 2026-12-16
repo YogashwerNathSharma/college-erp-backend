@@ -116,6 +116,11 @@ const create = async (req: any, res: any) => {
       });
     }
 
+    // Input errors from the service (foreign class / year / fee head) are client errors, not 500
+    if (/do not belong to this school|not found for this school|Class not found for this school/i.test(String(error?.message))) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+
     // Handle unique constraint violation
     if (error.code === "P2002") {
       return res.status(409).json({

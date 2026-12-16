@@ -155,7 +155,13 @@ export const loginService = async (email: string, password: string) => {
   if (!user) throw new Error("Invalid credentials");
   const isMatch = await bcrypt.compare(cleanPassword, user.password);
   if (!isMatch) throw new Error("Invalid credentials");
-  if (user.isActive === false || user.isDeleted === true) {
+  if (user.tenantId && user.role !== "SUPER_ADMIN") {
+    const t = await prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { isActive: true, isDeleted: true } });
+    if (!t || t.isActive === false || t.isDeleted === true) {
+      throw new Error("Account is deactivated. Your institution's access is disabled.");
+    }
+  }
+  if (user.isActive === false || user.isDeleted === true || ["INACTIVE", "SUSPENDED", "BLOCKED"].includes(String((user as any).status || "").toUpperCase())) {
     throw new Error("Account is deactivated. Please contact your administrator.");
   }
 

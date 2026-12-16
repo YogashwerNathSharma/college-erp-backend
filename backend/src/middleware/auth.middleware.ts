@@ -15,9 +15,16 @@ const isUserBlocked = async (userId: string): Promise<boolean> => {
   try {
     const u = await prisma.user.findUnique({
       where: { id: userId },
-      select: { isActive: true, isDeleted: true },
+      select: { isActive: true, isDeleted: true, status: true, tenantId: true, role: true },
     });
-    const blocked = !u || u.isActive === false || u.isDeleted === true;
+    // Settings > Users deactivates by writing status = INACTIVE only, so status must be checked too
+    // A school suspended / deleted by Super Admin (tenant.isActive=false) must lock out all its users
+    let tenantOff = false;
+    if (u && u.tenantId && u.role !== "SUPER_ADMIN") {
+      const t = await prisma.tenant.findUnique({ where: { id: u.tenantId }, select: { isActive: true, isDeleted: true } });
+      tenantOff = !t || t.isActive === false || t.isDeleted === true;
+    }
+    const blocked = tenantOff || !u || u.isActive === false || u.isDeleted === true || ["INACTIVE", "SUSPENDED", "BLOCKED"].includes(String((u as any).status || "").toUpperCase());
     if (userStateCache.size >= USER_STATE_MAX) userStateCache.clear();
     userStateCache.set(userId, { blocked, expires: Date.now() + USER_STATE_TTL_MS });
     return blocked;

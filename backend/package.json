@@ -16,6 +16,8 @@
     "map:update": "node scripts/generate-project-map.js",
     "add-feature": "node scripts/add-feature.js",
     "lint": "eslint \"src/**/*.ts\"",
+    "test:workflow": "node tests/workflow-tester/index.cjs",
+    "test:workflow:static": "node tests/workflow-tester/index.cjs --static",
     "test:exam": "node tests/exam-tester/index.cjs",
     "test:exam:static": "node tests/exam-tester/index.cjs --static",
     "test:exam:write": "node tests/exam-tester/index.cjs --write",

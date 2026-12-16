@@ -1994,22 +1994,22 @@ export const setItemConcessions = async (
   tenantId: string,
   items: Array<{ itemId: string; concession: number }>
 ) => {
-  if (!studentFeeId || !Array.isArray(items) || items.length === 0) throw new Error("studentFeeId aur items zaroori hain");
+  if (!studentFeeId || !Array.isArray(items) || items.length === 0) throw new Error("studentFeeId and items are required");
   const fee = await prisma.studentFee.findFirst({
     where: { id: studentFeeId, tenantId, isDeleted: false },
     include: { items: true },
   });
-  if (!fee) throw new Error("Fee record nahi mila");
-  if (fee.status === "PAID") throw new Error("Paid mahine me concession nahi badal sakte");
+  if (!fee) throw new Error("Fee record not found");
+  if (fee.status === "PAID") throw new Error("Cannot change concession for a paid month");
 
   const r2 = (n: number) => Math.round(n * 100) / 100;
   let concDelta = 0;
   const updates: Array<{ id: string; concession: number }> = [];
   for (const it of items) {
     const item: any = fee.items.find((x: any) => x.id === it.itemId);
-    if (!item) throw new Error("Fee item is mahine ka nahi hai");
+    if (!item) throw new Error("Fee item does not belong to this month");
     const val = r2(Number(it.concession) || 0);
-    if (val < 0 || val > item.amount + 0.001) throw new Error(`${item.name}: concession 0 se ${item.amount} ke beech hona chahiye`);
+    if (val < 0 || val > item.amount + 0.001) throw new Error(`${item.name}: concession must be between 0 and ${item.amount}`);
     concDelta += val - (item.concession || 0);
     updates.push({ id: item.id, concession: val });
   }
@@ -2018,7 +2018,7 @@ export const setItemConcessions = async (
   const discountAmount = r2(Math.max(0, (fee.discountAmount || 0) + concDelta));
   const netAmount = r2(fee.totalAmount - discountAmount + (fee.fineAmount || 0));
   const balanceAmount = r2(netAmount - (fee.paidAmount || 0));
-  if (balanceAmount < -0.001) throw new Error(`Itna concession nahi de sakte — ₹${fee.paidAmount} pehle se jama hai`);
+  if (balanceAmount < -0.001) throw new Error(`Cannot give this much concession — ₹${fee.paidAmount} is already paid`);
   const status = balanceAmount <= 0.001 ? (fee.paidAmount > 0 || netAmount <= 0 ? "PAID" : "PENDING") : fee.paidAmount > 0 ? "PARTIAL" : fee.status === "OVERDUE" ? "OVERDUE" : "PENDING";
 
   await prisma.$transaction([
@@ -2029,7 +2029,7 @@ export const setItemConcessions = async (
     }),
   ]);
 
-  return { success: true, message: `Concession save hua — ab payable ₹${netAmount}`, discountAmount, netAmount, balanceAmount: Math.max(0, balanceAmount) };
+  return { success: true, message: `Concession saved — payable is now ₹${netAmount}`, discountAmount, netAmount, balanceAmount: Math.max(0, balanceAmount) };
 };
 
 
@@ -2045,18 +2045,18 @@ export const setInstallmentTransport = async (
   amountIn?: number,
   routeNameIn?: string
 ) => {
-  if (!studentFeeId || (action !== "add" && action !== "remove")) throw new Error("studentFeeId aur action (add/remove) zaroori hain");
+  if (!studentFeeId || (action !== "add" && action !== "remove")) throw new Error("studentFeeId and action (add/remove) are required");
   const fee: any = await prisma.studentFee.findFirst({
     where: { id: studentFeeId, tenantId, isDeleted: false },
     include: { items: { include: { feeHead: true } }, enrollment: { select: { studentId: true } } },
   });
-  if (!fee) throw new Error("Fee record nahi mila");
+  if (!fee) throw new Error("Fee record not found");
   const tItems = fee.items.filter((i: any) => isTransportHead(i.name) || isTransportHead(i.feeHead?.name));
 
   let totalDelta = 0, concDelta = 0;
   const ops: any[] = [];
   if (action === "add") {
-    if (tItems.length) throw new Error("Is mahine me transport fee pehle se hai");
+    if (tItems.length) throw new Error("Transport fee is already added to this month");
     // Amount hamesha Transport module me set ki gayi fee se aata hai — haath se badla nahi ja sakta
     void amountIn; void routeNameIn;
     const ta: any = await prisma.transportAssignment.findFirst({
@@ -2064,17 +2064,17 @@ export const setInstallmentTransport = async (
       include: { route: { select: { name: true } } },
       orderBy: { createdAt: "desc" },
     });
-    if (!ta) throw new Error("Student ko koi transport route assign nahi hai — pehle Transport module me route assign karein");
+    if (!ta) throw new Error("No transport route is assigned to this student — assign a route in the Transport module first");
     const amount = r2c(ta.monthlyFee || 0);
     const routeName = ta.route?.name;
-    if (!(amount > 0)) throw new Error("Assign kiye route ki transport fee ₹0 hai — Transport module me fee set karein");
+    if (!(amount > 0)) throw new Error("The assigned route's transport fee is ₹0 — set the fee in the Transport module");
     let head = await prisma.feeHead.findFirst({ where: { tenantId, name: { equals: "Transport Fee", mode: "insensitive" }, isDeleted: false } });
     if (!head) head = await prisma.feeHead.findFirst({ where: { tenantId, name: { contains: "transport", mode: "insensitive" }, isDeleted: false } });
     if (!head) head = await prisma.feeHead.create({ data: { tenantId, name: "Transport Fee", code: "TRN", type: "RECURRING", category: "Transport", sourceModule: "Transport", isTaxable: false, isRefundable: false } as any });
     ops.push(prisma.studentFeeItem.create({ data: { studentFeeId: fee.id, feeHeadId: head.id, name: routeName ? `Transport Fee (${routeName})` : "Transport Fee", amount, frequency: "PER_INSTALLMENT" } }));
     totalDelta = amount;
   } else {
-    if (!tItems.length) throw new Error("Is mahine me transport fee nahi hai");
+    if (!tItems.length) throw new Error("There is no transport fee in this month");
     for (const it of tItems) {
       totalDelta -= it.amount || 0;
       concDelta -= it.concession || 0;
@@ -2085,7 +2085,7 @@ export const setInstallmentTransport = async (
   const discountAmount = r2c(Math.max(0, (fee.discountAmount || 0) + concDelta));
   const netAmount = r2c(totalAmount - discountAmount + (fee.fineAmount || 0));
   const bal = r2c(netAmount - (fee.paidAmount || 0));
-  if (bal < -0.009) throw new Error(`Transport nahi hata sakte — is mahine me ₹${fee.paidAmount} pehle se jama hai`);
+  if (bal < -0.009) throw new Error(`Cannot remove transport — ₹${fee.paidAmount} is already paid for this month`);
   const status = bal <= 0.009 ? (fee.paidAmount > 0 || netAmount <= 0 ? "PAID" : "PENDING") : fee.paidAmount > 0 ? "PARTIAL" : fee.status === "OVERDUE" ? "OVERDUE" : "PENDING";
   ops.push(prisma.studentFee.update({ where: { id: fee.id, tenantId }, data: { totalAmount, discountAmount, netAmount, balanceAmount: Math.max(0, bal), status: status as any } }));
   await prisma.$transaction(ops);

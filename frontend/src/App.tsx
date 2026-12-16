@@ -176,6 +176,7 @@ const PlanComparison = lazyWithRetry(() => import("./pages/subscriptions/PlanCom
 const TenantAdminSettings = lazyWithRetry(() => import("./pages/settings/TenantAdminSettings"));
 const SignatureMaster = lazyWithRetry(() => import("./pages/settings/SignatureMaster"));
 const ThemePage = lazyWithRetry(() => import("./pages/settings/theme/ThemePage"));
+const DesktopStylePage = lazyWithRetry(() => import("./pages/settings/desktop-style/DesktopStylePage"));
 const RolesPermissions = lazyWithRetry(() => import("./pages/settings/RolesPermissions"));
 const SettingsPage = lazyWithRetry(() => import("./pages/SettingsPage"));
 
@@ -891,6 +892,7 @@ export default function App() {
               <Route path="/settings/users" element={<TenantAdminSettings />} />
               <Route path="/settings/roles" element={<RolesPermissions />} />
               <Route path="/settings/theme" element={<ThemePage />} />
+              <Route path="/settings/desktop-style" element={<DesktopStylePage />} />
               <Route path="/settings/subscription" element={<SubscriptionSettings />} />
 
               {/* SIGNATURE MASTER */}

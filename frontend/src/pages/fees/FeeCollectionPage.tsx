@@ -2268,7 +2268,7 @@ const FeeCollectionPage: React.FC = () => {
         setPaymentModal(null);
         setAutoPay({ amount: String(amount), method: paymentForm.method || "CASH", reference: paymentForm.reference || "", remarks: paymentForm.remarks || "" });
         setAutoPreview(null); setAutoPreviewErr("");
-        toast("Amount is installment se zyada hai — agle mahino me apne aap baant raha hoon. Preview check karke Collect dabaiye.", { icon: "💰" });
+        toast("Amount is more than this installment — it will be spread over the next months automatically. Check the preview and click Collect.", { icon: "💰" });
         return;
       }
       toast.error("Amount + Discount cannot exceed balance");
@@ -2588,7 +2588,7 @@ const FeeCollectionPage: React.FC = () => {
     if (!lastReceipt || !student) return;
     // Server se poora hisaab (fee, discount, payable, jama, baki) — na mile to purani receipt
     const win = window.open("", "_blank", "width=900,height=700");
-    win?.document.write("<p style='font-family:sans-serif;padding:24px'>Receipt load ho rahi hai...</p>");
+    win?.document.write("<p style='font-family:sans-serif;padding:24px'>Loading receipt...</p>");
     if (lastReceipt.receiptNo && (await printCombinedReceipt(String(lastReceipt.receiptNo), win, true))) return;
 
 
@@ -2820,7 +2820,7 @@ const FeeCollectionPage: React.FC = () => {
     const fatherName = filters.fatherName.trim();
     if (!name && !srNo && !fatherName && !selectedClass) {
       if (searchQuery.trim()) { handleSearch(); return; }
-      toast.error("Name, Sr No, Father Name ya Class me se kam se kam ek bharein");
+      toast.error("Fill at least one of Name, Sr No, Father Name or Class");
       return;
     }
     fromFilterRef.current = true;
@@ -2850,7 +2850,7 @@ const FeeCollectionPage: React.FC = () => {
       } else if (mapped.length > 1) {
         setSearchResults(mapped);
       } else {
-        toast.error("Is filter se koi student nahi mila");
+        toast.error("No student found for this filter");
       }
     } catch (error: any) {
       toast.error(error.response?.data?.message || error.response?.data?.error || "Search failed");
@@ -2955,16 +2955,16 @@ const FeeCollectionPage: React.FC = () => {
     if (raw === undefined) return;
     const val = Math.round((parseFloat(raw.replace("=", "")) || 0) * 100) / 100;
     if (Math.abs(val - current) < 0.001) { setConcDraft((d) => { const n = { ...d }; delete n[itemId]; return n; }); return; }
-    if (val < 0 || val > amount) { toast.error(`Concession 0 se ${amount} ke beech hona chahiye`); return; }
+    if (val < 0 || val > amount) { toast.error(`Concession must be between 0 and ${amount}`); return; }
     setConcSaving(itemId);
     try {
       const res = await axios.post(`${API}/fees/collection/item-concession`, { studentFeeId: fee.id, items: [{ itemId, concession: val }] });
-      toast.success(res.data?.message || "Concession save ho gaya");
+      toast.success(res.data?.message || "Concession saved");
       keepExpandRef.current = fee.id;
       keepSelRef.current = { ids: [...selectedFeeIds], full: Math.abs(payAmt - selectedTotal) < 0.01, amount: payAmount };
       if (currentEnr) await handleSearchByEnrollment(currentEnr);
     } catch (e: any) {
-      toast.error(e.response?.data?.error || e.response?.data?.message || "Concession save nahi hua");
+      toast.error(e.response?.data?.error || e.response?.data?.message || "Could not save concession");
     } finally {
       setConcSaving(null);
     }
@@ -3025,7 +3025,7 @@ const FeeCollectionPage: React.FC = () => {
       sumFine += f.fineAmount || 0;
       sumDiscount += f.discountAmount || 0;
     } else {
-      extraLines.push({ label: `${monthLabel(f.dueDate)} ${a.full ? "(baki amount)" : "(Partial)"}`, amount: a.paidNow });
+      extraLines.push({ label: `${monthLabel(f.dueDate)} ${a.full ? "(remaining amount)" : "(Partial)"}`, amount: a.paidNow });
     }
   }
   const firstAllocFee = allocIds.length ? fees.find((f) => f.id === allocIds[0]) || null : null;
@@ -3054,8 +3054,8 @@ const FeeCollectionPage: React.FC = () => {
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const paySelected = () => {
-    if (payAmt <= 0 || allocIds.length === 0) { toast.error("Mahine select karein ya amount daalein"); return; }
-    if (excessAmount > 0) { toast.error(`Amount kul baki se ${formatCurrency(excessAmount)} zyada hai`); return; }
+    if (payAmt <= 0 || allocIds.length === 0) { toast.error("Select months or enter an amount"); return; }
+    if (excessAmount > 0) { toast.error(`Amount exceeds total balance by ${formatCurrency(excessAmount)}`); return; }
     if (allocIds.length === 1 && allocation[allocIds[0]].full) {
       const fee = fees.find((f) => f.id === allocIds[0]);
       if (fee) { openPaymentModal(fee); return; }
@@ -3074,7 +3074,7 @@ const FeeCollectionPage: React.FC = () => {
       const item: any = (fee as any).items.find((i: any) => i.id === itemId);
       const val = Math.round((parseFloat(String(raw).replace("=", "")) || 0) * 100) / 100;
       if (Math.abs(val - (item.concession || 0)) < 0.001) continue;
-      if (val < 0 || val > (item.amount || 0)) { toast.error(`${item.name}: concession 0 se ${item.amount} ke beech hona chahiye`); return null; }
+      if (val < 0 || val > (item.amount || 0)) { toast.error(`${item.name}: concession must be between 0 and ${item.amount}`); return null; }
       (byFee[fee.id] ||= []).push({ itemId, concession: val });
     }
     try {
@@ -3085,7 +3085,7 @@ const FeeCollectionPage: React.FC = () => {
       }));
       return out;
     } catch (e: any) {
-      toast.error(e.response?.data?.error || e.response?.data?.message || "Concession save nahi hua");
+      toast.error(e.response?.data?.error || e.response?.data?.message || "Could not save concession");
       return null;
     }
   };
@@ -3093,10 +3093,10 @@ const FeeCollectionPage: React.FC = () => {
   // Ek click: concession save -> payment -> seedha receipt (koi extra popup nahi)
   const collectNow = async () => {
     if (!student?.enrollmentId || collecting || saveLockRef.current) return;
-    if (payAmt <= 0 || allocIds.length === 0) { toast.error("Mahine select karein ya amount daalein"); return; }
-    if (payMode.method !== "CASH" && !payMode.reference.trim()) { toast.error("Is mode ke liye Reference / Txn No. zaroori hai"); return; }
+    if (payAmt <= 0 || allocIds.length === 0) { toast.error("Select months or enter an amount"); return; }
+    if (payMode.method !== "CASH" && !payMode.reference.trim()) { toast.error("Reference / Txn No. is required for this payment mode"); return; }
     const hasDraft = Object.keys(concDraft).length > 0;
-    if (!hasDraft && excessAmount > 0) { toast.error(`Amount kul baki se ${formatCurrency(excessAmount)} zyada hai`); return; }
+    if (!hasDraft && excessAmount > 0) { toast.error(`Amount exceeds total balance by ${formatCurrency(excessAmount)}`); return; }
     // window click par hi kholo, warna browser popup block kar deta hai
     const win = window.open("", "_blank", "width=900,height=700");
     win?.document.write("<p style='font-family:sans-serif;padding:24px'>Saving payment, opening receipt...</p>");
@@ -3110,7 +3110,7 @@ const FeeCollectionPage: React.FC = () => {
         const newBal = await flushConcessions();
         if (!newBal) { win?.close(); return; }
         if (wasFull) amt = Math.round(fees.filter((f) => ids.includes(f.id)).reduce((t, f) => t + (newBal[f.id] ?? f.balanceAmount ?? 0), 0) * 100) / 100;
-        if (amt <= 0) { win?.close(); toast.success("Concession lag gaya — ab kuch baki nahi"); handleSearchByEnrollment(student.enrollmentId); return; }
+        if (amt <= 0) { win?.close(); toast.success("Concession applied — nothing left to pay"); handleSearchByEnrollment(student.enrollmentId); return; }
       }
       const res = await axios.post(`${API}/fees/collection/collect-auto`, {
         enrollmentId: student.enrollmentId, amount: amt, method: payMode.method,
@@ -3155,15 +3155,15 @@ const FeeCollectionPage: React.FC = () => {
   const toggleTransport = async (fee: FeeRecord) => {
     if (!student?.enrollmentId || transportBusy) return;
     const remove = hasTransport(fee);
-    if (!window.confirm(remove ? "Is mahine se transport fee hatani hai?" : "Is mahine me transport fee (route par set ki gayi) jodni hai?")) return;
+    if (!window.confirm(remove ? "Remove transport fee from this month?" : "Add transport fee (as set on the route) to this month?")) return;
     setTransportBusy(fee.id);
     try {
       const res = await axios.post(`${API}/fees/collection/item-transport`, { studentFeeId: fee.id, action: remove ? "remove" : "add" });
-      toast.success(res.data?.message || "Transport update ho gaya");
+      toast.success(res.data?.message || "Transport updated");
       keepExpandRef.current = fee.id;
       await handleSearchByEnrollment(student.enrollmentId);
     } catch (e: any) {
-      toast.error(e.response?.data?.error || "Transport update nahi hua");
+      toast.error(e.response?.data?.error || "Could not update transport");
     } finally {
       setTransportBusy(null);
     }
@@ -3275,7 +3275,7 @@ const FeeCollectionPage: React.FC = () => {
       <div className={`${panelCls} mb-3`}>
         <div className={panelHead}>
           <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100">Student Search</h2>
-          <span className="text-[11px] text-gray-500 dark:text-gray-400">Name, Sr No, Father Name, Class, Section me se kisi bhi filter se search karein</span>
+          <span className="text-[11px] text-gray-500 dark:text-gray-400">Search by any of Name, Sr No, Father Name, Class, Section</span>
         </div>
         <form
           onSubmit={(e) => { e.preventDefault(); handleAdvancedSearch(); }}
@@ -3333,13 +3333,13 @@ const FeeCollectionPage: React.FC = () => {
           <div className={panelHead}>
             <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100">
               {filteredResults.length === searchResults.length
-                ? `${searchResults.length} students mile — ek chunein`
+                ? `${searchResults.length} students found — select one`
                 : `${filteredResults.length} / ${searchResults.length} students`}
             </h3>
             <input
               value={resultFilter}
               onChange={(e) => setResultFilter(e.target.value)}
-              placeholder="In results me filter karein..."
+              placeholder="Filter within results..."
               className={`${inputCls} sm:w-64`}
             />
           </div>
@@ -3373,7 +3373,7 @@ const FeeCollectionPage: React.FC = () => {
                   </tr>
                 ))}
                 {filteredResults.length === 0 && (
-                  <tr><td colSpan={6} className="px-3 py-6 text-center text-gray-500">Koi match nahi</td></tr>
+                  <tr><td colSpan={6} className="px-3 py-6 text-center text-gray-500">No match</td></tr>
                 )}
               </tbody>
             </table>
@@ -3408,7 +3408,7 @@ const FeeCollectionPage: React.FC = () => {
 
       {!student && searchResults.length === 0 && !loading && (
         <div className="text-center text-sm text-gray-500 dark:text-gray-400 py-10 border border-dashed border-gray-300 dark:border-slate-600 rounded-lg">
-          Upar filter bhar kar student search karein. Ek hi student mila to uski fee seedha khul jayegi.
+          Use the filters above to search for a student. If only one student matches, their fees open directly.
         </div>
       )}
       {loading && !student && (
@@ -3428,7 +3428,7 @@ const FeeCollectionPage: React.FC = () => {
                       type="button"
                       onClick={() => { setAutoPay({ amount: "", method: "CASH", reference: "", remarks: "" }); setAutoPreview(null); setAutoPreviewErr(""); }}
                       className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded"
-                      title="Koi bhi amount — purane mahino se apne aap baant dega"
+                      title="Any amount — spread automatically from the oldest months"
                     >
                       Any Amount Pay
                     </button>
@@ -3472,7 +3472,7 @@ const FeeCollectionPage: React.FC = () => {
               <div className={panelCls}>
                 <div className={panelHead}>
                   <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100">
-                    Details <span className="ml-1 text-[11px] font-normal text-gray-500">{dueOrdered.length} baki installment</span>
+                    Details <span className="ml-1 text-[11px] font-normal text-gray-500">{dueOrdered.length} pending installments</span>
                   </h2>
                   <div className="flex items-center gap-2">
                     {(selectedFeeIds.length > 0 || payAmount) && (
@@ -3500,28 +3500,28 @@ const FeeCollectionPage: React.FC = () => {
                   </div>
                 </div>
                 <p className="px-3 pt-2 text-[11px] text-gray-500 dark:text-gray-400">
-                  Mahine par tick karein ya amount daalein — sabse purane baki mahine se jama hoga.
+                  Tick months or enter an amount — it is applied from the oldest pending month.
                 </p>
                 {payAmt > 0 && allocIds.length > 0 && (
                   <div className="mx-3 mt-2 rounded border border-orange-200 bg-orange-50 dark:bg-orange-950/20 dark:border-orange-900 px-3 py-2 text-xs text-gray-800 dark:text-gray-100 space-y-0.5">
                     {fullAlloc.length > 0 && (
                       <p>
                         <span className="font-bold text-green-700 dark:text-green-400">Full paid: </span>
-                        {monthLabel(fullAlloc[0].dueDate)}{fullAlloc.length > 1 ? ` se ${monthLabel(fullAlloc[fullAlloc.length - 1].dueDate)}` : ""} ({fullAlloc.length} mahine)
+                        {monthLabel(fullAlloc[0].dueDate)}{fullAlloc.length > 1 ? ` to ${monthLabel(fullAlloc[fullAlloc.length - 1].dueDate)}` : ""} ({fullAlloc.length} months)
                       </p>
                     )}
                     {partialAlloc && (
                       <p>
                         <span className="font-bold text-amber-700 dark:text-amber-400">Partial: </span>
-                        {monthLabel(partialAlloc.dueDate)} — {formatCurrency(allocation[partialAlloc.id].paidNow)} jama, {formatCurrency(allocation[partialAlloc.id].after)} baki rahega
+                        {monthLabel(partialAlloc.dueDate)} — {formatCurrency(allocation[partialAlloc.id].paidNow)} paid, {formatCurrency(allocation[partialAlloc.id].after)} will remain
                       </p>
                     )}
                     {lastAllocFee && (
                       <p className="text-gray-600 dark:text-gray-300">
-                        Payment yahan tak: <strong>{monthLabel(lastAllocFee.dueDate)}</strong> &middot; Iske baad kul baki {formatCurrency(Math.max(0, (summary?.totalBalance || 0) - payAmt))}
+                        Payment up to: <strong>{monthLabel(lastAllocFee.dueDate)}</strong> &middot; Total balance after this: {formatCurrency(Math.max(0, (summary?.totalBalance || 0) - payAmt))}
                       </p>
                     )}
-                    {excessAmount > 0 && <p className="text-red-600 font-semibold">Amount kul baki se {formatCurrency(excessAmount)} zyada hai</p>}
+                    {excessAmount > 0 && <p className="text-red-600 font-semibold">Amount exceeds total balance by {formatCurrency(excessAmount)}</p>}
                   </div>
                 )}
                 <div className="p-2">
@@ -3573,8 +3573,8 @@ const FeeCollectionPage: React.FC = () => {
                               {fee.balanceAmount > 0 && <>, Due = <span className="text-red-600 dark:text-red-400 font-semibold">{fee.balanceAmount}</span></>}
                               {alloc && (
                                 <span className={`block mt-0.5 text-[10px] font-bold ${alloc.full ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400"}`}>
-                                  {alloc.full ? `FULL — ${alloc.paidNow} jama` : `PARTIAL — ${alloc.paidNow} jama, ${alloc.after} baki`}
-                                  {fee.id === lastAllocId ? " · yahan tak" : ""}
+                                  {alloc.full ? `FULL — ${alloc.paidNow} paid` : `PARTIAL — ${alloc.paidNow} paid, ${alloc.after} remaining`}
+                                  {fee.id === lastAllocId ? " · up to here" : ""}
                                 </span>
                               )}
                             </td>
@@ -3598,7 +3598,7 @@ const FeeCollectionPage: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-orange-500 text-white rounded-t-md">
                   <h2 className="text-sm font-bold">Payment Summary</h2>
                   <span className="text-xs">
-                    {allocIds.length} mahine &middot; {firstAllocFee ? monthLabel(firstAllocFee.dueDate) : ""}
+                    {allocIds.length} months &middot; {firstAllocFee ? monthLabel(firstAllocFee.dueDate) : ""}
                     {lastAllocFee && lastAllocFee.id !== firstAllocFee?.id ? ` se ${monthLabel(lastAllocFee.dueDate)}` : ""}
                   </span>
                 </div>
@@ -3608,9 +3608,9 @@ const FeeCollectionPage: React.FC = () => {
                       <thead className="sticky top-0 bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300">
                         <tr>
                           <th className="text-left px-2 py-1">Month</th>
-                          <th className="text-right px-2 py-1">Baki tha</th>
-                          <th className="text-right px-2 py-1">Ab jama</th>
-                          <th className="text-right px-2 py-1">Baad me</th>
+                          <th className="text-right px-2 py-1">Balance Before</th>
+                          <th className="text-right px-2 py-1">Paying Now</th>
+                          <th className="text-right px-2 py-1">Balance After</th>
                         </tr>
                       </thead>
                       <tbody className="text-gray-900 dark:text-gray-100">
@@ -3657,7 +3657,7 @@ const FeeCollectionPage: React.FC = () => {
                       <div className="flex justify-between text-purple-600"><span>Concession</span><span className="font-semibold">- {formatCurrency(sumConcession)}</span></div>
                       <div className="flex justify-between"><span className="text-gray-600 dark:text-gray-300">Payable (Amount - Concession)</span><span className="font-bold">{formatCurrency(sumPayable)}</span></div>
                       {sumPrevPaid > 0 && (
-                        <div className="flex justify-between text-green-700 dark:text-green-400"><span>Pehle jama</span><span>{formatCurrency(sumPrevPaid)}</span></div>
+                        <div className="flex justify-between text-green-700 dark:text-green-400"><span>Previously paid</span><span>{formatCurrency(sumPrevPaid)}</span></div>
                       )}
                       <div className="flex justify-between text-green-700 dark:text-green-400"><span>Paid (ab)</span><span className="font-bold">{formatCurrency(payAmt)}</span></div>
                       <div className="flex justify-between"><span className="text-gray-600 dark:text-gray-300">Due (Payable - Paid)</span><span className={`font-bold ${sumDueAfter > 0 ? "text-red-600 dark:text-red-400" : ""}`}>{formatCurrency(sumDueAfter)}</span></div>
@@ -3667,16 +3667,16 @@ const FeeCollectionPage: React.FC = () => {
                       <span className="text-xl font-black text-orange-600">{formatCurrency(payAmt)}</span>
                     </div>
                     <div className="mt-1 flex justify-between text-gray-600 dark:text-gray-300">
-                      <span>Kul baki (abhi)</span><span>{formatCurrency(summary?.totalBalance || 0)}</span>
+                      <span>Total balance (now)</span><span>{formatCurrency(summary?.totalBalance || 0)}</span>
                     </div>
                     <div className="flex justify-between text-gray-600 dark:text-gray-300">
-                      <span>Payment ke baad baki</span>
+                      <span>Balance after payment</span>
                       <span className="font-semibold text-red-600 dark:text-red-400">{formatCurrency(Math.max(0, (summary?.totalBalance || 0) - payAmt))}</span>
                     </div>
-                    {excessAmount > 0 && <p className="mt-1 text-red-600 font-semibold">Amount kul baki se {formatCurrency(excessAmount)} zyada hai</p>}
+                    {excessAmount > 0 && <p className="mt-1 text-red-600 font-semibold">Amount exceeds total balance by {formatCurrency(excessAmount)}</p>}
                     {Object.keys(concDraft).length > 0 && (
                       <p className="mt-2 px-2 py-1 rounded bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 font-semibold">
-                        Concession likha hai — Collect dabane par pehle concession lagega, phir bacha hua amount jama hoga.
+                        Concession entered — on Collect, the concession is applied first, then the remaining amount is paid.
                       </p>
                     )}
                     <div className="mt-3 grid grid-cols-2 gap-2">
@@ -3706,7 +3706,7 @@ const FeeCollectionPage: React.FC = () => {
             )}
             {fees.length === 0 && !loading && (
               <div className="bg-yellow-50 dark:bg-yellow-950/20 border border-yellow-200 dark:border-yellow-900/60 rounded-lg p-6 text-center">
-                <p className="text-yellow-800 dark:text-yellow-400 mb-3 font-medium">Is student ko abhi koi fee assign nahi hai.</p>
+                <p className="text-yellow-800 dark:text-yellow-400 mb-3 font-medium">No fee is assigned to this student yet.</p>
                 <button onClick={handleAssignFees} disabled={assigning} className="px-6 py-2 bg-yellow-600 hover:bg-yellow-700 text-white rounded-md disabled:opacity-50 font-bold text-sm">
                   {assigning ? "Assigning..." : "Assign Fees"}
                 </button>
@@ -3717,7 +3717,7 @@ const FeeCollectionPage: React.FC = () => {
               <div className={panelCls}>
                 <div className={panelHead}>
                   <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100">Fee Structure</h2>
-                  <span className="text-[11px] text-gray-500">+ dabakar fee ki details dekhein</span>
+                  <span className="text-[11px] text-gray-500">+ click to view fee details</span>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[560px] text-xs">
@@ -3744,7 +3744,7 @@ const FeeCollectionPage: React.FC = () => {
                                   type="button"
                                   onClick={() => setExpandedFeeId(open ? null : fee.id)}
                                   className={`w-6 h-6 rounded text-white font-bold leading-none ${open ? "bg-red-500" : "bg-green-600"}`}
-                                  aria-label={open ? "Details band karein" : "Details dekhein"}
+                                  aria-label={open ? "Hide details" : "View details"}
                                 >
                                   {open ? "−" : "+"}
                                 </button>
@@ -3764,10 +3764,10 @@ const FeeCollectionPage: React.FC = () => {
                                     type="button"
                                     onClick={() => toggleTransport(fee)}
                                     disabled={transportBusy === fee.id}
-                                    title={hasTransport(fee) ? "Is mahine se transport fee hatayein" : "Is mahine me transport fee jodein"}
+                                    title={hasTransport(fee) ? "Remove transport fee from this month" : "Add transport fee to this month"}
                                     className={`ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold border disabled:opacity-50 ${hasTransport(fee) ? "border-red-300 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30" : "border-sky-300 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/30"}`}
                                   >
-                                    {transportBusy === fee.id ? "..." : hasTransport(fee) ? "🚌 Transport hatao" : "🚌 + Transport"}
+                                    {transportBusy === fee.id ? "..." : hasTransport(fee) ? "🚌 Remove Transport" : "🚌 + Transport"}
                                   </button>
                                 </span>
                                 {getFeeItems(fee).length > 1 && (
@@ -3778,7 +3778,7 @@ const FeeCollectionPage: React.FC = () => {
                               </td>
                               <td className="px-2 py-1.5 text-right font-semibold">{formatCurrency(fee.netAmount)}</td>
                               <td className="px-2 py-1.5 text-right text-green-700 dark:text-green-400">{formatCurrency(fee.paidAmount)}{fsAlloc && <span className="block text-[10px] font-bold">+{formatCurrency(fsAlloc.paidNow)} ab</span>}</td>
-                              <td className="px-2 py-1.5 text-right font-bold text-red-600 dark:text-red-400">{formatCurrency(fee.balanceAmount)}{fsAlloc && <span className={`block text-[10px] ${fsAlloc.full ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400"}`}>{fsAlloc.full ? "0 baki" : `${formatCurrency(fsAlloc.after)} baki`}</span>}</td>
+                              <td className="px-2 py-1.5 text-right font-bold text-red-600 dark:text-red-400">{formatCurrency(fee.balanceAmount)}{fsAlloc && <span className={`block text-[10px] ${fsAlloc.full ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400"}`}>{fsAlloc.full ? "0 balance" : `${formatCurrency(fsAlloc.after)} balance`}</span>}</td>
                               <td className="px-2 py-1.5 text-center">
                                 {(fee.status === "PENDING" || fee.status === "PARTIAL" || fee.status === "OVERDUE") ? (
                                   <button onClick={() => openPaymentModal(fee)} className="px-3 py-1 bg-green-600 hover:bg-green-700 text-white text-[11px] font-bold rounded">
@@ -3834,7 +3834,7 @@ const FeeCollectionPage: React.FC = () => {
                                                       }}
                                                       disabled={concSaving === r.itemId}
                                                       className={`w-20 px-1.5 py-0.5 text-right border rounded bg-white dark:bg-slate-700 text-gray-900 dark:text-white ${concDraft[r.itemId] !== undefined ? "border-orange-500 ring-1 ring-orange-400" : "border-gray-300 dark:border-slate-600"}`}
-                                                      title="Concession likhkar ENTER ya = dabayein"
+                                                      title="Type the concession and press ENTER or ="
                                                     />
                                                     {r.concession - (r.own || 0) > 0.009 && <span className="block text-[10px] text-purple-600">+ {formatCurrency(r.concession - (r.own || 0))} discount</span>}
                                                   </>
@@ -3872,7 +3872,7 @@ const FeeCollectionPage: React.FC = () => {
                                     })()}
                                   </table>
                                   {fee.status !== "PAID" && (fee.items?.length || 0) > 0 && (
-                                    <p className="mt-1 text-[10px] text-gray-500">Concession box me amount likhkar <strong>ENTER</strong> ya <strong>=</strong> dabayein — fee turant update hogi. (Esc = cancel)</p>
+                                    <p className="mt-1 text-[10px] text-gray-500">Type the amount in the concession box and press <strong>ENTER</strong> or <strong>=</strong> — the fee updates instantly. (Esc = cancel)</p>
                                   )}
                                 </td>
                               </tr>
@@ -3880,7 +3880,7 @@ const FeeCollectionPage: React.FC = () => {
                             {fee.id === lastAllocId && (
                               <tr>
                                 <td colSpan={6} className="px-2 py-1 bg-orange-500 text-white text-[11px] font-bold text-center">
-                                  Payment yahan tak — {monthLabel(fee.dueDate)} {fsAlloc && !fsAlloc.full ? `(Partial, ${formatCurrency(fsAlloc.after)} baki rahega)` : "(Full)"}
+                                  Payment up to — {monthLabel(fee.dueDate)} {fsAlloc && !fsAlloc.full ? `(Partial, ${formatCurrency(fsAlloc.after)} remaining)` : "(Full)"}
                                 </td>
                               </tr>
                             )}
@@ -3901,10 +3901,10 @@ const FeeCollectionPage: React.FC = () => {
                         {payAmt > 0 && (
                           <tr className="bg-orange-100 dark:bg-orange-950/30 text-orange-800 dark:text-orange-300">
                             <td></td>
-                            <td className="px-2 py-1.5">Ab jama ({allocIds.length} mahine)</td>
+                            <td className="px-2 py-1.5">Paying now ({allocIds.length} months)</td>
                             <td></td>
                             <td className="px-2 py-1.5 text-right">+{formatCurrency(payAmt)}</td>
-                            <td className="px-2 py-1.5 text-right">{formatCurrency(Math.max(0, summary.totalBalance - payAmt))} baki</td>
+                            <td className="px-2 py-1.5 text-right">{formatCurrency(Math.max(0, summary.totalBalance - payAmt))} balance</td>
                             <td></td>
                           </tr>
                         )}
@@ -3964,7 +3964,7 @@ const FeeCollectionPage: React.FC = () => {
               <button type="button" onClick={() => !autoSaving && setAutoPay(null)} className="text-gray-500 text-xl leading-none px-2">×</button>
             </div>
             <p className="text-xs text-gray-600 dark:text-gray-300 mb-3">
-              Kul baki: <strong>{formatCurrency(summary?.totalBalance || 0)}</strong>. Amount sabse purane baki mahine se shuru hokar aage ke mahino me lagega. Discount / fine ke liye normal "Collect" button use karein.
+              Total balance: <strong>{formatCurrency(summary?.totalBalance || 0)}</strong>. Amount is applied starting from the oldest pending month. Use the normal "Collect" button for discount / fine.
             </p>
             <label className="block text-sm font-semibold text-gray-800 dark:text-gray-200 mb-1">Amount (Rs)</label>
             <input
@@ -4000,12 +4000,12 @@ const FeeCollectionPage: React.FC = () => {
                     <span className="text-green-700 dark:text-green-400">✅ Full: {autoPreview.allocationSummary.fullFrom}{autoPreview.allocationSummary.fullTo !== autoPreview.allocationSummary.fullFrom ? ` → ${autoPreview.allocationSummary.fullTo}` : ""} ({autoPreview.allocationSummary.fullCount}) </span>
                   )}
                   {autoPreview.allocationSummary?.partialMonth && (
-                    <span className="text-amber-700 dark:text-amber-400"> ⚠️ Partial: {autoPreview.allocationSummary.partialMonth} (baki {formatCurrency(autoPreview.allocationSummary.partialBalance)})</span>
+                    <span className="text-amber-700 dark:text-amber-400"> ⚠️ Partial: {autoPreview.allocationSummary.partialMonth} (balance {formatCurrency(autoPreview.allocationSummary.partialBalance)})</span>
                   )}
                 </div>
                 <div className="max-h-56 overflow-y-auto">
                   <table className="w-full text-xs">
-                    <thead><tr className="text-gray-600 dark:text-gray-300"><th className="text-left px-3 py-1.5">Month</th><th className="text-right px-2 py-1.5">Baki tha</th><th className="text-right px-2 py-1.5">Ab jama</th><th className="text-right px-3 py-1.5">Status</th></tr></thead>
+                    <thead><tr className="text-gray-600 dark:text-gray-300"><th className="text-left px-3 py-1.5">Month</th><th className="text-right px-2 py-1.5">Balance Before</th><th className="text-right px-2 py-1.5">Paying Now</th><th className="text-right px-3 py-1.5">Status</th></tr></thead>
                     <tbody>
                       {autoPreview.allocation.map((r: any) => (
                         <tr key={r.studentFeeId} className="border-t border-gray-100 dark:border-slate-700 text-gray-900 dark:text-gray-100">

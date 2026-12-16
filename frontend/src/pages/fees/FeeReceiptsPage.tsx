@@ -249,7 +249,7 @@ const FeeReceiptsPage: React.FC = () => {
     // Open the window NOW (inside the click) — opening it after the API call
     // is treated as a popup by the browser and gets blocked ("Please allow popups").
     const win = window.open("", "_blank", "width=900,height=700");
-    if (win) win.document.write('<p style="font-family:sans-serif;padding:24px">Receipt load ho rahi hai…</p>');
+    if (win) win.document.write('<p style="font-family:sans-serif;padding:24px">Loading receipt…</p>');
     try {
       const token = localStorage.getItem("token");
       const res = await axios.get(`${API}/fees/collection/combined-receipt`, {
@@ -344,7 +344,7 @@ const FeeReceiptsPage: React.FC = () => {
     const firstOf = new Map<string, ReceiptRecord>();
     filteredReceipts.filter((r) => selectedReceipts.includes(r.receiptNo)).forEach((r) => { const b = baseNo(r.receiptNo); if (!firstOf.has(b)) firstOf.set(b, r); });
     const win = window.open("", "_blank", "width=900,height=700");
-    if (win) win.document.write('<p style="font-family:sans-serif;padding:24px">Receipts load ho rahi hain…</p>');
+    if (win) win.document.write('<p style="font-family:sans-serif;padding:24px">Loading receipts…</p>');
     const token = localStorage.getItem("token");
     const items = await Promise.all(Array.from(firstOf.entries()).map(async ([b, r]) => {
       try {
@@ -409,7 +409,7 @@ const FeeReceiptsPage: React.FC = () => {
     if (printingRef.current) return;
     printingRef.current = true;
     const win = window.open("", "_blank", "width=900,height=700");
-    if (win) win.document.write('<p style="font-family:sans-serif;padding:24px">Combined receipt load ho rahi hai…</p>');
+    if (win) win.document.write('<p style="font-family:sans-serif;padding:24px">Loading combined receipt…</p>');
     try {
       const list = [...g.receipts].sort((a, b) => a.receiptNo.localeCompare(b.receiptNo, undefined, { numeric: true }));
       const parts = await Promise.all(list.map((rc) => fetchReceiptData(rc.receiptNo, rc.first)));
@@ -437,7 +437,7 @@ const FeeReceiptsPage: React.FC = () => {
       }, win);
     } catch (e: any) {
       win?.close();
-      toast.error("Combined receipt load nahi hui");
+      toast.error("Could not load combined receipt");
     } finally {
       printingRef.current = false;
     }
@@ -475,7 +475,7 @@ const FeeReceiptsPage: React.FC = () => {
         ))}
       </td>
       <td className="py-2.5 px-2 text-center">
-        <button onClick={() => printStudentDay(g)} title="Is student ki is din ki saari payments ki ek receipt" className="px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-bold rounded-md hover:bg-emerald-700 inline-flex items-center gap-1 whitespace-nowrap">
+        <button onClick={() => printStudentDay(g)} title="One receipt for all of this student's payments on this day" className="px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-bold rounded-md hover:bg-emerald-700 inline-flex items-center gap-1 whitespace-nowrap">
           <Printer size={10} /> {g.receipts.length > 1 ? "Combined Receipt" : "Print"}
         </button>
       </td>

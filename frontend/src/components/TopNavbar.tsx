@@ -17,6 +17,7 @@ import {
 import { useNavigate, useLocation, NavLink } from "react-router-dom";
 import { getFullUrl } from "../utils/url";
 import UnifiedSearch from "./UnifiedSearch";
+import DesktopStyleMenu from "./DesktopStyleMenu";
 
 // ═══════════════════════════════════════════════
 // PAGE TITLE MAP
@@ -288,6 +289,9 @@ export default function TopNavbar({ tenant }: TopNavbarProps) {
           >
             <Search size={20} />
           </button>
+
+          {/* Desktop style */}
+          <DesktopStyleMenu />
 
           {/* Dark mode toggle */}
           <button

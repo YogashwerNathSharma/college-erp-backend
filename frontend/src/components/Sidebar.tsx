@@ -342,6 +342,7 @@ const tenantMenu: SectionGroup[] = [
           { name: "User Management", path: "/settings/users", icon: <UserPlus size={16} /> },
           { name: "Roles & Permissions", path: "/settings/roles", icon: <ShieldCheck size={16} /> },
           { name: "Theme", path: "/settings/theme", icon: <Palette size={16} /> },
+          { name: "Desktop Style", path: "/settings/desktop-style", icon: <Monitor size={16} /> },
           { name: "Languages", path: "/languages", icon: <MapPin size={16} /> },
           { name: "Data Backup", path: "/backup", icon: <Database size={16} /> },
           { name: "Audit Log", path: "/audit", icon: <Activity size={16} /> },

@@ -10,6 +10,8 @@ import { getMenuIndex } from "../../utils/menuIndex";
 import { API_BASE_URL } from "../../config/api";
 import { printDocument } from "../../utils/print";
 import { useAcademicYear } from "../../context/AcademicYearContext";
+import "../../dashboardStyles.css";
+import { DASH_STYLES } from "../../utils/dashboardStyleList";
 
 //////////////////////////////////////////////////////
 // TODAY DASHBOARD — action-first, single screen (no page scroll on desktop)
@@ -119,7 +121,7 @@ const ACTIONS: ActionMeta[] = [
   { id: "library", label: "Library", hint: "Issue / return", icon: BookOpen, t: "teal", to: "/library" },
   { id: "reports", label: "Reports", hint: "All reports", icon: BarChart3, t: "indigo", to: "/reports" },
 ];
-const WIDGETS: { id: string; label: string; group: "Summary cards" | "Panels" }[] = [
+const WIDGETS: { id: string; label: string; group: "Summary cards" | "Graph cards" | "Panels" }[] = [
   { id: "kpi_fee", label: "Fee collected today", group: "Summary cards" },
   { id: "kpi_overdue", label: "Overdue fees", group: "Summary cards" },
   { id: "kpi_att", label: "Attendance today", group: "Summary cards" },
@@ -142,12 +144,52 @@ const WIDGETS: { id: string; label: string; group: "Summary cards" | "Panels" }[
   { id: "receipts", label: "Today's receipts", group: "Panels" },
   { id: "week", label: "Last 7 days collection", group: "Panels" },
   { id: "birthdays", label: "Birthdays today", group: "Panels" },
+  { id: "p_feesummary", label: "Fee summary (collected / due)", group: "Panels" },
+  { id: "p_modes", label: "Today by payment mode", group: "Panels" },
+  { id: "p_classdue", label: "Class-wise fee due", group: "Panels" },
+  { id: "p_attsummary", label: "Attendance summary", group: "Panels" },
+  { id: "p_counts", label: "School at a glance", group: "Panels" },
+  { id: "p_longdue", label: "Overdue 3+ months", group: "Panels" },
+  { id: "g_today", label: "Today's collection (by mode)", group: "Graph cards" },
+  { id: "g_due", label: "Total fee due (by class)", group: "Graph cards" },
+  { id: "g_collected", label: "Total fee collected vs due", group: "Graph cards" },
+  { id: "g_gender", label: "Students by gender", group: "Graph cards" },
+  { id: "g_genderclass", label: "Gender by class", group: "Graph cards" },
+  { id: "g_monthly", label: "Monthly collection (12 months)", group: "Graph cards" },
+  { id: "g_class", label: "Students per class", group: "Graph cards" },
+  { id: "g_feestatus", label: "Students by fee status", group: "Graph cards" },
+  { id: "g_att", label: "Attendance today", group: "Graph cards" },
+  { id: "g_mode", label: "Collection by payment mode (12 months)", group: "Graph cards" },
 ];
 const DEFAULT_ACTIONS = ["collect", "attendance", "admission", "receipts", "due", "notice", "marks", "tc"];
 const DEFAULT_WIDGETS = ["kpi_fee", "kpi_overdue", "kpi_att", "kpi_students", "todo", "lowatt", "overdue", "receipts", "week", "birthdays"];
-const MAX_KPIS = 6; // keeps the dashboard on one screen
+const MAX_KPIS = 7; // keeps the dashboard on one screen
+const MAX_GRAPHS = 4; // graph cards shown at a time
 const MAX_ACTIONS = 10;
-type Prefs = { actions: string[]; widgets: string[] };
+type Box = { x: number; y: number; w: number; h: number }; // x,w in 1/24 canvas columns, y,h in px
+type Layout = Record<string, Box>;
+type Prefs = { actions: string[]; widgets: string[]; layout?: Layout; dock?: string[]; style?: string };
+const STYLE_IDS = DASH_STYLES.map((x) => x.id);
+const STYLE_LABELS: Record<string, string> = Object.fromEntries(DASH_STYLES.map((x) => [x.id, x.name]));
+const COLS = 24, MIN_W = 4, MIN_H = 80;
+const PANEL_IDS = ["todo", "lowatt", "overdue", "receipts", "week", "birthdays", "p_feesummary", "p_modes", "p_classdue", "p_attsummary", "p_counts", "p_longdue"];
+const CHART_PANELS = ["p_feesummary", "p_classdue"]; // these read /dashboard/charts
+const DEF_SIZE: Record<string, { w: number; h: number }> = {
+  g: { w: 6, h: 220 }, graphs: { w: 24, h: 290 }, todo: { w: 8, h: 320 }, lowatt: { w: 8, h: 320 }, overdue: { w: 8, h: 320 },
+  receipts: { w: 8, h: 320 }, week: { w: 8, h: 320 }, birthdays: { w: 8, h: 320 },
+  p_feesummary: { w: 8, h: 320 }, p_modes: { w: 8, h: 320 }, p_classdue: { w: 8, h: 320 }, p_attsummary: { w: 8, h: 320 }, p_counts: { w: 8, h: 320 }, p_longdue: { w: 8, h: 320 },
+};
+const sanitizeLayout = (l: any): Layout => {
+  const o: Layout = {};
+  if (l && typeof l === "object") {
+    for (const [id, b] of Object.entries<any>(l)) {
+      if ((id !== "graphs" && !WIDGETS.some((w) => w.id === id)) || !b || ![b.x, b.y, b.w, b.h].every((n) => Number.isFinite(n))) continue;
+      const w = Math.min(COLS, Math.max(MIN_W, Math.round(b.w)));
+      o[id] = { x: Math.min(COLS - w, Math.max(0, Math.round(b.x))), y: Math.max(0, Math.round(b.y)), w, h: Math.max(MIN_H, Math.round(b.h)) };
+    }
+  }
+  return o;
+};
 // Can this user open this action? Admin: yes. Others: only if the module is in their sidebar menu.
 const canOpen = (to: string) => {
   let role = "";
@@ -170,29 +212,35 @@ const loadPrefs = (): Prefs => {
       return {
         actions: p.actions.filter((id: string) => ACTIONS.some((a) => a.id === id)).slice(0, MAX_ACTIONS),
         widgets: p.widgets.filter((id: string) => WIDGETS.some((w) => w.id === id)),
+        layout: sanitizeLayout(p.layout),
+        dock: Array.isArray(p.dock) ? p.dock.filter((x: any) => typeof x === "string").slice(0, 20) : [],
+        style: typeof p.style === "string" ? p.style : undefined,
       };
     }
   } catch {}
-  return { actions: DEFAULT_ACTIONS, widgets: DEFAULT_WIDGETS };
+  return { actions: DEFAULT_ACTIONS, widgets: DEFAULT_WIDGETS, layout: {} };
 };
 // Tailwind needs full literal class names
 const SM_TILE: Record<number, string> = { 1: "sm:grid-cols-1", 2: "sm:grid-cols-2", 3: "sm:grid-cols-3", 4: "sm:grid-cols-4" };
 const XL_TILE: Record<number, string> = { 1: "xl:grid-cols-1", 2: "xl:grid-cols-2", 3: "xl:grid-cols-3", 4: "xl:grid-cols-4", 5: "xl:grid-cols-5", 6: "xl:grid-cols-6", 7: "xl:grid-cols-7", 8: "xl:grid-cols-8", 9: "xl:grid-cols-9", 10: "xl:grid-cols-10" };
-const XL_KPI: Record<number, string> = { 1: "xl:grid-cols-1", 2: "xl:grid-cols-2", 3: "xl:grid-cols-3", 4: "xl:grid-cols-4", 5: "xl:grid-cols-5", 6: "xl:grid-cols-6" };
-const LG_COLS: Record<number, string> = { 1: "lg:grid-cols-1", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3" };
+const XL_KPI: Record<number, string> = { 1: "xl:grid-cols-1", 2: "xl:grid-cols-2", 3: "xl:grid-cols-3", 4: "xl:grid-cols-4", 5: "xl:grid-cols-5", 6: "xl:grid-cols-6", 7: "xl:grid-cols-7" };
 
 function CustomizePanel({ prefs, onSave, onClose }: { prefs: Prefs; onSave: (p: Prefs) => void; onClose: () => void }) {
   const [actions, setActions] = useState<string[]>(prefs.actions);
   const [widgets, setWidgets] = useState<string[]>(prefs.widgets);
+  const [style, setStyle] = useState<string>(STYLE_IDS.includes(prefs.style || "") ? (prefs.style as string) : (() => { try { const v = localStorage.getItem("todayDash:styleId") || ""; return STYLE_IDS.includes(v) ? v : "basic"; } catch { return "basic"; } })());
   // Only offer actions this user can open (from the sidebar menu), defaults always allowed
   const allowed = ACTIONS.filter((a) => canOpen(a.to));
   const available = allowed.filter((a) => !actions.includes(a.id));
   const move = (i: number, d: number) => setActions((l) => { const n = [...l]; const j = i + d; if (j < 0 || j >= n.length) return l; [n[i], n[j]] = [n[j], n[i]]; return n; });
   const isKpi = (id: string) => WIDGETS.find((w) => w.id === id)?.group === "Summary cards";
   const kpiCount = widgets.filter(isKpi).length;
+  const isGraph = (id: string) => WIDGETS.find((w) => w.id === id)?.group === "Graph cards";
+  const graphCount = widgets.filter(isGraph).length;
   const toggleW = (id: string) => setWidgets((l) => {
     if (l.includes(id)) return l.filter((x) => x !== id);
     if (isKpi(id) && l.filter(isKpi).length >= MAX_KPIS) return l;
+    if (isGraph(id) && l.filter(isGraph).length >= MAX_GRAPHS) return l;
     return [...l, id];
   });
   const full = actions.length >= MAX_ACTIONS;
@@ -245,12 +293,21 @@ function CustomizePanel({ prefs, onSave, onClose }: { prefs: Prefs; onSave: (p: 
 
           {/* Widgets */}
           <div className="min-w-0">
-            {(["Summary cards", "Panels"] as const).map((g) => (
+            <div className="mb-4">
+              <p className={sub}>Card style</p>
+              <select value={style} onChange={(e) => setStyle(e.target.value)} className="mt-2 w-full h-9 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 px-2 text-[15px] text-gray-900 dark:text-white">
+                {STYLE_IDS.map((id) => <option key={id} value={id}>{STYLE_LABELS[id]}</option>)}
+              </select>
+              <p className="mt-1 text-[13px] text-gray-500 dark:text-gray-400">Previews: Settings → Desktop Style</p>
+            </div>
+            {(["Summary cards", "Graph cards", "Panels"] as const).map((g) => (
               <div key={g} className="mb-4">
-                <p className={sub}>{g}{g === "Summary cards" && ` (${kpiCount}/${MAX_KPIS})`}</p>
+                <p className={sub}>{g}{g === "Summary cards" && ` (${kpiCount}/${MAX_KPIS})`}{g === "Graph cards" && ` (${graphCount}/${MAX_GRAPHS})`}</p>
+                {g === "Graph cards" && <p className="mt-0.5 text-[13px] text-gray-500 dark:text-gray-400">Pick up to {MAX_GRAPHS} — selected graphs appear one below the other in the right-side widget bar</p>}
+                {g === "Graph cards" && graphCount >= MAX_GRAPHS && <p className="mt-1 text-[13px] font-semibold text-amber-700 dark:text-amber-300">Maximum {MAX_GRAPHS} — remove one to add another</p>}
                 {g === "Summary cards" && kpiCount >= MAX_KPIS && <p className="mt-1 text-[13px] font-semibold text-amber-700 dark:text-amber-300">Maximum {MAX_KPIS} — naya jodne ke liye pehle koi hatayein</p>}
                 <div className="mt-2 space-y-1">
-                  {WIDGETS.filter((w) => w.group === g).map((w) => { const off = !widgets.includes(w.id) && w.group === "Summary cards" && kpiCount >= MAX_KPIS; return (
+                  {WIDGETS.filter((w) => w.group === g).map((w) => { const off = !widgets.includes(w.id) && ((w.group === "Summary cards" && kpiCount >= MAX_KPIS) || (w.group === "Graph cards" && graphCount >= MAX_GRAPHS)); return (
                     <label key={w.id} className={`flex items-center gap-2.5 px-2 py-1.5 rounded-lg ${off ? "opacity-40 cursor-not-allowed" : "cursor-pointer hover:bg-gray-50 dark:hover:bg-slate-700"}`}>
                       <input type="checkbox" disabled={off} checked={widgets.includes(w.id)} onChange={() => toggleW(w.id)} className="w-4 h-4 accent-indigo-600" />
                       <span className="text-[15px] text-gray-800 dark:text-gray-100">{w.label}</span>
@@ -268,7 +325,7 @@ function CustomizePanel({ prefs, onSave, onClose }: { prefs: Prefs; onSave: (p: 
           </button>
           <div className="flex gap-2">
             <button onClick={onClose} className="px-4 py-2 rounded-lg border border-gray-300 dark:border-slate-600 text-[15px] font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-700">Cancel</button>
-            <button onClick={() => onSave({ actions, widgets })} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-[15px] font-bold text-white">Save</button>
+            <button onClick={() => onSave({ actions, widgets, style })} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-[15px] font-bold text-white">Save</button>
           </div>
         </div>
       </div>
@@ -278,7 +335,7 @@ function CustomizePanel({ prefs, onSave, onClose }: { prefs: Prefs; onSave: (p: 
 }
 const taskTone: Record<string, Tone> = { danger: "red", warning: "amber", info: "blue", accent: "pink" };
 
-const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0";
+const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0 dash-panel";
 const inr = (n: number) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
 const compact = (n: number) => (n >= 1e7 ? `₹${(n / 1e7).toFixed(2)} Cr` : n >= 1e5 ? `₹${(n / 1e5).toFixed(1)} L` : inr(n));
 const istDay = (d: Date | string) => new Date(new Date(d).getTime() + 5.5 * 3600000).toISOString().slice(0, 10);
@@ -316,6 +373,96 @@ function Empty({ text, ok }: { text: string; ok?: boolean }) {
     </div>
   );
 }
+
+// ── Graph cards (plain SVG/CSS — same look as the existing week bars, no extra library) ──
+const GCOL = ["#6366f1", "#f97316", "#10b981", "#ec4899", "#0ea5e9", "#eab308"];
+type Part = { label: string; value: number; color: string };
+function GDonut({ parts, center, sub, fmt }: { parts: Part[]; center: string; sub?: string; fmt?: (n: number) => string }) {
+  const total = parts.reduce((t, x) => t + x.value, 0);
+  const R = 38, C = 2 * Math.PI * R;
+  let off = 0;
+  return (
+    <div className="flex items-center gap-3 h-full min-h-0">
+      <svg viewBox="0 0 100 100" className="h-full max-h-[120px] aspect-square flex-none -rotate-90">
+        <circle cx="50" cy="50" r={R} fill="none" stroke="currentColor" strokeWidth="14" className="text-gray-200 dark:text-slate-700" />
+        {total > 0 && parts.filter((x) => x.value > 0).map((x) => {
+          const len = (x.value / total) * C;
+          const el = <circle key={x.label} cx="50" cy="50" r={R} fill="none" stroke={x.color} strokeWidth="14" strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-off} />;
+          off += len;
+          return el;
+        })}
+        <g transform="rotate(90 50 50)">
+          <text x="50" y={sub ? 50 : 55} textAnchor="middle" className="fill-gray-900 dark:fill-white" style={{ fontSize: 15, fontWeight: 700 }}>{center}</text>
+          {sub && <text x="50" y="64" textAnchor="middle" className="fill-gray-500 dark:fill-gray-400" style={{ fontSize: 8 }}>{sub}</text>}
+        </g>
+      </svg>
+      <div className="min-w-0 flex-1 space-y-1 overflow-auto max-h-full">
+        {parts.map((x) => (
+          <div key={x.label} className="flex items-center gap-1.5 text-[13px]">
+            <span className="w-2.5 h-2.5 rounded-sm flex-none" style={{ background: x.color }} />
+            <span className="truncate flex-1 text-gray-600 dark:text-gray-300">{x.label}</span>
+            <span className="font-bold text-gray-900 dark:text-white">{fmt ? fmt(x.value) : x.value}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+function GBars({ rows, color, fmt }: { rows: { label: string; value: number }[]; color: string; fmt: (n: number) => string }) {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return (
+    <div className="h-full overflow-auto space-y-1.5 pr-1">
+      {rows.map((r) => (
+        <div key={r.label} className="flex items-center gap-2 text-[13px]" title={`${r.label}: ${fmt(r.value)}`}>
+          <span className="w-14 flex-none truncate text-gray-600 dark:text-gray-300">{r.label}</span>
+          <span className="flex-1 h-2.5 rounded-full bg-gray-200 dark:bg-slate-700 overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${Math.max(2, (r.value / max) * 100)}%`, background: color }} /></span>
+          <span className="w-14 flex-none text-right font-bold text-gray-900 dark:text-white">{fmt(r.value)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+function GColumns({ rows, color, fmt }: { rows: { label: string; value: number }[]; color: string; fmt: (n: number) => string }) {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return (
+    <div className="flex items-end gap-1 h-full pt-3">
+      {rows.map((r, i) => (
+        <div key={r.label + i} className="flex-1 h-full flex flex-col items-center justify-end gap-0.5 min-w-0" title={`${r.label}: ${fmt(r.value)}`}>
+          <span className="text-[10px] font-semibold text-gray-500 dark:text-gray-400 truncate max-w-full">{r.value ? fmt(r.value).replace("₹", "") : ""}</span>
+          <span className="w-full rounded-t" style={{ height: `${Math.max(3, (r.value / max) * 100)}%`, background: i === rows.length - 1 ? color : `${color}99` }} />
+          <span className="text-[11px] text-gray-500 dark:text-gray-400">{r.label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+function GStacked({ rows }: { rows: { name: string; male: number; female: number; other: number }[] }) {
+  return (
+    <div className="h-full overflow-auto space-y-1.5 pr-1">
+      <div className="flex items-center gap-3 text-[12px] text-gray-600 dark:text-gray-300">
+        <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: GCOL[0] }} />Boys</span>
+        <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: GCOL[3] }} />Girls</span>
+        <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: GCOL[5] }} />Other</span>
+      </div>
+      {rows.map((r) => {
+        const t = Math.max(1, r.male + r.female + r.other);
+        return (
+          <div key={r.name} className="flex items-center gap-2 text-[13px]" title={`${r.name}: ${r.male} boys, ${r.female} girls, ${r.other} other`}>
+            <span className="w-14 flex-none truncate text-gray-600 dark:text-gray-300">{r.name}</span>
+            <span className="flex-1 h-2.5 rounded-full overflow-hidden flex bg-gray-200 dark:bg-slate-700">
+              <span style={{ width: `${(r.male / t) * 100}%`, background: GCOL[0] }} />
+              <span style={{ width: `${(r.female / t) * 100}%`, background: GCOL[3] }} />
+              <span style={{ width: `${(r.other / t) * 100}%`, background: GCOL[5] }} />
+            </span>
+            <span className="w-14 flex-none text-right font-bold text-gray-900 dark:text-white">{r.male}/{r.female}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+const modeParts = (modes: { method: string; amount: number }[]): Part[] =>
+  (modes || []).map((m, i) => ({ label: m.method[0] + m.method.slice(1).toLowerCase().replace(/_/g, " "), value: m.amount, color: GCOL[i % GCOL.length] }));
 
 export default function TodayDashboard() {
   const navigate = useNavigate();
@@ -369,6 +516,8 @@ export default function TodayDashboard() {
   const [customizing, setCustomizing] = useState(false);
   const savePrefs = (p: Prefs) => {
     setPrefs(p);
+    try { localStorage.setItem("todayDash:styleId", p.style || "basic"); } catch {}
+    setStyleTick((n) => n + 1);
     try { localStorage.setItem(prefsKey(), JSON.stringify(p)); } catch {}
     setCustomizing(false);
     // Save on server too → same layout after logout/login, on any device
@@ -384,7 +533,11 @@ export default function TodayDashboard() {
         const clean: Prefs = {
           actions: sp.actions.filter((id: string) => ACTIONS.some((a) => a.id === id)).slice(0, MAX_ACTIONS),
           widgets: sp.widgets.filter((id: string) => WIDGETS.some((w) => w.id === id)),
+          layout: sanitizeLayout(sp.layout),
+          dock: Array.isArray(sp.dock) ? sp.dock.filter((x: any) => typeof x === "string").slice(0, 20) : [],
+          style: typeof sp.style === "string" ? sp.style : undefined,
         };
+        try { if (clean.style) localStorage.setItem("todayDash:styleId", clean.style); } catch {}
         setPrefs(clean);
         try { localStorage.setItem(prefsKey(), JSON.stringify(clean)); } catch {}
       } else {
@@ -394,6 +547,33 @@ export default function TodayDashboard() {
     return () => { alive = false; };
   }, []);
   const show = (id: string) => prefs.widgets.includes(id);
+  const [styleTick, setStyleTick] = useState(0);
+  useEffect(() => {
+    const f = () => setStyleTick((n) => n + 1);
+    window.addEventListener("focus", f); window.addEventListener("storage", f); window.addEventListener("dashStyleChanged", f);
+    return () => { window.removeEventListener("focus", f); window.removeEventListener("storage", f); window.removeEventListener("dashStyleChanged", f); };
+  }, []);
+  const dashStyle = (() => { void styleTick; let v = ""; try { v = localStorage.getItem("todayDash:styleId") || ""; } catch {} return [v, prefs.style || ""].find((x) => STYLE_IDS.includes(x)) || "basic"; })();
+  // Graph cards: loaded only when at least one graph is selected
+  const graphIds = prefs.widgets.filter((id) => id.startsWith("g_")).slice(0, MAX_GRAPHS);
+  const [charts, setCharts] = useState<any>(null);
+  const [chartsErr, setChartsErr] = useState(false);
+  const hasGraphs = graphIds.length > 0;
+  const needCharts = hasGraphs || prefs.widgets.some((id) => CHART_PANELS.includes(id));
+  useEffect(() => {
+    if (!needCharts) return;
+    let dead = false;
+    const go = async () => {
+      try {
+        const r = await axios.get(`${API}/dashboard/charts`, { params: selectedAcademicYearId ? { academicYearId: selectedAcademicYearId } : {}, timeout: 30000 });
+        if (!dead) { setCharts(r.data?.data || null); setChartsErr(false); }
+      } catch { if (!dead) setChartsErr(true); }
+    };
+    setCharts(null);
+    go();
+    const t = setInterval(() => { if (document.visibilityState === "visible") go(); }, 60000);
+    return () => { dead = true; clearInterval(t); };
+  }, [needCharts, selectedAcademicYearId]);
   // re-render once after the sidebar has published the user's menu (for permission checks)
   const [, setMenuTick] = useState(0);
   useEffect(() => { const t = setTimeout(() => setMenuTick(1), 50); return () => clearTimeout(t); }, []);
@@ -460,13 +640,113 @@ export default function TodayDashboard() {
   );
 
   const visibleKpis = kpis.filter((k) => show(k.id)).slice(0, MAX_KPIS);
-  const col1 = show("todo") || show("lowatt");
-  const col2 = show("overdue");
-  const col3 = show("receipts") || show("week") || (show("birthdays") && (data?.birthdays?.length || 0) > 0);
-  const nCols = [col1, col2, col3].filter(Boolean).length;
+  // ── Free canvas: every widget can be dragged anywhere and resized; the page grows with the widgets. Saved per user. ──
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<{ id: string; it: Box } | null>(null);
+  const [isDesk, setIsDesk] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const f = () => setIsDesk(mq.matches);
+    mq.addEventListener("change", f);
+    return () => mq.removeEventListener("change", f);
+  }, []);
+  const allIds = [...(hasGraphs && !isDesk ? ["graphs"] : []), ...prefs.widgets.filter((id) => PANEL_IDS.includes(id) && !(id === "birthdays" && !(data?.birthdays?.length)))];
+  // Right-side dock (desktop): widgets pinned here stack vertically next to the summary cards
+  const dockIds = isDesk ? [...graphIds, ...(prefs.dock || []).filter((id) => allIds.includes(id))] : [];
+  const canvasIds = allIds.filter((id) => !dockIds.includes(id));
+  const prefsRef = useRef(prefs); prefsRef.current = prefs;
+  const itemsRef = useRef<Record<string, React.ReactNode>>({});
+  useEffect(() => {
+    if (localStorage.getItem("todayDash:dockV1")) return;
+    localStorage.setItem("todayDash:dockV1", "1");
+    
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [dockW, setDockW] = useState<number>(() => { const n = Number(localStorage.getItem("todayDash:dockW")); return n >= 160 && n <= 480 ? n : 220; });
+  const startDockResize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const sx = e.clientX, w0 = dockW;
+    let last = w0;
+    const move = (ev: PointerEvent) => { last = Math.min(480, Math.max(160, Math.round(w0 - (ev.clientX - sx)))); setDockW(last); };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      try { localStorage.setItem("todayDash:dockW", String(last)); } catch {}
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const persistDock = (dock: string[]) => {
+    const next: Prefs = { ...prefsRef.current, dock };
+    setPrefs(next);
+    try { localStorage.setItem(prefsKey(), JSON.stringify(next)); } catch {}
+    axios.put(`${API}/dashboard/prefs`, next).catch(() => {});
+  };
+  const pinRight = (id: string) => persistDock([...(prefsRef.current.dock || []).filter((x) => x !== id), id]);
+  const unpin = (id: string) => persistDock((prefsRef.current.dock || []).filter((x) => x !== id));
+  const moveDock = (id: string, d: number) => {
+    const l = [...dockIds]; const i = l.indexOf(id); const j = i + d;
+    if (i < 0 || j < 0 || j >= l.length) return;
+    [l[i], l[j]] = [l[j], l[i]];
+    persistDock(l);
+  };
+  const placed: Record<string, Box> = {};
+  {
+    const saved = prefs.layout || {};
+    for (const id of canvasIds) if (saved[id]) placed[id] = saved[id];
+    const hit = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    // Default layout: graphs box on top, then all panels in equal-size rows (3 per row)
+    const panelIds = canvasIds.filter((x) => x !== "graphs");
+    const baseY = canvasIds.includes("graphs") ? 300 : 0;
+    for (const id of canvasIds) {
+      if (placed[id]) continue;
+      if (id === "graphs") { placed[id] = { x: 0, y: 0, w: 24, h: 290 }; continue; }
+      const k = panelIds.indexOf(id);
+      placed[id] = { x: (k % 3) * 8, y: baseY + Math.floor(k / 3) * 330, w: 8, h: 320 };
+    }
+  }
+  const eff = (id: string): Box => (drag?.id === id ? drag.it : placed[id]);
+  const canvasH = Math.max(320, ...canvasIds.map((id) => eff(id).y + eff(id).h)) + 40;
+  const placedRef = useRef(placed); placedRef.current = placed;
+  useEffect(() => {
+    if (localStorage.getItem("todayDash:layoutV2")) return;
+    localStorage.setItem("todayDash:layoutV2", "1");
+    if (prefsRef.current.layout && Object.keys(prefsRef.current.layout).length) persistLayout({});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const persistLayout = (layout: Layout) => {
+    const next: Prefs = { ...prefsRef.current, layout };
+    setPrefs(next);
+    try { localStorage.setItem(prefsKey(), JSON.stringify(next)); } catch {}
+    axios.put(`${API}/dashboard/prefs`, next).catch(() => {});
+  };
+  const startDrag = (e: React.PointerEvent, id: string, mode: "move" | "size") => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    e.preventDefault(); e.stopPropagation();
+    const colW = cv.clientWidth / COLS;
+    const sx = e.clientX, sy = e.clientY, b0 = placedRef.current[id];
+    const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n));
+    let last = b0;
+    const move = (ev: PointerEvent) => {
+      const dx = (ev.clientX - sx) / colW, dy = ev.clientY - sy;
+      last = mode === "move"
+        ? { ...b0, x: clamp(Math.round(b0.x + dx), 0, COLS - b0.w), y: Math.max(0, Math.round((b0.y + dy) / 10) * 10) }
+        : { ...b0, w: clamp(Math.round(b0.w + dx), MIN_W, COLS - b0.x), h: Math.max(MIN_H, Math.round((b0.h + dy) / 10) * 10) };
+      setDrag({ id, it: last });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setDrag(null);
+      persistLayout({ ...(prefsRef.current.layout || {}), ...placedRef.current, [id]: last });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
 
   return (
-    <div className="flex flex-col gap-3 text-gray-900 dark:text-gray-100 lg:h-[calc(100dvh-7.5rem)] lg:overflow-hidden">
+    <div data-dash-root="1" data-dash-style={dashStyle} className="flex flex-col gap-3 text-gray-900 dark:text-gray-100">
       {/* ═════ Session + Live (shown in top navbar; fallback here on mobile / if slot missing) ═════ */}
       {(() => {
         const bar = (
@@ -532,14 +812,16 @@ export default function TodayDashboard() {
         document.body
       )}
 
-      {customizing && <CustomizePanel prefs={prefs} onSave={savePrefs} onClose={() => setCustomizing(false)} />}
+      {customizing && <CustomizePanel prefs={prefs} onSave={(p) => savePrefs({ ...p, layout: prefs.layout, dock: prefs.dock, style: prefs.style })} onClose={() => setCustomizing(false)} />}
 
+      <div className="flex gap-3 items-start">
+      <div className="flex-1 min-w-0 flex flex-col gap-3">
       {/* ═════ Row 2: Action tiles (user-selected) ═════ */}
       {tiles.length > 0 && (
       <section className={`grid grid-cols-2 ${SM_TILE[Math.min(4, tiles.length)]} ${XL_TILE[tiles.length]} gap-2 flex-none`}>
         {tiles.map((t) => (
           <button key={t.id} onClick={() => navigate(t.to)} title={`${t.label} — ${t.hint}`}
-            className={`group relative min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${tileStyle[t.t].card}`}>
+            className={`dash-tile group relative min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${tileStyle[t.t].card}`}>
             <div className={`flex items-center gap-2 xl:flex-col xl:gap-1 xl:text-center ${t.key ? "lg:pr-6 xl:pr-0" : ""}`}>
               <span className={`w-9 h-9 flex-none rounded-xl flex items-center justify-center shadow-md group-hover:scale-110 transition-transform ${tileStyle[t.t].chip}`}><t.icon className="w-5 h-5 text-white" strokeWidth={2.3} /></span>
               <div className="min-w-0 xl:w-full">
@@ -572,7 +854,7 @@ export default function TodayDashboard() {
       {visibleKpis.length > 0 && (
       <section className={`grid grid-cols-1 ${visibleKpis.length > 1 ? "sm:grid-cols-2" : ""} ${visibleKpis.length > 4 ? "lg:grid-cols-3" : ""} ${XL_KPI[Math.min(MAX_KPIS, visibleKpis.length)]} gap-2 flex-none`}>
         {visibleKpis.map((k) => (
-          <button key={k.label} onClick={() => navigate(k.to)} className={`relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
+          <button key={k.label} onClick={() => navigate(k.to)} className={`dash-kpi relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
             <span className={`absolute left-0 top-0 bottom-0 w-1 ${tone[k.t].solid.split(" ")[0]}`} />
             <div className="flex items-center justify-between gap-2">
               <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate">{k.label}</p>
@@ -585,21 +867,60 @@ export default function TodayDashboard() {
       </section>
       )}
 
-      {/* ═════ Row 4: Work panels (fill remaining height) ═════ */}
-      {nCols === 0 ? (
-        <section className="lg:flex-1 lg:min-h-0 rounded-xl border-2 border-dashed border-gray-300 dark:border-slate-600 flex flex-col items-center justify-center gap-2 p-6 text-[15px] text-gray-500 dark:text-gray-400">
-          Koi panel select nahi hai
-          <button onClick={() => setCustomizing(true)} className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Customize se jodiye</button>
-        </section>
-      ) : (
-      <section className={`grid grid-cols-1 ${LG_COLS[nCols]} gap-3 lg:flex-1 lg:min-h-0`}>
-        {/* Column 1: Tasks + attendance */}
-        {col1 && (
-        <div className="flex flex-col gap-3 min-h-0">
-          {show("todo") && (
-          <div className={`${panel} flex flex-col lg:flex-1 lg:min-h-0`}>
+      {/* ═════ Widget canvas: drag a widget by its top edge, resize from the bottom-right corner ═════ */}
+      {(() => {
+        const c = charts;
+        const rupee = (n: number) => inr(n);
+        const cards: Record<string, { title: string; right?: string; to: string; body: React.ReactNode }> = {
+          g_today: { title: "Today's collection", right: c ? inr(c.today.total) : "", to: "/fees/receipts",
+            body: c && (c.today.modes.length ? <GDonut parts={modeParts(c.today.modes)} center={compact(c.today.total)} sub={`${c.today.count} payments`} fmt={rupee} /> : <Empty text="No fee collected yet today" />) },
+          g_due: { title: "Total fee due", right: c ? compact(c.fee.due) : "", to: "/fees/due",
+            body: c && (c.dueByClass.length ? <GBars rows={c.dueByClass.map((r: any) => ({ label: r.name, value: r.amount }))} color="#f97316" fmt={compact} /> : <Empty ok text="No fee due" />) },
+          g_collected: { title: "Total fee collected", right: c ? compact(c.fee.collected) : "", to: "/fees/reports",
+            body: c && (c.fee.net > 0 ? <GDonut parts={[{ label: "Collected", value: c.fee.collected, color: "#10b981" }, { label: "Due", value: c.fee.due, color: "#f97316" }]} center={`${Math.round((c.fee.collected / c.fee.net) * 100)}%`} sub="collected" fmt={compact} /> : <Empty text="No fees assigned yet" />) },
+          g_gender: { title: "Students by gender", right: c ? String(c.gender.total) : "", to: "/students",
+            body: c && (c.gender.total ? <GDonut parts={[{ label: "Boys", value: c.gender.male, color: GCOL[0] }, { label: "Girls", value: c.gender.female, color: GCOL[3] }, ...(c.gender.other ? [{ label: "Other", value: c.gender.other, color: GCOL[5] }] : [])]} center={String(c.gender.total)} sub="students" /> : <Empty text="No students" />) },
+          g_genderclass: { title: "Gender by class (boys / girls)", to: "/students",
+            body: c && (c.genderByClass.length ? <GStacked rows={c.genderByClass} /> : <Empty text="No students" />) },
+          g_monthly: { title: "Monthly collection", right: c ? compact(c.monthly.reduce((t: number, m: any) => t + m.amount, 0)) : "", to: "/fees/reports",
+            body: c && <GColumns rows={c.monthly.map((m: any) => ({ label: m.label, value: m.amount }))} color="#6366f1" fmt={compact} /> },
+          g_class: { title: "Students per class", right: c ? String(c.gender.total) : "", to: "/students",
+            body: c && (c.classStrength.length ? <GBars rows={c.classStrength.map((r: any) => ({ label: r.name, value: r.count }))} color="#0ea5e9" fmt={(n) => String(n)} /> : <Empty text="No students" />) },
+          g_feestatus: { title: "Students by fee status", to: "/fees/due",
+            body: c && (c.feeStatus.paid + c.feeStatus.partial + c.feeStatus.pending > 0 ? <GDonut parts={[{ label: "Fully paid", value: c.feeStatus.paid, color: "#10b981" }, { label: "Partly paid", value: c.feeStatus.partial, color: "#eab308" }, { label: "Nothing paid", value: c.feeStatus.pending, color: "#ef4444" }]} center={String(c.feeStatus.paid + c.feeStatus.partial + c.feeStatus.pending)} sub="students" /> : <Empty text="No fees assigned yet" />) },
+          g_att: { title: "Attendance today", right: c && c.attendance.marked ? `${Math.round(((c.attendance.present + c.attendance.late) / c.attendance.marked) * 100)}%` : "", to: "/attendance-dashboard",
+            body: c && (c.attendance.marked ? <GDonut parts={[{ label: "Present", value: c.attendance.present, color: "#10b981" }, { label: "Late", value: c.attendance.late, color: "#eab308" }, { label: "Absent", value: c.attendance.absent, color: "#ef4444" }, { label: "Not marked", value: Math.max(0, c.attendance.total - c.attendance.marked), color: "#9ca3af" }]} center={String(c.attendance.marked)} sub="marked" /> : <Empty text="No attendance marked yet today" />) },
+          g_mode: { title: "Collection by payment mode", right: c ? compact(c.yearModes.reduce((t: number, m: any) => t + m.amount, 0)) : "", to: "/fees/reports",
+            body: c && (c.yearModes.length ? <GDonut parts={modeParts(c.yearModes)} center={compact(c.yearModes.reduce((t: number, m: any) => t + m.amount, 0))} sub="12 months" fmt={compact} /> : <Empty text="No payments yet" />) },
+        };
+        const items: Record<string, React.ReactNode> = {};
+        for (const id of graphIds) {
+          const g = cards[id];
+          if (!g) continue;
+          items[id] = (
+            <div className={`${panel} flex flex-col h-full min-w-0 px-3 py-2`}>
+              <button onClick={() => navigate(g.to)} className="flex-none flex items-center justify-between gap-2 text-left">
+                <p className="text-[15px] font-bold truncate text-gray-900 dark:text-white">{g.title}</p>
+                <span className="text-[15px] font-bold text-indigo-600 dark:text-indigo-300 flex-none">{g.right}</span>
+              </button>
+              <div className="flex-1 min-h-0 mt-1">
+                {!charts ? (chartsErr ? <Empty text="Could not load graph — it will retry" /> : <Empty text="Loading…" />) : g.body}
+              </div>
+            </div>
+          );
+        }
+        items.graphs = (
+          <div className={`${panel} flex flex-col h-full`}>
+            <PanelHead title="Graphs" count={graphIds.length} icon={BarChart3} t="indigo" action="Customize" onAction={() => setCustomizing(true)} />
+            <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden p-2 grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.max(1, graphIds.length)}, minmax(210px, 1fr))`, gridTemplateRows: "minmax(0, 1fr)" }}>
+              {graphIds.map((id) => items[id] ? <div key={id} className="h-full min-h-0 min-w-0">{items[id]}</div> : null)}
+            </div>
+          </div>
+        );
+        items.todo = (
+          <div className={`${panel} flex flex-col h-full`}>
             <PanelHead title="Today's to-do" count={data?.tasks?.length ?? 0} icon={AlertCircle} t="red" />
-            <div className="p-2 space-y-2 overflow-auto lg:flex-1 lg:min-h-0">
+            <div className="p-2 space-y-2 overflow-auto flex-1 min-h-0">
               {(data?.tasks || []).map((t: any) => {
                 const tt = tone[taskTone[t.tone] || "blue"];
                 return (
@@ -616,76 +937,68 @@ export default function TodayDashboard() {
               {!data && <Empty text={loading ? "Loading…" : "No data — press Try again"} />}
             </div>
           </div>
-          )}
-          {show("lowatt") && (
-          <div className={`${panel} flex flex-col ${show("todo") ? "lg:max-h-[42%]" : "lg:flex-1"} lg:min-h-0`}>
+        );
+        items.lowatt = (
+          <div className={`${panel} flex flex-col h-full`}>
             <PanelHead title="Lowest attendance today" icon={CalendarCheck} t="purple" action="Mark" onAction={() => navigate("/attendance")} />
-            <div className="px-3 py-2 space-y-1.5 overflow-auto lg:min-h-0">
-              {(att?.lowSections || []).map((s: any) => (
-                <button key={s.sectionId} onClick={() => navigate("/attendance-dashboard")} className="w-full flex items-center gap-2 text-[15px]">
-                  <span className="w-16 flex-none text-left font-semibold truncate">{s.name}</span>
+            <div className="px-3 py-2 space-y-1.5 overflow-auto flex-1 min-h-0">
+              {(att?.lowSections || []).map((s2: any) => (
+                <button key={s2.sectionId} onClick={() => navigate("/attendance-dashboard")} className="w-full flex items-center gap-2 text-[15px]">
+                  <span className="w-16 flex-none text-left font-semibold truncate">{s2.name}</span>
                   <span className="flex-1 h-2.5 rounded-full bg-gray-200 dark:bg-slate-700 overflow-hidden">
-                    <span className={`block h-full rounded-full ${s.percent < 85 ? "bg-amber-500" : "bg-green-500"}`} style={{ width: `${s.percent}%` }} />
+                    <span className={`block h-full rounded-full ${s2.percent < 85 ? "bg-amber-500" : "bg-green-500"}`} style={{ width: `${s2.percent}%` }} />
                   </span>
-                  <span className={`w-12 text-right font-bold ${s.percent < 85 ? tone.amber.text : tone.green.text}`}>{s.percent}%</span>
+                  <span className={`w-12 text-right font-bold ${s2.percent < 85 ? tone.amber.text : tone.green.text}`}>{s2.percent}%</span>
                 </button>
               ))}
               {att && !att.lowSections?.length && <Empty text="No attendance marked yet today" />}
               {!att && <Empty text={loading ? "Loading…" : "No data"} />}
             </div>
           </div>
-          )}
-        </div>
-        )}
-
-        {/* Column 2: Overdue fees */}
-        {col2 && (
-        <div className={`${panel} flex flex-col min-h-0`}>
-          <PanelHead title="Highest overdue fees" count={fee?.overdueStudents} icon={IndianRupee} t="orange" action="Full list" onAction={() => navigate("/fees/due")} />
-          <div className="overflow-auto lg:flex-1 lg:min-h-0 divide-y divide-gray-100 dark:divide-slate-700">
-            {(data?.defaulters || []).slice(duePage * DUE_PER_PAGE, (duePage + 1) * DUE_PER_PAGE).map((d: any) => (
-              <div key={d.enrollmentId} className="flex items-center gap-2 px-3 py-1.5">
-                <span className="w-7 h-7 flex-none rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 text-[13px] font-bold flex items-center justify-center">{d.name.slice(0, 1)}</span>
-                <button onClick={() => navigate(`/fees/collection?enr=${d.enrollmentId}`)} className="min-w-0 flex-1 text-left">
-                  <p className="text-[15px] font-semibold truncate">{d.name}</p>
-                  <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate">{d.className} • {d.months} month{d.months > 1 ? "s" : ""}</p>
-                </button>
-                <span className="text-[15px] font-bold text-red-600 dark:text-red-400 whitespace-nowrap">{inr(d.amount)}</span>
-                <button onClick={() => navigate(`/fees/collection?enr=${d.enrollmentId}`)} className={`px-2 py-1 rounded-md text-[13px] font-bold ${tone.green.solid}`}>Collect</button>
-                {d.phone && (
-                  <a href={waLink(d.phone, `Dear Parent, fee of ${inr(d.amount)} is pending for ${d.name} (${d.className}). Kindly pay at the earliest. - School Office`)} target="_blank" rel="noreferrer"
-                    className="p-1.5 rounded-md border border-green-300 dark:border-green-500/40 text-green-600 dark:text-green-400" title="WhatsApp reminder"><MessageCircle className="w-4 h-4" /></a>
-                )}
-              </div>
-            ))}
-            {data && !data.defaulters?.length && <Empty ok text="No overdue fees" />}
-            {!data && <Empty text={loading ? "Loading…" : "No data"} />}
-          </div>
-          {(data?.defaulters?.length || 0) > DUE_PER_PAGE && (() => {
-            const pages = Math.ceil(data.defaulters.length / DUE_PER_PAGE);
-            return (
-              <div className="flex-none flex items-center justify-between gap-2 px-3 py-1.5 border-t border-gray-200 dark:border-slate-700 text-[13px] text-gray-600 dark:text-gray-300">
-                <button disabled={duePage === 0} onClick={() => setDuePage((p) => p - 1)} className="px-2 py-1 rounded border border-gray-300 dark:border-slate-600 font-semibold disabled:opacity-40">‹ Prev</button>
-                <span>Page {duePage + 1}/{pages} • top {data.defaulters.length} of {fee?.overdueStudents}</span>
-                <button disabled={duePage >= pages - 1} onClick={() => setDuePage((p) => p + 1)} className="px-2 py-1 rounded border border-gray-300 dark:border-slate-600 font-semibold disabled:opacity-40">Next ›</button>
-              </div>
-            );
-          })()}
-          {(fee?.overdueStudents || 0) > 0 && (
-            <div className="p-2 border-t border-gray-200 dark:border-slate-700 flex-none">
-              <button onClick={() => setRemindOpen(true)} className={`w-full py-2 rounded-lg text-[15px] font-bold ${tone.orange.solid}`}>Send reminder to {fee.overdueStudents} parents…</button>
+        );
+        items.overdue = (
+          <div className={`${panel} flex flex-col h-full`}>
+            <PanelHead title="Highest overdue fees" count={fee?.overdueStudents} icon={IndianRupee} t="orange" action="Full list" onAction={() => navigate("/fees/due")} />
+            <div className="overflow-auto flex-1 min-h-0 divide-y divide-gray-100 dark:divide-slate-700">
+              {(data?.defaulters || []).slice(duePage * DUE_PER_PAGE, (duePage + 1) * DUE_PER_PAGE).map((d: any) => (
+                <div key={d.enrollmentId} className="flex items-center gap-2 px-3 py-1.5">
+                  <span className="w-7 h-7 flex-none rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 text-[13px] font-bold flex items-center justify-center">{d.name.slice(0, 1)}</span>
+                  <button onClick={() => navigate(`/fees/collection?enr=${d.enrollmentId}`)} className="min-w-0 flex-1 text-left">
+                    <p className="text-[15px] font-semibold truncate">{d.name}</p>
+                    <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate">{d.className} • {d.months} month{d.months > 1 ? "s" : ""}</p>
+                  </button>
+                  <span className="text-[15px] font-bold text-red-600 dark:text-red-400 whitespace-nowrap">{inr(d.amount)}</span>
+                  <button onClick={() => navigate(`/fees/collection?enr=${d.enrollmentId}`)} className={`px-2 py-1 rounded-md text-[13px] font-bold ${tone.green.solid}`}>Collect</button>
+                  {d.phone && (
+                    <a href={waLink(d.phone, `Dear Parent, fee of ${inr(d.amount)} is pending for ${d.name} (${d.className}). Kindly pay at the earliest. - School Office`)} target="_blank" rel="noreferrer"
+                      className="p-1.5 rounded-md border border-green-300 dark:border-green-500/40 text-green-600 dark:text-green-400" title="WhatsApp reminder"><MessageCircle className="w-4 h-4" /></a>
+                  )}
+                </div>
+              ))}
+              {data && !data.defaulters?.length && <Empty ok text="No overdue fees" />}
+              {!data && <Empty text={loading ? "Loading…" : "No data"} />}
             </div>
-          )}
-        </div>
-        )}
-
-        {/* Column 3: Receipts + week + birthdays */}
-        {col3 && (
-        <div className="flex flex-col gap-3 min-h-0">
-          {show("receipts") && (
-          <div className={`${panel} flex flex-col lg:flex-1 lg:min-h-0`}>
+            {(data?.defaulters?.length || 0) > DUE_PER_PAGE && (() => {
+              const pages = Math.ceil(data.defaulters.length / DUE_PER_PAGE);
+              return (
+                <div className="flex-none flex items-center justify-between gap-2 px-3 py-1.5 border-t border-gray-200 dark:border-slate-700 text-[13px] text-gray-600 dark:text-gray-300">
+                  <button disabled={duePage === 0} onClick={() => setDuePage((p2) => p2 - 1)} className="px-2 py-1 rounded border border-gray-300 dark:border-slate-600 font-semibold disabled:opacity-40">‹ Prev</button>
+                  <span>Page {duePage + 1}/{pages} • top {data.defaulters.length} of {fee?.overdueStudents}</span>
+                  <button disabled={duePage >= pages - 1} onClick={() => setDuePage((p2) => p2 + 1)} className="px-2 py-1 rounded border border-gray-300 dark:border-slate-600 font-semibold disabled:opacity-40">Next ›</button>
+                </div>
+              );
+            })()}
+            {(fee?.overdueStudents || 0) > 0 && (
+              <div className="p-2 border-t border-gray-200 dark:border-slate-700 flex-none">
+                <button onClick={() => setRemindOpen(true)} className={`w-full py-2 rounded-lg text-[15px] font-bold ${tone.orange.solid}`}>Send reminder to {fee.overdueStudents} parents…</button>
+              </div>
+            )}
+          </div>
+        );
+        items.receipts = (
+          <div className={`${panel} flex flex-col h-full`}>
             <PanelHead title="Today's receipts" count={fee?.todayReceipts} icon={History} t="green" action="All" onAction={() => navigate(receiptsOn(istDay(new Date())))} />
-            <div className="overflow-auto lg:flex-1 lg:min-h-0 divide-y divide-gray-100 dark:divide-slate-700">
+            <div className="overflow-auto flex-1 min-h-0 divide-y divide-gray-100 dark:divide-slate-700">
               {(data?.receipts || []).map((r: any) => (
                 <div key={r.receiptNo} className="flex items-center gap-2 px-3 py-1.5">
                   <button onClick={() => r.enrollmentId && navigate(`/fees/collection?enr=${r.enrollmentId}`)} className="min-w-0 flex-1 text-left">
@@ -700,33 +1013,181 @@ export default function TodayDashboard() {
               {!data && <Empty text={loading ? "Loading…" : "No data"} />}
             </div>
           </div>
-          )}
-          {show("week") && (
-          <div className={`${panel} flex-none`}>
+        );
+        items.week = (
+          <div className={`${panel} flex flex-col h-full`}>
             <PanelHead title="Last 7 days collection" icon={IndianRupee} t="orange" action="Report" onAction={() => navigate("/fees/reports")} />
-            <div className="flex items-end gap-1.5 h-24 px-3 pt-4 pb-1">
+            <div className="flex items-end gap-1.5 flex-1 min-h-0 px-3 pt-4 pb-1">
               {(fee?.week || []).map((d: any) => (
                 <button key={d.date} onClick={() => navigate(receiptsOn(istDay(d.date)))} className="flex-1 h-full flex flex-col items-center justify-end gap-0.5 min-w-0" title={`${d.label}: ${inr(d.amount)}`}>
-                  <span className={`text-[11px] font-semibold ${d.label === "Today" ? tone.orange.text : "text-gray-500 dark:text-gray-400"}`}>{d.amount ? compact(d.amount).replace("₹", "") : "0"}</span>
-                  <span className={`w-full rounded-t ${d.label === "Today" ? "bg-orange-500" : "bg-slate-300 dark:bg-slate-600"}`} style={{ height: `${Math.max(4, (d.amount / weekMax) * 100)}%` }} />
+                  <span className={`relative z-10 mb-2 text-[11px] font-bold ${d.label === "Today" ? tone.orange.text : "text-gray-500 dark:text-gray-400"}`}>{d.amount ? compact(d.amount).replace("₹", "") : "0"}</span>
+                  <span className="relative w-[62%] mr-[10px]" style={{ height: `${Math.max(4, (d.amount / weekMax) * 100)}%` }}>
+                    <span className={`absolute inset-0 rounded-[2px] ${d.label === "Today" ? "bg-gradient-to-b from-orange-300 to-orange-600" : "bg-gradient-to-b from-indigo-300 to-indigo-600"}`} />
+                    <span className={`absolute top-0 -right-[10px] w-[10px] h-full origin-top-left ${d.label === "Today" ? "bg-orange-800" : "bg-indigo-800"}`} style={{ transform: "skewY(-40deg)" }} />
+                    <span className={`absolute -top-[8px] left-0 w-full h-[8px] origin-bottom-left ${d.label === "Today" ? "bg-orange-200" : "bg-indigo-200"}`} style={{ transform: "skewX(-45deg)", left: 4, width: "100%" }} />
+                    <span className="absolute -bottom-1 -left-1 -right-3 h-1.5 rounded-full bg-black/20 blur-[2px]" />
+                  </span>
                   <span className={`text-[12px] ${d.label === "Today" ? `font-bold ${tone.orange.text}` : "text-gray-500 dark:text-gray-400"}`}>{d.label}</span>
                 </button>
               ))}
             </div>
           </div>
-          )}
-          {show("birthdays") && (data?.birthdays?.length || 0) > 0 && (
-            <div className={`${panel} flex-none px-3 py-2 flex items-center gap-2`}>
-              <Cake className="w-4 h-4 flex-none text-pink-500" />
-              <p className="text-[15px] truncate flex-1"><span className="font-bold">Birthdays:</span> {data.birthdays.map((b: any) => `${b.name} (${b.className})`).join(", ")}</p>
-              <button onClick={() => navigate("/communication/sms")} className={`px-2 py-1 rounded-md text-[13px] font-bold flex-none ${tone.pink.solid}`}>Wish</button>
+        );
+        items.birthdays = (
+          <div className={`${panel} h-full px-3 py-2 flex items-center gap-2`}>
+            <Cake className="w-4 h-4 flex-none text-pink-500" />
+            <p className="text-[15px] truncate flex-1"><span className="font-bold">Birthdays:</span> {(data?.birthdays || []).map((b: any) => `${b.name} (${b.className})`).join(", ")}</p>
+            <button onClick={() => navigate("/communication/sms")} className={`px-2 py-1 rounded-md text-[13px] font-bold flex-none ${tone.pink.solid}`}>Wish</button>
+          </div>
+        );
+        const kv = (label: string, value: React.ReactNode, cls = "", to?: string) => (
+          <button type="button" onClick={() => to && navigate(to)} disabled={!to} title={to ? "Click to open" : undefined}
+            className={`w-full flex items-center justify-between gap-2 py-1.5 px-1 rounded text-[15px] text-left ${to ? "cursor-pointer hover:bg-indigo-50 dark:hover:bg-slate-700" : "cursor-default"}`}>
+            <span className="text-gray-600 dark:text-gray-300 truncate">{label}</span>
+            <span className={`font-bold text-gray-900 dark:text-white whitespace-nowrap ${cls} ${to ? "underline decoration-dotted underline-offset-2" : ""}`}>{value}</span>
+          </button>
+        );
+        const wait = (text = "Loading…") => <Empty text={chartsErr ? "Could not load — it will retry" : text} />;
+        items.p_feesummary = (
+          <div className={`${panel} flex flex-col h-full`}>
+            <PanelHead title="Fee summary" icon={IndianRupee} t="green" action="Report" onAction={() => navigate("/fees/reports")} />
+            <div className="p-3 flex-1 min-h-0 overflow-auto">
+              {!c ? wait() : c.fee.net > 0 ? (<>
+                {kv("Total fee", inr(c.fee.net), "", "/fees/reports")}
+                {kv("Collected", inr(c.fee.collected), "text-green-700 dark:text-green-400", "/fees/reports")}
+                {kv("Due", inr(c.fee.due), "text-red-600 dark:text-red-400", "/fees/due")}
+                <div className="mt-2 h-3 rounded-full bg-gray-200 dark:bg-slate-700 overflow-hidden"><div className="h-full rounded-full bg-green-500" style={{ width: `${Math.min(100, (c.fee.collected / c.fee.net) * 100)}%` }} /></div>
+                <p className="mt-1 text-[13px] text-gray-500 dark:text-gray-400">{Math.round((c.fee.collected / c.fee.net) * 100)}% collected</p>
+              </>) : <Empty text="No fees assigned yet" />}
             </div>
-          )}
-        </div>
-        )}
-      </section>
-      )}
+          </div>
+        );
+        items.p_modes = (
+          <div className={`${panel} flex flex-col h-full`}>
+            <PanelHead title="Today by payment mode" icon={History} t="teal" action="Receipts" onAction={() => navigate(receiptsOn(istDay(new Date())))} />
+            <div className="p-3 flex-1 min-h-0 overflow-auto divide-y divide-gray-100 dark:divide-slate-700">
+              {!data ? <Empty text={loading ? "Loading…" : "No data"} /> : Object.keys(fee?.byMethod || {}).length ? (<>
+                {Object.entries(fee.byMethod).map(([m, v]) => <React.Fragment key={m}>{kv(m[0] + m.slice(1).toLowerCase().replace(/_/g, " "), inr(v as number), "", receiptsOn(istDay(new Date())))}</React.Fragment>)}
+                {kv("Total", inr(fee.todayAmount || 0), "text-green-700 dark:text-green-400", receiptsOn(istDay(new Date())))}
+              </>) : <Empty text="No fee collected yet today" />}
+            </div>
+          </div>
+        );
+        items.p_classdue = (
+          <div className={`${panel} flex flex-col h-full`}>
+            <PanelHead title="Class-wise fee due" icon={IndianRupee} t="orange" action="Due list" onAction={() => navigate("/fees/due")} />
+            <div className="p-3 flex-1 min-h-0 overflow-auto">
+              {!c ? wait() : c.dueByClass.length ? <div onClick={() => navigate("/fees/due")} className="h-full cursor-pointer" title="Open due list"><GBars rows={c.dueByClass.map((r: any) => ({ label: r.name, value: r.amount }))} color="#f97316" fmt={compact} /></div> : <Empty ok text="No fee due" />}
+            </div>
+          </div>
+        );
+        items.p_attsummary = (
+          <div className={`${panel} flex flex-col h-full`}>
+            <PanelHead title="Attendance summary" icon={CalendarCheck} t="purple" action="Details" onAction={() => navigate("/attendance-dashboard")} />
+            <div className="p-3 flex-1 min-h-0 overflow-auto divide-y divide-gray-100 dark:divide-slate-700">
+              {!att ? <Empty text={loading ? "Loading…" : "No data"} /> : (<>
+                {kv("Attendance", att.percent === null ? "Not marked" : `${att.percent}%`, "", "/attendance-dashboard")}
+                {kv("Present", att.present, "text-green-700 dark:text-green-400", "/attendance-dashboard")}
+                {kv("Absent", att.absent, "text-red-600 dark:text-red-400", "/attendance-dashboard")}
+                {kv("Students marked", att.marked, "", "/attendance-dashboard")}
+                {kv("Sections pending", unmarkedCount, unmarkedCount ? "text-amber-600 dark:text-amber-400" : "", "/attendance")}
+              </>)}
+            </div>
+          </div>
+        );
+        items.p_counts = (
+          <div className={`${panel} flex flex-col h-full`}>
+            <PanelHead title="School at a glance" icon={Users} t="blue" />
+            <div className="p-3 flex-1 min-h-0 overflow-auto divide-y divide-gray-100 dark:divide-slate-700">
+              {!data ? <Empty text={loading ? "Loading…" : "No data"} /> : (<>
+                {kv("Students", (data.counts?.students ?? 0).toLocaleString("en-IN"), "", "/students")}
+                {kv("Teachers", data.counts?.teachers ?? 0, "", "/teachers")}
+                {kv("Classes", data.counts?.classes ?? 0, "", "/academic-setup")}
+                {kv(`New admissions (${nowMonth})`, data.counts?.newAdmissionsMonth ?? 0, "", "/students")}
+                {kv("Pending leave requests", data.counts?.pendingLeaves ?? 0, "", "/hr/leave")}
+              </>)}
+            </div>
+          </div>
+        );
+        items.p_longdue = (
+          <div className={`${panel} flex flex-col h-full`}>
+            <PanelHead title="Overdue 3+ months" icon={AlertCircle} t="red" action="Who owes" onAction={() => navigate("/fees/due")} />
+            <div className="p-3 flex-1 min-h-0 overflow-auto divide-y divide-gray-100 dark:divide-slate-700">
+              {!fee ? <Empty text={loading ? "Loading…" : "No data"} /> : (<>
+                {kv("Students", fee.longOverdueStudents ?? 0, "text-red-600 dark:text-red-400", "/fees/due")}
+                {kv("Amount", inr(fee.longOverdueAmount || 0), "text-red-600 dark:text-red-400", "/fees/due")}
+                {kv("All overdue students", fee.overdueStudents ?? 0, "", "/fees/due")}
+                {kv("All overdue amount", compact(fee.overduePending || 0), "", "/fees/due")}
+              </>)}
+            </div>
+          </div>
+        );
+        itemsRef.current = items;
+        const ids = canvasIds.filter((id) => items[id]);
+        if (!ids.length && dockIds.length) return null;
+        if (!ids.length) return (
+          <section className="rounded-xl border-2 border-dashed border-gray-300 dark:border-slate-600 flex flex-col items-center justify-center gap-2 p-6 text-[15px] text-gray-500 dark:text-gray-400">
+            No widget selected
+            <button onClick={() => setCustomizing(true)} className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Add from Customize</button>
+          </section>
+        );
+        return (
+          <section className="flex-none">
+            {isDesk && (
+              <div className="flex items-center justify-between gap-2 mb-1 text-[13px] text-gray-500 dark:text-gray-400">
+                <span>Drag a widget by its top edge to move it anywhere • drag the bottom-right corner to resize</span>
+                <button onClick={() => persistLayout({})} className="font-semibold text-indigo-600 dark:text-indigo-300 hover:underline">Reset layout</button>
+              </div>
+            )}
+            {isDesk ? (
+              <div ref={canvasRef} className="relative" style={{ height: canvasH }}>
+                {ids.map((id) => {
+                  const b = eff(id);
+                  const active = drag?.id === id;
+                  return (
+                    <div key={id} className={`group absolute p-1 ${active ? "z-30 select-none" : "z-10"}`}
+                      style={{ left: `${(b.x / COLS) * 100}%`, width: `${(b.w / COLS) * 100}%`, top: b.y, height: b.h }}>
+                      <div className={`relative h-full rounded-xl ${active ? "ring-2 ring-indigo-500 shadow-2xl" : ""}`}>
+                        {items[id]}
+                        <button onClick={() => pinRight(id)} title="Pin to the right side (vertical dock)"
+                          className="absolute -top-3 right-3 z-20 h-4 px-1.5 leading-none rounded text-[10px] font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow">Pin ⇥</button>
+                        <div onPointerDown={(e) => startDrag(e, id, "move")} title="Drag to move"
+                          className="absolute top-0 left-8 right-8 h-3 rounded-b cursor-move touch-none z-20 bg-transparent group-hover:bg-indigo-500/40" />
+                        <div onPointerDown={(e) => startDrag(e, id, "size")} title="Drag to resize"
+                          className="absolute bottom-0.5 right-0.5 w-4 h-4 cursor-nwse-resize touch-none z-20 opacity-0 group-hover:opacity-100 border-r-[3px] border-b-[3px] border-indigo-500 rounded-br-lg" />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {ids.map((id) => <div key={id} className="h-[320px] min-w-0">{items[id]}</div>)}
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
+      </div>
+      {isDesk && dockIds.length > 0 && (
+        <aside style={{ width: dockW, perspective: "1000px" }} className="relative flex-none flex flex-col gap-3 self-start sticky top-2 p-2 rounded-2xl border border-white/40 dark:border-white/10 bg-gradient-to-b from-sky-100/70 to-indigo-100/50 dark:from-slate-800/80 dark:to-slate-900/80 shadow-[inset_0_1px_0_rgba(255,255,255,.7),0_10px_30px_rgba(30,41,59,.25)] backdrop-blur">
+          <div onPointerDown={startDockResize} title="Drag to change dock width" className="absolute left-0 top-0 bottom-0 w-2 -ml-1 cursor-ew-resize touch-none z-30 rounded hover:bg-indigo-500/40" />
+          <p className="text-[12px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 px-1">Widgets</p>
+          {dockIds.map((id, k) => (
+            <div key={id} className="relative h-[260px] group rounded-xl transition-transform duration-300 ease-out hover:!transform-none shadow-[0_12px_24px_rgba(15,23,42,.35),0_2px_0_rgba(255,255,255,.6)_inset] ring-1 ring-white/60 dark:ring-white/10"
+              style={{ transform: "rotateY(-8deg) rotateX(2deg)", transformOrigin: "right center" }}>
+              {itemsRef.current[id]}
+              {!id.startsWith("g_") && <div className="absolute top-2.5 right-2 z-20 flex gap-1">
+                <button onClick={() => moveDock(id, -1)} disabled={k === 0} title="Move up" className="w-5 h-5 rounded text-[11px] font-bold bg-slate-700/80 hover:bg-slate-800 text-white disabled:opacity-30">↑</button>
+                <button onClick={() => moveDock(id, 1)} disabled={k === dockIds.length - 1} title="Move down" className="w-5 h-5 rounded text-[11px] font-bold bg-slate-700/80 hover:bg-slate-800 text-white disabled:opacity-30">↓</button>
+                <button onClick={() => unpin(id)} title="Close (move back to the canvas)" className="w-5 h-5 rounded text-[11px] font-bold bg-red-500 hover:bg-red-600 text-white">✕</button>
+              </div>}
+            </div>
+          ))}
+        </aside>
+      )}
+      </div>
       <div className="flex-none hidden lg:flex items-center justify-between text-[13px] text-gray-500 dark:text-gray-400">
         <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" /> Shortcuts: Ctrl+K search • F2 Collect Fee • F3 Attendance • F4 Admission</span>
       </div>

@@ -1,6 +1,7 @@
 import express from "express";
 import { getDashboardPerformance } from "./dashboard.performance.controller";
 import { getTodayDashboard } from "./dashboard.today.controller";
+import { getDashboardCharts } from "./dashboard.charts.controller";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
 import { resolveAcademicYear } from "../../middleware/academicYear.middleware";
@@ -11,6 +12,7 @@ const router = express.Router();
 // Performance controller keeps the same auth/tenant/academic-year middleware
 // and response contract as the previous dashboard endpoint.
 router.get("/today", authMiddleware, resolveTenant, resolveAcademicYear, getTodayDashboard);
+router.get("/charts", authMiddleware, resolveTenant, resolveAcademicYear, getDashboardCharts);
 router.get("/", authMiddleware, resolveTenant, resolveAcademicYear, getDashboardPerformance);
 
 // ── Dashboard "Customize" choice — saved per user on the server, so it survives
@@ -34,9 +36,19 @@ router.put("/prefs", authMiddleware, async (req: any, res) => {
     const { tenantId, userId } = req.user || {};
     if (!tenantId || !userId) return res.status(400).json({ success: false, message: "User not found" });
     const ok = (a: any) => Array.isArray(a) && a.length <= 60 && a.every((x: any) => typeof x === "string" && x.length <= 40);
-    const { actions, widgets } = req.body || {};
+    const { actions, widgets, layout, dock, style } = req.body || {};
     if (!ok(actions) || !ok(widgets)) return res.status(400).json({ success: false, message: "Invalid dashboard settings" });
-    const value = JSON.stringify({ actions, widgets });
+    // Widget positions: { widgetId: { x, y, w, h } } — numbers only
+    const cleanLayout: Record<string, { x: number; y: number; w: number; h: number }> = {};
+    if (layout && typeof layout === "object" && !Array.isArray(layout)) {
+      for (const [id, b] of Object.entries<any>(layout).slice(0, 60)) {
+        if (id.length > 40 || !b || ![b.x, b.y, b.w, b.h].every((n) => typeof n === "number" && Number.isFinite(n))) continue;
+        cleanLayout[id] = { x: b.x, y: b.y, w: b.w, h: b.h };
+      }
+    }
+    const cleanDock = ok(dock) ? dock : [];
+    const cleanStyle = typeof style === "string" && /^[a-z0-9_]{1,20}$/.test(style) ? style : undefined;
+    const value = JSON.stringify({ actions, widgets, layout: cleanLayout, dock: cleanDock, style: cleanStyle });
     await prisma.systemSetting.upsert({
       where: { tenantId_module_key: { tenantId, module: PREFS_MODULE, key: String(userId) } },
       update: { value },

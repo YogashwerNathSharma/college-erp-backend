@@ -2,12 +2,12 @@
   "baseUrl": "http://localhost:5001",
   "adminEmail": "",
   "adminPassword": "",
-  "teacherEmail": "yogashwernathsharma2026@rms.com",
-  "teacherPassword": "Yoga@123",
-  "studentEmail": "aayush1284@rmsacademy.com",
-  "studentPassword": "AAYU@264424",
-  "tenantBEmail": "aashvi@coaching.com",
-  "tenantBPassword": "Aashvi@123",
-  "deactivatedEmail": "dps@gmail.com",
-  "deactivatedPassword": "dps@123"
+  "teacherEmail": "",
+  "teacherPassword": "",
+  "studentEmail": "",
+  "studentPassword": "",
+  "tenantBEmail": "",
+  "tenantBPassword": "",
+  "deactivatedEmail": "",
+  "deactivatedPassword": ""
 }

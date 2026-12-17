@@ -221,9 +221,42 @@ export default function LoginPage() {
         .why-item:hover { transform: translateY(-2px); background: rgba(255,255,255,0.14); }
         .why-item b { display: block; color: #fff; font-size: clamp(11.5px, 1.7vh, 17px); margin-bottom: 2px; }
         .why-item span { display: block; color: rgba(255,255,255,0.85); font-size: clamp(10px, 1.4vh, 14.5px); line-height: 1.3; }
-        .rc-secure { margin-top: 1.2vh; display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 0.9vh 14px; color: rgba(255,255,255,0.95); font-size: clamp(11px, 1.6vh, 16px); }
-        .rc-secure b { color: #fff; font-size: clamp(11.5px, 1.7vh, 17px); }
+        .rc-secure { margin-top: 1.2vh; display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 0.9vh 14px; color: #FFE866; font-size: clamp(12px, 2vh, 19px); font-weight: 600; border-color: rgba(255,214,10,0.45); }
+        .rc-secure b { color: #FFD60A; font-size: clamp(14px, 2.4vh, 24px); font-weight: 800; text-shadow: 0 1px 6px rgba(0,0,0,0.5); }
 
+        @media (min-width: 1101px) {
+          .login-card { padding: 2vh 30px 1.5vh !important; margin-top: 0 !important; }
+          .login-card img { width: clamp(80px, 14vh, 140px) !important; }
+          .login-card h1 { font-size: clamp(18px, 3vh, 24px) !important; }
+          .login-card > p:first-of-type { font-size: clamp(11px, 1.7vh, 14px) !important; margin-bottom: 1vh !important; white-space: nowrap; }
+          .login-card > div[style*="position: relative"] { margin-bottom: 1.4vh !important; }
+          .login-card .form-input { padding-top: 1.5vh !important; padding-bottom: 1.5vh !important; font-size: clamp(13px, 2vh, 16px) !important; }
+          .login-card > div[style*="space-between"] { margin-bottom: 1.6vh !important; font-size: clamp(11px, 1.8vh, 14px) !important; }
+          .login-card > button { padding: 1.4vh !important; font-size: clamp(13px, 2.1vh, 17px) !important; }
+          .login-card > div[style*="margin: 16px 0"] { margin: 1.4vh 0 !important; }
+          .login-card > div[style*="gap: 28px"] { margin-top: 1.5vh !important; }
+          .login-card > div[style*="gap: 28px"] p { font-size: clamp(9px, 1.4vh, 11px) !important; }
+          .login-card > div[style*="gap: 28px"] div { font-size: clamp(14px, 2.2vh, 20px) !important; }
+          .login-card > p:last-of-type { margin-top: 1vh !important; font-size: clamp(9px, 1.4vh, 11px) !important; }
+        }
+
+        .rc-secure:not(.rc-backup) { background: linear-gradient(90deg, rgba(255,214,10,0.28), rgba(255,214,10,0.10)) !important; border: 1.5px solid #FFD60A !important; box-shadow: 0 0 14px rgba(255,214,10,0.35); }
+        .rc-backup { margin-top: 0.8vh; background: linear-gradient(90deg, rgba(255,214,10,0.28), rgba(255,214,10,0.10)) !important; border: 1.5px solid #FFD60A !important; box-shadow: 0 0 14px rgba(255,214,10,0.35); color: #FFF3A3 !important; font-weight: 600; font-size: clamp(12px, 2vh, 19px) !important; }
+        .rc-backup b { color: #FFD60A !important; font-size: clamp(14px, 2.4vh, 24px) !important; font-weight: 800; }
+        .right-content .rc-secure, .right-content .rc-secure b { font-size: clamp(13px, 2.2vh, 21px) !important; line-height: 1.3; }
+        .right-content .rc-secure { padding: 1vh 14px !important; }
+        .why-grid .why-item:first-child { background: linear-gradient(135deg, rgba(34,197,94,0.55), rgba(16,185,129,0.30)) !important; border: 1.5px solid #4ade80 !important; box-shadow: 0 0 12px rgba(74,222,128,0.35); }
+        .why-grid .why-item:first-child b { color: #ffffff; }
+        .why-grid .why-item:nth-child(2) { background: linear-gradient(135deg, rgba(239,68,68,0.60), rgba(220,38,38,0.32)) !important; border: 1.5px solid #f87171 !important; box-shadow: 0 0 12px rgba(248,113,113,0.40); }
+        .why-grid .why-item:nth-child(2) b { color: #ffffff; }
+        .why-grid .why-item:nth-child(3) { background: linear-gradient(135deg, rgba(234,179,8,0.60), rgba(202,138,4,0.32)) !important; border: 1.5px solid #facc15 !important; box-shadow: 0 0 12px rgba(250,204,21,0.40); }
+        .why-grid .why-item:nth-child(3) b { color: #ffffff; }
+        .why-grid .why-item:nth-child(4) { background: linear-gradient(135deg, rgba(14,165,233,0.60), rgba(56,189,248,0.32)) !important; border: 1.5px solid #38bdf8 !important; box-shadow: 0 0 12px rgba(56,189,248,0.40); }
+        .why-grid .why-item:nth-child(4) b { color: #ffffff; }
+        @media (min-width: 1101px) {
+          .login-card { width: 480px !important; padding-left: 38px !important; padding-right: 38px !important; }
+          .right-content { margin-left: 40px !important; margin-right: 24px !important; }
+        }
         @media (max-width: 1100px) {
           .right-content { display: none !important; }
           .login-card { margin: 0 auto !important; }
@@ -357,6 +390,8 @@ export default function LoginPage() {
           </div>
 
           <div className="rc-secure"><span style={{ fontSize: 20 }}>🛡️</span><div><b>Your data is safe with us.</b> We use enterprise-grade security to protect your information.</div></div>
+
+          <div className="rc-secure rc-backup"><span style={{ fontSize: 20 }}>💾</span><div><b>Automatic Data Backup:</b> Daily, Weekly, Monthly and Yearly backups keep your school data safe.</div></div>
         </div>
 
       </div>

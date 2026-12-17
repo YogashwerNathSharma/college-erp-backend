@@ -4818,7 +4818,7 @@ model Backup {
 
 model BackupSettings {
   id             String   @id @default(auto()) @map("_id") @db.ObjectId
-  tenantId       String   @db.ObjectId
+  tenantId       String   @unique @db.ObjectId
   // tenant         Tenant   @relation(fields: [tenantId], references: [id])
   dailyEnabled   Boolean  @default(false)
   weeklyEnabled  Boolean  @default(false)
@@ -4831,7 +4831,6 @@ model BackupSettings {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  @@index([tenantId])
   @@map("backup_settings")
 }
 

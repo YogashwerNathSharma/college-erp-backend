@@ -11,6 +11,8 @@ import {
   deleteBackup,
   getBackupSettings,
   updateBackupSettings,
+  getBackupStatus,
+  getBackupDashboard,
 } from "./backup.controller";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
@@ -36,6 +38,12 @@ router.get("/settings", getBackupSettings);
 
 // PUT /api/backup/settings - Update backup schedule settings
 router.put("/settings", updateBackupSettings);
+
+// GET /api/backup/dashboard - Real numbers for the Backup page
+router.get("/dashboard", getBackupDashboard);
+
+// GET /api/backup/status - Is a backup running right now? (for the dashboard banner)
+router.get("/status", getBackupStatus);
 
 // GET /api/backup/download/:id - Download a specific backup
 router.get("/download/:id", downloadBackup);

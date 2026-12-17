@@ -2,6 +2,7 @@ import { useState, useEffect, Component, ReactNode } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "../Sidebar";
 import TopNavbar from "../TopNavbar";
+import BackupRunningBanner from "../BackupRunningBanner";
 
 //////////////////////////////////////////////////////
 // 🛡️ ERROR BOUNDARY
@@ -137,6 +138,9 @@ export default function MainLayout() {
       <div className="flex-1 flex flex-col min-w-0 main-content-wrapper md:ml-[260px]">
         {/* Top Navbar */}
         {!isPrinting && <TopNavbar tenant={tenant} />}
+
+        {/* Backup running notice (ADMIN only) */}
+        {!isPrinting && <BackupRunningBanner />}
 
         {/* Page Content */}
         <main

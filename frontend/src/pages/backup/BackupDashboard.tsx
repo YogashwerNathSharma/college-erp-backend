@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
+import toast from "react-hot-toast";
 import { getFullUrl } from "../../utils/url";
 import {
   Database, HardDrive, Clock, Calendar, Download, Upload,
@@ -35,14 +36,20 @@ export default function BackupDashboard() {
   const [backupInProgress, setBackupInProgress] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [stats, setStats] = useState({
-    lastBackup: "2 hours ago",
-    lastBackupDate: "27 Jun 2026, 4:30 PM",
-    totalBackups: 48,
-    storageUsed: "12.4 GB",
-    storageTotal: "50 GB",
-    storagePercent: 24.8,
-    nextScheduled: "Tonight 2:00 AM",
-    autoBackupEnabled: true,
+    lastBackup: "-",
+    lastBackupDate: "",
+    totalBackups: 0,
+    storageUsed: "0 KB",
+    storageNote: "",
+    nextScheduled: "-",
+    autoBackupEnabled: false,
+  });
+  const [config, setConfig] = useState({ frequency: "-", retention: "-" });
+  const [showSchedule, setShowSchedule] = useState(false);
+  const [savingSchedule, setSavingSchedule] = useState(false);
+  const [sched, setSched] = useState({
+    dailyEnabled: false, monthlyEnabled: false, yearlyEnabled: false,
+    dailyTime: "02:00", weeklyDay: 0, monthlyDate: 1,
   });
   const [historyData, setHistoryData] = useState<any[]>([]);
   const [backupHistory, setBackupHistory] = useState<BackupRecord[]>([]);
@@ -59,32 +66,94 @@ export default function BackupDashboard() {
       });
       if (res.data) {
         setStats(res.data.stats || stats);
-        setHistoryData(res.data.historyChart || defaultHistoryData);
-        setBackupHistory(res.data.backupRecords || defaultBackupHistory);
+        setHistoryData(res.data.historyChart || []);
+        setBackupHistory(res.data.backupRecords || []);
+        if (res.data.config) setConfig(res.data.config);
       }
     } catch (error) {
       console.error("Failed to fetch backup dashboard:", error);
-      setHistoryData(defaultHistoryData);
-      setBackupHistory(defaultBackupHistory);
+      toast.error("Could not load backup data");
     } finally {
       setLoading(false);
     }
   };
 
+  const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
+
+  // Admin can take a backup on any day. The server replies only when the backup is finished.
   const handleBackupNow = async () => {
+    if (backupInProgress) return;
     setBackupInProgress(true);
     try {
-      await axios.post(getFullUrl("/api/backup/create"), {}, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-      });
-      // Refresh data after backup
-      setTimeout(() => {
-        fetchBackupData();
-        setBackupInProgress(false);
-      }, 3000);
-    } catch (error) {
+      await axios.post(getFullUrl("/api/backup/create"), {}, { headers: authHeaders(), timeout: 10 * 60 * 1000 });
+      toast.success("Backup completed");
+    } catch (error: any) {
       console.error("Backup failed:", error);
+      toast.error(error?.response?.data?.message || "Backup failed");
+    } finally {
       setBackupInProgress(false);
+      fetchBackupData();
+    }
+  };
+
+  const handleDownload = async (id: string) => {
+    try {
+      const res = await axios.get(getFullUrl(`/api/backup/download/${id}`), { headers: authHeaders(), responseType: "blob" });
+      const url = window.URL.createObjectURL(res.data);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `erp-backup-${id}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (error: any) {
+      toast.error("Backup file not available (it may have been removed from the server)");
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!window.confirm("Delete this backup permanently?")) return;
+    try {
+      await axios.delete(getFullUrl(`/api/backup/${id}`), { headers: authHeaders() });
+      toast.success("Backup deleted");
+      fetchBackupData();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || "Could not delete the backup");
+    }
+  };
+
+  const handleDownloadLatest = () => {
+    const latest = backupHistory.find((r) => r.status === "Success");
+    if (!latest) { toast.error("No completed backup to download yet"); return; }
+    handleDownload(latest.id);
+  };
+
+  const openSchedule = async () => {
+    try {
+      const res = await axios.get(getFullUrl("/api/backup/settings"), { headers: authHeaders() });
+      const d = res.data?.data || {};
+      setSched({
+        dailyEnabled: !!d.dailyEnabled, monthlyEnabled: !!d.monthlyEnabled, yearlyEnabled: !!d.yearlyEnabled,
+        dailyTime: d.dailyTime || "02:00", weeklyDay: Number(d.weeklyDay ?? 0), monthlyDate: Number(d.monthlyDate ?? 1),
+      });
+      setShowSchedule(true);
+    } catch {
+      toast.error("Could not load backup schedule");
+    }
+  };
+
+  const saveSchedule = async () => {
+    setSavingSchedule(true);
+    try {
+      await axios.put(getFullUrl("/api/backup/settings"), sched, { headers: authHeaders() });
+      toast.success("Backup schedule saved");
+      setShowSchedule(false);
+      fetchBackupData();
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || "Could not save the schedule");
+    } finally {
+      setSavingSchedule(false);
     }
   };
 
@@ -131,7 +200,7 @@ export default function BackupDashboard() {
               </>
             )}
           </button>
-          <button className="flex items-center gap-2 px-4 py-2 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors text-sm">
+          <button onClick={openSchedule} className="flex items-center gap-2 px-4 py-2 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors text-sm">
             <Settings size={16} /> Schedule
           </button>
         </div>
@@ -165,9 +234,6 @@ export default function BackupDashboard() {
               <p className="text-lg font-bold text-gray-900 dark:text-white">{stats.totalBackups}</p>
               <p className="text-[10px] text-gray-400">This month</p>
             </div>
-            <span className="flex items-center text-xs font-medium text-green-600">
-              <ArrowUpRight size={12} /> 12%
-            </span>
           </div>
         </div>
 
@@ -180,13 +246,7 @@ export default function BackupDashboard() {
             <div className="flex-1">
               <p className="text-xs text-gray-500 dark:text-gray-400">Storage Used</p>
               <p className="text-lg font-bold text-gray-900 dark:text-white">{stats.storageUsed}</p>
-              <div className="mt-1 w-full h-1.5 bg-gray-100 dark:bg-slate-700 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-amber-500 rounded-full"
-                  style={{ width: `${stats.storagePercent}%` }}
-                />
-              </div>
-              <p className="text-[10px] text-gray-400 mt-0.5">{stats.storagePercent}% of {stats.storageTotal}</p>
+              <p className="text-[10px] text-gray-400 mt-0.5">{stats.storageNote}</p>
             </div>
           </div>
         </div>
@@ -213,17 +273,18 @@ export default function BackupDashboard() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <button
           onClick={handleBackupNow}
-          className="flex items-center justify-center gap-2 px-4 py-3 bg-blue-500 hover:bg-blue-600 text-white rounded-xl font-medium text-sm transition-all hover:scale-[1.02] active:scale-[0.98]"
+          disabled={backupInProgress}
+          className="flex items-center justify-center gap-2 px-4 py-3 bg-blue-500 disabled:opacity-60 disabled:cursor-not-allowed hover:bg-blue-600 text-white rounded-xl font-medium text-sm transition-all hover:scale-[1.02] active:scale-[0.98]"
         >
           <Play size={16} /> Take Backup
         </button>
-        <button className="flex items-center justify-center gap-2 px-4 py-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl font-medium text-sm transition-all hover:scale-[1.02] active:scale-[0.98]">
+        <button onClick={openSchedule} className="flex items-center justify-center gap-2 px-4 py-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl font-medium text-sm transition-all hover:scale-[1.02] active:scale-[0.98]">
           <Settings size={16} /> Schedule
         </button>
-        <button className="flex items-center justify-center gap-2 px-4 py-3 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl font-medium text-sm transition-all hover:scale-[1.02] active:scale-[0.98]">
+        <button disabled title="Restore is not available inside the app" className="opacity-50 cursor-not-allowed flex items-center justify-center gap-2 px-4 py-3 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl font-medium text-sm transition-all hover:scale-[1.02] active:scale-[0.98]">
           <RotateCcw size={16} /> Restore
         </button>
-        <button className="flex items-center justify-center gap-2 px-4 py-3 bg-purple-500 hover:bg-purple-600 text-white rounded-xl font-medium text-sm transition-all hover:scale-[1.02] active:scale-[0.98]">
+        <button onClick={handleDownloadLatest} className="flex items-center justify-center gap-2 px-4 py-3 bg-purple-500 hover:bg-purple-600 text-white rounded-xl font-medium text-sm transition-all hover:scale-[1.02] active:scale-[0.98]">
           <Download size={16} /> Download
         </button>
       </div>
@@ -273,19 +334,19 @@ export default function BackupDashboard() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="p-3 rounded-lg bg-gray-50 dark:bg-slate-700/50">
             <p className="text-xs text-gray-500 dark:text-gray-400">Frequency</p>
-            <p className="text-sm font-semibold text-gray-900 dark:text-white mt-0.5">Daily at 2:00 AM</p>
+            <p className="text-sm font-semibold text-gray-900 dark:text-white mt-0.5">{config.frequency}</p>
           </div>
           <div className="p-3 rounded-lg bg-gray-50 dark:bg-slate-700/50">
             <p className="text-xs text-gray-500 dark:text-gray-400">Retention</p>
-            <p className="text-sm font-semibold text-gray-900 dark:text-white mt-0.5">30 Days</p>
+            <p className="text-sm font-semibold text-gray-900 dark:text-white mt-0.5">{config.retention}</p>
           </div>
           <div className="p-3 rounded-lg bg-gray-50 dark:bg-slate-700/50">
             <p className="text-xs text-gray-500 dark:text-gray-400">Compression</p>
-            <p className="text-sm font-semibold text-gray-900 dark:text-white mt-0.5">Enabled (gzip)</p>
+            <p className="text-sm font-semibold text-gray-900 dark:text-white mt-0.5">Zip (compressed)</p>
           </div>
           <div className="p-3 rounded-lg bg-gray-50 dark:bg-slate-700/50">
             <p className="text-xs text-gray-500 dark:text-gray-400">Encryption</p>
-            <p className="text-sm font-semibold text-gray-900 dark:text-white mt-0.5">AES-256</p>
+            <p className="text-sm font-semibold text-gray-900 dark:text-white mt-0.5">Not encrypted</p>
           </div>
         </div>
       </div>
@@ -321,6 +382,9 @@ export default function BackupDashboard() {
               </tr>
             </thead>
             <tbody>
+              {paginatedHistory.length === 0 && (
+                <tr><td colSpan={6} className="px-5 py-8 text-center text-sm text-gray-400">No backups yet. Click "Backup Now" to take the first one.</td></tr>
+              )}
               {paginatedHistory.map((record) => (
                 <tr key={record.id} className="border-b border-gray-50 dark:border-slate-700/50 hover:bg-gray-50 dark:hover:bg-slate-700/30 transition-colors">
                   <td className="px-5 py-3">
@@ -367,13 +431,13 @@ export default function BackupDashboard() {
                   </td>
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-1">
-                      <button className="p-1.5 rounded-lg hover:bg-green-50 dark:hover:bg-green-900/30 text-green-600" title="Download">
+                      <button onClick={() => handleDownload(record.id)} disabled={record.status !== "Success"} className="p-1.5 rounded-lg hover:bg-green-50 dark:hover:bg-green-900/30 text-green-600 disabled:opacity-30 disabled:cursor-not-allowed" title="Download">
                         <Download size={14} />
                       </button>
-                      <button className="p-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/30 text-blue-600" title="Restore">
+                      <button disabled className="p-1.5 rounded-lg text-blue-600 opacity-30 cursor-not-allowed" title="Restore is not available inside the app">
                         <RotateCcw size={14} />
                       </button>
-                      <button className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 text-red-500" title="Delete">
+                      <button onClick={() => handleDelete(record.id)} disabled={record.status === "In Progress"} className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 text-red-500 disabled:opacity-30 disabled:cursor-not-allowed" title="Delete">
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -387,7 +451,7 @@ export default function BackupDashboard() {
         {/* Pagination */}
         <div className="px-5 py-3 flex items-center justify-between border-t border-gray-100 dark:border-slate-700">
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, backupHistory.length)} of {backupHistory.length}
+            Showing {backupHistory.length === 0 ? 0 : ((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, backupHistory.length)} of {backupHistory.length}
           </p>
           <div className="flex items-center gap-1">
             <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 disabled:opacity-40">
@@ -409,6 +473,75 @@ export default function BackupDashboard() {
         </div>
       </div>
 
+      {/* ── Schedule form ── */}
+      {showSchedule && (
+        <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-4" onClick={() => setShowSchedule(false)}>
+          <div className="w-full max-w-md bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-gray-100 dark:border-slate-700 p-5" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-semibold text-gray-900 dark:text-white mb-1">Backup Schedule</h3>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">You can always take a backup yourself with "Backup Now".</p>
+
+            <div className="space-y-3 text-sm text-gray-800 dark:text-gray-200">
+              <div className="p-3 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800">
+                <div className="flex items-center justify-between">
+                  <span className="font-medium">Weekly (automatic)</span>
+                  <span className="text-xs font-semibold text-green-700 dark:text-green-400">Always ON</span>
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <span className="text-xs text-gray-500 dark:text-gray-400">Day</span>
+                  <select value={sched.weeklyDay} onChange={(e) => setSched({ ...sched, weeklyDay: Number(e.target.value) })}
+                    className="text-xs px-2 py-1 border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700">
+                    {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((d, i) => <option key={d} value={i}>{d}</option>)}
+                  </select>
+                </div>
+              </div>
+
+              <label className="flex items-center justify-between p-3 rounded-lg bg-gray-50 dark:bg-slate-700/50">
+                <span>Daily</span>
+                <input type="checkbox" checked={sched.dailyEnabled} onChange={(e) => setSched({ ...sched, dailyEnabled: e.target.checked })} />
+              </label>
+
+              <div className="p-3 rounded-lg bg-gray-50 dark:bg-slate-700/50">
+                <label className="flex items-center justify-between">
+                  <span>Monthly</span>
+                  <input type="checkbox" checked={sched.monthlyEnabled} onChange={(e) => setSched({ ...sched, monthlyEnabled: e.target.checked })} />
+                </label>
+                {sched.monthlyEnabled && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <span className="text-xs text-gray-500 dark:text-gray-400">On date</span>
+                    <select value={sched.monthlyDate} onChange={(e) => setSched({ ...sched, monthlyDate: Number(e.target.value) })}
+                      className="text-xs px-2 py-1 border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700">
+                      {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <label className="flex items-center justify-between p-3 rounded-lg bg-gray-50 dark:bg-slate-700/50">
+                <span>Yearly (1 April, new session)</span>
+                <input type="checkbox" checked={sched.yearlyEnabled} onChange={(e) => setSched({ ...sched, yearlyEnabled: e.target.checked })} />
+              </label>
+
+              <div className="flex items-center justify-between p-3 rounded-lg bg-gray-50 dark:bg-slate-700/50">
+                <span>Backup time</span>
+                <input type="time" value={sched.dailyTime} onChange={(e) => setSched({ ...sched, dailyTime: e.target.value })}
+                  className="text-xs px-2 py-1 border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700" />
+              </div>
+            </div>
+
+            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-3">
+              Kept for: weekly, daily and manual backups 30 days, monthly 13 months, yearly backups are never deleted automatically.
+            </p>
+
+            <div className="flex justify-end gap-2 mt-4">
+              <button onClick={() => setShowSchedule(false)} className="px-4 py-2 text-sm rounded-lg border border-gray-200 dark:border-slate-600 text-gray-700 dark:text-gray-200">Cancel</button>
+              <button onClick={saveSchedule} disabled={savingSchedule} className="px-4 py-2 text-sm rounded-lg bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-60">
+                {savingSchedule ? "Saving..." : "Save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── Warning Note ── */}
       <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4 flex items-start gap-3">
         <AlertTriangle size={18} className="text-amber-600 flex-shrink-0 mt-0.5" />
@@ -422,33 +555,3 @@ export default function BackupDashboard() {
     </div>
   );
 }
-
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// DEFAULT DATA
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-const defaultHistoryData = [
-  { date: "Jun 1", size: 280 },
-  { date: "Jun 5", size: 295 },
-  { date: "Jun 9", size: 310 },
-  { date: "Jun 13", size: 305 },
-  { date: "Jun 17", size: 325 },
-  { date: "Jun 21", size: 340 },
-  { date: "Jun 25", size: 355 },
-  { date: "Jun 27", size: 362 },
-];
-
-const defaultBackupHistory: BackupRecord[] = [
-  { id: "1", date: "27 Jun 2026", time: "04:30 PM", size: "362 MB", type: "Manual", status: "Success", modules: ["Students", "Fees", "Attendance", "Exams", "Teachers", "All"] },
-  { id: "2", date: "27 Jun 2026", time: "02:00 AM", size: "358 MB", type: "Auto", status: "Success", modules: ["Full Database"] },
-  { id: "3", date: "26 Jun 2026", time: "02:00 AM", size: "355 MB", type: "Auto", status: "Success", modules: ["Full Database"] },
-  { id: "4", date: "25 Jun 2026", time: "02:00 AM", size: "352 MB", type: "Auto", status: "Failed", modules: ["Full Database"] },
-  { id: "5", date: "25 Jun 2026", time: "10:15 AM", size: "350 MB", type: "Manual", status: "Success", modules: ["Students", "Fees"] },
-  { id: "6", date: "24 Jun 2026", time: "02:00 AM", size: "348 MB", type: "Auto", status: "Success", modules: ["Full Database"] },
-  { id: "7", date: "23 Jun 2026", time: "02:00 AM", size: "345 MB", type: "Auto", status: "Success", modules: ["Full Database"] },
-  { id: "8", date: "22 Jun 2026", time: "02:00 AM", size: "342 MB", type: "Auto", status: "Success", modules: ["Full Database"] },
-  { id: "9", date: "21 Jun 2026", time: "02:00 AM", size: "340 MB", type: "Auto", status: "Success", modules: ["Full Database"] },
-  { id: "10", date: "20 Jun 2026", time: "03:45 PM", size: "338 MB", type: "Manual", status: "Success", modules: ["Students", "Fees", "Teachers"] },
-  { id: "11", date: "20 Jun 2026", time: "02:00 AM", size: "335 MB", type: "Auto", status: "Success", modules: ["Full Database"] },
-  { id: "12", date: "19 Jun 2026", time: "02:00 AM", size: "332 MB", type: "Auto", status: "Success", modules: ["Full Database"] },
-];

@@ -102,7 +102,7 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
         safe("teachers", prisma.teacher.count({ where: { tenantId, isDeleted: false } }), 0, warnings),
         safe("classes", prisma.class.count({ where: { tenantId, isDeleted: false, ...ay } }), 0, warnings),
         safe("classList", prisma.class.findMany({ where: { tenantId }, select: { id: true, name: true } }), [] as any[], warnings),
-        safe("sections", prisma.section.findMany({ where: { tenantId, ...ay } as any, select: { id: true, name: true, classId: true } }), [] as any[], warnings),
+        safe("sections", prisma.section.findMany({ where: { tenantId, ...ay } as any, select: { id: true, name: true, classId: true, isDeleted: true } }), [] as any[], warnings),
         safe("todayPayments", prisma.payment.findMany({
           where: { tenantId, isDeleted: false, paymentDate: { gte: today, lt: tomorrow } },
           orderBy: { paymentDate: "desc" },
@@ -139,7 +139,8 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
     const dueFees = dueFeesAll.filter((f: any) => activeEnrIds.has(f.enrollmentId));
     const classNameById = new Map<string, string>(classList.map((c: any) => [c.id, c.name]));
     const sectionById = new Map<string, any>(sections.map((s: any) => [s.id, s]));
-    const orphanSections = sections.filter((s: any) => !classNameById.has(s.classId));
+    // already soft-deleted sections are not a problem any more, so they are not counted
+    const orphanSections = sections.filter((s: any) => !s.isDeleted && !classNameById.has(s.classId));
     if (orphanSections.length && Date.now() - (orphanWarnedAt.get(tenantId) || 0) > 600_000) {
       orphanWarnedAt.set(tenantId, Date.now());
       console.warn(`TODAY DASHBOARD: ${orphanSections.length} section(s) point to a missing class:`, orphanSections.slice(0, 10).map((s: any) => `${s.id}(${s.name}) -> class ${s.classId}`).join(", "));

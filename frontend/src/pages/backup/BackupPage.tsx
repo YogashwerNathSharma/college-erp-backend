@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { getFullUrl } from "../../utils/url";
@@ -170,7 +170,7 @@ export default function BackupPage() {
       setStats({
         total: data.total,
         storageUsed: data.storageUsed,
-        lastBackup: data.backups.length > 0 ? data.backups[0].createdAt : null,
+        lastBackup: (data.backups.find((b: any) => b.status === "COMPLETED") || {}).createdAt || null, // a failed attempt is not a "last backup"
       });
     } catch (error: any) {
       toast.error(error?.response?.data?.message || "Failed to fetch backups");
@@ -188,19 +188,53 @@ export default function BackupPage() {
     }
   }, []);
 
+  // One backup at a time. The ref blocks a fast double click (state updates are not instant),
+  // and the server is also asked on page load, so a backup that is already running
+  // (started earlier, or the weekly auto backup) keeps the button disabled here too.
+  const backupLock = useRef(false);
+
   const triggerBackup = async () => {
+    if (backupLock.current || backupInProgress) return;
+    backupLock.current = true;
     try {
       setBackupInProgress(true);
-      await axios.post(getFullUrl("/api/backup/create"), { notes: notes || undefined });
+      await axios.post(getFullUrl("/api/backup/create"), { notes: notes || undefined }, { timeout: 10 * 60 * 1000 });
       toast.success("Backup created successfully!");
       setNotes("");
       fetchBackups(page, filterType);
     } catch (error: any) {
       toast.error(error?.response?.data?.message || "Backup failed");
     } finally {
+      backupLock.current = false;
       setBackupInProgress(false);
     }
   };
+
+  useEffect(() => {
+    let stopped = false;
+    let timer: any = null;
+    const check = async () => {
+      try {
+        const res = await axios.get(getFullUrl("/api/backup/status"));
+        const running = !!res.data?.data?.running;
+        if (stopped) return;
+        if (running) {
+          backupLock.current = true;
+          setBackupInProgress(true);
+          timer = setTimeout(check, 5000);
+        } else if (backupLock.current && timer !== null) {
+          // a backup that was running has just finished
+          backupLock.current = false;
+          setBackupInProgress(false);
+          fetchBackups(1, "");
+        }
+      } catch {
+        /* status check is only a safety net */
+      }
+    };
+    check();
+    return () => { stopped = true; if (timer) clearTimeout(timer); };
+  }, []);
 
   const downloadBackup = async (id: string, filename: string) => {
     try {
@@ -534,10 +568,9 @@ export default function BackupPage() {
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={settings.weeklyEnabled}
-                    onChange={(e) =>
-                      updateSettings({ weeklyEnabled: e.target.checked })
-                    }
+                    checked={true}
+                    disabled
+                    readOnly
                     className="sr-only peer"
                   />
                   <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-100 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
@@ -592,7 +625,7 @@ export default function BackupPage() {
                 </div>
                 <div>
                   <p className="font-medium text-gray-900">Yearly Backup</p>
-                  <p className="text-sm text-gray-500">Runs on January 1st every year</p>
+                  <p className="text-sm text-gray-500">Runs on April 1st every year (when the new session starts)</p>
                 </div>
               </div>
               <div className="flex items-center gap-4">

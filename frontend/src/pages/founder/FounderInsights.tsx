@@ -66,15 +66,19 @@ export default function FounderInsights() {
   const { selectedAcademicYearId } = useAcademicYear() as any;
   const role = useMemo(() => { try { return String(JSON.parse(localStorage.getItem("user") || "{}")?.role || "").toUpperCase(); } catch { return ""; } }, []);
   const canEdit = role === "FOUNDER" || role === "ADMIN";
-  const [data, setData] = useState<any>(null);
+  const [rawData, setData] = useState<any>(null);
+  const [dataTab, setDataTab] = useState("");
+  const data = dataTab === tab ? rawData : null; // another tab's data is never read
   const [err, setErr] = useState("");
+  const [sectionId, setSectionId] = useState("");
+  const [openId, setOpenId] = useState("");
   const params: any = selectedAcademicYearId ? { academicYearId: selectedAcademicYearId } : {};
 
   const load = useCallback(async () => {
-    setData(null); setErr("");
+    setData(null); setDataTab(""); setErr("");
     try {
       const r = await axios.get(getFullUrl(`/api/founder/${tab}`), { headers: auth(), params: tab === "class" && sectionId ? { ...params, sectionId } : params, timeout: 30000 });
-      setData(r.data?.data || null);
+      setData(r.data?.data || null); setDataTab(tab);
     } catch (e: any) { setErr(e?.response?.data?.message || "Could not load"); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, selectedAcademicYearId, sectionId]);
@@ -85,8 +89,6 @@ export default function FounderInsights() {
   const [budget, setBudget] = useState<Record<string, string>>({});
   const [goal, setGoal] = useState({ students: "", revenue: "", expenses: "" });
   const [busy, setBusy] = useState(false);
-  const [sectionId, setSectionId] = useState("");
-  const [openId, setOpenId] = useState("");
   useEffect(() => { if (tab === "finance" && data?.budgets) setBudget(Object.fromEntries(Object.entries(data.budgets).map(([k, v]) => [k, String(v)]))); }, [tab, data]);
   useEffect(() => { if (tab === "goals" && data?.goals) setGoal({ students: String(data.goals.students || ""), revenue: String(data.goals.revenue || ""), expenses: String(data.goals.expenses || "") }); }, [tab, data]);
 

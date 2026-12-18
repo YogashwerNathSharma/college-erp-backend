@@ -71,7 +71,7 @@ export default function ApprovalsPage() {
   const [actionLoading, setActionLoading] = useState(false);
 
   const user = JSON.parse(localStorage.getItem("user") || "{}");
-  const canApprove = ["SUPER_ADMIN", "ADMIN", "PRINCIPAL", "HR_MANAGER"].includes(user?.role);
+  const canApprove = ["SUPER_ADMIN", "FOUNDER", "ADMIN", "PRINCIPAL", "HR_MANAGER"].includes(user?.role);
 
   const fetchApprovals = useCallback(async () => {
     try {

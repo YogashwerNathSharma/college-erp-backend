@@ -1,6 +1,7 @@
 
 import { Router, Request, Response, NextFunction } from "express";
 import trackingController from "./tracking.controller";
+import { getFleet, getTrackableVehicles } from "./tracking.fleet.controller";
 import { authMiddleware } from "../../middleware/auth.middleware";
 
 // ============================================
@@ -22,7 +23,7 @@ router.use(authMiddleware);
  */
 const adminOnly = (req: Request, res: Response, next: NextFunction) => {
   const user = req.user as any;
-  if (!user || !["ADMIN", "SUPER_ADMIN"].includes(user.role)) {
+  if (!user || !["ADMIN", "SUPER_ADMIN", "TRANSPORT_MANAGER"].includes(user.role)) {
     return res.status(403).json({
       success: false,
       message: "Access denied. Admin privileges required.",
@@ -36,7 +37,7 @@ const adminOnly = (req: Request, res: Response, next: NextFunction) => {
  */
 const driverOrAdmin = (req: Request, res: Response, next: NextFunction) => {
   const user = req.user as any;
-  if (!user || !["ADMIN", "SUPER_ADMIN", "TEACHER", "DRIVER", "STAFF"].includes(user.role)) {
+  if (!user || !["ADMIN", "SUPER_ADMIN", "TRANSPORT_MANAGER", "TEACHER", "DRIVER", "STAFF"].includes(user.role)) {
     return res.status(403).json({
       success: false,
       message: "Access denied. Driver or admin privileges required.",
@@ -55,6 +56,18 @@ const anyAuthenticated = (_req: Request, _res: Response, next: NextFunction) => 
 // ─────────────────────────────────────────────
 // LOCATION ROUTES
 // ─────────────────────────────────────────────
+
+// Live positions of all vehicles of this school (transport staff & leadership only)
+const fleetViewers = (req: Request, res: Response, next: NextFunction) => {
+  const role = String((req.user as any)?.role || "").toUpperCase();
+  if (!["ADMIN", "SUPER_ADMIN", "TRANSPORT_MANAGER", "PRINCIPAL", "FOUNDER"].includes(role)) {
+    return res.status(403).json({ success: false, message: "Access denied." });
+  }
+  next();
+};
+router.get("/fleet", fleetViewers, getFleet);
+// Vehicles a driver can choose from when sharing location
+router.get("/vehicles", driverOrAdmin, getTrackableVehicles);
 
 // Update vehicle location (drivers & admins)
 router.post(

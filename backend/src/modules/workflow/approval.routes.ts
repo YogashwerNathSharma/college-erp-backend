@@ -30,14 +30,14 @@ router.post("/", createApproval);
 // Approve — only ADMIN, PRINCIPAL, or HR_MANAGER can approve
 router.post(
   "/:id/approve",
-  allowRoles("SUPER_ADMIN", "ADMIN", "PRINCIPAL", "HR_MANAGER"),
+  allowRoles("SUPER_ADMIN", "FOUNDER", "ADMIN", "PRINCIPAL", "HR_MANAGER"),
   approveApproval
 );
 
 // Reject — only ADMIN, PRINCIPAL, or HR_MANAGER can reject
 router.post(
   "/:id/reject",
-  allowRoles("SUPER_ADMIN", "ADMIN", "PRINCIPAL", "HR_MANAGER"),
+  allowRoles("SUPER_ADMIN", "FOUNDER", "ADMIN", "PRINCIPAL", "HR_MANAGER"),
   rejectApproval
 );
 

@@ -13,7 +13,7 @@ import { createUserService } from "../settings/settings.service";
 import { clearPermissionCache } from "../../middleware/permission.middleware";
 import { academicStartYear, generateUniqueTeacherEmail } from "../../utils/teacherEmail";
 
-export const STAFF_LOGIN_ROLES = ["PRINCIPAL", "ACCOUNTANT", "LIBRARIAN", "TRANSPORT_MANAGER", "HOSTEL_WARDEN", "HR_MANAGER", "RECEPTIONIST", "STAFF", "TEACHER"];
+export const STAFF_LOGIN_ROLES = ["PRINCIPAL", "ACCOUNTANT", "LIBRARIAN", "TRANSPORT_MANAGER", "DRIVER", "HOSTEL_WARDEN", "HR_MANAGER", "RECEPTIONIST", "STAFF", "TEACHER"];
 
 export const getStaffLoginsHandler = async (req: any, res: Response) => {
   try {

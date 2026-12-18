@@ -53,7 +53,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const [portal, setPortal] = useState<PortalConfig | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchPortal = useCallback(async () => {
+  const fetchPortal = useCallback(async (force: boolean = false) => {
     try {
       const token = localStorage.getItem("token");
       if (!token) {
@@ -66,7 +66,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 
       // Check if portal config was included in login response
       const cachedPortal = localStorage.getItem("portalConfig");
-      if (cachedPortal) {
+      if (cachedPortal && !force) {
         try {
           setPortal(JSON.parse(cachedPortal));
           setLoading(false);
@@ -104,6 +104,14 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     fetchPortal();
+    // Same-tab login/logout does not fire the "storage" event, so watch token + user ourselves.
+    const authKey = () => (localStorage.getItem("token") || "") + "|" + (localStorage.getItem("user") || "");
+    let last = authKey();
+    const t = window.setInterval(() => {
+      const k = authKey();
+      if (k !== last) { last = k; setPortal(null); setLoading(true); fetchPortal(true); }
+    }, 300);
+    return () => window.clearInterval(t);
   }, [fetchPortal]);
 
   const isFeatureAllowed = useCallback(
@@ -119,7 +127,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <PortalContext.Provider value={{ portal, loading, isFeatureAllowed, refreshPortal: fetchPortal }}>
+    <PortalContext.Provider value={{ portal, loading, isFeatureAllowed, refreshPortal: () => { fetchPortal(true); } }}>
       {children}
     </PortalContext.Provider>
   );

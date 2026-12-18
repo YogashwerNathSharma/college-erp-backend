@@ -44,9 +44,9 @@ router.delete("/staff/:id", allowRoles("ADMIN"), deleteStaffHandler);
 // ============================================
 // PAYROLL ROUTES
 // ============================================
-router.get("/payroll", allowRoles("ADMIN"), getPayrollListHandler);
+router.get("/payroll", allowRoles("ADMIN", "FOUNDER"), getPayrollListHandler);
 router.patch("/payroll/mark-paid", allowRoles("ADMIN"), markPayrollPaidHandler);
-router.get("/payroll/:id", allowRoles("ADMIN"), getPayslipHandler);
+router.get("/payroll/:id", allowRoles("ADMIN", "FOUNDER"), getPayslipHandler);
 router.post("/payroll/generate", allowRoles("ADMIN"), generatePayrollHandler);
 router.post("/payroll/:id/process", allowRoles("ADMIN"), processPayrollHandler);
 
@@ -64,7 +64,7 @@ router.post("/leave/:id/reject", allowRoles("ADMIN"), rejectLeaveHandler);
 // STAFF ATTENDANCE
 // ============================================
 router.get("/attendance", getStaffAttendanceHandler);
-router.get("/attendance/report", allowRoles("ADMIN"), getStaffAttendanceReportHandler);
+router.get("/attendance/report", allowRoles("ADMIN", "FOUNDER"), getStaffAttendanceReportHandler);
 router.post("/attendance/mark", allowRoles("ADMIN"), markStaffAttendanceHandler);
 
 export default router;

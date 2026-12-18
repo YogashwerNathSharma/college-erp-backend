@@ -1,3 +1,4 @@
+import { isCustomRoleOfTenant } from "../super-admin/tenant-roles.service";
 import { getLoginCandidates } from "./loginCandidates.service";
 
 // Settings Controller (Enhanced v2)
@@ -278,8 +279,10 @@ export const createUser = async (req: any, res: Response) => {
     }
 
     // Allowed roles check
-    const allowedRoles = ["STUDENT", "TEACHER", "PRINCIPAL", "ACCOUNTANT", "LIBRARIAN", "TRANSPORT_MANAGER", "HOSTEL_WARDEN", "HR_MANAGER", "RECEPTIONIST", "PARENT", "STAFF"];
-    if (!allowedRoles.includes(role)) {
+    const allowedRoles = ["STUDENT", "TEACHER", "FOUNDER", "PRINCIPAL", "ACCOUNTANT", "LIBRARIAN", "TRANSPORT_MANAGER", "DRIVER", "HOSTEL_WARDEN", "HR_MANAGER", "RECEPTIONIST", "PARENT", "STAFF"];
+    // Custom roles are valid only if the super admin assigned them to THIS tenant
+    const roleOk = allowedRoles.includes(role) || (await isCustomRoleOfTenant(tenantId, String(role)));
+    if (!roleOk) {
       return res.status(400).json({
         success: false,
         message: `Invalid role. Allowed: ${allowedRoles.join(", ")}`,

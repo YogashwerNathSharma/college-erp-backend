@@ -366,7 +366,7 @@ const superAdminMenu: SectionGroup[] = [
     section: "ADMINISTRATION",
     items: [
       { name: "User Management", icon: <Users size={20} />, path: "/super-admin/users" },
-      { name: "IAM & Permissions", icon: <ShieldCheck size={20} />, path: "/super-admin/iam" },
+      { name: "Roles & Access", icon: <ShieldCheck size={20} />, path: "/super-admin/iam" },
       { name: "Module Management", icon: <Blocks size={20} />, path: "/super-admin/modules" },
       { name: "Plugin Management", icon: <Puzzle size={20} />, path: "/super-admin/plugins" },
     ],
@@ -445,7 +445,10 @@ export default function Sidebar({ tenant, sidebarOpen = false, onClose }: Sideba
       }))
     : [];
 
-  const rawMenu = hasPortalSidebar ? portalMenu : (isSuperAdmin ? superAdminMenu : tenantMenu);
+  // Non-admin roles never get the full admin menu: until their portal loads (or if it has no menu) show nothing.
+  const LEADERSHIP = ["SUPER_ADMIN", "ADMIN", "TENANT_ADMIN", "PRINCIPAL", "FOUNDER"];
+  const restrictedRole = !!user?.role && !LEADERSHIP.includes(user.role);
+  const rawMenu = hasPortalSidebar ? portalMenu : (isSuperAdmin ? superAdminMenu : restrictedRole ? [] : tenantMenu);
 
   // 🔒 Filter menu based on tenant's permitted modules (only for admin/super)
   const menu = isSuperAdmin || hasPortalSidebar

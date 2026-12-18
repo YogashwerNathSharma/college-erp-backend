@@ -61,6 +61,7 @@ export default function LoginPage() {
         navigate("/subscription-expired");
         return;
       }
+      localStorage.removeItem("portalConfig"); // never reuse a previous user's portal
       localStorage.setItem("token", res.data?.token || res.data?.data?.token || "");
       localStorage.setItem("user", JSON.stringify(res.data?.data || {}));
       // Store tenant data (with logo) for TenantContext

@@ -12,6 +12,9 @@ import { printDocument } from "../../utils/print";
 import { useAcademicYear } from "../../context/AcademicYearContext";
 import "../../dashboardStyles.css";
 import { DASH_STYLES } from "../../utils/dashboardStyleList";
+// Optional widget: loaded only when the user adds "School health overview"
+const SchoolHealthPanel = React.lazy(() => import("./SchoolHealthPanel"));
+const AcademicsPanel = React.lazy(() => import("./AcademicsPanel"));
 
 //////////////////////////////////////////////////////
 // TODAY DASHBOARD — action-first, single screen (no page scroll on desktop)
@@ -150,6 +153,8 @@ const WIDGETS: { id: string; label: string; group: "Summary cards" | "Graph card
   { id: "p_attsummary", label: "Attendance summary", group: "Panels" },
   { id: "p_counts", label: "School at a glance", group: "Panels" },
   { id: "p_longdue", label: "Overdue 3+ months", group: "Panels" },
+  { id: "p_health", label: "School health overview", group: "Panels" },
+  { id: "p_academics", label: "Academic performance analytics", group: "Panels" },
   { id: "g_today", label: "Today's collection (by mode)", group: "Graph cards" },
   { id: "g_due", label: "Total fee due (by class)", group: "Graph cards" },
   { id: "g_collected", label: "Total fee collected vs due", group: "Graph cards" },
@@ -172,12 +177,12 @@ type Prefs = { actions: string[]; widgets: string[]; layout?: Layout; dock?: str
 const STYLE_IDS = DASH_STYLES.map((x) => x.id);
 const STYLE_LABELS: Record<string, string> = Object.fromEntries(DASH_STYLES.map((x) => [x.id, x.name]));
 const COLS = 24, MIN_W = 4, MIN_H = 80;
-const PANEL_IDS = ["todo", "lowatt", "overdue", "receipts", "week", "birthdays", "p_feesummary", "p_modes", "p_classdue", "p_attsummary", "p_counts", "p_longdue"];
+const PANEL_IDS = ["todo", "lowatt", "overdue", "receipts", "week", "birthdays", "p_feesummary", "p_modes", "p_classdue", "p_attsummary", "p_counts", "p_longdue", "p_health", "p_academics"];
 const CHART_PANELS = ["p_feesummary", "p_classdue"]; // these read /dashboard/charts
 const DEF_SIZE: Record<string, { w: number; h: number }> = {
   g: { w: 6, h: 220 }, graphs: { w: 24, h: 290 }, todo: { w: 8, h: 320 }, lowatt: { w: 8, h: 320 }, overdue: { w: 8, h: 320 },
   receipts: { w: 8, h: 320 }, week: { w: 8, h: 320 }, birthdays: { w: 8, h: 320 },
-  p_feesummary: { w: 8, h: 320 }, p_modes: { w: 8, h: 320 }, p_classdue: { w: 8, h: 320 }, p_attsummary: { w: 8, h: 320 }, p_counts: { w: 8, h: 320 }, p_longdue: { w: 8, h: 320 },
+  p_feesummary: { w: 8, h: 320 }, p_modes: { w: 8, h: 320 }, p_classdue: { w: 8, h: 320 }, p_attsummary: { w: 8, h: 320 }, p_counts: { w: 8, h: 320 }, p_longdue: { w: 8, h: 320 }, p_health: { w: 12, h: 460 }, p_academics: { w: 12, h: 460 },
 };
 const sanitizeLayout = (l: any): Layout => {
   const o: Layout = {};
@@ -336,6 +341,17 @@ function CustomizePanel({ prefs, onSave, onClose }: { prefs: Prefs; onSave: (p: 
 const taskTone: Record<string, Tone> = { danger: "red", warning: "amber", info: "blue", accent: "pink" };
 
 const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0 dash-panel";
+// Phase 2: trend text appended to an existing KPI sub-line. Hidden when there is no real previous value.
+const vs = (cur: any, prev: any, label: string) => {
+  if (typeof cur !== "number" || typeof prev !== "number" || prev <= 0) return "";
+  const p = Math.round(((cur - prev) / prev) * 100);
+  return ` • ${p > 0 ? "▲" : p < 0 ? "▼" : "="} ${Math.abs(p)}% vs ${label}`;
+};
+const vsPts = (cur: any, prev: any, label: string) => {
+  if (typeof cur !== "number" || typeof prev !== "number") return "";
+  const d = Math.round((cur - prev) * 10) / 10;
+  return ` • ${d > 0 ? "▲" : d < 0 ? "▼" : "="} ${Math.abs(d)} pts vs ${label}`;
+};
 const inr = (n: number) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
 const compact = (n: number) => (n >= 1e7 ? `₹${(n / 1e7).toFixed(2)} Cr` : n >= 1e5 ? `₹${(n / 1e5).toFixed(1)} L` : inr(n));
 const istDay = (d: Date | string) => new Date(new Date(d).getTime() + 5.5 * 3600000).toISOString().slice(0, 10);
@@ -622,9 +638,9 @@ export default function TodayDashboard() {
     .map((a) => ({ ...(a as ActionMeta), ...(live[(a as ActionMeta).id] || {}) })) as (ActionMeta & { alert?: boolean })[];
 
   const kpis = [
-    { id: "kpi_fee", label: "Fee collected today", value: fee ? inr(fee.todayAmount) : "—", sub: fee ? `${fee.todayReceipts} receipts${methodText ? " • " + methodText : ""}` : "", t: "green" as Tone, link: "Receipts", to: receiptsOn(istDay(new Date())) },
+    { id: "kpi_fee", label: "Fee collected today", value: fee ? inr(fee.todayAmount) : "—", sub: fee ? `${fee.todayReceipts} receipts${methodText ? " • " + methodText : ""}${vs(fee.todayAmount, fee.week?.[(fee.week?.length || 0) - 2]?.amount, "yesterday")}` : "", t: "green" as Tone, link: "Receipts", to: receiptsOn(istDay(new Date())) },
     { id: "kpi_overdue", label: "Overdue fees", value: fee ? compact(fee.overduePending) : "—", sub: fee ? `${fee.overdueStudents} students • due date nikal chuki • kul baaki ${compact(fee.totalPending)} (aage ki dues milakar)` : "", t: "red" as Tone, link: "Who owes", to: "/fees/due" },
-    { id: "kpi_att", label: "Attendance today", value: att ? (att.percent === null ? "Not marked" : `${att.percent}%`) : "—", sub: att ? `${att.present} present, ${att.absent} absent (${att.marked} marked of ${att.totalStudents}) • ${unmarkedCount} sections pending` : "", t: "purple" as Tone, link: "Details", to: "/attendance-dashboard" },
+    { id: "kpi_att", label: "Attendance today", value: att ? (att.percent === null ? "Not marked" : `${att.percent}%`) : "—", sub: att ? `${att.present} present, ${att.absent} absent (${att.marked} marked of ${att.totalStudents}) • ${unmarkedCount} sections pending${vsPts(att.percent, att.prevPercent, "yesterday")}` : "", t: "purple" as Tone, link: "Details", to: "/attendance-dashboard" },
     { id: "kpi_students", label: "Students", value: data ? data.counts.students.toLocaleString("en-IN") : "—", sub: data ? `${data.counts.teachers} teachers • ${data.counts.classes} classes` : "", t: "blue" as Tone, link: "All students", to: "/students" },
   ];
   const wk: any[] = fee?.week || [];
@@ -637,15 +653,15 @@ export default function TodayDashboard() {
   kpis.push(
     { id: "kpi_cash", label: "Cash / Online today", value: fee ? inr(cashToday) : "—", sub: fee ? `Cash • Online/other ${inr((fee.todayAmount || 0) - cashToday)}` : "", t: "teal" as Tone, link: "Receipts", to: receiptsOn(todayStr) },
     { id: "kpi_yesterday", label: "Yesterday collection", value: fee ? inr(yest) : "—", sub: fee ? `Today ${inr(fee.todayAmount)} • ${fee.todayAmount >= yest ? "▲ more" : "▼ less"} than yesterday` : "", t: "cyan" as Tone, link: "Receipts", to: receiptsOn(yestStr) },
-    { id: "kpi_week", label: "Last 7 days total", value: fee ? compact(weekTotal) : "—", sub: fee ? `Avg ${inr(weekTotal / 7)} per day` : "", t: "green" as Tone, link: "Report", to: "/fees/reports" },
-    { id: "kpi_month", label: `${nowMonth} collection`, value: fee ? compact(fee.monthAmount || 0) : "—", sub: fee ? `${fee.monthPayments || 0} payments this month` : "", t: "indigo" as Tone, link: "Report", to: "/fees/reports" },
+    { id: "kpi_week", label: "Last 7 days total", value: fee ? compact(weekTotal) : "—", sub: fee ? `Avg ${inr(weekTotal / 7)} per day${vs(weekTotal, fee.prevWeekAmount, "previous 7 days")}` : "", t: "green" as Tone, link: "Report", to: "/fees/reports" },
+    { id: "kpi_month", label: `${nowMonth} collection`, value: fee ? compact(fee.monthAmount || 0) : "—", sub: fee ? `${fee.monthPayments || 0} payments this month${vs(fee.monthAmount, fee.prevMonthSameAmount, "same days last month")}` : "", t: "indigo" as Tone, link: "Report", to: "/fees/reports" },
     { id: "kpi_pending", label: "Total pending fees", value: fee ? compact(fee.totalPending) : "—", sub: fee ? `${compact(fee.overduePending)} already overdue` : "", t: "amber" as Tone, link: "Due list", to: "/fees/due" },
     { id: "kpi_longdue", label: "Overdue 3+ alag mahine", value: fee ? `${fee.longOverdueStudents ?? 0} students` : "—", sub: fee ? `Total ${compact(fee.longOverdueAmount || 0)}` : "", t: "red" as Tone, link: "Who owes", to: "/fees/due" },
     { id: "kpi_absent", label: "Absent today", value: att ? String(att.absent) : "—", sub: att ? `${att.present} present • ${att.marked} marked` : "", t: "pink" as Tone, link: "Details", to: "/attendance-dashboard" },
     { id: "kpi_unmarked", label: "Attendance pending", value: att ? `${unmarkedCount} sections` : "—", sub: att ? (unmarkedCount ? "Abhi tak mark nahi hui" : "Sab sections mark ho gaye") : "", t: "amber" as Tone, link: "Mark now", to: "/attendance" },
     { id: "kpi_teachers", label: "Teachers", value: data ? String(data.counts.teachers) : "—", sub: data ? `${data.counts.classes} classes` : "", t: "blue" as Tone, link: "Teachers", to: "/teachers" },
     { id: "kpi_leaves", label: "Pending leave requests", value: data ? String(data.counts.pendingLeaves ?? 0) : "—", sub: data ? "Staff / teacher leave" : "", t: "purple" as Tone, link: "Review", to: "/hr/leave" },
-    { id: "kpi_admissions", label: "New admissions", value: data ? String(data.counts.newAdmissionsMonth ?? 0) : "—", sub: data ? `in ${nowMonth} (this session)` : "", t: "blue" as Tone, link: "Students", to: "/students" },
+    { id: "kpi_admissions", label: "New admissions", value: data ? String(data.counts.newAdmissionsMonth ?? 0) : "—", sub: data ? `in ${nowMonth} (this session)${vs(data.counts.newAdmissionsMonth, data.counts.prevMonthAdmissions, "last month")}` : "", t: "blue" as Tone, link: "Students", to: "/students" },
     { id: "kpi_birthdays", label: "Birthdays today", value: data ? String(data.birthdays?.length || 0) : "—", sub: data ? (data.birthdays?.slice(0, 2).map((b: any) => b.name).join(", ") || "Aaj koi nahi") : "", t: "pink" as Tone, link: "Wish", to: "/communication/sms" },
   );
 
@@ -937,7 +953,7 @@ export default function TodayDashboard() {
                   <button key={t.key} onClick={() => navigate(t.link)} className={`w-full flex items-center gap-2 text-left rounded-lg border px-2.5 py-2 ${tt.soft} ${tt.border}`}>
                     <div className="min-w-0 flex-1">
                       <p className="text-[15px] font-bold text-gray-900 dark:text-white">{t.title}</p>
-                      <p className="text-[13px] text-gray-600 dark:text-gray-300 truncate">{t.detail}</p>
+                      <p className="text-[13px] text-gray-600 dark:text-gray-300 truncate">{t.priority === "Critical" ? "Critical • " : t.priority === "High" ? "High • " : ""}{t.detail}</p>
                     </div>
                     <span className={`flex-none px-2.5 py-1 rounded-md text-[13px] font-bold ${tt.solid}`}>{t.action}</span>
                   </button>
@@ -1130,6 +1146,22 @@ export default function TodayDashboard() {
                 {kv("All overdue amount", compact(fee.overduePending || 0), "", "/fees/due")}
               </>)}
             </div>
+          </div>
+        );
+        items.p_health = (
+          <div className={`${panel} flex flex-col h-full`}>
+            <PanelHead title="School health overview" icon={BarChart3} t="indigo" />
+            <React.Suspense fallback={<Empty text="Loading…" />}>
+              <SchoolHealthPanel academicYearId={selectedAcademicYearId || undefined} />
+            </React.Suspense>
+          </div>
+        );
+        items.p_academics = (
+          <div className={`${panel} flex flex-col h-full`}>
+            <PanelHead title="Academic performance" icon={GraduationCap} t="purple" action="Reports" onAction={() => navigate("/exam-reports")} />
+            <React.Suspense fallback={<Empty text="Loading…" />}>
+              <AcademicsPanel academicYearId={selectedAcademicYearId || undefined} />
+            </React.Suspense>
           </div>
         );
         itemsRef.current = items;

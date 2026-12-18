@@ -7,7 +7,7 @@ import {
 import {
   FaUserGraduate, FaKey, FaBullhorn, FaFileSignature, FaBookOpen, FaRupeeSign,
   FaClipboardCheck, FaPenFancy, FaAward, FaBookReader, FaCalendarAlt,
-  FaUmbrellaBeach, FaMoneyCheckAlt, FaBell, FaUserTie,
+  FaUmbrellaBeach, FaMoneyCheckAlt, FaBell, FaUserTie, FaChartLine,
 } from "react-icons/fa";
 import { getFullUrl } from "../../utils/url";
 import { useTeacherSection } from "../../context/TeacherSectionContext";
@@ -24,6 +24,7 @@ const MENU_ICONS: Record<string, { Icon: any; grad: string }> = {
   "/teacher/marks": { Icon: FaPenFancy, grad: "from-violet-400 to-purple-600" },
   "/teacher/skills": { Icon: FaAward, grad: "from-pink-400 to-fuchsia-600" },
   "/teacher/homework": { Icon: FaBookReader, grad: "from-orange-300 to-amber-600" },
+  "/teacher/my-class/progress": { Icon: FaChartLine, grad: "from-fuchsia-400 to-purple-700" },
   "/teacher/timetable": { Icon: FaCalendarAlt, grad: "from-indigo-400 to-blue-700" },
   "/teacher/leave": { Icon: FaUmbrellaBeach, grad: "from-red-300 to-rose-500" },
   "/teacher/salary": { Icon: FaMoneyCheckAlt, grad: "from-teal-400 to-cyan-600" },
@@ -103,6 +104,7 @@ const CARDS = [
   { label: "Enter Marks", path: "/teacher/marks", emoji: "\ud83d\udcdd", tone: TONES.violet },
   { label: "Enter Skill", path: "/teacher/skills", emoji: "\ud83c\udfc5", tone: TONES.pink },
   { label: "Homework", path: "/teacher/homework", emoji: "\ud83d\udcda", tone: TONES.amber },
+  { label: "Class Insights", path: "/teacher/my-class/progress", emoji: "\ud83d\udcca", tone: TONES.amber },
   { label: "My Timetable", path: "/teacher/timetable", emoji: "\ud83d\uddd3\ufe0f", tone: TONES.cyan },
   { label: "My Leave", path: "/teacher/leave", emoji: "\ud83d\udcc4", tone: TONES.rose },
   { label: "My Salary", path: "/teacher/salary", emoji: "\ud83d\udcb5", tone: TONES.teal },

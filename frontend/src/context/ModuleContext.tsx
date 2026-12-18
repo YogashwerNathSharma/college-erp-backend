@@ -42,7 +42,8 @@ export function ModuleProvider({ children }: { children: ReactNode }) {
     try {
       const token = localStorage.getItem("token");
       if (!token) {
-        // No token = not logged in = show all (login page etc)
+        // No token = not logged in. Clear any previous user's modules.
+        setPermittedModules([]);
         setMode("all");
         return;
       }
@@ -68,18 +69,39 @@ export function ModuleProvider({ children }: { children: ReactNode }) {
         setMode("restricted");
         setPermittedModules(data.modules);
       } else {
-        // Fallback: allow all
-        setMode("all");
+        // Unknown response shape: fail closed (core items only)
+        setMode("restricted");
+        setPermittedModules([]);
       }
     } catch (error) {
-      console.warn("Failed to fetch module permissions, showing all:", error);
-      // On error, show all modules (fail-open — don't break existing UX)
-      setMode("all");
+      console.warn("Failed to fetch module permissions:", error);
+      // Fail closed on first load; if we already have a list, keep it.
+      setMode((prev) => {
+        if (prev === "loading") {
+          setPermittedModules([]);
+          return "restricted";
+        }
+        return prev;
+      });
     }
   }, []);
 
   useEffect(() => {
     fetchModules();
+
+    // Same-tab login/logout does NOT fire the "storage" event, so watch the
+    // token/user ourselves and re-fetch (hiding gated items meanwhile).
+    const authKey = () => (localStorage.getItem("token") || "") + "|" + (localStorage.getItem("user") || "");
+    let lastKey = authKey();
+    const watcher = window.setInterval(() => {
+      const k = authKey();
+      if (k !== lastKey) {
+        lastKey = k;
+        setPermittedModules([]);
+        setMode("loading");
+        fetchModules();
+      }
+    }, 300);
 
     // Re-fetch when token changes (login/logout) — cross-tab
     const handleStorage = (e: StorageEvent) => {
@@ -94,6 +116,7 @@ export function ModuleProvider({ children }: { children: ReactNode }) {
     window.addEventListener("storage", handleStorage);
     window.addEventListener("focus", handleFocus);
     return () => {
+      window.clearInterval(watcher);
       window.removeEventListener("storage", handleStorage);
       window.removeEventListener("focus", handleFocus);
     };
@@ -101,6 +124,7 @@ export function ModuleProvider({ children }: { children: ReactNode }) {
 
   const isModuleAllowed = useCallback(
     (slug: string) => {
+      if (mode === "loading") return false; // don't flash items before permissions arrive
       if (mode !== "restricted") return true;
       return permittedModules.includes(slug);
     },

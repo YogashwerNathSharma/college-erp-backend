@@ -81,6 +81,9 @@ function Stat({ icon: Icon, label, value, tone }: { icon: any; label: string; va
 }
 
 export default function TransportDashboard() {
+  // Transport staff never see fee information (fees belong to the accounts team)
+  const noFee = ["TRANSPORT_MANAGER", "DRIVER"].includes(String((() => { try { return JSON.parse(localStorage.getItem("user") || "{}")?.role; } catch { return ""; } })() || "").toUpperCase());
+
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tab = (params.get("tab") as Tab) || "overview";
@@ -222,7 +225,7 @@ export default function TransportDashboard() {
     setStuLoading(true);
     try {
       const body = /^\d+$/.test(q) ? { srNo: q, limit: 30 } : { name: q, limit: 30 };
-      const res = await axios.post(`${API}/fees/collection/search-advanced`, body);
+      const res = await axios.post(`${API}/transport/student-search`, body);
       const hits: StudentHit[] = res.data?.results || [];
       setStuHits(hits);
       if (!hits.length) toast.error("No student found");
@@ -256,7 +259,7 @@ export default function TransportDashboard() {
         : await axios.post(`${API}/transport/assignments`, payload);
       const sync = res.data?.data?.feeSync;
       toast.success(aEdit ? "Transport updated" : "Transport given to student");
-      if (sync?.message) (sync.success === false ? toast.error : toast.success)(`Fee: ${sync.message}`, { duration: 6000 });
+      if (!noFee && sync?.message) (sync.success === false ? toast.error : toast.success)(`Fee: ${sync.message}`, { duration: 6000 });
       setAForm(null); loadAll();
       if (!aEdit && params.get("back") === "1") navigate(-1);
     } catch (e: any) { toast.error(errMsg(e, "Could not save")); }
@@ -271,7 +274,7 @@ export default function TransportDashboard() {
     setSrHandled(true);
     (async () => {
       try {
-        const res = await axios.post(`${API}/fees/collection/search-advanced`, { srNo: sr, limit: 20 });
+        const res = await axios.post(`${API}/transport/student-search`, { srNo: sr, limit: 20 });
         const hits: StudentHit[] = res.data?.results || [];
         const s = hits.find((h) => String(h.admissionNo).toLowerCase() === sr.toLowerCase()) || hits[0];
         if (!s) { toast.error(`No student found with SR ${sr}`); return; }
@@ -303,7 +306,7 @@ export default function TransportDashboard() {
     if (!classId) return;
     setBLoading(true);
     try {
-      const res = await axios.post(`${API}/fees/collection/search-advanced`, { classId, ...(sectionId ? { sectionId } : {}), limit: 1000 });
+      const res = await axios.post(`${API}/transport/student-search`, { classId, ...(sectionId ? { sectionId } : {}), limit: 1000 });
       setBStudents(res.data?.results || []);
     } catch (e: any) { toast.error(errMsg(e, "Could not load students")); }
     finally { setBLoading(false); }
@@ -329,7 +332,7 @@ export default function TransportDashboard() {
     if (!f.routeId || !f.vehicleId) { toast.error("Select route and vehicle"); return; }
     if (f.endDate && f.endDate < f.startDate) { toast.error("End date cannot be before start date"); return; }
     if (bVehicle && list.length > bSeatsLeft && !window.confirm(`${bVehicle.vehicleNo} has only ${Math.max(0, bSeatsLeft)} free seats, you are adding ${list.length} students. Add anyway?`)) return;
-    if (!window.confirm(`Assign ${list.length} students to ${bRoute?.name || "route"} (${rupee(parseFloat(f.monthlyFee) || 0)}/month)?\nTransport fee will be added to each student's Fee Collection automatically.`)) return;
+    if (!window.confirm(noFee ? `Assign ${list.length} students to ${bRoute?.name || "route"}?` : `Assign ${list.length} students to ${bRoute?.name || "route"} (${rupee(parseFloat(f.monthlyFee) || 0)}/month)?\nTransport fee will be added to each student's Fee Collection automatically.`)) return;
     const failed: { name: string; msg: string }[] = [];
     setBProgress({ done: 0, total: list.length, failed });
     for (let i = 0; i < list.length; i++) {
@@ -356,7 +359,7 @@ export default function TransportDashboard() {
       const res = await axios.delete(`${API}/transport/assignments/${a.id}`);
       toast.success("Transport stopped");
       const sync = res.data?.data?.feeSync;
-      if (sync?.message) toast(`Fee: ${sync.message}`, { duration: 6000 });
+      if (!noFee && sync?.message) toast(`Fee: ${sync.message}`, { duration: 6000 });
       loadAll();
     } catch (e: any) { toast.error(errMsg(e, "Could not stop transport")); }
   };
@@ -401,7 +404,7 @@ export default function TransportDashboard() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2"><Bus className="w-5 h-5 text-amber-600" /> Transport</h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400">When you give a route to a student, the transport fee is added to their Fee Collection every month 🚌</p>
+          {!noFee && <p className="text-xs text-gray-500 dark:text-gray-400">When you give a route to a student, the transport fee is added to their Fee Collection every month 🚌</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           <button onClick={loadAll} className={btnGhost}><RefreshCw className="w-4 h-4" /> Refresh</button>
@@ -412,7 +415,7 @@ export default function TransportDashboard() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b border-gray-200 dark:border-slate-700 overflow-x-auto">
+      <div className="flex gap-1 border-b border-gray-200 dark:border-slate-700 overflow-x-auto max-w-full touch-pan-x overscroll-x-contain">
         {tabs.map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)}
             className={`px-3 py-2 text-sm font-semibold whitespace-nowrap border-b-2 -mb-px ${tab === t.id ? "border-amber-600 text-amber-700 dark:text-amber-400" : "border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"}`}>
@@ -458,7 +461,7 @@ export default function TransportDashboard() {
               <thead className="bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 text-left">
                 <tr>
                   <th className="px-2 py-1.5">Student</th><th className="px-2 py-1.5">Route / Stop</th><th className="px-2 py-1.5">Vehicle</th>
-                  <th className="px-2 py-1.5">Type</th><th className="px-2 py-1.5 text-right">Fee / month</th><th className="px-2 py-1.5">From – To</th>
+                  <th className="px-2 py-1.5">Type</th>{!noFee && <th className="px-2 py-1.5 text-right">Fee / month</th>}<th className="px-2 py-1.5">From – To</th>
                   <th className="px-2 py-1.5 text-center">Status</th><th className="px-2 py-1.5 text-center">Action</th>
                 </tr>
               </thead>
@@ -469,12 +472,12 @@ export default function TransportDashboard() {
                     <td className="px-2 py-1.5">{a.route?.name || "—"}<span className="block text-[10px] text-gray-500">{a.stop?.name ? `${a.stop.name} · ${a.stop.pickupTime}` : "No stop selected"}</span></td>
                     <td className="px-2 py-1.5">{a.vehicle?.vehicleNo || "—"}<span className="block text-[10px] text-gray-500">{a.vehicle?.driverName} {a.vehicle?.driverPhone}</span></td>
                     <td className="px-2 py-1.5">{typeLabel[a.assignmentType] || a.assignmentType}</td>
-                    <td className="px-2 py-1.5 text-right font-semibold">{rupee(a.monthlyFee)}</td>
+                    {!noFee && <td className="px-2 py-1.5 text-right font-semibold">{rupee(a.monthlyFee)}</td>}
                     <td className="px-2 py-1.5">{monthName(a.startDate)} – {a.endDate ? monthName(a.endDate) : "session end"}</td>
                     <td className="px-2 py-1.5 text-center"><span className={`inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold ${a.status === "ACTIVE" ? "bg-green-100 text-green-700" : "bg-gray-200 text-gray-600"}`}>{a.status === "ACTIVE" ? "CHALU" : "BAND"}</span></td>
                     <td className="px-2 py-1.5">
                       <div className="flex flex-wrap justify-center gap-1">
-                        <button onClick={() => openFeeStatus(a)} className="px-2 py-0.5 rounded bg-sky-600 text-white text-[11px] font-semibold" title="Transport fee added in each month">🚌 Fee</button>
+                        {!noFee && <button onClick={() => openFeeStatus(a)} className="px-2 py-0.5 rounded bg-sky-600 text-white text-[11px] font-semibold" title="Transport fee added in each month">🚌 Fee</button>}
                         {a.status === "ACTIVE" && <button onClick={() => openAssign(a)} className="p-1 rounded border border-gray-300 dark:border-slate-600" title="Edit"><Pencil className="w-3.5 h-3.5" /></button>}
                         <button onClick={() => resync(a)} className="p-1 rounded border border-gray-300 dark:border-slate-600" title="Re-sync fee"><RefreshCw className="w-3.5 h-3.5" /></button>
                         {a.status === "ACTIVE" && <button onClick={() => stopTransport(a)} className="px-2 py-0.5 rounded bg-red-600 text-white text-[11px] font-semibold" title="Stop transport">Stop</button>}
@@ -504,7 +507,7 @@ export default function TransportDashboard() {
                   <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${r.status === "ACTIVE" ? "bg-green-100 text-green-700" : "bg-gray-200 text-gray-600"}`}>{r.status}</span>
                 </div>
                 <div className="mt-2 flex items-center justify-between text-sm">
-                  <span className="font-bold text-amber-700 dark:text-amber-400">{rupee(r.monthlyFee)} / month</span>
+                  {!noFee && <span className="font-bold text-amber-700 dark:text-amber-400">{rupee(r.monthlyFee)} / month</span>}
                   <span className="text-xs text-gray-600 dark:text-gray-300">{routeStudents(r.id)} students</span>
                 </div>
                 <ol className="mt-2 text-xs text-gray-700 dark:text-gray-200 space-y-0.5 max-h-32 overflow-auto">
@@ -573,7 +576,7 @@ export default function TransportDashboard() {
                 <div><label className={labelCls}>Route *</label>
                   <select className={inputCls} value={bForm.routeId} onChange={(e) => { const r = routes.find((x) => x.id === e.target.value); setBForm((f: any) => ({ ...f, routeId: e.target.value, stopId: "", monthlyFee: r ? String(r.monthlyFee || 0) : f.monthlyFee })); }}>
                     <option value="">— Select route —</option>
-                    {routes.filter((r) => r.status === "ACTIVE").map((r) => <option key={r.id} value={r.id}>{r.name} ({rupee(r.monthlyFee)})</option>)}
+                    {routes.filter((r) => r.status === "ACTIVE").map((r) => <option key={r.id} value={r.id}>{r.name}{noFee ? "" : ` (${rupee(r.monthlyFee)})`}</option>)}
                   </select></div>
                 <div><label className={labelCls}>Stop (same for all)</label>
                   <select className={inputCls} value={bForm.stopId} disabled={!bRoute} onChange={(e) => setBForm((f: any) => ({ ...f, stopId: e.target.value }))}>
@@ -592,7 +595,7 @@ export default function TransportDashboard() {
                     <label key={t} className="inline-flex items-center gap-1.5 cursor-pointer"><input type="radio" checked={bForm.assignmentType === t} onChange={() => setBForm((f: any) => ({ ...f, assignmentType: t }))} className="accent-amber-600" /> {typeLabel[t]}</label>
                   ))}
                 </div>
-                <div><label className={labelCls}>Monthly fee (₹)</label><input type="number" min={0} className={inputCls} value={bForm.monthlyFee} onChange={(e) => setBForm((f: any) => ({ ...f, monthlyFee: e.target.value }))} /></div>
+                {!noFee && <div><label className={labelCls}>Monthly fee (₹)</label><input type="number" min={0} className={inputCls} value={bForm.monthlyFee} onChange={(e) => setBForm((f: any) => ({ ...f, monthlyFee: e.target.value }))} /></div>}
                 <div><label className={labelCls}>From month *</label><input type="date" className={inputCls} value={bForm.startDate} onChange={(e) => setBForm((f: any) => ({ ...f, startDate: e.target.value }))} /></div>
                 <div><label className={labelCls}>To month (blank = session end)</label><input type="date" className={inputCls} value={bForm.endDate} onChange={(e) => setBForm((f: any) => ({ ...f, endDate: e.target.value }))} /></div>
               </div>
@@ -650,7 +653,7 @@ export default function TransportDashboard() {
               </div>
             )}
 
-            {bPick.size > 0 && bForm.routeId && !bProgress && (
+            {!noFee && bPick.size > 0 && bForm.routeId && !bProgress && (
               <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-900/60 rounded p-3 text-sm text-amber-900 dark:text-amber-200">
                 🚌 <strong>Transport Fee ({bRoute?.name}) {rupee(parseFloat(bForm.monthlyFee) || 0)}</strong> will be added every month to the Fee Collection of <strong>{bPick.size} students</strong> — from <strong>{monthName(bForm.startDate)}</strong> to <strong>{bForm.endDate ? monthName(bForm.endDate) : "session end"}</strong>.
               </div>
@@ -702,7 +705,7 @@ export default function TransportDashboard() {
                 <div><label className={labelCls}>Route *</label>
                   <select className={inputCls} value={aForm.routeId} onChange={(e) => onRouteChange(e.target.value)}>
                     <option value="">— Select route —</option>
-                    {routes.filter((r) => r.status === "ACTIVE" || r.id === aForm.routeId).map((r) => <option key={r.id} value={r.id}>{r.name} ({rupee(r.monthlyFee)})</option>)}
+                    {routes.filter((r) => r.status === "ACTIVE" || r.id === aForm.routeId).map((r) => <option key={r.id} value={r.id}>{r.name}{noFee ? "" : ` (${rupee(r.monthlyFee)})`}</option>)}
                   </select></div>
                 <div><label className={labelCls}>Stop</label>
                   <select className={inputCls} value={aForm.stopId} onChange={(e) => setAForm((f: any) => ({ ...f, stopId: e.target.value }))} disabled={!aRoute}>
@@ -729,16 +732,16 @@ export default function TransportDashboard() {
 
             {/* Step 3: fee */}
             <div>
-              <p className="text-xs font-bold text-gray-700 dark:text-gray-200 mb-1">3. Fee and duration</p>
+              <p className="text-xs font-bold text-gray-700 dark:text-gray-200 mb-1">{noFee ? "3. Duration" : "3. Fee and duration"}</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div><label className={labelCls}>Monthly fee (₹) — auto from route</label><input type="number" min={0} className={inputCls} value={aForm.monthlyFee} onChange={(e) => setAForm((f: any) => ({ ...f, monthlyFee: e.target.value }))} /></div>
+                {!noFee && <div><label className={labelCls}>Monthly fee (₹) — auto from route</label><input type="number" min={0} className={inputCls} value={aForm.monthlyFee} onChange={(e) => setAForm((f: any) => ({ ...f, monthlyFee: e.target.value }))} /></div>}
                 <div><label className={labelCls}>From month *</label><input type="date" className={inputCls} value={aForm.startDate} onChange={(e) => setAForm((f: any) => ({ ...f, startDate: e.target.value }))} /></div>
                 <div><label className={labelCls}>To month (blank = session end)</label><input type="date" className={inputCls} value={aForm.endDate} onChange={(e) => setAForm((f: any) => ({ ...f, endDate: e.target.value }))} /></div>
               </div>
             </div>
 
             {/* Preview */}
-            {aForm.studentId && aForm.routeId && (
+            {!noFee && aForm.studentId && aForm.routeId && (
               <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-900/60 rounded p-3 text-sm text-amber-900 dark:text-amber-200">
                 🚌 <strong>In Fee Collection:</strong> every month's fee of {aForm.studentName} will include <strong>Transport Fee ({aRoute?.name}) {rupee(parseFloat(aForm.monthlyFee) || 0)}</strong> —
                 {" "}from <strong>{monthName(aForm.startDate)}</strong> to <strong>{aForm.endDate ? monthName(aForm.endDate) : "session end"}</strong>.
@@ -796,7 +799,7 @@ export default function TransportDashboard() {
             <div><label className={labelCls}>Code</label><input className={inputCls} value={rForm.code} onChange={(e) => setRForm({ ...rForm, code: e.target.value })} placeholder="R-1" /></div>
             <div><label className={labelCls}>From *</label><input className={inputCls} value={rForm.startLocation} onChange={(e) => setRForm({ ...rForm, startLocation: e.target.value })} /></div>
             <div><label className={labelCls}>To</label><input className={inputCls} value={rForm.endLocation} onChange={(e) => setRForm({ ...rForm, endLocation: e.target.value })} /></div>
-            <div><label className={labelCls}>Monthly fee (₹) *</label><input type="number" min={0} className={inputCls} value={rForm.monthlyFee} onChange={(e) => setRForm({ ...rForm, monthlyFee: e.target.value })} /></div>
+            {!noFee && <div><label className={labelCls}>Monthly fee (₹) *</label><input type="number" min={0} className={inputCls} value={rForm.monthlyFee} onChange={(e) => setRForm({ ...rForm, monthlyFee: e.target.value })} /></div>}
             <div><label className={labelCls}>Distance (km)</label><input type="number" min={0} className={inputCls} value={rForm.distance} onChange={(e) => setRForm({ ...rForm, distance: e.target.value })} /></div>
             <div><label className={labelCls}>Time (minutes)</label><input type="number" min={0} className={inputCls} value={rForm.estimatedTime} onChange={(e) => setRForm({ ...rForm, estimatedTime: e.target.value })} /></div>
             <div><label className={labelCls}>Status</label><select className={inputCls} value={rForm.status} onChange={(e) => setRForm({ ...rForm, status: e.target.value })}><option value="ACTIVE">ACTIVE</option><option value="INACTIVE">INACTIVE</option></select></div>

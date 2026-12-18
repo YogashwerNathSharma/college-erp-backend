@@ -129,6 +129,8 @@ import roomRoutes from "./modules/room/room.routes";
 
 import libraryRoutes from "./modules/libraryManagement/library.routes";
 import transportRoutes from "./modules/transport/transport.routes";
+import trackingRoutes from "./modules/transport/tracking.routes";
+import { resolveTenant as resolveTenantForTracking } from "./middleware/tenant.middleware";
 import studentPortalRoutes from "./modules/student-portal/studentPortal.routes";
 import teacherComplaintRoutes from "./modules/teacher/complaint.routes";
 import teacherApplicationRoutes from "./modules/teacher/application.routes";
@@ -144,6 +146,9 @@ import hrRoutes from "./modules/hr/hr.routes";
 import inventoryRoutes from "./modules/inventory/inventory.routes";
 import certificateRoutes from "./modules/certificate/certificate.routes";
 import notificationRoutes from "./modules/notifications/notification.routes";
+import founderRoutes from "./modules/founder/founder.routes";
+import teacherInsightsRoutes from "./modules/teacher/teacher.insights.routes";
+import notificationEngineRoutes from "./modules/notification-engine/notification.routes";
 import reportRoutes from "./modules/reports/report.routes";
 import parentRoutes from "./modules/parent/parent.routes";
 
@@ -292,6 +297,21 @@ app.use("/api/subjects", subjectRoutes);
 // /full and returns the student-by-id response instead of dashboard data.
 //////////////////////////////////////////////////////
 // House assignment (must be before student routes so "/house-assign" is not taken as :id)
+// FOUNDER is view-only on operational modules (decisions go through approvals).
+app.use(["/api/students", "/api/fees", "/api/teachers", "/api/hr", "/api/transport", "/api/library", "/api/hostel", "/api/attendance"], authMiddleware, (req: any, res: any, next: any) => {
+  if (String(req.user?.role || "").toUpperCase() === "FOUNDER" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    return res.status(403).json({ success: false, message: "Founder access is view-only" });
+  }
+  next();
+});
+// Transport / Driver / Hostel staff may never create, edit or delete student records.
+app.use("/api/students", authMiddleware, (req: any, res: any, next: any) => {
+  const role = String(req.user?.role || "").toUpperCase();
+  if (["TRANSPORT_MANAGER", "DRIVER", "HOSTEL_WARDEN"].includes(role) && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    return res.status(403).json({ success: false, message: "Not allowed" });
+  }
+  next();
+});
 app.use("/api/students", moduleGate("students"), studentHouseRoutes);
 app.use("/api/students", moduleGate("students"), studentDashboardRoutes);
 app.use("/api/students", moduleGate("students"), studentSearchRoutes);
@@ -392,6 +412,8 @@ app.use("/api/library", moduleGate("library"), libraryRoutes);
 //////////////////////////////////////////////////////
 // TRANSPORT
 //////////////////////////////////////////////////////
+// GPS tracking (must be mounted before the generic /api/transport router)
+app.use("/api/transport/tracking", moduleGate("transport"), authMiddleware, resolveTenantForTracking, trackingRoutes);
 app.use("/api/transport", moduleGate("transport"), transportRoutes);
 
 //////////////////////////////////////////////////////
@@ -438,6 +460,15 @@ app.use("/api/hr", moduleGate("hr"), hrRoutes);
 app.use("/api/inventory", moduleGate("inventory"), inventoryRoutes);
 app.use("/api/certificate", moduleGate("certificates"), certificateRoutes);
 app.use("/api/notification", notificationRoutes);
+app.use("/api/founder", founderRoutes);
+app.use("/api/teacher-insights", moduleGate("teachers"), teacherInsightsRoutes);
+// Notification Center (send / queue / logs / config). It was never mounted, so the page got 404.
+// Only school leadership may use it; other roles use /api/notification (their own inbox).
+app.use("/api/notifications", authMiddleware, (req: any, res: any, next: any) => {
+  const role = String(req.user?.role || "").toUpperCase();
+  if (!["ADMIN", "TENANT_ADMIN", "PRINCIPAL"].includes(role)) return res.status(403).json({ success: false, message: "Not allowed" });
+  next();
+}, notificationEngineRoutes);
 app.use("/api/report", reportRoutes);
 app.use("/api/gate-pass", moduleGate("gate-pass"), gatePassRoutes);
 app.use("/api/events", moduleGate("events"), eventRoutes);

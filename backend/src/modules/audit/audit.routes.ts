@@ -13,8 +13,17 @@ import { resolveTenant } from '../../middleware/tenant.middleware';
 
 const router = Router({ mergeParams: true });
 
+// Only these roles may use the audit trail (everyone else gets 403).
+const AUDIT_ROLES = new Set(["SUPER_ADMIN", "FOUNDER", "ADMIN", "PRINCIPAL"]);
+const requireAuditRole = (req: any, res: any, next: any) => {
+  const role = String(req.user?.role || "").toUpperCase();
+  if (!AUDIT_ROLES.has(role)) return res.status(403).json({ success: false, message: "Not allowed" });
+  next();
+};
+
 // Dashboard stats
 router.use(authMiddleware);
+router.use(requireAuditRole);
 router.use(resolveTenant);
 
 router.get("/stats", getAuditStats);

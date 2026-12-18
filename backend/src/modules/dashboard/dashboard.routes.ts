@@ -1,6 +1,8 @@
 import express from "express";
 import { getDashboardPerformance } from "./dashboard.performance.controller";
 import { getTodayDashboard } from "./dashboard.today.controller";
+import { getSchoolHealth } from "./dashboard.health.controller";
+import { getAcademics } from "./dashboard.academics.controller";
 import { getDashboardCharts } from "./dashboard.charts.controller";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
@@ -9,10 +11,20 @@ import prisma from "../../utils/prisma";
 
 const router = express.Router();
 
+// Only school leadership may read dashboard data (fees, attendance, approvals). Others get 403.
+const DASH_ROLES = new Set(["SUPER_ADMIN", "ADMIN", "TENANT_ADMIN", "PRINCIPAL", "FOUNDER"]);
+const dashRoleGate = (req: any, res: any, next: any) => {
+  if (!DASH_ROLES.has(String(req.user?.role || "").toUpperCase())) return res.status(403).json({ success: false, message: "Not allowed" });
+  next();
+};
+
 // Performance controller keeps the same auth/tenant/academic-year middleware
 // and response contract as the previous dashboard endpoint.
-router.get("/today", authMiddleware, resolveTenant, resolveAcademicYear, getTodayDashboard);
-router.get("/charts", authMiddleware, resolveTenant, resolveAcademicYear, getDashboardCharts);
+router.get("/today", authMiddleware, dashRoleGate, resolveTenant, resolveAcademicYear, getTodayDashboard);
+router.get("/charts", authMiddleware, dashRoleGate, resolveTenant, resolveAcademicYear, getDashboardCharts);
+// School Health Overview (optional widget, lazy-loaded). Tenant + academic-year scoped; admin/principal only.
+router.get("/health", authMiddleware, dashRoleGate, resolveTenant, resolveAcademicYear, getSchoolHealth);
+router.get("/academics", authMiddleware, dashRoleGate, resolveTenant, resolveAcademicYear, getAcademics);
 router.get("/", authMiddleware, resolveTenant, resolveAcademicYear, getDashboardPerformance);
 
 // ── Dashboard "Customize" choice — saved per user on the server, so it survives

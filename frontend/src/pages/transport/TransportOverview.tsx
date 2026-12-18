@@ -148,6 +148,8 @@ export default function TransportOverview(p: TransportOverviewProps) {
   };
   const collect = (row: any) => navigate(`/fees/collection?student=${encodeURIComponent(row.admissionNo || row.name)}`);
 
+  // Transport staff never see fee information (fees belong to the accounts team)
+  const noFee = (() => { try { return ["TRANSPORT_MANAGER", "DRIVER"].includes(String(JSON.parse(localStorage.getItem("user") || "{}")?.role || "").toUpperCase()); } catch { return false; } })();
   const c = data?.counts || {};
   const due: any[] = data?.due || [];
   const notLinked: any[] = data?.notLinked || [];
@@ -166,8 +168,8 @@ export default function TransportOverview(p: TransportOverviewProps) {
     { label: "Students", hint: `${num(c.students)} on bus`, icon: Users, t: "blue", go: () => p.onTab("assignments") },
     { label: "Routes & Stops", hint: `${num(c.routesTotal)} routes`, icon: RouteIcon, t: "purple", go: () => p.onTab("routes") },
     { label: "Vehicles", hint: c.expiredDocs ? `${c.expiredDocs} docs expired` : `${num(c.vehicles)} vehicles`, icon: Bus, t: "amber", go: () => p.onTab("vehicles"), alert: (c.expiredDocs || 0) > 0 },
-    { label: "Collect Fee", hint: "Fee collection", icon: Wallet, t: "green", go: () => navigate("/fees/collection") },
-    { label: "Due Fees", hint: c.dueStudents ? `${c.dueStudents} students due` : "Due list", icon: Receipt, t: "red", go: () => navigate("/fees/due"), alert: (c.dueStudents || 0) > 0 },
+    ...(noFee ? [] : [{ label: "Collect Fee", hint: "Fee collection", icon: Wallet, t: "green", go: () => navigate("/fees/collection") }]),
+    ...(noFee ? [] : [{ label: "Due Fees", hint: c.dueStudents ? `${c.dueStudents} students due` : "Due list", icon: Receipt, t: "red", go: () => navigate("/fees/due"), alert: (c.dueStudents || 0) > 0 }]),
     { label: "Live Tracking", hint: "Bus on map", icon: Navigation, t: "teal", go: () => navigate("/transport/tracking") },
   ];
 
@@ -175,9 +177,9 @@ export default function TransportOverview(p: TransportOverviewProps) {
     { label: "Students on transport", value: v(num(c.students)), sub: c.attendanceMarked ? `Today: ${c.attendancePresent} of ${c.attendanceMarked} marked present` : "This session", t: "blue", link: "List", go: () => p.onTab("assignments") },
     { label: "Routes", value: v(num(c.routes)), sub: `${num(c.stops)} stops • ${num(c.routesTotal - c.routes)} inactive`, t: "purple", link: "Routes", go: () => p.onTab("routes") },
     { label: "Seats used", value: v(`${num(c.seatsUsed)} / ${num(c.seatsTotal)}`), sub: c.overfull ? `${c.overfull} vehicle overfull!` : `${num(c.vehicles)} vehicles • ${seatPct}% full`, t: c.overfull ? "red" : "amber", link: "Vehicles", go: () => p.onTab("vehicles") },
-    { label: "Transport fee / month", value: v(inr(c.monthlyFee)), sub: c.monthExpected ? `This month: ${inr(c.monthCollected)} of ${inr(c.monthExpected)} received` : "Total of all students", t: "teal", link: "Collect", go: () => navigate("/fees/collection") },
-    { label: "Fee received (session)", value: v(inr(c.collected)), sub: c.billed ? `${collectPct}% of ${inr(c.billed)} billed` : "No transport fee billed yet", t: "green", link: "Reports", go: () => navigate("/fees/reports") },
-    { label: "Fee due till today", value: v(inr(c.dueTillToday)), sub: c.dueStudents ? `${c.dueStudents} students have to pay` : "Nobody has due", t: c.dueTillToday > 0 ? "red" : "green", link: "Due list", go: () => { setFeeTab("due"); document.getElementById("tr-fee-panel")?.scrollIntoView({ behavior: "smooth" }); } },
+    ...(noFee ? [] : [{ label: "Transport fee / month", value: v(inr(c.monthlyFee)), sub: c.monthExpected ? `This month: ${inr(c.monthCollected)} of ${inr(c.monthExpected)} received` : "Total of all students", t: "teal", link: "Collect", go: () => navigate("/fees/collection") }]),
+    ...(noFee ? [] : [{ label: "Fee received (session)", value: v(inr(c.collected)), sub: c.billed ? `${collectPct}% of ${inr(c.billed)} billed` : "No transport fee billed yet", t: "green", link: "Reports", go: () => navigate("/fees/reports") }]),
+    ...(noFee ? [] : [{ label: "Fee due till today", value: v(inr(c.dueTillToday)), sub: c.dueStudents ? `${c.dueStudents} students have to pay` : "Nobody has due", t: c.dueTillToday > 0 ? "red" : "green", link: "Due list", go: () => { setFeeTab("due"); document.getElementById("tr-fee-panel")?.scrollIntoView({ behavior: "smooth" }); } }]),
   ];
 
   const todo: { text: string; go: () => void }[] = [];
@@ -185,8 +187,8 @@ export default function TransportOverview(p: TransportOverviewProps) {
   if (!c.routesTotal && data) todo.push({ text: "Create a route with stops & fee", go: p.onAddRoute });
   if (c.routesTotal && c.vehicles && !c.students) todo.push({ text: "Give transport to students", go: p.onAddStudent });
   if (c.expiredDocs) todo.push({ text: `Renew ${c.expiredDocs} expired document${c.expiredDocs > 1 ? "s" : ""}`, go: () => document.getElementById("tr-doc-panel")?.scrollIntoView({ behavior: "smooth" }) });
-  if (c.dueStudents) todo.push({ text: `Collect ${inr(c.dueTillToday)} from ${c.dueStudents} student${c.dueStudents > 1 ? "s" : ""}`, go: () => { setFeeTab("due"); document.getElementById("tr-fee-panel")?.scrollIntoView({ behavior: "smooth" }); } });
-  if (c.notLinked) todo.push({ text: `Link fee for ${c.notLinked} student${c.notLinked > 1 ? "s" : ""}`, go: () => { setFeeTab("link"); document.getElementById("tr-fee-panel")?.scrollIntoView({ behavior: "smooth" }); } });
+  if (!noFee && c.dueStudents) todo.push({ text: `Collect ${inr(c.dueTillToday)} from ${c.dueStudents} student${c.dueStudents > 1 ? "s" : ""}`, go: () => { setFeeTab("due"); document.getElementById("tr-fee-panel")?.scrollIntoView({ behavior: "smooth" }); } });
+  if (!noFee && c.notLinked) todo.push({ text: `Link fee for ${c.notLinked} student${c.notLinked > 1 ? "s" : ""}`, go: () => { setFeeTab("link"); document.getElementById("tr-fee-panel")?.scrollIntoView({ behavior: "smooth" }); } });
   if (c.overfull) todo.push({ text: `${c.overfull} vehicle${c.overfull > 1 ? "s are" : " is"} overfull`, go: () => p.onTab("vehicles") });
 
   return (
@@ -250,6 +252,7 @@ export default function TransportOverview(p: TransportOverviewProps) {
       {/* ═════ Work panels ═════ */}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-3">
         {/* Column 1: Transport fee */}
+        {!noFee && (
         <div id="tr-fee-panel" className={`${panel} flex flex-col max-h-[460px]`}>
           <PanelHead title="Transport fee" icon={IndianRupee} t="green" action="Fee collection" onAction={() => navigate("/fees/collection")} />
           {c.billed > 0 && (
@@ -295,6 +298,7 @@ export default function TransportOverview(p: TransportOverviewProps) {
             ))}
           </div>
         </div>
+        )}
 
         {/* Column 2: Routes */}
         <div className={`${panel} flex flex-col max-h-[460px]`}>
@@ -310,11 +314,11 @@ export default function TransportOverview(p: TransportOverviewProps) {
                         <span className="text-[15px] font-semibold truncate">{r.name}{r.status !== "ACTIVE" && <span className="ml-1 text-[11px] text-gray-500">(inactive)</span>}</span>
                         <span className="text-[13px] whitespace-nowrap"><b>{r.students}</b> <span className="text-gray-500">students</span></span>
                       </div>
-                      <p className="text-[12px] text-gray-500 dark:text-gray-400 truncate">{r.from} → {r.to} • {r.stops} stops • {inr(r.fee)}/month</p>
+                      <p className="text-[12px] text-gray-500 dark:text-gray-400 truncate">{r.from} → {r.to} • {r.stops} stops{noFee ? "" : ` • ${inr(r.fee)}/month`}</p>
                       {r.seats > 0 && <div className="h-1.5 mt-1 rounded-full bg-gray-100 dark:bg-slate-700 overflow-hidden"><div className={`h-full ${pct >= 100 ? "bg-red-500" : "bg-violet-500"}`} style={{ width: `${pct}%` }} /></div>}
                       <p className="text-[12px] mt-0.5">
-                        <span className="text-teal-700 dark:text-teal-400 font-semibold">{inr(r.monthly)}/month</span>
-                        {r.pending > 0 && <span className="text-red-600 dark:text-red-400 font-semibold"> • {inr(r.pending)} due</span>}
+                        {!noFee && <span className="text-teal-700 dark:text-teal-400 font-semibold">{inr(r.monthly)}/month</span>}
+                        {!noFee && r.pending > 0 && <span className="text-red-600 dark:text-red-400 font-semibold"> • {inr(r.pending)} due</span>}
                       </p>
                     </button>
                     <button onClick={() => p.onEditRoute(r.id)} className="flex-none text-[12px] font-bold px-2 py-1 rounded-lg border border-gray-300 dark:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-700">Edit</button>

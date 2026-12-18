@@ -76,6 +76,14 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, Record<string, boolean>> = {
     "students.view": true, // For allocation
     "reports.view": true,
   },
+  FOUNDER: {
+    "dashboard.view": true, "students.view": true, "teachers.view": true, "staff.view": true,
+    "fees.view": true, "fees.reports": true, "attendance.view": true, "marks.view": true, "exams.view": true,
+    "reports.view": true, "communication.view": true, "leave.view": true, "settings.view": true,
+  },
+  DRIVER: {
+    "transport.view": true, "communication.view": true, "leave.view": true, "leave.apply": true,
+  },
   HOSTEL_WARDEN: {
     "hostel.view": true, "hostel.manage": true,
     "students.view": true, // For room allocation
@@ -143,6 +151,14 @@ async function getEffectivePermissions(userId: string, tenantId: string, role: s
   // 1. Load default role permissions
   const defaults = DEFAULT_ROLE_PERMISSIONS[role] || {};
   Object.assign(permissions, defaults);
+  // Custom role assigned by super admin to this tenant (stored in SystemSetting)
+  if (!DEFAULT_ROLE_PERMISSIONS[role]) {
+    try {
+      const row = await prisma.systemSetting.findFirst({ where: { tenantId, module: "custom-roles", key: String(role) }, select: { value: true } });
+      const cr = row?.value ? JSON.parse(row.value) : null;
+      if (cr && cr.isActive !== false && Array.isArray(cr.permissions)) for (const p of cr.permissions) permissions[p] = true;
+    } catch {}
+  }
 
   // 2. Override with DB-stored RolePermission (if exists)
   try {

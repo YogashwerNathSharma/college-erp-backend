@@ -88,6 +88,10 @@ export default function TenantAdminSettings() {
   const [showPermissionPanel, setShowPermissionPanel] = useState(false);
   const [permissionUser, setPermissionUser] = useState<any>(null);
 
+  // Roles assigned to this school by the super admin (read-only)
+  const [assignedRoles, setAssignedRoles] = useState<any[]>([]);
+  useEffect(() => { axios.get(getFullUrl("/api/settings/assigned-roles")).then((r) => setAssignedRoles(r.data?.data || [])).catch(() => {}); }, []);
+
   // Create user form
   const [createForm, setCreateForm] = useState({
     name: "",
@@ -959,10 +963,10 @@ export default function TenantAdminSettings() {
                 className="px-3 py-2.5 border border-slate-300 rounded-xl outline-none bg-white text-sm"
                 title="Kinke login ek saath banane hain"
               >
-                <option value="ALL">Sab</option>
-                <option value="TEACHER">Teachers</option>
-                <option value="STAFF">Staff</option>
-                <option value="PRINCIPAL">Principal</option>
+                <option value="ALL">Bulk login: Sab (no login)</option>
+                <option value="TEACHER">Bulk login: Teachers</option>
+                <option value="STAFF">Bulk login: Staff</option>
+                <option value="PRINCIPAL">Bulk login: Principal</option>
               </select>
               <button
                 onClick={handleBulkLogins}
@@ -1007,13 +1011,16 @@ export default function TenantAdminSettings() {
                 onChange={(e) => setRoleFilter(e.target.value)}
                 className="px-4 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-primary-500 outline-none bg-white"
               >
-                <option value="ALL">All Roles</option>
+                <option value="ALL">Filter by role: All</option>
                 <option value="STUDENT">Student</option>
                 <option value="TEACHER">Teacher</option>
+                <option value="FOUNDER">Founder</option>
                 <option value="PRINCIPAL">Principal</option>
                 <option value="ACCOUNTANT">Accountant</option>
                 <option value="LIBRARIAN">Librarian</option>
                 <option value="TRANSPORT_MANAGER">Transport Manager</option>
+                <option value="DRIVER">Driver</option>{assignedRoles.map((r: any) => <option key={r.code} value={r.code}>{r.name}</option>)}
+                {assignedRoles.map((r: any) => <option key={r.code} value={r.code}>{r.name}</option>)}
                 <option value="HOSTEL_WARDEN">Hostel Warden</option>
                 <option value="HR_MANAGER">HR Manager</option>
                 <option value="RECEPTIONIST">Receptionist</option>
@@ -1353,10 +1360,13 @@ export default function TenantAdminSettings() {
                         <option value="">Select Role</option>
                         <option value="STUDENT">Student</option>
                         <option value="TEACHER">Teacher</option>
+                        <option value="FOUNDER">Founder</option>
                         <option value="PRINCIPAL">Principal</option>
                         <option value="ACCOUNTANT">Accountant</option>
                         <option value="LIBRARIAN">Librarian</option>
                         <option value="TRANSPORT_MANAGER">Transport Manager</option>
+                        <option value="DRIVER">Driver</option>
+                        {assignedRoles.map((r: any) => <option key={r.code} value={r.code}>{r.name}</option>)}
                         <option value="HOSTEL_WARDEN">Hostel Warden</option>
                         <option value="HR_MANAGER">HR Manager</option>
                         <option value="RECEPTIONIST">Receptionist</option>
@@ -1570,10 +1580,13 @@ export default function TenantAdminSettings() {
                   >
                     <option value="STUDENT">Student</option>
                     <option value="TEACHER">Teacher</option>
+                    <option value="FOUNDER">Founder</option>
                     <option value="PRINCIPAL">Principal</option>
                     <option value="ACCOUNTANT">Accountant</option>
                     <option value="LIBRARIAN">Librarian</option>
                     <option value="TRANSPORT_MANAGER">Transport Manager</option>
+                    <option value="DRIVER">Driver</option>
+                    {assignedRoles.map((r: any) => <option key={r.code} value={r.code}>{r.name}</option>)}
                     <option value="HOSTEL_WARDEN">Hostel Warden</option>
                     <option value="HR_MANAGER">HR Manager</option>
                     <option value="RECEPTIONIST">Receptionist</option>

@@ -83,7 +83,7 @@ export const registerService = async (data: any) => {
   const existingUser = await prisma.user.findUnique({ where: { email } });
   if (existingUser) throw new Error("Email already registered");
 
-  const allowedRoles = ["ADMIN", "TEACHER", "STUDENT", "PRINCIPAL", "ACCOUNTANT", "LIBRARIAN", "TRANSPORT_MANAGER", "HOSTEL_WARDEN", "HR_MANAGER", "RECEPTIONIST", "PARENT", "STAFF"];
+  const allowedRoles = ["ADMIN", "TEACHER", "STUDENT", "PRINCIPAL", "FOUNDER", "ACCOUNTANT", "LIBRARIAN", "TRANSPORT_MANAGER", "DRIVER", "HOSTEL_WARDEN", "HR_MANAGER", "RECEPTIONIST", "PARENT", "STAFF"];
   if (!allowedRoles.includes(role)) role = "ADMIN";
 
   const finalPassword = (password || "").trim();

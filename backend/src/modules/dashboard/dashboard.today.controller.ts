@@ -42,8 +42,16 @@ const orphanWarnedAt = new Map<string, number>();
 const cache = new Map<string, { at: number; body: any }>();
 const inflight = new Map<string, Promise<any>>();
 
+const APPROVAL_ROLES = new Set(["ADMIN", "TENANT_ADMIN", "PRINCIPAL", "FOUNDER"]);
+// Phase 4: tasks flagged adminOnly (pending approvals) are removed for roles that may not see them.
+const forRole = (body: any, role: string) => {
+  if (APPROVAL_ROLES.has(String(role || "").toUpperCase()) || !body?.data?.tasks) return body;
+  return { ...body, data: { ...body.data, tasks: body.data.tasks.filter((t: any) => !t.adminOnly) } };
+};
+
 export const getTodayDashboard = async (req: Request, res: Response) => {
   const { tenantId } = (req.user as any) || {};
+  const role = String(((req.user as any) || {}).role || "");
   if (!tenantId) return res.status(400).json({ success: false, message: "Tenant not found" });
   const academicYearId: string | undefined = (req as any).academicYearId || (req.query.academicYearId as string) || undefined;
   const key = `${tenantId}|${academicYearId || "-"}`;
@@ -61,8 +69,8 @@ export const getTodayDashboard = async (req: Request, res: Response) => {
   };
   if (!fresh && hit) {
     const age = Date.now() - hit.at;
-    if (age < CACHE_MS) return res.json(hit.body);
-    if (age < STALE_MS) { refresh().catch(() => {}); return res.json(hit.body); } // instant + background update
+    if (age < CACHE_MS) return res.json(forRole(hit.body, role));
+    if (age < STALE_MS) { refresh().catch(() => {}); return res.json(forRole(hit.body, role)); } // instant + background update
   }
   try {
     let p = inflight.get(key);
@@ -73,7 +81,7 @@ export const getTodayDashboard = async (req: Request, res: Response) => {
     const body = await p;
     cache.set(key, { at: Date.now(), body });
     if (cache.size > 500) cache.delete(cache.keys().next().value as string);
-    return res.json(body);
+    return res.json(forRole(body, role));
   } catch (err: any) {
     console.error("TODAY DASHBOARD ERROR:", err);
     return res.status(500).json({ success: false, message: "Dashboard failed", error: err.message });
@@ -132,6 +140,17 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
           _count: { _all: true },
         }), { _sum: { amount: 0 }, _count: { _all: 0 } } as any, warnings),
       ]);
+
+    // Phase 2 — comparison values (tenant-scoped; attendance also year-scoped)
+    const prevMonthStart = new Date(Date.UTC(nowI.getUTCFullYear(), nowI.getUTCMonth() - 1, 1) - IST);
+    const prevMonthSameEnd = new Date(Math.min(prevMonthStart.getTime() + (tomorrow.getTime() - monthStart.getTime()), monthStart.getTime()));
+    const [prevWeekAgg, prevMonthAgg, attYesterday] = await Promise.all([
+      safe("prevWeek", prisma.payment.aggregate({ where: { tenantId, isDeleted: false, paymentDate: { gte: istMidnight(-13), lt: weekStart } }, _sum: { amount: true } }), null as any, warnings),
+      safe("prevMonthSame", prisma.payment.aggregate({ where: { tenantId, isDeleted: false, paymentDate: { gte: prevMonthStart, lt: prevMonthSameEnd } }, _sum: { amount: true } }), null as any, warnings),
+      safe("attYesterday", prisma.attendance.groupBy({ by: ["status"], where: { tenantId, isDeleted: false, date: { gte: istMidnight(-1), lt: today }, ...ay } as any, _count: { _all: true } } as any), [] as any[], warnings),
+    ]);
+    const yTotal = (attYesterday as any[]).reduce((s: number, r: any) => s + (r._count?._all || 0), 0);
+    const yPresent = (attYesterday as any[]).filter((r: any) => ["PRESENT", "LATE", "HALF_DAY"].includes(r.status)).reduce((s: number, r: any) => s + (r._count?._all || 0), 0);
 
     const students = enrollments.length;
     // only dues of active enrollments of this year (same rule as before, done in memory = much faster than a relation filter)
@@ -298,6 +317,34 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
     if (orphanSections.length) tasks.push({ key: "orphan", tone: "danger", title: `${orphanSections.length} sections ki class delete ho chuki hai`, detail: "Data theek karein — Academic Setup › Sections", action: "Fix", link: "/sections" });
     if (birthdays.length) tasks.push({ key: "birthdays", tone: "accent", title: `${birthdays.length} student birthday${birthdays.length > 1 ? "s" : ""} today`, detail: birthdays.slice(0, 3).map((b) => b.name).join(", "), action: "Send wishes", link: "/communication/sms" });
 
+    // ── Phase 4: pending approvals + exam deadlines (tenant scoped; exams also year scoped), then priority ──
+    const [apprGroups, oldestAppr, endedExams] = await Promise.all([
+      safe("approvals", prisma.approvalQueue.groupBy({ by: ["type"], where: { tenantId, isDeleted: false, status: "PENDING" }, _count: { _all: true } } as any), [] as any[], warnings),
+      safe("oldestApproval", prisma.approvalQueue.findFirst({ where: { tenantId, isDeleted: false, status: "PENDING" }, orderBy: { requestedAt: "asc" }, select: { requestedAt: true, requesterId: true } }), null as any, warnings),
+      safe("endedExams", prisma.exam.findMany({ where: { tenantId, isDeleted: false, isPublished: false, endDate: { lt: today }, academicYearId: academicYearId || "000000000000000000000000" } as any, select: { id: true } }), [] as any[], warnings),
+    ]);
+    const apprTotal = (apprGroups as any[]).reduce((s: number, g: any) => s + (g._count?._all || 0), 0);
+    if (apprTotal) {
+      const byType = (apprGroups as any[]).map((g: any) => `${String(g.type).replace(/_/g, " ").toLowerCase()} ${g._count?._all || 0}`).join(", ");
+      const days = oldestAppr?.requestedAt ? Math.max(0, Math.floor((Date.now() - new Date(oldestAppr.requestedAt).getTime()) / 86400000)) : null;
+      let who = "";
+      if (oldestAppr?.requesterId) {
+        const u = await safe("approvalRequester", prisma.user.findFirst({ where: { id: oldestAppr.requesterId }, select: { name: true } }), null as any, warnings);
+        if (u?.name) who = ` (by ${u.name})`;
+      }
+      tasks.push({ key: "approvals", tone: "info", adminOnly: true, title: `${apprTotal} approval${apprTotal > 1 ? "s" : ""} pending`, detail: `${byType}${days !== null ? ` • oldest ${days} day${days === 1 ? "" : "s"}${who}` : ""}`, action: "Review", link: "/approvals" });
+    }
+    if ((endedExams as any[]).length) {
+      const n = (endedExams as any[]).length;
+      tasks.push({ key: "examresults", tone: "warning", title: `${n} exam${n > 1 ? "s" : ""} ended, result not published`, detail: "Publish results so parents can see them", action: "Publish", link: n === 1 ? `/exams/${(endedExams as any[])[0].id}/results` : "/exam-dashboard" });
+    }
+    // Priority (from existing tone/keys): Critical > High > Normal. Stable sort keeps original order inside a level.
+    const CRITICAL = new Set(["dues", "orphan"]);
+    const HIGH = new Set(["attendance", "absent", "examresults"]);
+    const rank: Record<string, number> = { Critical: 0, High: 1, Normal: 2 };
+    for (const t of tasks) t.priority = CRITICAL.has(t.key) ? "Critical" : HIGH.has(t.key) ? "High" : "Normal";
+    tasks.sort((a, b) => rank[a.priority] - rank[b.priority]);
+
     const ms = (warnings as any).__ms || {};
     const total = Object.values(ms).reduce<number>((a: number, b: any) => Math.max(a, Number(b) || 0), 0);
     if (total > 1500) console.warn("TODAY DASHBOARD slow queries (ms):", JSON.stringify(ms));
@@ -310,6 +357,7 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
         counts: {
           students, teachers, classes, pendingLeaves,
           newAdmissionsMonth: enrollments.filter((e: any) => e.createdAt && new Date(e.createdAt) >= monthStart).length,
+          prevMonthAdmissions: enrollments.filter((e: any) => e.createdAt && new Date(e.createdAt) >= prevMonthStart && new Date(e.createdAt) < monthStart).length,
         },
         fee: {
           todayAmount: round(todayPayments.reduce((s, p) => s + (p.amount || 0), 0)),
@@ -324,6 +372,8 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
           longOverdueAmount: round(longOverdue.reduce((s, [, v]) => s + v.overdue, 0)),
           monthAmount: round(monthAgg?._sum?.amount || 0),
           monthPayments: monthAgg?._count?._all || 0,
+          prevWeekAmount: prevWeekAgg ? round(prevWeekAgg?._sum?.amount || 0) : null,
+          prevMonthSameAmount: prevMonthAgg ? round(prevMonthAgg?._sum?.amount || 0) : null,
           week: days,
         },
         attendance: {
@@ -332,6 +382,7 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
           present,
           absent,
           percent: attendanceToday.length ? Math.round((present / attendanceToday.length) * 1000) / 10 : null,
+          prevPercent: yTotal ? Math.round((yPresent / yTotal) * 1000) / 10 : null,
           unmarkedSections: unmarked,
           lowSections,
         },

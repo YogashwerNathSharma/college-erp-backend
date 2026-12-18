@@ -310,6 +310,160 @@ const PORTAL_CONFIGS: Record<string, PortalConfig> = {
     sidebarSections: [], // Student portal is a separate app
   },
 
+  TRANSPORT_MANAGER: {
+    portalId: "transport",
+    portalName: "Transport Portal",
+    homeRoute: "/workspace",
+    layout: "staff-workspace",
+    features: ["transport", "leave.view"],
+    sidebarSections: [
+      {
+        section: "",
+        items: [
+          { name: "Home", icon: "LayoutDashboard", path: "/workspace" },
+        ],
+      },
+      {
+        section: "TRANSPORT",
+        items: [
+          { name: "Transport", icon: "Bus", path: "/transport" },
+          { name: "Live Tracking", icon: "MapPin", path: "/transport/tracking" },
+        ],
+      },
+      {
+        section: "GENERAL",
+        items: [
+          { name: "Notifications", icon: "Bell", path: "/notifications" },
+        ],
+      },
+    ],
+  },
+
+  DRIVER: {
+    portalId: "driver",
+    portalName: "Driver Portal",
+    homeRoute: "/workspace",
+    layout: "staff-workspace",
+    features: ["transport.view", "communication.view", "leave.apply"],
+    sidebarSections: [
+      {
+        section: "",
+        items: [
+          { name: "Home", icon: "LayoutDashboard", path: "/workspace" },
+        ],
+      },
+      {
+        section: "TRANSPORT",
+        items: [
+          { name: "Routes & Vehicles", icon: "Bus", path: "/transport" },
+          { name: "Live Tracking", icon: "MapPin", path: "/transport/tracking" },
+        ],
+      },
+      {
+        section: "GENERAL",
+        items: [
+          { name: "Notifications", icon: "Bell", path: "/notifications" },
+        ],
+      },
+    ],
+  },
+
+  HOSTEL_WARDEN: {
+    portalId: "hostel",
+    portalName: "Hostel Portal",
+    homeRoute: "/workspace",
+    layout: "staff-workspace",
+    features: ["hostel", "students.view", "attendance.view", "reports.view"],
+    sidebarSections: [
+      {
+        section: "",
+        items: [
+          { name: "Home", icon: "LayoutDashboard", path: "/workspace" },
+        ],
+      },
+      {
+        section: "HOSTEL",
+        items: [
+          { name: "Room Allocation", icon: "BedDouble", path: "/hostel/rooms" },
+          { name: "Hostel Fees", icon: "IndianRupee", path: "/hostel/fees" },
+          { name: "Mess Management", icon: "Package", path: "/hostel/mess" },
+        ],
+      },
+      {
+        section: "LOOKUP",
+        items: [
+          { name: "Students", icon: "Users", path: "/students" },
+          { name: "Attendance", icon: "ClipboardCheck", path: "/attendance-dashboard" },
+        ],
+      },
+      {
+        section: "GENERAL",
+        items: [
+          { name: "Notifications", icon: "Bell", path: "/notifications" },
+        ],
+      },
+    ],
+  },
+
+  FOUNDER: {
+    portalId: "founder",
+    portalName: "Founder Portal",
+    homeRoute: "/workspace",
+    layout: "staff-workspace",
+    features: ["dashboard", "students.view", "teachers.view", "staff.view", "fees.view", "fees.reports", "attendance.view", "exams.view", "reports.view", "audit.view", "approvals"],
+    sidebarSections: [
+      {
+        section: "",
+        items: [
+          { name: "Home", icon: "LayoutDashboard", path: "/workspace" },
+        ],
+      },
+      {
+        section: "SCHOOL",
+        items: [
+          { name: "Students", icon: "Users", path: "/students" },
+          { name: "Teachers", icon: "UserCog", path: "/teachers" },
+          { name: "Attendance", icon: "ClipboardCheck", path: "/attendance-dashboard" },
+          { name: "Academic Results", icon: "FileText", path: "/exam-reports" },
+        ],
+      },
+      {
+        section: "GROWTH",
+        items: [
+          { name: "Admissions", icon: "Users", path: "/founder/admissions" },
+          { name: "Finance", icon: "IndianRupee", path: "/founder/finance" },
+          { name: "Goals", icon: "ClipboardCheck", path: "/founder/goals" },
+          { name: "Parent Feedback", icon: "FileText", path: "/founder/feedback" },
+          { name: "Class Status", icon: "Users", path: "/founder/class" },
+        ],
+      },
+      {
+        section: "MONEY",
+        items: [
+          { name: "Fee Reports", icon: "BarChart3", path: "/fees/reports" },
+          { name: "Outstanding Fees", icon: "IndianRupee", path: "/fees/due" },
+        ],
+      },
+      {
+        section: "MANAGEMENT",
+        items: [
+          { name: "Approvals", icon: "ClipboardCheck", path: "/approvals" },
+          { name: "Staff & HR", icon: "Users", path: "/hr/staff" },
+          { name: "Transport", icon: "Bus", path: "/transport" },
+          { name: "Assets", icon: "Package", path: "/inventory/assets" },
+          { name: "Reports", icon: "BarChart3", path: "/reports" },
+        ],
+      },
+      {
+        section: "CONTROL",
+        items: [
+          { name: "Audit Log", icon: "FileText", path: "/audit" },
+          { name: "Notifications", icon: "Bell", path: "/notifications" },
+        ],
+      },
+    ],
+  },
+
   // Fallback for any unknown role
   STAFF: {
     portalId: "staff",

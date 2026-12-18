@@ -25,6 +25,8 @@ import {
   getIAMStats,
 } from "./iam.controller";
 
+import { listTenantRoles, saveTenantRole, deleteTenantRole } from "./tenant-roles.service";
+
 const router = Router();
 
 // All routes require SUPER_ADMIN
@@ -39,6 +41,11 @@ router.get("/roles/:id", getRoleById);
 router.post("/roles", createRole);
 router.put("/roles/:id", updateRole);
 router.delete("/roles/:id", deleteRole);
+
+// Tenant roles (super admin creates, tenant only receives)
+router.get("/tenant-roles", listTenantRoles);
+router.post("/tenant-roles", saveTenantRole);
+router.delete("/tenant-roles/:code", deleteTenantRole);
 
 // Permissions
 router.get("/permissions", getAllPermissions);

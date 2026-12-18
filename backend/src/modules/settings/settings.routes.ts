@@ -26,6 +26,7 @@ import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
 import { allowRoles } from "../../middleware/role.middleware";
 import { getDesignerSettings, updateDesignerSettings } from "./designer.controller";
+import { getAssignedRoles } from "../super-admin/tenant-roles.service";
 
 
 
@@ -108,6 +109,8 @@ router.put("/change-password", changePassword);
 // ============================================================
 
 // Get all users (with pagination + filters)
+// Roles the super admin assigned to this tenant (read-only)
+router.get("/assigned-roles", allowRoles("ADMIN"), getAssignedRoles);
 router.get("/users", allowRoles("ADMIN"), getUsers);
 
 // Get available roles

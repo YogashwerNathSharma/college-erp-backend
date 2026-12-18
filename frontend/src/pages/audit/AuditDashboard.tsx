@@ -153,6 +153,12 @@ export default function AuditDashboard() {
   const [filterModule, setFilterModule] = useState("");
   const [filterAction, setFilterAction] = useState("");
   const [filterDate, setFilterDate] = useState("");
+  const [filterUser, setFilterUser] = useState<{ id: string; name: string } | null>(null);
+  const [loginRows, setLoginRows] = useState<any[]>([]);
+  const [loginPage, setLoginPage] = useState(1);
+  const [loginPages, setLoginPages] = useState(1);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginErr, setLoginErr] = useState("");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
 
@@ -175,7 +181,7 @@ export default function AuditDashboard() {
     if (activeTab === "logs") {
       fetchLogs();
     }
-  }, [activeTab, page, filterModule, filterAction, filterDate, search]);
+  }, [activeTab, page, filterModule, filterAction, filterDate, filterUser, search]);
 
   const fetchStats = async () => {
     try {
@@ -195,6 +201,17 @@ export default function AuditDashboard() {
     }
   };
 
+  const fetchLogins = async () => {
+    try {
+      setLoginLoading(true); setLoginErr("");
+      const res = await axios.get(getFullUrl("/api/audit/login-history"), { params: { page: loginPage, limit: 20, ...(filterUser ? { userId: filterUser.id } : {}) } });
+      setLoginRows(res.data?.data || []);
+      setLoginPages(res.data?.pagination?.totalPages || 1);
+    } catch (e: any) {
+      setLoginErr(e?.response?.data?.message || "Could not load login history");
+    } finally { setLoginLoading(false); }
+  };
+
   const fetchLogs = async () => {
     try {
       setLogsLoading(true);
@@ -202,6 +219,7 @@ export default function AuditDashboard() {
       if (filterModule) params.module = filterModule;
       if (filterAction) params.action = filterAction;
       if (filterDate) params.startDate = filterDate;
+      if (filterUser) params.userId = filterUser.id;
       if (search) params.search = search;
 
       const res = await axios.get(getFullUrl("/api/audit/logs"), { params });
@@ -213,6 +231,16 @@ export default function AuditDashboard() {
       setLogsLoading(false);
     }
   };
+
+  // Click on an overview item -> open the Logs tab already filtered (who did what)
+  useEffect(() => { if (activeTab === "logins") fetchLogins(); }, [activeTab, loginPage, filterUser]);
+
+  const openLogs = (f: { module?: string; action?: string; user?: { id: string; name: string } | null; today?: boolean }) => {
+    setFilterModule(f.module || ""); setFilterAction(f.action || ""); setFilterUser(f.user || null);
+    setFilterDate(f.today ? new Date().toISOString().slice(0, 10) : ""); setSearch(""); setPage(1);
+    setActiveTab("logs");
+  };
+  const clearFilters = () => { setFilterModule(""); setFilterAction(""); setFilterDate(""); setFilterUser(null); setSearch(""); setPage(1); };
 
   const handleRollback = async (logId: string) => {
     if (!confirm("Are you sure you want to rollback this change?")) return;
@@ -344,6 +372,8 @@ export default function AuditDashboard() {
                     paddingAngle={2}
                     label={({ action, count }: any) => `${action}: ${count}`}
                     labelLine={false}
+                    style={{ cursor: "pointer" }}
+                    onClick={(d: any) => d?.action && openLogs({ action: d.action, today: true })}
                   >
                     {actionBreakdown.map((_, idx) => (
                       <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
@@ -362,7 +392,7 @@ export default function AuditDashboard() {
               <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">Most Active Users (This Week)</h3>
               <div className="space-y-3">
                 {topUsers.map((user, idx) => (
-                  <div key={idx} className="flex items-center justify-between">
+                  <button key={idx} type="button" title="See everything this user did" onClick={() => openLogs({ user: { id: user.userId, name: user.userName } })} className="w-full text-left flex items-center justify-between rounded-lg px-1 py-1 hover:bg-gray-50 dark:hover:bg-slate-700/50">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center text-xs font-bold text-indigo-600">
                         {user.userName.charAt(0).toUpperCase()}
@@ -370,7 +400,7 @@ export default function AuditDashboard() {
                       <span className="text-sm text-gray-700 dark:text-gray-300">{user.userName}</span>
                     </div>
                     <span className="text-sm font-semibold text-gray-900 dark:text-white">{user.count}</span>
-                  </div>
+                  </button>
                 ))}
                 {topUsers.length === 0 && (
                   <p className="text-sm text-gray-400">No activity this week</p>
@@ -386,7 +416,7 @@ export default function AuditDashboard() {
                   const maxCount = topModules[0]?.count || 1;
                   const percentage = Math.round((mod.count / maxCount) * 100);
                   return (
-                    <div key={idx}>
+                    <button key={idx} type="button" title="See actions in this module" onClick={() => openLogs({ module: mod.module })} className="block w-full text-left rounded-lg px-1 py-0.5 hover:bg-gray-50 dark:hover:bg-slate-700/50">
                       <div className="flex justify-between text-sm mb-1">
                         <span className="text-gray-700 dark:text-gray-300 capitalize">{mod.module}</span>
                         <span className="text-gray-500 dark:text-gray-400">{mod.count}</span>
@@ -397,7 +427,7 @@ export default function AuditDashboard() {
                           style={{ width: `${percentage}%`, backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
                         />
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -411,7 +441,7 @@ export default function AuditDashboard() {
                   const config = ACTION_CONFIG[log.action] || ACTION_CONFIG.VIEW;
                   const ActionIcon = config.icon;
                   return (
-                    <div key={idx} className="flex items-start gap-3">
+                    <button key={idx} type="button" title="See full details" onClick={() => { setSelectedLog(log); setShowDetail(true); }} className="w-full text-left flex items-start gap-3 rounded-lg px-1 py-0.5 hover:bg-gray-50 dark:hover:bg-slate-700/50">
                       <div className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 ${config.color}`}>
                         <ActionIcon size={13} />
                       </div>
@@ -422,7 +452,7 @@ export default function AuditDashboard() {
                         </p>
                         <p className="text-xs text-gray-400 mt-0.5">{timeAgo(log.createdAt)}</p>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -434,6 +464,16 @@ export default function AuditDashboard() {
       {/* Logs Tab */}
       {activeTab === "logs" && (
         <div className="space-y-4">
+          {(filterUser || filterModule || filterAction || filterDate) && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-gray-500">Showing:</span>
+              {filterUser && <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300">User: {filterUser.name}</span>}
+              {filterModule && <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 capitalize">Module: {filterModule}</span>}
+              {filterAction && <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300">Action: {filterAction}</span>}
+              {filterDate && <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300">From: {filterDate}</span>}
+              <button type="button" onClick={clearFilters} className="text-xs font-semibold text-red-600 hover:underline">Clear filters</button>
+            </div>
+          )}
           {/* Filters */}
           <div className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-slate-700">
             <div className="flex flex-col sm:flex-row gap-3">
@@ -611,8 +651,14 @@ export default function AuditDashboard() {
       {/* Login History Tab */}
       {activeTab === "logins" && (
         <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 overflow-hidden">
-          <div className="p-4 border-b border-gray-100 dark:border-slate-700">
+          <div className="p-4 border-b border-gray-100 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Login / Logout History</h3>
+            {filterUser && (
+              <span className="text-xs flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300">User: {filterUser.name}</span>
+                <button type="button" onClick={() => { setFilterUser(null); setLoginPage(1); }} className="font-semibold text-red-600 hover:underline">Clear</button>
+              </span>
+            )}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -620,46 +666,62 @@ export default function AuditDashboard() {
                 <tr className="bg-gray-50 dark:bg-slate-700/50">
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">User</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Action</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Date</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Time</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">IP Address</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Browser</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Device</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Time</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Duration</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-700">
-                {recentLogs
-                  .filter((l) => ["LOGIN", "LOGOUT"].includes(l.action))
-                  .map((log, idx) => (
-                    <tr key={idx} className="hover:bg-gray-50 dark:hover:bg-slate-700/30">
-                      <td className="px-4 py-3 text-sm font-medium text-gray-900 dark:text-white">{log.userName}</td>
+                {loginRows.map((r: any) => {
+                  const when = new Date(r.loginAt || r.createdAt);
+                  const failed = r.isSuccessful === false || r.action === "FAILED_LOGIN";
+                  const mins = typeof r.duration === "number" ? Math.max(1, Math.round(r.duration / 60)) : null;
+                  return (
+                    <tr key={r.id} className="hover:bg-gray-50 dark:hover:bg-slate-700/30">
                       <td className="px-4 py-3">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
-                          log.action === "LOGIN"
-                            ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
-                            : "bg-gray-100 text-gray-700 dark:bg-gray-900/30 dark:text-gray-400"
-                        }`}>
-                          {log.action === "LOGIN" ? <LogIn size={11} /> : <LogOut size={11} />}
-                          {log.action}
-                        </span>
+                        <button type="button" title="Show only this user" onClick={() => { setFilterUser({ id: r.userId, name: r.userName }); setLoginPage(1); }} className="text-left">
+                          <span className="block text-sm font-medium text-gray-900 dark:text-white hover:underline">{r.userName}</span>
+                          <span className="block text-xs text-gray-500">{String(r.userRole || "").replace(/_/g, " ")}</span>
+                        </button>
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">{log.ipAddress || "N/A"}</td>
-                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">{log.browser || "Unknown"}</td>
-                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">{log.device || "Desktop"}</td>
-                      <td className="px-4 py-3 text-xs text-gray-500">{formatDateTime(log.createdAt)}</td>
-                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">-</td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${failed ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" : r.action === "LOGIN" ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" : "bg-gray-100 text-gray-700 dark:bg-gray-900/30 dark:text-gray-400"}`}>
+                          {r.action === "LOGOUT" ? <LogOut size={11} /> : <LogIn size={11} />}
+                          {failed ? "FAILED LOGIN" : r.action}
+                        </span>
+                        {failed && r.failReason && <span className="block text-[11px] text-red-500 mt-0.5">{r.failReason}</span>}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">{when.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">{when.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</td>
+                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">{r.ipAddress || "N/A"}</td>
+                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">{r.browser || "Unknown"}</td>
+                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">{r.device || r.os || "—"}</td>
+                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">{mins !== null ? `${mins} min` : "—"}</td>
                     </tr>
-                  ))}
-                {recentLogs.filter((l) => ["LOGIN", "LOGOUT"].includes(l.action)).length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-gray-400">
-                      No login history available. Login events will appear here.
-                    </td>
-                  </tr>
+                  );
+                })}
+                {loginLoading && loginRows.length === 0 && (
+                  <tr><td colSpan={8} className="px-4 py-12 text-center text-gray-400">Loading…</td></tr>
+                )}
+                {!loginLoading && loginErr && (
+                  <tr><td colSpan={8} className="px-4 py-12 text-center text-red-500">{loginErr} <button type="button" className="underline" onClick={fetchLogins}>Try again</button></td></tr>
+                )}
+                {!loginLoading && !loginErr && loginRows.length === 0 && (
+                  <tr><td colSpan={8} className="px-4 py-12 text-center text-gray-400">No login history yet. A record is saved every time someone logs in or out.</td></tr>
                 )}
               </tbody>
             </table>
           </div>
+          {loginPages > 1 && (
+            <div className="flex items-center justify-between p-3 border-t border-gray-100 dark:border-slate-700 text-sm">
+              <button type="button" disabled={loginPage <= 1} onClick={() => setLoginPage((p) => Math.max(1, p - 1))} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-slate-600 disabled:opacity-40">Previous</button>
+              <span className="text-gray-500">Page {loginPage} of {loginPages}</span>
+              <button type="button" disabled={loginPage >= loginPages} onClick={() => setLoginPage((p) => Math.min(loginPages, p + 1))} className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-slate-600 disabled:opacity-40">Next</button>
+            </div>
+          )}
         </div>
       )}
 

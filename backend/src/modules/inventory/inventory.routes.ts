@@ -24,8 +24,8 @@ router.use(authMiddleware, resolveTenant, resolveAcademicYear);
 // ============================================
 // DASHBOARD / STATS
 // ============================================
-router.get("/stats", allowRoles("ADMIN"), getInventoryStatsHandler);
-router.get("/dashboard", allowRoles("ADMIN"), getInventoryStatsHandler); // Frontend alias
+router.get("/stats", allowRoles("ADMIN", "FOUNDER"), getInventoryStatsHandler);
+router.get("/dashboard", allowRoles("ADMIN", "FOUNDER"), getInventoryStatsHandler); // Frontend alias
 
 // ============================================
 // ASSET ROUTES

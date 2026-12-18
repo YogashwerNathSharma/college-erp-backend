@@ -90,6 +90,7 @@ const SuperAdminSettings = lazyWithRetry(() => import("./pages/superAdmin/SuperA
 const SubscriptionManagement = lazyWithRetry(() => import("./pages/superAdmin/SubscriptionManagement"));
 const UserManagement = lazyWithRetry(() => import("./pages/superAdmin/UserManagement"));
 const IAMPage = lazyWithRetry(() => import("./pages/superAdmin/IAMPage"));
+const TenantRolesPage = lazyWithRetry(() => import("./pages/superAdmin/TenantRolesPage"));
 const ModuleManagement = lazyWithRetry(() => import("./pages/superAdmin/ModuleManagement"));
 const TenantModuleAssignment = lazyWithRetry(() => import("./pages/superAdmin/TenantModuleAssignment"));
 const PluginManagement = lazyWithRetry(() => import("./pages/superAdmin/PluginManagement"));
@@ -213,6 +214,11 @@ const TeacherPortal = lazyWithRetry(() => import("./pages/teachers/TeacherPortal
 
 // Teacher Portal Pages (Route-based — separate layout with sidebar)
 const TeacherLayoutComponent = lazyWithRetry(() => import("./components/layout/TeacherLayout"));
+const MyNotifications = lazyWithRetry(() => import("./pages/workspace/MyNotifications"));
+const FounderInsights = lazyWithRetry(() => import("./pages/founder/FounderInsights"));
+const StaffHome = lazyWithRetry(() => import("./pages/workspace/StaffHome"));
+const StaffWorkspaceLayout = lazyWithRetry(() => import("./components/layout/StaffWorkspaceLayout"));
+const WORKSPACE_ROLES = ["TRANSPORT_MANAGER", "DRIVER", "HOSTEL_WARDEN", "FOUNDER"];
 const TeacherDashboardPage = lazyWithRetry(() => import("./pages/teacher-portal/TeacherDashboardPage"));
 const MyStudentsPage = lazyWithRetry(() => import("./pages/teacher-portal/MyStudentsPage"));
 const StudentFeesPage = lazyWithRetry(() => import("./pages/teacher-portal/StudentFeesPage"));
@@ -228,6 +234,7 @@ const MyTimetablePage = lazyWithRetry(() => import("./pages/teacher-portal/MyTim
 const MyLeavePage = lazyWithRetry(() => import("./pages/teacher-portal/MyLeavePage"));
 const MySalaryPage = lazyWithRetry(() => import("./pages/teacher-portal/MySalaryPage"));
 const TeacherNoticesPage = lazyWithRetry(() => import("./pages/teacher-portal/NoticesPage"));
+const MyClassInsights = lazyWithRetry(() => import("./pages/teacher-portal/MyClassInsights"));
 const MyProfilePage = lazyWithRetry(() => import("./pages/teacher-portal/MyProfilePage"));
 
 // Principal
@@ -640,6 +647,17 @@ function ProtectedRoute() {
   if (userRole === "PARENT" && isAdminRoute) {
     return <Navigate to="/parent/dashboard" replace />;
   }
+  // Transport Manager / Driver / Hostel Warden: only their own pages (everything else goes back to their home).
+  const WS_ALLOWED: Record<string, string[]> = {
+    TRANSPORT_MANAGER: ["/workspace", "/transport", "/notifications"],
+    DRIVER: ["/workspace", "/transport", "/notifications"],
+    HOSTEL_WARDEN: ["/workspace", "/hostel", "/notifications", "/attendance-dashboard", "/students"],
+  };
+  if (userRole && WS_ALLOWED[userRole]) {
+    const p = location.pathname;
+    const okPath = WS_ALLOWED[userRole].some((a) => p === a || p.startsWith(a + "/")) && !/\/edit$|new-admission|quick-admission|bulk-admission/.test(p);
+    if (!okPath && p !== "/") return <Navigate to="/workspace" replace />;
+  }
 
   return (
     <AppErrorBoundary>
@@ -655,6 +673,7 @@ function ProtectedRoute() {
 function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
+  const wsRole = (() => { try { return JSON.parse(localStorage.getItem("user") || "{}")?.role; } catch { return null; } })();
 
   const [tenant, setTenant] = useState<any>(() => {
     const saved = localStorage.getItem("tenant");
@@ -679,6 +698,11 @@ function Layout() {
   useEffect(() => {
     setSidebarOpen(false);
   }, [location.pathname]);
+
+  // Role portals (Transport Manager, Driver, Hostel Warden) use the shared teacher-style workspace.
+  if (WORKSPACE_ROLES.includes(wsRole)) {
+    return (<Suspense fallback={<PageLoader />}><StaffWorkspaceLayout /></Suspense>);
+  }
 
   return (
     <div className="flex min-h-screen min-h-[100dvh] relative bg-gray-50 dark:bg-slate-900 transition-colors duration-200">
@@ -743,6 +767,11 @@ function RoleDashboard() {
   if (user?.role === "PRINCIPAL") return <Navigate to="/principal-portal" />;
   if (user?.role === "ACCOUNTANT") return <Navigate to="/accountant/dashboard" />;
   if (user?.role === "PARENT") return <Navigate to="/parent/dashboard" />;
+  const HOME: Record<string, string> = {
+    TRANSPORT_MANAGER: "/workspace", DRIVER: "/workspace", HOSTEL_WARDEN: "/workspace", FOUNDER: "/workspace",
+    LIBRARIAN: "/library", HR_MANAGER: "/hr/staff", RECEPTIONIST: "/students/new-admission", STAFF: "/notifications",
+  };
+  if (user?.role && HOME[user.role]) return <Navigate to={HOME[user.role]} replace />;
   return <TodayDashboard />;
 }
 
@@ -840,6 +869,7 @@ export default function App() {
               <Route path="leave" element={<MyLeavePage />} />
               <Route path="salary" element={<MySalaryPage />} />
               <Route path="notices" element={<TeacherNoticesPage />} />
+              <Route path="my-class/:tab" element={<MyClassInsights />} />
               <Route path="profile" element={<MyProfilePage />} />
               <Route index element={<Navigate to="dashboard" replace />} />
             </Route>
@@ -850,6 +880,8 @@ export default function App() {
             <Route element={<Layout />}>
               {/* DASHBOARD */}
               <Route path="/dashboard" element={<RoleDashboard />} />
+              <Route path="/workspace" element={<StaffHome />} />
+              <Route path="/founder/:tab" element={<FounderInsights />} />
               {/* Classic dashboard removed — old links go to the new dashboard */}
               <Route path="/dashboard/classic" element={<Navigate to="/dashboard" replace />} />
 
@@ -861,7 +893,8 @@ export default function App() {
               <Route path="/super-admin/tenants" element={<TenantsPage />} />
               <Route path="/super-admin/subscriptions" element={<SubscriptionManagement />} />
               <Route path="/super-admin/users" element={<UserManagement />} />
-              <Route path="/super-admin/iam" element={<IAMPage />} />
+              <Route path="/super-admin/iam" element={<TenantRolesPage />} />
+              <Route path="/super-admin/tenant-roles" element={<Navigate to="/super-admin/iam" replace />} />
               <Route path="/super-admin/modules" element={<ModuleManagement />} />
               <Route path="/super-admin/tenant-modules/:tenantId" element={<TenantModuleAssignment />} />
               <Route path="/super-admin/plugins" element={<PluginManagement />} />
@@ -1090,7 +1123,7 @@ export default function App() {
               <Route path="/qr-barcode" element={<QRManager />} />
               <Route path="/payment-gateway" element={<PaymentGateway />} />
               <Route path="/file-manager" element={<FileManager />} />
-              <Route path="/notifications" element={<NotificationCenter />} />
+              <Route path="/notifications" element={WORKSPACE_ROLES.includes(JSON.parse(localStorage.getItem("user") || "{}")?.role) ? <MyNotifications /> : <NotificationCenter />} />
               <Route path="/import-export" element={<ImportExport />} />
               <Route path="/queue-monitor" element={<QueueMonitor />} />
               <Route path="/digital-signature" element={<DigitalSignature />} />

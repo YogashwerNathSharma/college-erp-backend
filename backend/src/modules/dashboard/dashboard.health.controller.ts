@@ -73,7 +73,9 @@ export const getSchoolHealth = async (req: Request, res: Response) => {
   }
 };
 
-const buildHealth = async (tenantId: string, academicYearId?: string) => {
+// Exported so other read-only aggregators (e.g. the shared Reports overview) reuse this
+// exact computation instead of duplicating any of its queries or rules.
+export const buildHealth = async (tenantId: string, academicYearId?: string) => {
   const warnings: string[] = [];
   const today = istMidnight(0);
   const tomorrow = istMidnight(1);

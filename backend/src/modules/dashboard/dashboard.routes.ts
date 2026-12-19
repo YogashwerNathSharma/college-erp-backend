@@ -3,6 +3,7 @@ import { getDashboardPerformance } from "./dashboard.performance.controller";
 import { getTodayDashboard } from "./dashboard.today.controller";
 import { getSchoolHealth } from "./dashboard.health.controller";
 import { getAcademics } from "./dashboard.academics.controller";
+import { getReportsOverview } from "./dashboard.reports-overview.controller";
 import { getDashboardCharts } from "./dashboard.charts.controller";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
@@ -26,6 +27,8 @@ router.get("/charts", authMiddleware, dashRoleGate, resolveTenant, resolveAcadem
 router.get("/health", authMiddleware, dashRoleGate, resolveTenant, resolveAcademicYear, getSchoolHealth);
 router.get("/academics", authMiddleware, dashRoleGate, resolveTenant, resolveAcademicYear, getAcademics);
 router.get("/", authMiddleware, resolveTenant, resolveAcademicYear, getDashboardPerformance);
+// Shared Reports page overview (Admin + Founder use the SAME endpoint — no duplicate logic).
+router.get("/reports-overview", authMiddleware, dashRoleGate, resolveTenant, resolveAcademicYear, getReportsOverview);
 
 // ── Dashboard "Customize" choice — saved per user on the server, so it survives
 // logout / login / another device / cleared browser. Stored in SystemSetting

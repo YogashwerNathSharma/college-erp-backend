@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 import { getFullUrl } from "../../utils/url";
 import { toast } from "react-hot-toast";
+import { compressImageToTarget } from "../../utils/imageCompress";
 import {
   FiUser,
   FiPhone,
@@ -197,18 +198,29 @@ export default function EditStudentPage() {
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size < 10 * 1024) {
-      toast.error("Photo size must be at least 10KB. Please use a better quality image.");
+    if (file.size > 25 * 1024 * 1024) {
+      toast.error("Photo file is too large to process. Please choose a smaller file.");
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      toast.error("Photo must be less than 2MB");
+
+    setUploading(true);
+    // Resize/compress in the browser so the uploaded photo's size never
+    // depends on the device/camera that took it (desktop or mobile) —
+    // lands at ~50KB-200KB here before it ever reaches the server.
+    let finalFile: File;
+    try {
+      finalFile = await compressImageToTarget(file);
+    } catch {
+      finalFile = file;
+    }
+    if (finalFile.size < 10 * 1024) {
+      toast.error("Photo size must be at least 10KB. Please use a better quality image.");
+      setUploading(false);
       return;
     }
 
     const fd = new FormData();
-    fd.append("photo", file);
-    setUploading(true);
+    fd.append("photo", finalFile);
     try {
       const res = await axios.post(getFullUrl(`/api/students/${id}/photo`), fd);
       setPhotoPreview(res.data.data.photoUrl.startsWith("http") ? res.data.data.photoUrl : `${axios.defaults.baseURL || ""}${res.data.data.photoUrl}`);
@@ -345,7 +357,7 @@ export default function EditStudentPage() {
                 <button type="button" onClick={() => photoRef.current?.click()} className="text-xs text-primary-600 dark:text-primary-400 mt-1.5 hover:underline">
                   {photoPreview ? "Change Photo" : "Add Photo"}
                 </button>
-                <p className="text-[9px] text-gray-400 dark:text-gray-500 mt-0.5">Min 10KB • Max 2MB</p>
+                <p className="text-[9px] text-gray-400 dark:text-gray-500 mt-0.5">Auto-resized to ~50–200KB</p>
                 {photoPreview && (
                   <button type="button" onClick={handleDeletePhoto} className="text-[10px] text-red-500 mt-0.5 hover:underline">
                     Remove

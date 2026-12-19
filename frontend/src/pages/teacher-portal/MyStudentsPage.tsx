@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useDeferredValue } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { getFullUrl } from "../../utils/url";
+import { compressImageToTarget } from "../../utils/imageCompress";
 import { useUrlFilters } from "../../hooks/useUrlFilters";
 import { FiUsers, FiSearch, FiCamera } from "react-icons/fi";
 
@@ -108,11 +109,19 @@ export default function MyStudentsPage() {
   async function uploadPhoto(student: Student, file: File) {
     const sid = normalizeId(student);
     if (!file.type.startsWith("image/")) { toast.error("Please select an image file"); return; }
-    if (file.size > 5 * 1024 * 1024) { toast.error("Photo must be under 5MB"); return; }
-    const form = new FormData();
-    form.append("photo", file);
+    if (file.size > 25 * 1024 * 1024) { toast.error("Photo file is too large to process"); return; }
     setUploadingId(sid);
     try {
+      // Resize/compress in the browser so the saved photo's size never
+      // depends on the phone/camera that took it — lands at ~50KB-200KB.
+      let finalFile: File;
+      try {
+        finalFile = await compressImageToTarget(file);
+      } catch {
+        finalFile = file;
+      }
+      const form = new FormData();
+      form.append("photo", finalFile);
       const res = await axios.post(getFullUrl(`/api/students/${sid}/photo`), form, { headers: getAuthHeaders() });
       const newUrl: string | null = res.data?.data?.photoUrl || res.data?.photoUrl || null;
       setStudents((prev) => prev.map((s) => (normalizeId(s) === sid ? { ...s, photoUrl: newUrl } : s)));

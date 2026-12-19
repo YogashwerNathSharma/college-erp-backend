@@ -291,14 +291,14 @@ const fetchResults = async () => {
                     className="px-3 py-1.5 text-xs font-medium rounded-lg bg-green-600 text-white hover:bg-green-700 inline-flex items-center gap-1"
                   >
                     <Printer className="w-3.5 h-3.5" />
-                    Print ({results.length}) ▾
+                    Print ({visibleResults.length}) ▾
                   </button>
                   {showPrintMenu && (
                     <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 w-52 py-1">
                       <button
                         onClick={() => {
                           setShowPrintMenu(false);
-                          results.forEach((r, i) => {
+                          visibleResults.forEach((r, i) => {
                             setTimeout(() => {
                               const url = selectedCustomTemplate
                                 ? `/print/report-card/${id}/${r.studentId}?customTemplate=${selectedCustomTemplate.id}`
@@ -319,7 +319,7 @@ const fetchResults = async () => {
                       <button
                         onClick={() => {
                           setShowPrintMenu(false);
-                          const studentIds = results.map(r => r.studentId).join(",");
+                          const studentIds = visibleResults.map(r => r.studentId).join(",");
                           // Non-custom-template bulk print now opens the SAME
                           // consolidated (Half Yearly / Full Year, With / Without
                           // Grade) report that the single-student "Annual Report

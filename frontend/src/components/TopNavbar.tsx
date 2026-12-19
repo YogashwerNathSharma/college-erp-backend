@@ -223,7 +223,13 @@ export default function TopNavbar({ tenant }: TopNavbarProps) {
               onClick={() => {
                 // Back to previous page; if opened directly (no history in this app), go to Dashboard
                 const idx = (window.history.state as any)?.idx ?? 0;
-                if (idx > 0) navigate(-1); else navigate("/dashboard");
+                // `history.state.idx` (React Router's own counter) resets to 0 on a full page
+                // reload — e.g. a dev hot-reload, or the chunk-load-retry reload in
+                // lazyWithRetry — even though the browser tab's REAL back-stack is still intact.
+                // Trusting idx alone then sends you to Dashboard instead of the real previous
+                // page. `window.history.length > 1` is the reliable signal: it means this tab
+                // has at least one earlier entry to go back to, regardless of what idx says.
+                if (idx > 0 || window.history.length > 1) navigate(-1); else navigate("/dashboard");
               }}
               className="group flex-shrink-0 h-9 pl-2 pr-3 inline-flex items-center gap-1.5 rounded-xl text-white font-bold bg-gradient-to-b from-indigo-500 to-indigo-700 border border-indigo-800/60 shadow-[0_4px_0_0_#312e81,0_6px_12px_rgba(49,46,129,0.35)] hover:from-indigo-400 hover:to-indigo-600 hover:-translate-y-px hover:shadow-[0_5px_0_0_#312e81,0_8px_14px_rgba(49,46,129,0.4)] active:translate-y-[3px] active:shadow-[0_1px_0_0_#312e81,0_2px_4px_rgba(49,46,129,0.3)] transition-all duration-100"
               title="Go back to the previous page (Alt + ←)"

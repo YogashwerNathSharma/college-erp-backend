@@ -62,32 +62,35 @@ export function PortalProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const user = JSON.parse(localStorage.getItem("user") || "{}");
-
-      // Check if portal config was included in login response
+      // Paint instantly from whatever we have cached (fast first render)...
       const cachedPortal = localStorage.getItem("portalConfig");
       if (cachedPortal && !force) {
         try {
           setPortal(JSON.parse(cachedPortal));
           setLoading(false);
-          return;
         } catch {
-          // Invalid cache, fetch fresh
+          // Invalid cache, ignore — the fetch below still runs
         }
       }
 
-      // Fallback: fetch from API
+      // ...but ALWAYS revalidate against the server too. This is what keeps a logged-in
+      // user's sidebar in sync after a role/portal definition changes on the backend
+      // (e.g. a new report page added), without needing to log out and back in.
       const res = await axios.get(getFullUrl("/api/auth/portal-config"), {
         headers: { Authorization: `Bearer ${token}` },
         timeout: 5000,
       });
 
       if (res.data?.success && res.data?.data) {
-        setPortal(res.data.data);
-        localStorage.setItem("portalConfig", JSON.stringify(res.data.data));
+        const fresh = JSON.stringify(res.data.data);
+        if (fresh !== cachedPortal) {
+          setPortal(res.data.data);
+          localStorage.setItem("portalConfig", fresh);
+        }
       }
     } catch (error) {
       console.warn("Failed to fetch portal config:", error);
+      if (localStorage.getItem("portalConfig")) return; // keep whatever cache we already painted
       // Default to admin layout
       setPortal({
         portalId: "admin",

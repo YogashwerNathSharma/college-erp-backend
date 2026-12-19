@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef } from 'react';
-import { printViaIframe, generatePDF, getBasePrintCSS, getSchoolHeader } from '../utils/printHelper';
+import { printViaIframe, generatePDF, getBasePrintCSS, getSchoolHeader, getCopyrightFooterHTML } from '../utils/printHelper';
 import { ynudpService, TemplateSlotType } from '../services/ynudp.service';
 
 //////////////////////////////////////////////////////

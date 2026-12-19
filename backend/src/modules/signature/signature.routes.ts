@@ -51,28 +51,29 @@ const upload = multer({
 // 🔐 Middleware — Auth + Tenant + Admin Only
 // ============================================================
 
-router.use(authMiddleware, resolveTenant, allowRoles("ADMIN"));
+router.use(authMiddleware, resolveTenant);
 
 // ============================================================
 // ROUTES
 // ============================================================
 
-// GET /api/signature — Get all signatures for tenant
+// GET /api/signature — Get all signatures for tenant. Read-only, open to any authenticated
+// role (still tenant-scoped by resolveTenant above) -- this is what every print page
+// (Students, Exams, Fee Receipts, etc.) calls to put the Principal's signature on a printout,
+// so restricting it to ADMIN only (as this used to be) silently blank-printed the signature
+// for every other role, e.g. Founder, Principal, Teacher.
 router.get("/", getAllSignatures);
 
-// POST /api/signature — Upload a new signature (with image)
-router.post("/", upload.single("image"), createSignature);
+// Changing or removing a signature stays ADMIN-only.
+router.post("/", allowRoles("ADMIN"), upload.single("image"), createSignature);
 
-// PUT /api/signature/:id — Update signature
-router.put("/:id", upload.single("image"), updateSignature);
+router.put("/:id", allowRoles("ADMIN"), upload.single("image"), updateSignature);
 
 // GET /api/signature/recycle-bin — deleted signatures
-router.get("/recycle-bin", getDeletedSignatures);
+router.get("/recycle-bin", allowRoles("ADMIN"), getDeletedSignatures);
 
-// DELETE /api/signature/:id — Delete (soft) signature
-router.delete("/:id", deleteSignature);
+router.delete("/:id", allowRoles("ADMIN"), deleteSignature);
 
-// PATCH /api/signature/:id/restore — restore from recycle bin
-router.patch("/:id/restore", restoreSignature);
+router.patch("/:id/restore", allowRoles("ADMIN"), restoreSignature);
 
 export default router;

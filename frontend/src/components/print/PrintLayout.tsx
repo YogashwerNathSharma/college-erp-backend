@@ -411,6 +411,21 @@ export default function PrintLayout({
             {tenant.name && ` | ${tenant.name}`}
           </div>
         )}
+
+        {/* YNSoftware copyright — always shown, regardless of showFooter. It is part of the
+            printed page's own content, not the browser's print header/footer, so the
+            browser's "Headers and footers" toggle in the print dialog cannot remove it. */}
+        <div style={{
+          position: 'absolute',
+          bottom: '2mm',
+          left: 0,
+          right: 0,
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4pt',
+          fontSize: '6.5pt', color: '#999',
+        }}>
+          <img src="/ynlogo.png" alt="" style={{ width: '9pt', height: '9pt', objectFit: 'contain', opacity: 0.85 }} />
+          <span>&copy; {new Date().getFullYear()} YNSoftware. All rights reserved.</span>
+        </div>
       </div>
 
       {/* ─── Mobile Print Button (fixed at bottom for mobile) ─── */}

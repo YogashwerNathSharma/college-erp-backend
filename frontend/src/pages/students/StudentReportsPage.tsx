@@ -6,11 +6,11 @@ import { getFullUrl } from "../../utils/url";
 import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   Users, UserCheck, UserX, UserPlus, GraduationCap, ClipboardList,
-  BarChart3, Hash, BookOpen, Search, Printer, Download, Eye,
+  BarChart3, BookOpen, Search, Printer, Download, Eye,
   Calendar, CalendarDays, Cake, Heart, Phone, Briefcase, Building2,
-  MapPin, Globe, Languages, Droplets, Shield, FileText, ArrowLeft,
+  Globe, Languages, Droplets, Shield, FileText, ArrowLeft,
   ChevronRight, TrendingUp, Award, AlertCircle, Clock, Home,
-  UserCog, Baby, Wallet, BadgePercent, BookMarked, ListOrdered
+  UserCog, Baby, Wallet, BadgePercent, BookMarked
 } from "lucide-react";
 
 // ═══════════════════════════════════════════════════════════════
@@ -113,12 +113,12 @@ const REPORT_TYPES: ReportType[] = [
   { id: "go:/fees/due", icon: AlertCircle, title: "Fee Defaulters", description: "Who has to pay — live due list", category: "fee" },
   { id: "go:/fees/reports", icon: BadgePercent, title: "Fee & Concession Reports", description: "Collection, concession, class-wise fee reports", category: "fee" },
   // ─── General Reports ───────────────────────────────────────
-  { id: "student-directory", icon: BookOpen, title: "Student Directory", description: "Complete directory with contact details", category: "general" },
-  { id: "class-wise", icon: ClipboardList, title: "Class-wise Student List", description: "Student list grouped by class & section", category: "general" },
-  { id: "section-wise", icon: ListOrdered, title: "Section-wise Student List", description: "Students organized by section within a class", category: "general" },
-  { id: "house-wise", icon: Home, title: "House-wise Student List", description: "Students grouped by house allocation", category: "general" },
-  { id: "roll-number-list", icon: Hash, title: "Roll Number List", description: "Roll number wise student list", category: "general" },
+  // All of the former "Student Directory / Class-wise / Section-wise / House-wise / Roll Number /
+  // Address-wise / Email Directory" tiles were really ONE flexible page with different starting
+  // columns — so now there is just ONE tile, and any of those views is a checkbox on that page.
+  { id: "go:/students/print", icon: BookOpen, title: "Student Directory / List (pick columns)", description: "One page: pick any columns — directory, class/section/roll/house/address/email, etc. — then print", category: "general" },
   { id: "strength-summary", icon: BarChart3, title: "Student Strength Summary", description: "Class × Section strength matrix", category: "general" },
+  { id: "full-profile-class", icon: FileText, title: "Full Student Profile (Whole Class)", description: "Every student full details, one after another, for the selected class", category: "general" },
   { id: "alumni-students", icon: GraduationCap, title: "Alumni Students", description: "Students who have passed out / alumni", category: "status" },
 
   // ─── Demographic Reports ───────────────────────────────────
@@ -158,14 +158,12 @@ const REPORT_TYPES: ReportType[] = [
   // ─── Fee Related Reports (Shortcuts) ───────────────────────
 
   // ─── Additional Reports ────────────────────────────────────
-  { id: "address-wise", icon: MapPin, title: "Address-wise Report", description: "Students grouped by locality / area", category: "general" },
-  { id: "email-directory", icon: FileText, title: "Email Directory", description: "Student email addresses list", category: "general" },
   { id: "gender-class-matrix", icon: BarChart3, title: "Gender × Class Matrix", description: "Boys/Girls count in each class section", category: "demographic" },
   { id: "category-gender-cross", icon: TrendingUp, title: "Category × Gender Cross Report", description: "Category distribution by gender", category: "demographic" },
   { id: "sibling-report", icon: Users, title: "Sibling Report", description: "Students with siblings in same school", category: "parent" },
   { id: "single-parent", icon: UserCog, title: "Single Parent Students", description: "Students with single parent details", category: "parent" },
   { id: "admission-trend", icon: TrendingUp, title: "Admission Trend Report", description: "Year-over-year admission comparison", category: "admission" },
-  { id: "transport-wise", icon: Building2, title: "Transport-wise Report", description: "Students using school transport", category: "general" },
+  { id: "go:/transport?tab=assignments", icon: Building2, title: "Transport-wise Report", description: "Students using school transport", category: "general" },
 ];
 
 // Category card colours (full class names for Tailwind)
@@ -440,93 +438,6 @@ export default function StudentReportsPage() {
 
     switch (selectedReport) {
       // ─── General Reports ─────────────────────────────────
-      case "student-directory": {
-        return students.map((s, i) => ({
-          sno: i + 1,
-          admNo: s.admissionNo,
-          srNo: s.srNo || "-",
-          name: `${s.firstName} ${s.lastName}`,
-          class: s.enrollments?.[0]?.class?.name || "-",
-          section: s.enrollments?.[0]?.section?.name || "-",
-          gender: s.gender,
-          dob: formatDate(s.dob),
-          phone: s.phone || s.fatherPhone || "-",
-          email: s.email || "-",
-          address: s.address || "-",
-        }));
-      }
-
-      case "class-wise": {
-        return students.map((s, i) => ({
-          sno: i + 1,
-          admNo: s.admissionNo,
-          name: `${s.firstName} ${s.lastName}`,
-          fatherName: s.fatherName,
-          gender: s.gender,
-          class: s.enrollments?.[0]?.class?.name || "-",
-          section: s.enrollments?.[0]?.section?.name || "-",
-          rollNo: s.enrollments?.[0]?.rollNumber || "-",
-          dob: formatDate(s.dob),
-          phone: s.fatherPhone || s.phone || "-",
-        }));
-      }
-
-      case "section-wise": {
-        const grouped = students.reduce((acc, s) => {
-          const sec = s.enrollments?.[0]?.section?.name || "Unassigned";
-          if (!acc[sec]) acc[sec] = [];
-          acc[sec].push(s);
-          return acc;
-        }, {} as Record<string, StudentData[]>);
-        const result: any[] = [];
-        Object.entries(grouped).sort((a, b) => a[0].localeCompare(b[0])).forEach(([sec, sts]) => {
-          sts.forEach((s, i) => result.push({
-            sno: i + 1,
-            section: sec,
-            admNo: s.admissionNo,
-            name: `${s.firstName} ${s.lastName}`,
-            rollNo: s.enrollments?.[0]?.rollNumber || "-",
-            gender: s.gender,
-            fatherName: s.fatherName,
-            phone: s.fatherPhone || s.phone || "-",
-          }));
-        });
-        return result;
-      }
-
-      case "house-wise": {
-        return students.map((s, i) => ({
-          sno: i + 1,
-          admNo: s.admissionNo,
-          name: `${s.firstName} ${s.lastName}`,
-          class: s.enrollments?.[0]?.class?.name || "-",
-          section: s.enrollments?.[0]?.section?.name || "-",
-          house: s.house || "Not Assigned",
-          gender: s.gender,
-          phone: s.fatherPhone || s.phone || "-",
-        })).sort((a, b) => a.house.localeCompare(b.house));
-      }
-
-      case "roll-number-list": {
-        return students
-          .filter(s => s.enrollments?.[0]?.rollNumber)
-          .sort((a, b) => {
-            const rA = parseInt(a.enrollments?.[0]?.rollNumber || "0");
-            const rB = parseInt(b.enrollments?.[0]?.rollNumber || "0");
-            return rA - rB;
-          })
-          .map((s, i) => ({
-            sno: i + 1,
-            rollNo: s.enrollments?.[0]?.rollNumber || "-",
-            admNo: s.admissionNo,
-            name: `${s.firstName} ${s.lastName}`,
-            class: s.enrollments?.[0]?.class?.name || "-",
-            section: s.enrollments?.[0]?.section?.name || "-",
-            gender: s.gender,
-            fatherName: s.fatherName,
-          }));
-      }
-
       case "admission-register": {
         let filtered = students;
         if (dateFrom) filtered = filtered.filter(s => s.admissionDate && new Date(s.admissionDate) >= new Date(dateFrom));
@@ -1168,29 +1079,6 @@ export default function StudentReportsPage() {
       }
 
       // ─── Additional Reports ──────────────────────────────
-      case "address-wise": {
-        return students.map((s, i) => ({
-          sno: i + 1,
-          admNo: s.admissionNo,
-          name: `${s.firstName} ${s.lastName}`,
-          class: s.enrollments?.[0]?.class?.name || "-",
-          address: s.address || "Not Provided",
-          phone: s.fatherPhone || s.phone || "-",
-        })).sort((a, b) => a.address.localeCompare(b.address));
-      }
-
-      case "email-directory": {
-        return students
-          .filter(s => s.email)
-          .map((s, i) => ({
-            sno: i + 1,
-            name: `${s.firstName} ${s.lastName}`,
-            class: s.enrollments?.[0]?.class?.name || "-",
-            email: s.email || "-",
-            phone: s.phone || s.fatherPhone || "-",
-          }));
-      }
-
       case "phone-directory": {
         return students.map((s, i) => ({
           sno: i + 1,
@@ -1202,16 +1090,45 @@ export default function StudentReportsPage() {
         }));
       }
 
-      case "transport-wise": {
-        return students.map((s, i) => ({
-          sno: i + 1,
-          admNo: s.admissionNo,
-          name: `${s.firstName} ${s.lastName}`,
-          class: s.enrollments?.[0]?.class?.name || "-",
-          section: s.enrollments?.[0]?.section?.name || "-",
-          address: s.address || "-",
-          phone: s.fatherPhone || s.phone || "-",
-        }));
+      case "full-profile-class": {
+        // Every field we have for each student -- not a summary table, a full profile per
+        // student (rendered as cards, see renderTable()/handlePrint() special-casing below).
+        return students
+          .slice()
+          .sort((a, b) => {
+            const ra = parseInt(a.enrollments?.[0]?.rollNumber || "") || 0;
+            const rb = parseInt(b.enrollments?.[0]?.rollNumber || "") || 0;
+            return ra - rb || (a.firstName || "").localeCompare(b.firstName || "");
+          })
+          .map((s, i) => ({
+            sno: i + 1,
+            name: `${s.firstName} ${s.lastName}`,
+            admNo: s.admissionNo,
+            srNo: s.srNo || "-",
+            rollNo: s.enrollments?.[0]?.rollNumber || "-",
+            class: s.enrollments?.[0]?.class?.name || "-",
+            section: s.enrollments?.[0]?.section?.name || "-",
+            gender: s.gender || "-",
+            dob: formatDate(s.dob),
+            bloodGroup: s.bloodGroup || "-",
+            category: s.category || "-",
+            religion: s.religion || "-",
+            caste: s.caste || "-",
+            nationality: s.nationality || "-",
+            motherTongue: s.motherTongue || "-",
+            house: s.house || "-",
+            status: s.status || "-",
+            admissionDate: formatDate(s.admissionDate),
+            fatherName: s.fatherName || "-",
+            fatherPhone: s.fatherPhone || "-",
+            fatherOccupation: s.fatherOccupation || "-",
+            motherName: s.motherName || "-",
+            motherPhone: s.motherPhone || "-",
+            motherOccupation: s.motherOccupation || "-",
+            studentPhone: s.phone || "-",
+            email: s.email || "-",
+            address: s.address || "-",
+          }));
       }
 
       default: {
@@ -1306,6 +1223,19 @@ export default function StudentReportsPage() {
   // PRINT HANDLER
   // ═══════════════════════════════════════════════════════════
 
+  // Field order + labels for the "Full Student Profile" report -- one place, used by both
+  // the on-screen card view (renderTable) and the print view (handlePrint) below.
+  const PROFILE_FIELDS: [string, string][] = [
+    ["admNo", "Admission No"], ["srNo", "SR No"], ["rollNo", "Roll No"],
+    ["class", "Class"], ["section", "Section"], ["gender", "Gender"], ["dob", "Date of Birth"],
+    ["bloodGroup", "Blood Group"], ["category", "Category"], ["religion", "Religion"], ["caste", "Caste"],
+    ["nationality", "Nationality"], ["motherTongue", "Mother Tongue"], ["house", "House"],
+    ["status", "Status"], ["admissionDate", "Admission Date"],
+    ["fatherName", "Father\u2019s Name"], ["fatherPhone", "Father\u2019s Phone"], ["fatherOccupation", "Father\u2019s Occupation"],
+    ["motherName", "Mother\u2019s Name"], ["motherPhone", "Mother\u2019s Phone"], ["motherOccupation", "Mother\u2019s Occupation"],
+    ["studentPhone", "Student Phone"], ["email", "Email"], ["address", "Address"],
+  ];
+
   const handlePrint = async () => {
     if (!reportData) return;
 
@@ -1327,7 +1257,28 @@ export default function StudentReportsPage() {
     // Build table HTML
     let tableHTML = "";
 
-    if (selectedReport === "strength-summary") {
+    if (selectedReport === "full-profile-class") {
+      // One card per student (not a cramped 25-column table) -- each prints as its own block,
+      // page-break-protected so a card never splits across two pages.
+      const rows = Array.isArray(reportData) ? reportData : [];
+      tableHTML = rows
+        .map((r: any) => {
+          const fields = PROFILE_FIELDS
+            .map(([key, label]) => `
+              <div style="width:50%;box-sizing:border-box;padding:3px 10px;font-size:11px;">
+                <span style="color:#666;">${label}:</span> <strong>${r[key] ?? "-"}</strong>
+              </div>`)
+            .join("");
+          return `
+            <div style="border:1px solid #333;border-radius:6px;padding:10px 4px;margin-bottom:10px;page-break-inside:avoid;">
+              <div style="font-size:14px;font-weight:bold;border-bottom:1px solid #ccc;padding:0 10px 6px;margin-bottom:6px;">
+                ${r.sno}. ${r.name}
+              </div>
+              <div style="display:flex;flex-wrap:wrap;">${fields}</div>
+            </div>`;
+        })
+        .join("");
+    } else if (selectedReport === "strength-summary") {
       const data = reportData as { rows: any[]; sections: string[] };
       let headerCells = '<th style="border:1px solid #333;padding:6px 10px;background:#f0f0f0;font-weight:bold;">Class</th>';
       for (const sec of data.sections) {
@@ -1487,6 +1438,30 @@ export default function StudentReportsPage() {
           <AlertCircle className="w-12 h-12 mx-auto mb-3 opacity-50" />
           <p className="text-lg font-medium">No data found</p>
           <p className="text-sm">Try changing filters or select a different report type</p>
+        </div>
+      );
+    }
+
+    // Full Student Profile (one card per student, not a 25-column table)
+    if (selectedReport === "full-profile-class") {
+      const rows = Array.isArray(reportData) ? reportData : [];
+      return (
+        <div className="p-4 space-y-3">
+          {rows.map((r: any) => (
+            <div key={r.sno} className="border border-gray-200 dark:border-gray-700 rounded-lg p-3">
+              <div className="font-bold text-gray-800 dark:text-gray-100 border-b border-gray-100 dark:border-gray-700 pb-2 mb-2">
+                {r.sno}. {r.name}
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                {PROFILE_FIELDS.map(([key, label]) => (
+                  <div key={key} className="min-w-[160px]">
+                    <span className="text-gray-400">{label}:</span>{" "}
+                    <span className="font-medium text-gray-700 dark:text-gray-200">{r[key] ?? "-"}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
         </div>
       );
     }

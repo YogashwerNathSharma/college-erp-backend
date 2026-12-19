@@ -11,6 +11,8 @@
  * └─────────────────────────────────────────────────────────────┘
  */
 
+import { getCopyrightFooterHTML } from "./printHelper";
+
 export const getPrintHeaderHTML = (): string => {
   const tenant = JSON.parse(localStorage.getItem("tenant") || "{}");
   const user = JSON.parse(localStorage.getItem("user") || "{}");
@@ -54,9 +56,14 @@ export const getPrintHeaderHTML = (): string => {
 /**
  * Full print page wrapper with header
  * Use: const html = wrapWithPrintHeader("Fee Record", bodyHTML);
+ *
+ * Always ends with the YNSoftware copyright footer (same one used by usePrint/PrintLayout —
+ * see getCopyrightFooterHTML in printHelper.ts). It is baked into the page itself, so it
+ * cannot be removed by the browser's print "Headers and footers" toggle.
  */
 export const wrapWithPrintHeader = (title: string, bodyHTML: string, totalRecords?: number): string => {
   const header = getPrintHeaderHTML();
+  const footer = getCopyrightFooterHTML();
 
   return `<!DOCTYPE html>
 <html>
@@ -64,7 +71,7 @@ export const wrapWithPrintHeader = (title: string, bodyHTML: string, totalRecord
   <title>${title}</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: 'Segoe UI', Arial, sans-serif; padding: 15mm; font-size: 12px; color: #222; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; padding: 15mm; padding-bottom: 20mm; font-size: 12px; color: #222; }
     @media print {
       body { padding: 10mm; }
       @page { size: A4; margin: 10mm; }
@@ -85,6 +92,7 @@ export const wrapWithPrintHeader = (title: string, bodyHTML: string, totalRecord
     ${totalRecords !== undefined ? `<p style="font-size:10px;color:#666;margin-top:2px;">Total Records: ${totalRecords}</p>` : ""}
   </div>
   ${bodyHTML}
+  ${footer}
 </body>
 </html>`;
 };

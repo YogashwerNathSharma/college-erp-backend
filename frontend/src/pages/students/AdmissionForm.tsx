@@ -8,6 +8,7 @@ import axios from "axios";
 
 
 import { getFullUrl } from "../../utils/url";
+import { compressImageToTarget } from "../../utils/imageCompress";
 
 
 import toast from "react-hot-toast";
@@ -1232,7 +1233,7 @@ export default function AdmissionForm() {
 
 
 
-  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
 
 
     const file = e.target.files?.[0];
@@ -1241,10 +1242,10 @@ export default function AdmissionForm() {
     if (!file) return;
 
 
-    if (file.size > 2 * 1024 * 1024) {
+    if (file.size > 25 * 1024 * 1024) {
 
 
-      toast.error("Photo must not exceed 2MB");
+      toast.error("Photo file is too large to process. Please choose a smaller file.");
 
 
       return;
@@ -1253,7 +1254,16 @@ export default function AdmissionForm() {
     }
 
 
-    setPhotoFile(file);
+    // Resize/compress in the browser so the saved photo's size never
+    // depends on the device/camera that took it — lands at ~50KB-200KB.
+    let finalFile: File;
+    try {
+      finalFile = await compressImageToTarget(file);
+    } catch {
+      finalFile = file;
+    }
+
+    setPhotoFile(finalFile);
 
 
     const reader = new FileReader();
@@ -1262,7 +1272,7 @@ export default function AdmissionForm() {
     reader.onload = () => setPhotoPreview(reader.result as string);
 
 
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(finalFile);
 
 
   };
@@ -1776,7 +1786,7 @@ export default function AdmissionForm() {
   // ─── Photo Drop Handler ───
 
 
-  const handlePhotoDrop = (e: React.DragEvent) => {
+  const handlePhotoDrop = async (e: React.DragEvent) => {
 
 
     e.preventDefault();
@@ -1797,10 +1807,10 @@ export default function AdmissionForm() {
     }
 
 
-    if (file.size > 2 * 1024 * 1024) {
+    if (file.size > 25 * 1024 * 1024) {
 
 
-      toast.error("Photo must not exceed 2MB");
+      toast.error("Photo file is too large to process. Please choose a smaller file.");
 
 
       return;
@@ -1809,7 +1819,16 @@ export default function AdmissionForm() {
     }
 
 
-    setPhotoFile(file);
+    // Resize/compress in the browser so the saved photo's size never
+    // depends on the device/camera that took it — lands at ~50KB-200KB.
+    let finalFile: File;
+    try {
+      finalFile = await compressImageToTarget(file);
+    } catch {
+      finalFile = file;
+    }
+
+    setPhotoFile(finalFile);
 
 
     const reader = new FileReader();
@@ -1818,7 +1837,7 @@ export default function AdmissionForm() {
     reader.onload = () => setPhotoPreview(reader.result as string);
 
 
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(finalFile);
 
 
   };

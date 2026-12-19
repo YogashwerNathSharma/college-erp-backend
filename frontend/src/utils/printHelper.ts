@@ -219,6 +219,30 @@ export function getBasePrintCSS(orientation: 'portrait' | 'landscape' = 'portrai
 }
 
 /**
+ * Copyright footer — appears at the bottom of EVERY printed report across the whole ERP,
+ * from this one place only (used by usePrint's wrapContent, printHeader's
+ * wrapWithPrintHeader, and PrintLayout's on-screen footer). It is baked into the printed
+ * page's own content, not the browser's print header/footer, so turning off the browser's
+ * "Headers and footers" option in the print dialog has no effect on it — that option only
+ * controls the browser's own URL/date/page-number strip, never page content.
+ * Kept deliberately small and unconditional: no caller may hide it.
+ */
+export function getCopyrightFooterHTML(): string {
+  const year = new Date().getFullYear();
+  return `
+    <div class="yn-copyright-footer" style="
+      position: fixed; bottom: 0; left: 0; right: 0;
+      display: flex; align-items: center; justify-content: center; gap: 4pt;
+      font-size: 6.5pt; color: #999; padding: 2pt 0;
+      background: transparent;
+    ">
+      <img src="/ynlogo.png" alt="" style="width: 9pt; height: 9pt; object-fit: contain; opacity: 0.85;" />
+      <span>&copy; ${year} YNSoftware. All rights reserved.</span>
+    </div>
+  `;
+}
+
+/**
  * Print HTML content using a hidden iframe (mobile-safe, avoids popup blockers)
  */
 export function printViaIframe(htmlContent: string, options?: {

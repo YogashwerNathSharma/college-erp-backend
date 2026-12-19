@@ -33,7 +33,10 @@ export default function PageHeader({ title, subtitle, breadcrumbs = [], actions,
       {/* Breadcrumbs */}
       {breadcrumbs.length > 0 && (
         <nav className="flex items-center gap-1.5 text-sm mb-3">
-          <Link to="/super-admin" className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
+          {/* "/dashboard" resolves to the right home for whichever role is logged in (see
+              RoleDashboard in App.tsx) — never hardcode "/super-admin" here, this component
+              is used on every role's pages, not just Super Admin's. */}
+          <Link to="/dashboard" className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
             <Home className="w-4 h-4" />
           </Link>
           {breadcrumbs.map((crumb, idx) => (

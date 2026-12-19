@@ -28,6 +28,23 @@ const PrintStudents = () => {
   const navigate = useNavigate();
   const printRef = useRef<HTMLDivElement>(null);
 
+  // Optional presets from the URL (?cols=admissionNo,email&sort=className) -- this is how every
+  // "General Report" tile on the Reports page (Student Directory, Email Directory, Class-wise
+  // List, etc.) opens THIS one page with a different starting point, instead of each being a
+  // separate hardcoded report. Read once; after that the checkboxes/sort are the user's own.
+  const urlPresetCols = useRef<string[] | null>(
+    (() => {
+      const raw = new URLSearchParams(window.location.search).get("cols");
+      return raw ? raw.split(",").filter(Boolean) : null;
+    })()
+  );
+  const [sortKey] = useState<string>(() => new URLSearchParams(window.location.search).get("sort") || "");
+  const [presetTitle] = useState<string>(() => new URLSearchParams(window.location.search).get("title") || "");
+  // Super Admin "emergency view" of one tenant\'s data -- see ReportsPage.tsx\'s handleNavigate
+  // and the backend\'s resolveTenant middleware, which is the only place this is honoured.
+  const tenantOverride = useRef<string>(new URLSearchParams(window.location.search).get("tenantId") || "");
+  const withTenant = (params: any = {}) => (tenantOverride.current ? { ...params, tenantId: tenantOverride.current } : params);
+
   // Filters
   // Year / class / section live in the URL (audit 2.5).
   const [urlFilters, setUrlFilter] = useUrlFilters({ yearId: "", classId: "", sectionId: "" });
@@ -66,8 +83,8 @@ const PrintStudents = () => {
     const fetchData = async () => {
       try {
         const [yearRes, classRes] = await Promise.all([
-          axios.get(getFullUrl("/api/academic")),
-          axios.get(getFullUrl("/api/class")),
+          axios.get(getFullUrl("/api/academic"), { params: withTenant() }),
+          axios.get(getFullUrl("/api/class"), { params: withTenant() }),
         ]);
         const years = yearRes.data?.data || yearRes.data || [];
         const cls = classRes.data?.data || classRes.data || [];
@@ -83,7 +100,7 @@ const PrintStudents = () => {
   // Fetch sections
   useEffect(() => {
     if (!classId) { setSections([]); return; }
-    axios.get(getFullUrl(`/api/section?classId=${classId}`))
+    axios.get(getFullUrl("/api/section"), { params: withTenant({ classId }) })
       .then((res) => {
         const data = res.data?.data || res.data || [];
         setSections(Array.isArray(data) ? data : []);
@@ -123,6 +140,7 @@ const PrintStudents = () => {
       caste: "Caste",
       bloodGroup: "Blood Group",
       nationality: "Nationality",
+      house: "House",
       status: "Status",
       admissionDate: "Admission Date",
       parentPhone: "Parent Phone",
@@ -141,6 +159,7 @@ const PrintStudents = () => {
     allKeys.add("rollNumber");
     allKeys.add("className");
     allKeys.add("sectionName");
+    allKeys.add("house");
 
     const columns = Array.from(allKeys).map((key) => ({
       key,
@@ -161,7 +180,11 @@ const PrintStudents = () => {
     const validKeys = new Set(columns.map((c) => c.key));
     setSelectedColumns((prev) => {
       const filtered = prev.filter((k) => validKeys.has(k));
-      return filtered.length === 0 ? DEFAULT_SELECTED.filter((k) => validKeys.has(k)) : filtered;
+      if (filtered.length > 0) return filtered;
+      // First load: a report tile's own column preset wins over the generic default.
+      const preset = urlPresetCols.current?.filter((k) => validKeys.has(k));
+      if (preset && preset.length > 0) return preset;
+      return DEFAULT_SELECTED.filter((k) => validKeys.has(k));
     });
   };
 
@@ -184,9 +207,25 @@ const PrintStudents = () => {
       if (classId) params.classId = classId;
       if (sectionId) params.sectionId = sectionId;
 
-      const res = await axios.get(getFullUrl("/api/students"), { params });
+      const res = await axios.get(getFullUrl("/api/students"), { params: withTenant(params) });
       const result = res.data?.data;
-      const studentList = result?.students || [];
+      let studentList = result?.students || [];
+      // A report tile can ask the list be sorted so it reads as "grouped" (e.g. Class-wise ->
+      // sort by className, House-wise -> sort by house) without a separate grouped view.
+      if (sortKey) {
+        studentList = [...studentList].sort((a: any, b: any) => {
+          const av = sortKey === "className" ? (a.enrollments?.[0]?.class?.name || "")
+            : sortKey === "sectionName" ? (a.enrollments?.[0]?.section?.name || "")
+            : sortKey === "rollNumber" ? (parseInt(a.enrollments?.[0]?.rollNumber || "") || 0)
+            : (a[sortKey] || "");
+          const bv = sortKey === "className" ? (b.enrollments?.[0]?.class?.name || "")
+            : sortKey === "sectionName" ? (b.enrollments?.[0]?.section?.name || "")
+            : sortKey === "rollNumber" ? (parseInt(b.enrollments?.[0]?.rollNumber || "") || 0)
+            : (b[sortKey] || "");
+          if (typeof av === "number" && typeof bv === "number") return av - bv;
+          return String(av).localeCompare(String(bv), undefined, { numeric: true });
+        });
+      }
       setStudents(studentList);
       setShowPreview(true);
       buildColumnsFromData(studentList);
@@ -227,7 +266,6 @@ const PrintStudents = () => {
     const schoolPhone = tenant?.phone || "";
     const schoolEmail = tenant?.email || "";
     const className = getClassName();
-    const sectionName = sectionId ? " - " + getSectionName() : "";
     const yearName = getYearName() ? " | " + getYearName() : "";
     const totalStudents = students.length;
     const printDate = new Date().toLocaleDateString("en-IN");
@@ -251,15 +289,26 @@ const PrintStudents = () => {
       tableRows += '<tr style="background:' + bgColor + ';">' + cells + '</tr>';
     });
 
-    const tableHTML = '<table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:5px;"><thead><tr>' + tableHeaderCells + '</tr></thead><tbody>' + tableRows + '</tbody></table>';
+    // tfoot with display:table-footer-group repeats at the bottom of EVERY printed page
+    // (a plain position:fixed div, used elsewhere in the app for single-page documents, does
+    // NOT repeat reliably across a multi-page table like this one -- it only landed on
+    // whichever page the normal document flow happened to place it, cramped right under the
+    // last row). thead repeating per page is a welcome side effect: column names stay visible
+    // on page 2, 3, etc. too.
+    const footerYear = new Date().getFullYear();
+    const footerRow = '<tfoot><tr><td colspan="' + (selectedColumns.length + 1) + '" style="border:none;padding-top:6px;text-align:center;font-size:7pt;color:#999;">' +
+      '<img src="/ynlogo.png" alt="" style="width:9pt;height:9pt;object-fit:contain;vertical-align:middle;margin-right:4pt;opacity:0.85;" />' +
+      '&copy; ' + footerYear + ' YNSoftware. All rights reserved.' +
+      '</td></tr></tfoot>';
+    const tableHTML = '<table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:5px;"><thead><tr>' + tableHeaderCells + '</tr></thead>' + footerRow + '<tbody>' + tableRows + '</tbody></table>';
 
     // Build logo
-    const logoHTML = schoolLogo ? '<img src="' + (getFullUrl(schoolLogo) || schoolLogo) + '" alt="Logo" style="width:60px;height:60px;object-fit:contain;border-radius:4px;" />' : "";
+    const logoHTML = schoolLogo ? '<img src="' + (getFullUrl(schoolLogo) || schoolLogo) + '" alt="Logo" style="width:78px;height:78px;object-fit:contain;border-radius:4px;" />' : "";
 
     // Build contact line
     let contactLine = "";
     if (schoolPhone || schoolEmail) {
-      contactLine = '<p style="font-size:10px;color:#777;margin:2px 0;">';
+      contactLine = '<p style="font-size:10.5px;color:#777;margin:0;line-height:1.15;">';
       if (schoolPhone) contactLine += "Ph: " + schoolPhone;
       if (schoolPhone && schoolEmail) contactLine += " | ";
       if (schoolEmail) contactLine += "Email: " + schoolEmail;
@@ -269,52 +318,83 @@ const PrintStudents = () => {
     const htmlContent = [
   "<!DOCTYPE html><html><head>",
   "<title></title>",
-  
+  // Base page style -- without this, the page had no margin/padding or font at all and the
+  // header sat flush against the paper edge (the "ganda"/messy look). One place, fixes every
+  // print from this page, portrait or landscape.
+  '<style>',
+  '  @page { margin: 14mm 12mm; }',
+  '  * { box-sizing: border-box; }',
+  '  body { font-family: Arial, Helvetica, sans-serif; color: #222; margin: 0; padding: 0; }',
+  '  thead { display: table-header-group; }', // column names repeat on every printed page
+  '  tfoot { display: table-footer-group; }', // the copyright line repeats at the bottom of every page
+  '  table { page-break-inside: auto; } tr { page-break-inside: avoid; }',
+  '</style>',
   "</head><body>",
 
-  '<div style="display:flex;align-items:flex-start;justify-content:space-between;border-bottom:2px solid #333;padding-bottom:10px;margin-bottom:15px;">',
+  // Header block: logo + school info + print info, THEN the title, THEN one single
+  // separating line underneath all of it (title moved above the line, per request).
+  // Left and right columns share the same fixed width so the centre block is truly centred
+  // (an auto-width right column, as this used to be, pushed the whole row off-balance).
+  '<div style="padding-bottom:6px;margin-bottom:8px;border-bottom:2px solid #333;">',
+
+  '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">',
 
   // LEFT LOGO
-  '<div style="width:80px;">' + logoHTML + '</div>',
+  '<div style="width:110px;flex:none;">' + logoHTML + '</div>',
 
   // CENTER SCHOOL INFO
-  '<div style="text-align:center;flex:1;">',
-  '<h1 style="font-size:24px;margin:0;font-weight:bold;text-transform:uppercase;">' + schoolName + '</h1>',
+  '<div style="text-align:center;flex:1;min-width:0;">',
+  '<h1 style="font-size:23px;margin:0;line-height:1.05;font-weight:bold;text-transform:uppercase;letter-spacing:0.5px;">' + schoolName + '</h1>',
   schoolAddress
-    ? '<p style="font-size:11px;color:#555;margin:2px 0;">' + schoolAddress + '</p>'
+    ? '<p style="font-size:12px;color:#555;margin:0;line-height:1.15;">' + schoolAddress + '</p>'
     : '',
   contactLine,
   '</div>',
 
   // RIGHT PRINT INFO
-  '<div style="text-align:right;font-size:10px;color:#555;line-height:1.8;">',
+  '<div style="width:110px;flex:none;text-align:right;font-size:10px;color:#555;line-height:1.7;">',
   '<div><strong>Print By:</strong> Admin</div>',
   '<div><strong>Date:</strong> ' + printDate + '</div>',
   '<div><strong>Time:</strong> ' + printTime + '</div>',
   '</div>',
 
+  '</div>', // end flex row
+
+  // REPORT TITLE -- matches the Exam List print format: a bold title line, then one
+  // smaller centred subtitle line with Class / Section / Total underneath it (no side
+  // columns or floats -- a float here is exactly what pushed this title off-centre from
+  // "R.M.S. ACADEMY" above it, since it shrinks the centred line box on one side only).
+  '<div style="text-align:center;padding-top:3px;">',
+  '<div style="font-weight:bold;font-size:13.5px;text-transform:uppercase;letter-spacing:0.3px;">' + (presetTitle || 'Student List') + yearName + '</div>',
+  '<div style="font-size:10.5px;color:#555;margin-top:2px;">Class: ' + className + ' | Section: ' + (sectionId ? getSectionName() : 'All Sections') + ' | Total Students: ' + totalStudents + '</div>',
   '</div>',
 
-  // REPORT TITLE
-  '<div style="text-align:center;padding:6px 0;border-bottom:1px solid #ccc;margin-bottom:10px;">',
-  '<strong>Student List — ' + className + sectionName + yearName + '</strong>',
-  '<span style="float:right;font-size:10px;color:#555;">Total: ' + totalStudents + ' students</span>',
-  '</div>',
+  '</div>', // end header block (line is on this div's bottom border)
 
   tableHTML,
 
-  // PRINCIPAL SIGNATURE
-  '<div style="margin-top:30px;display:flex;justify-content:flex-end;">',
+  // PRINCIPAL SIGNATURE -- centred at the bottom (matches the Exam List print format);
+  // getPrintSignatureHTML() already centres its own content, but the old wrapper pushed
+  // that whole centred block to the right edge of the page instead of the page's middle.
+  '<div style="margin-top:30px;text-align:center;">',
   signatureHTML,
   '</div>',
 
-  // FOOTER
+  // "Generated by" note. The YNSoftware copyright/logo line is NOT repeated here -- it is
+  // the table's own <tfoot> above, which is what makes it appear on every printed page
+  // instead of once whereever this fell in the document flow.
   '<div style="margin-top:15px;padding-top:10px;border-top:1px solid #ccc;font-size:9px;color:#777;text-align:right;">',
   'Generated by College ERP',
   '</div>',
 
   '<script>',
-  'function doPrint(){ window.focus(); window.print(); setTimeout(function(){ window.close(); }, 300); }',
+  // Guarded so window.print() (and therefore the print dialog) only ever fires ONCE.
+  // Before this, when images were already cached/loaded, the normal "all images done" path
+  // called doPrint() immediately AND the 3-second fallback timer below fired doPrint() again
+  // a moment later -- opening the print dialog twice, needing two closes to get back to the form.
+  'var printed = false;',
+  'var fallbackTimer = null;',
+  'function doPrint(){ if (printed) return; printed = true; if (fallbackTimer) clearTimeout(fallbackTimer); window.focus(); window.print(); setTimeout(function(){ window.close(); }, 300); }',
   'var imgs = Array.prototype.slice.call(document.images);',
   'if (imgs.length === 0) { doPrint(); }',
   'else {',
@@ -324,7 +404,7 @@ const PrintStudents = () => {
   '    if (img.complete) { done(); }',
   '    else { img.addEventListener("load", done); img.addEventListener("error", done); }',
   '  });',
-  '  setTimeout(doPrint, 3000);',
+  '  fallbackTimer = setTimeout(doPrint, 3000);',
   '}',
   '</script>',
   '</body></html>',
@@ -366,7 +446,7 @@ printWindow.document.close();
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-800 dark:text-white">🖨️ Print Student List</h1>
+          <h1 className="text-2xl font-bold text-gray-800 dark:text-white">🖨️ {presetTitle || "Print Student List"}</h1>
           <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">Select filters and columns, then print or export</p>
         </div>
         <button onClick={() => navigate("/students")} className="px-4 py-2 bg-gray-200 dark:bg-gray-700 dark:text-white rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600">← Back</button>
@@ -435,34 +515,41 @@ printWindow.document.close();
           </div>
 
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow overflow-auto max-h-[600px]">
-            {/* On-screen Header (NOT included in print — ref is on table only) */}
-            <div className="flex items-start justify-between px-4 py-3 border-b-2 border-gray-800">
-              {/* LEFT — Logo */}
-              <div className="flex-shrink-0">
-                {tenant?.logoUrl && <img src={tenant.logoUrl} alt="Logo" className="w-12 h-12 object-contain rounded" />}
+            {/* On-screen Header (NOT included in print — ref is on table only). Title now sits
+                ABOVE the separating line, together with the rest of the header. */}
+            <div className="px-4 pt-2 pb-1.5 border-b-2 border-gray-800">
+              {/* Logo and print-info columns share the SAME fixed width (w-28) so the centre
+                  block is centred on the actual page, not just on the leftover space between
+                  two different-width side columns (that mismatch is exactly why the school
+                  name above looked off-centre from the "Student List" title below it). */}
+              <div className="flex items-center justify-between gap-3">
+                {/* LEFT — Logo */}
+                <div className="w-28 flex-shrink-0">
+                  {tenant?.logoUrl && <img src={tenant.logoUrl} alt="Logo" className="w-16 h-16 object-contain rounded" />}
+                </div>
+                {/* CENTER — Name + Address */}
+                <div className="text-center flex-1 min-w-0">
+                  <h1 className="text-xl font-bold uppercase dark:text-white leading-none">{tenant?.name || "School Name"}</h1>
+                  {tenant?.address && <p className="text-xs text-gray-600 dark:text-gray-400 leading-tight mt-0.5">{tenant.address}</p>}
+                  {(tenant?.phone || tenant?.email) && (
+                    <p className="text-[10.5px] text-gray-500 dark:text-gray-400 leading-tight">
+                      {tenant?.phone ? `Ph: ${tenant.phone}` : ""}{tenant?.phone && tenant?.email ? " | " : ""}{tenant?.email ? `Email: ${tenant.email}` : ""}
+                    </p>
+                  )}
+                </div>
+                {/* RIGHT — Print info */}
+                <div className="w-28 flex-shrink-0 text-right text-[10px] text-gray-600 dark:text-gray-400 leading-relaxed">
+                  <p><strong>Print By:</strong> Admin</p>
+                  <p><strong>Date:</strong> {new Date().toLocaleDateString("en-IN")}</p>
+                  <p><strong>Time:</strong> {new Date().toLocaleTimeString("en-IN")}</p>
+                </div>
               </div>
-              {/* CENTER — Name + Address */}
-              <div className="text-center flex-1 px-4">
-                <h1 className="text-lg font-bold uppercase dark:text-white">{tenant?.name || "School Name"}</h1>
-                {tenant?.address && <p className="text-[11px] text-gray-600 dark:text-gray-400">{tenant.address}</p>}
-                {(tenant?.phone || tenant?.email) && (
-                  <p className="text-[10px] text-gray-500 dark:text-gray-400">
-                    {tenant?.phone ? `Ph: ${tenant.phone}` : ""}{tenant?.phone && tenant?.email ? " | " : ""}{tenant?.email ? `Email: ${tenant.email}` : ""}
-                  </p>
-                )}
+              {/* Title row — moved above the border line */}
+              <div className="text-center pt-1">
+                <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200">
+                  {presetTitle || "Student List"} — {getClassName()} {sectionId ? `- ${getSectionName()}` : ""} {getYearName() ? `| ${getYearName()}` : ""}
+                </h2>
               </div>
-              {/* RIGHT — Print info */}
-              <div className="text-right text-[10px] text-gray-600 dark:text-gray-400 leading-relaxed flex-shrink-0">
-                <p><strong>Print By:</strong> Admin</p>
-                <p><strong>Date:</strong> {new Date().toLocaleDateString("en-IN")}</p>
-                <p><strong>Time:</strong> {new Date().toLocaleTimeString("en-IN")}</p>
-              </div>
-            </div>
-            {/* Title row */}
-            <div className="text-center py-2 border-b bg-gray-50 dark:bg-gray-700">
-              <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-200">
-                Student List — {getClassName()} {sectionId ? `- ${getSectionName()}` : ""} {getYearName() ? `| ${getYearName()}` : ""}
-              </h2>
             </div>
 
             <div ref={printRef}>
@@ -486,6 +573,11 @@ printWindow.document.close();
                 ))}
               </tbody>
             </table>
+            </div>
+            {/* On-screen footer, matching the print footer -- logo + copyright, always shown */}
+            <div className="flex items-center justify-center gap-1.5 py-2 border-t text-[10px] text-gray-400">
+              <img src="/ynlogo.png" alt="" className="w-3.5 h-3.5 object-contain opacity-80" />
+              <span>&copy; {new Date().getFullYear()} YNSoftware. All rights reserved.</span>
             </div>
           </div>
         </>

@@ -60,6 +60,8 @@ import {
 
   RefreshCw,
 
+  Printer,
+
 } from "lucide-react";
 
 import {
@@ -77,6 +79,7 @@ import {
 } from "../../components/enterprise";
 
 import { getFullUrl } from "../../utils/url";
+import { wrapWithPrintHeader } from "../../utils/printHeader";
 import { useUrlFilters, useDropInvalidFilter } from "../../hooks/useUrlFilters";
 
 
@@ -1210,6 +1213,100 @@ export default function StudentsPage() {
 
 
 
+  // Real printable list — selection-aware: prints the checkbox-selected students if any are
+
+  // selected, otherwise the full currently-filtered list (same source as Export). Uses the
+
+  // shared wrapWithPrintHeader (school header + the YNSoftware copyright footer) so this gets
+
+  // the same, single-source print format as the rest of the ERP — nothing duplicated here.
+
+  const printStudents = (data: Student[]) => {
+
+    if (data.length === 0) {
+
+      toast.error("No students to print");
+
+      return;
+
+    }
+
+    const rows = data
+
+      .map(
+
+        (s, i) => `
+
+      <tr>
+
+        <td>${i + 1}</td>
+
+        <td>${s.fullName || `${s.firstName} ${s.lastName}`}</td>
+
+        <td>${s.admissionNo || "-"}</td>
+
+        <td>${s.enrollments?.[0]?.class?.name || "-"} - ${s.enrollments?.[0]?.section?.name || "-"}</td>
+
+        <td>${s.fatherName || "-"}</td>
+
+        <td>${s.phone || s.fatherPhone || "-"}</td>
+
+        <td>${s.gender || "-"}</td>
+
+        <td>${s.status || "-"}</td>
+
+      </tr>`
+
+      )
+
+      .join("");
+
+    const bodyHTML = `
+
+      <table>
+
+        <thead>
+
+          <tr>
+
+            <th>#</th><th>Student Name</th><th>Admission No</th><th>Class / Section</th>
+
+            <th>Father Name</th><th>Contact</th><th>Gender</th><th>Status</th>
+
+          </tr>
+
+        </thead>
+
+        <tbody>${rows}</tbody>
+
+      </table>
+
+    `;
+
+    const title = selectedIds.length > 0 ? "Selected Students List" : "Student List";
+
+    const html = wrapWithPrintHeader(title, bodyHTML, data.length);
+
+    const win = window.open("", "_blank");
+
+    if (!win) {
+
+      toast.error("Please allow pop-ups to print");
+
+      return;
+
+    }
+
+    win.document.write(html);
+
+    win.document.close();
+
+    win.onload = () => win.print();
+
+  };
+
+
+
   // ═══════════════════════════════════════════════════════
 
   // CLEAR FILTERS
@@ -1263,8 +1360,6 @@ export default function StudentsPage() {
           subtitle="Loading student records..."
 
           breadcrumbs={[
-
-            { label: "Dashboard", path: "/" },
 
             { label: "Students" },
 
@@ -1331,8 +1426,6 @@ export default function StudentsPage() {
         subtitle={`${filteredStudents.length} student${filteredStudents.length !== 1 ? "s" : ""} found`}
 
         breadcrumbs={[
-
-          { label: "Dashboard", path: "/" },
 
           { label: "Students" },
 
@@ -1612,6 +1705,24 @@ export default function StudentsPage() {
 
 
 
+          {/* Print — selection-aware: prints the checkbox-selected rows if any are selected,
+
+              otherwise the full currently-filtered list */}
+
+          <button
+
+            onClick={() => printStudents(selectedIds.length > 0 ? students.filter((s) => selectedIds.includes(s.id)) : sortedStudents)}
+
+            className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+
+          >
+
+            <Printer className="w-4 h-4" /> Print
+
+          </button>
+
+
+
           {/* Export Menu */}
 
           <ExportDropdown onCSV={() => exportCSV()} onExcel={exportExcel} onPDF={exportPDF} />
@@ -1645,6 +1756,18 @@ export default function StudentsPage() {
             >
 
               <Trash2 className="w-3.5 h-3.5" /> Delete
+
+            </button>
+
+            <button
+
+              onClick={() => printStudents(students.filter((s) => selectedIds.includes(s.id)))}
+
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-indigo-100 text-indigo-700 hover:bg-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-300 rounded-lg transition-colors"
+
+            >
+
+              <Printer className="w-3.5 h-3.5" /> Print
 
             </button>
 

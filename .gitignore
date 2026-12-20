@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+
+# Environment variables & secrets (keep templates)
+.env
+.env.*
+!.env.example
+
+# Backup files
+*.bak
+*.bak-*
+*.bak[0-9]*
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

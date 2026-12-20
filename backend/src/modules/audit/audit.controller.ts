@@ -283,124 +283,142 @@ export const rollbackChange = async (req: Request, res: Response) => {
  * GET /api/audit/stats
  * Dashboard stats for audit module
  */
+const auditStatsCache = new Map<string, { at: number; body: any }>();
+const auditStatsInflight = new Map<string, Promise<any>>();
+const AUDIT_STATS_TTL_MS = 60_000;
+
 export const getAuditStats = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
+    const hit = auditStatsCache.get(tenantId);
+    if (!req.query.fresh && hit && Date.now() - hit.at < AUDIT_STATS_TTL_MS) {
+      return res.json(hit.body);
+    }
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    let pending = auditStatsInflight.get(tenantId);
+    if (!pending) {
+      pending = (async () => {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const tomorrow = new Date(today);
+        tomorrow.setDate(tomorrow.getDate() + 1);
 
-    const thisWeekStart = new Date(today);
-    thisWeekStart.setDate(today.getDate() - today.getDay());
+        const thisWeekStart = new Date(today);
+        thisWeekStart.setDate(today.getDate() - today.getDay());
 
-    // Parallel queries for stats
-    const [
-      actionsToday,
-      activeUsersToday,
-      loginsToday,
-      exportsToday,
-      totalLogs,
-      topUsers,
-      topModules,
-      actionBreakdown,
-      recentLogs,
-      weeklyTrend,
-    ] = await Promise.all([
-      // Actions today
-      prisma.auditLog.count({
-        where: { tenantId, createdAt: { gte: today, lt: tomorrow } },
-      }),
-      // Unique active users today
-      prisma.auditLog.findMany({
-        where: { tenantId, createdAt: { gte: today, lt: tomorrow } },
-        distinct: ["userId"],
-        select: { userId: true },
-      }),
-      // Logins today
-      prisma.loginHistory.count({
-        where: { tenantId, action: "LOGIN", createdAt: { gte: today, lt: tomorrow } },
-      }),
-      // Exports today
-      prisma.auditLog.count({
-        where: { tenantId, action: "EXPORT", createdAt: { gte: today, lt: tomorrow } },
-      }),
-      // Total logs
-      prisma.auditLog.count({ where: { tenantId } }),
-      // Top 5 users by activity (this week)
-      prisma.auditLog.groupBy({
-        by: ["userId", "userName"],
-        where: { tenantId, createdAt: { gte: thisWeekStart } },
-        _count: { id: true },
-        orderBy: { _count: { id: "desc" } },
-        take: 5,
-      }),
-      // Top modules
-      prisma.auditLog.groupBy({
-        by: ["module"],
-        where: { tenantId, createdAt: { gte: thisWeekStart } },
-        _count: { id: true },
-        orderBy: { _count: { id: "desc" } },
-        take: 8,
-      }),
-      // Action breakdown today
-      prisma.auditLog.groupBy({
-        by: ["action"],
-        where: { tenantId, createdAt: { gte: today, lt: tomorrow } },
-        _count: { id: true },
-      }),
-      // Recent 10 logs
-      prisma.auditLog.findMany({
-        where: { tenantId },
-        orderBy: { createdAt: "desc" },
-        take: 10,
-      }),
-      // Weekly trend (last 7 days)
-      Promise.all(
-        Array.from({ length: 7 }, (_, i) => {
-          const day = new Date(today);
-          day.setDate(today.getDate() - (6 - i));
-          const nextDay = new Date(day);
-          nextDay.setDate(day.getDate() + 1);
-          return prisma.auditLog.count({
-            where: { tenantId, createdAt: { gte: day, lt: nextDay } },
-          }).then((count) => ({
-            date: day.toISOString().split("T")[0],
-            day: day.toLocaleDateString("en-IN", { weekday: "short" }),
-            count,
-          }));
-        })
-      ),
-    ]);
+        const sevenDaysAgo = new Date(today);
+        sevenDaysAgo.setDate(today.getDate() - 6);
 
-    res.json({
-      success: true,
-      data: {
-        stats: {
+        // Parallel queries for stats (single 7-day fetch replaces 7 separate daily count() queries)
+        const [
           actionsToday,
-          activeUsersToday: activeUsersToday.length,
+          activeUsersToday,
           loginsToday,
           exportsToday,
           totalLogs,
-        },
-        topUsers: topUsers.map((u: any) => ({
-          userId: u.userId,
-          userName: u.userName,
-          count: u._count.id,
-        })),
-        topModules: topModules.map((m: any) => ({
-          module: m.module,
-          count: m._count.id,
-        })),
-        actionBreakdown: actionBreakdown.map((a: any) => ({
-          action: a.action,
-          count: a._count.id,
-        })),
-        recentLogs,
-        weeklyTrend,
-      },
-    });
+          topUsers,
+          topModules,
+          actionBreakdown,
+          recentLogs,
+          weekLogs,
+        ] = await Promise.all([
+          prisma.auditLog.count({
+            where: { tenantId, createdAt: { gte: today, lt: tomorrow } },
+          }),
+          prisma.auditLog.findMany({
+            where: { tenantId, createdAt: { gte: today, lt: tomorrow } },
+            distinct: ["userId"],
+            select: { userId: true },
+          }),
+          prisma.loginHistory.count({
+            where: { tenantId, action: "LOGIN", createdAt: { gte: today, lt: tomorrow } },
+          }),
+          prisma.auditLog.count({
+            where: { tenantId, action: "EXPORT", createdAt: { gte: today, lt: tomorrow } },
+          }),
+          prisma.auditLog.count({ where: { tenantId } }),
+          prisma.auditLog.groupBy({
+            by: ["userId", "userName"],
+            where: { tenantId, createdAt: { gte: thisWeekStart } },
+            _count: { id: true },
+            orderBy: { _count: { id: "desc" } },
+            take: 5,
+          }),
+          prisma.auditLog.groupBy({
+            by: ["module"],
+            where: { tenantId, createdAt: { gte: thisWeekStart } },
+            _count: { id: true },
+            orderBy: { _count: { id: "desc" } },
+            take: 8,
+          }),
+          prisma.auditLog.groupBy({
+            by: ["action"],
+            where: { tenantId, createdAt: { gte: today, lt: tomorrow } },
+            _count: { id: true },
+          }),
+          prisma.auditLog.findMany({
+            where: { tenantId },
+            orderBy: { createdAt: "desc" },
+            take: 10,
+          }),
+          prisma.auditLog.findMany({
+            where: { tenantId, createdAt: { gte: sevenDaysAgo, lt: tomorrow } },
+            select: { createdAt: true },
+          }),
+        ]);
+
+        const dayBuckets = new Map<string, number>();
+        for (const row of weekLogs) {
+          const key = new Date(row.createdAt).toISOString().split("T")[0];
+          dayBuckets.set(key, (dayBuckets.get(key) || 0) + 1);
+        }
+        const weeklyTrend = Array.from({ length: 7 }, (_, i) => {
+          const day = new Date(today);
+          day.setDate(today.getDate() - (6 - i));
+          const date = day.toISOString().split("T")[0];
+          return {
+            date,
+            day: day.toLocaleDateString("en-IN", { weekday: "short" }),
+            count: dayBuckets.get(date) || 0,
+          };
+        });
+
+        const body = {
+          success: true,
+          data: {
+            stats: {
+              actionsToday,
+              activeUsersToday: activeUsersToday.length,
+              loginsToday,
+              exportsToday,
+              totalLogs,
+            },
+            topUsers: topUsers.map((u: any) => ({
+              userId: u.userId,
+              userName: u.userName,
+              count: u._count.id,
+            })),
+            topModules: topModules.map((m: any) => ({
+              module: m.module,
+              count: m._count.id,
+            })),
+            actionBreakdown: actionBreakdown.map((a: any) => ({
+              action: a.action,
+              count: a._count.id,
+            })),
+            recentLogs,
+            weeklyTrend,
+          },
+        };
+        auditStatsCache.set(tenantId, { at: Date.now(), body });
+        if (auditStatsCache.size > 300) auditStatsCache.clear();
+        return body;
+      })().finally(() => auditStatsInflight.delete(tenantId));
+      auditStatsInflight.set(tenantId, pending);
+    }
+
+    const body = await pending;
+    return res.json(body);
   } catch (error: any) {
     console.error("Error fetching audit stats:", error);
     res.status(500).json({ success: false, message: "Failed to fetch audit stats", error: error.message });

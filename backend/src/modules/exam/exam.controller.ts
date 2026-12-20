@@ -661,6 +661,12 @@ export const removeInvigilator = async (req: any, res: Response) => {
 // EXAM DASHBOARD
 // 🚀 CACHED (20s TTL) — instant on repeat clicks/navigation
 /////////////////////////
+// Stale-while-revalidate cache for Exam Dashboard (instant repeat loads, background refresh)
+const examDashCache = new Map<string, { at: number; data: any }>();
+const examDashInflight = new Map<string, Promise<any>>();
+const EXAM_DASH_FRESH_MS = 60_000;
+const EXAM_DASH_STALE_MS = 10 * 60_000;
+
 export const getExamDashboard = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
@@ -668,9 +674,30 @@ export const getExamDashboard = async (req: any, res: Response) => {
     const academicYearId = req.academicYearId || req.query.academicYearId;
     const classId = req.query.classId;
     const cacheKey = `exam-dash:${tenantId}:${academicYearId || "all"}:${classId || "all"}`;
-    const run = () => getExamDashboardService(tenantId, academicYearId as string, classId as string);
-    // ?fresh=1 (Refresh button) skips the 60s cache
-    const result = req.query.fresh ? await run() : await cached(cacheKey, 60000, run);
+    const run = () => {
+      let p = examDashInflight.get(cacheKey);
+      if (!p) {
+        p = getExamDashboardService(tenantId, academicYearId as string, classId as string)
+          .then((data) => {
+            examDashCache.set(cacheKey, { at: Date.now(), data });
+            if (examDashCache.size > 300) examDashCache.delete(examDashCache.keys().next().value as string);
+            return data;
+          })
+          .finally(() => examDashInflight.delete(cacheKey));
+        examDashInflight.set(cacheKey, p);
+      }
+      return p;
+    };
+    const hit = examDashCache.get(cacheKey);
+    if (!req.query.fresh && hit) {
+      const age = Date.now() - hit.at;
+      if (age < EXAM_DASH_FRESH_MS) return res.json({ success: true, data: hit.data });
+      if (age < EXAM_DASH_STALE_MS) {
+        run().catch(() => {});
+        return res.json({ success: true, data: hit.data });
+      }
+    }
+    const result = await run();
     return res.json({ success: true, data: result });
   } catch (error: any) {
     console.error("EXAM DASHBOARD ERROR:", error);

@@ -1,6 +1,11 @@
 // SIMPLE STUDENT LIST WITH ACADEMIC YEAR + CLASS/SECTION SUPPORT
 import prisma from "../../utils/prisma";
 
+// Fast-path count cache for `?limit=1` count-only probes (e.g. AttendanceReportPage)
+const countOnlyCache = new Map<string, { data: any; expiry: number }>();
+const countOnlyInflight = new Map<string, Promise<any>>();
+const COUNT_CACHE_MS = 30_000;
+
 export const getStudentsSimple = async (
   tenantId: string,
   limit: number = 50,
@@ -12,6 +17,56 @@ export const getStudentsSimple = async (
   extra?: { statuses?: string[]; search?: string; dateFrom?: string; dateTo?: string }
 ) => {
   try {
+    // Fast-path: `?limit=1&page=1` with no extra filters is a count probe.
+    // Avoids loading 1,489 enrollments, 5 lookup tables, and giant $in arrays twice!
+    if (
+      page === 1 &&
+      limit === 1 &&
+      !classId &&
+      !sectionId &&
+      !scopedSectionIds &&
+      !extra?.statuses?.length &&
+      !extra?.search &&
+      !extra?.dateFrom &&
+      !extra?.dateTo
+    ) {
+      const ck = `${tenantId}|${academicYearId || "all"}`;
+      const hit = countOnlyCache.get(ck);
+      if (hit && hit.expiry > Date.now()) return hit.data;
+
+      let p = countOnlyInflight.get(ck);
+      if (!p) {
+        p = (async () => {
+          const enrWhere: any = {
+            tenantId,
+            isDeleted: false,
+            status: { in: ["active", "pending", "verified"] },
+            ...(academicYearId ? { academicYearId } : {}),
+          };
+          const [total, sampleStudent] = await Promise.all([
+            prisma.enrollment.count({ where: enrWhere }),
+            prisma.student.findFirst({
+              where: { tenantId, isDeleted: false, status: { in: ["active", "pending", "verified"] } },
+              select: { id: true, firstName: true, lastName: true, fullName: true, admissionNo: true },
+              orderBy: { firstName: "asc" },
+            }),
+          ]);
+          const data = {
+            students: sampleStudent ? [sampleStudent] : [],
+            total,
+            page: 1,
+            limit: 1,
+            totalPages: total,
+          };
+          countOnlyCache.set(ck, { data, expiry: Date.now() + COUNT_CACHE_MS });
+          if (countOnlyCache.size > 500) countOnlyCache.clear();
+          return data;
+        })().finally(() => countOnlyInflight.delete(ck));
+        countOnlyInflight.set(ck, p);
+      }
+      return p;
+    }
+
     const skip = (page - 1) * limit;
 
     const studentWhere: any = {

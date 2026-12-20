@@ -101,18 +101,56 @@ export const getTeachers = async (query: any, tenantId: string) => {
     { lastName: { contains: search, mode: "insensitive" } }, { email: { contains: search, mode: "insensitive" } },
     { phone: { contains: search, mode: "insensitive" } }, { employeeId: { contains: search, mode: "insensitive" } },
   ];
-  const [rawTeachers, total] = await Promise.all([
-    prisma.teacher.findMany({ where: whereClause, include: { subjects: { where: { isDeleted: false }, include: { subject: true, class: { select: { name: true } } } }, classes: { where: { isDeleted: false }, include: { class: true } } }, orderBy: { createdAt: "desc" }, skip, take: limit }),
+  // Fetch flat teachers + total + lookup tables in parallel (avoids slow 4-level MongoDB/Prisma nested joins)
+  const [rawTeachers, total, allSubjects, allClasses, allSections] = await Promise.all([
+    prisma.teacher.findMany({ where: whereClause, orderBy: { createdAt: "desc" }, skip, take: limit }),
     prisma.teacher.count({ where: whereClause }),
+    prisma.subject.findMany({ where: { tenantId } }),
+    prisma.class.findMany({ where: { tenantId } }),
+    prisma.section.findMany({
+      where: { tenantId, ...(query.academicYearId ? { academicYearId: query.academicYearId } : {}) },
+      select: { name: true, classId: true, classTeacherId: true },
+    }),
   ]);
-  // Class teacher of (Section.classTeacherId) — same source as Roles & Permissions page
   const ctIds = rawTeachers.map((t: any) => t.id);
-  const ctSecs: any[] = ctIds.length
-    ? await prisma.section.findMany({ where: { tenantId, classTeacherId: { in: ctIds }, ...(query.academicYearId ? { academicYearId: query.academicYearId } : {}) }, select: { name: true, classTeacherId: true, class: { select: { name: true } } } })
-    : [];
+  const [tsRows, tcRows] = ctIds.length
+    ? await Promise.all([
+        prisma.teacherSubject.findMany({ where: { teacherId: { in: ctIds }, isDeleted: false }, select: { teacherId: true, subjectId: true, classId: true } }),
+        prisma.teacherClass.findMany({ where: { teacherId: { in: ctIds }, isDeleted: false }, select: { teacherId: true, classId: true, sectionIds: true } }),
+      ])
+    : [[], []];
+
+  const subjectById = new Map<string, any>(allSubjects.map((s: any) => [s.id, s]));
+  const classById = new Map<string, any>(allClasses.map((c: any) => [c.id, c]));
+  const tsByTeacher = new Map<string, any[]>();
+  for (const r of tsRows as any[]) {
+    const subj = subjectById.get(r.subjectId);
+    if (!subj) continue;
+    const arr = tsByTeacher.get(r.teacherId) || [];
+    arr.push({ ...subj, classId: r.classId || subj.classId, assignedClassName: classById.get(r.classId)?.name || "" });
+    tsByTeacher.set(r.teacherId, arr);
+  }
+  const tcByTeacher = new Map<string, any[]>();
+  for (const r of tcRows as any[]) {
+    const cls = classById.get(r.classId);
+    if (!cls) continue;
+    const arr = tcByTeacher.get(r.teacherId) || [];
+    arr.push({ ...cls, sectionIds: r.sectionIds || [] });
+    tcByTeacher.set(r.teacherId, arr);
+  }
+  const ctIdSet = new Set(ctIds.map(String));
   const ctLabel = new Map<string, string>();
-  for (const s of ctSecs) if (s.classTeacherId) ctLabel.set(String(s.classTeacherId), [s.class?.name, s.name].filter(Boolean).join(" - "));
-  const data = rawTeachers.map((t: any) => ({ ...t, classTeacherOf: ctLabel.get(String(t.id)) || "", subjects: (t.subjects || []).filter((s: any) => s?.subject).map((s: any) => ({ ...s.subject, classId: s.classId || s.subject.classId, assignedClassName: s.class?.name || "" })), classes: (t.classes || []).filter((c: any) => c?.class).map((c: any) => ({ ...c.class, sectionIds: c.sectionIds || [] })) }));
+  for (const s of allSections as any[]) {
+    if (s.classTeacherId && ctIdSet.has(String(s.classTeacherId))) {
+      ctLabel.set(String(s.classTeacherId), [classById.get(s.classId)?.name, s.name].filter(Boolean).join(" - "));
+    }
+  }
+  const data = rawTeachers.map((t: any) => ({
+    ...t,
+    classTeacherOf: ctLabel.get(String(t.id)) || "",
+    subjects: tsByTeacher.get(t.id) || [],
+    classes: tcByTeacher.get(t.id) || [],
+  }));
   return { data, meta: buildPaginationMeta(total, page, limit) };
 };
 

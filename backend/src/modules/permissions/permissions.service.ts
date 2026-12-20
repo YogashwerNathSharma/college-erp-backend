@@ -354,24 +354,25 @@ export const getAllUsersWithPermissions = async (tenantId: string, filters?: { r
   // Don't show ADMIN or SUPER_ADMIN in the list (they have full access)
   where.role = where.role || { notIn: ["ADMIN", "SUPER_ADMIN"] };
 
-  const users = await prisma.user.findMany({
-    where,
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      role: true,
-      isActive: true,
-      phone: true,
-    },
-    orderBy: [{ role: "asc" }, { name: "asc" }],
-    take: 500,
-  });
-
-  // Fetch all permissions in one query
-  const permissions = await prisma.rolePermission.findMany({
-    where: { tenantId, userId: { in: users.map((u) => u.id) } },
-  });
+  // Fetch users and tenant role permissions in parallel (removes sequential round-trip & giant $in list)
+  const [users, permissions] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        isActive: true,
+        phone: true,
+      },
+      orderBy: [{ role: "asc" }, { name: "asc" }],
+      take: 500,
+    }),
+    prisma.rolePermission.findMany({
+      where: { tenantId },
+    }),
+  ]);
 
   type PermRow = (typeof permissions)[number];
   const permMap = new Map<string, PermRow>(

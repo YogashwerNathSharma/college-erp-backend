@@ -34,6 +34,10 @@ const CACHE_TIERS: Array<{ patterns: RegExp[]; ttl: number; label: string }> = [
       /^\/api\/fees\/settings$/,
       /^\/api\/transport\/routes$/,
       /^\/api\/transport\/vehicles$/,
+      /^\/api\/settings$/,
+      /^\/api\/tenant\/my-subscription$/,
+      /^\/api\/backup\/settings$/,
+      /^\/api\/permissions\/all-users$/,
     ],
   },
   {
@@ -80,6 +84,10 @@ const INVALIDATION_PREFIXES = [
   "/api/hostel",
   "/api/exam",
   "/api/enrollment",
+  "/api/settings",
+  "/api/tenant",
+  "/api/backup",
+  "/api/permissions",
 ];
 
 /**

@@ -631,7 +631,7 @@ const MarksEntry: React.FC = () => {
       const subjTop = visibleSubjects
         .map(
           (sub) =>
-            `<th class="sub" colspan="2">${sub.subjectName}<br/><span class="muted">Max ${sub.maxMarks} | Pass ${sub.passingMarks}</span></th>`
+            `<th class="sub" colspan="2">${sub.subjectName}<br/><span class="muted">Max ${sub.maxMarks}</span></th>`
         )
         .join("");
       const subjBottom = visibleSubjects
@@ -651,7 +651,7 @@ const MarksEntry: React.FC = () => {
       const subjTop = visibleSubjects
         .map(
           (sub) =>
-            `<th class="sub">${sub.subjectName}<br/><span class="muted">${label}${showMarks ? ` • Max ${sub.maxMarks} | Pass ${sub.passingMarks}` : ""}</span></th>`
+            `<th class="sub">${sub.subjectName}<br/><span class="muted">${label}${showMarks ? ` • Max ${sub.maxMarks}` : ""}</span></th>`
         )
         .join("");
       theadHtml = `
@@ -721,6 +721,9 @@ const MarksEntry: React.FC = () => {
   .head h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
   .head .meta { font-size: 12px; color: #555; }
   table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  thead { display: table-header-group; }
+  tr { page-break-inside: avoid; }
+  th, td { page-break-inside: avoid; }
   th, td { border: 1px solid #333; padding: 5px 6px; font-size: 12px; }
   th { background: #f0f0f0; text-align: center; }
   th.sub { min-width: 70px; }

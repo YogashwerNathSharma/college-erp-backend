@@ -13,7 +13,7 @@
 
 import { getCopyrightFooterHTML } from "./printHelper";
 
-export const getPrintHeaderHTML = (): string => {
+export const getPrintHeaderHTML = (reportLine?: string): string => {
   const tenant = JSON.parse(localStorage.getItem("tenant") || "{}");
   const user = JSON.parse(localStorage.getItem("user") || "{}");
 
@@ -32,16 +32,17 @@ export const getPrintHeaderHTML = (): string => {
   const time = now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
 
   return `
-    <div style="display:flex;align-items:flex-start;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:10px;margin-bottom:15px;">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:8px;">
       <!-- LEFT: Logo -->
       <div style="flex-shrink:0;width:60px;">
         ${logoUrl ? `<img src="${logoUrl}" style="width:55px;height:55px;object-fit:contain;border-radius:4px;" crossorigin="anonymous" />` : `<div style="width:55px;height:55px;background:#4f46e5;border-radius:8px;display:flex;align-items:center;justify-content:center;color:white;font-weight:bold;font-size:20px;">${schoolName.charAt(0)}</div>`}
       </div>
       <!-- CENTER: School Name + Address -->
       <div style="flex:1;text-align:center;padding:0 15px;">
-        <h1 style="margin:0;font-size:18px;font-weight:bold;letter-spacing:0.5px;text-transform:uppercase;">${schoolName}</h1>
-        ${address ? `<p style="margin:3px 0 0;font-size:11px;color:#444;">${address}</p>` : ""}
+        <h1 style="margin:0;font-size:22px;font-weight:bold;letter-spacing:0.5px;text-transform:uppercase;">${schoolName}</h1>
+        ${address ? `<p style="margin:2px 0 0;font-size:11px;color:#444;">${address}</p>` : ""}
         ${affiliationNo ? `<p style="margin:2px 0 0;font-size:10px;color:#555;">Affiliation No: ${affiliationNo}</p>` : ""}
+        ${reportLine ? `<p style="margin:4px 0 0;font-size:12px;font-weight:bold;color:#111;">${reportLine}</p>` : ""}
       </div>
       <!-- RIGHT: Printed by + Date/Time -->
       <div style="flex-shrink:0;text-align:right;font-size:10px;color:#555;min-width:130px;">
@@ -61,8 +62,9 @@ export const getPrintHeaderHTML = (): string => {
  * see getCopyrightFooterHTML in printHelper.ts). It is baked into the page itself, so it
  * cannot be removed by the browser's print "Headers and footers" toggle.
  */
-export const wrapWithPrintHeader = (title: string, bodyHTML: string, totalRecords?: number): string => {
-  const header = getPrintHeaderHTML();
+export const wrapWithPrintHeader = (title: string, bodyHTML: string, totalRecords?: number, subtitle?: string): string => {
+  const reportLine = `${title}${subtitle ? ` | ${subtitle}` : ""}${totalRecords !== undefined ? ` | Total Records: ${totalRecords}` : ""}`;
+  const header = getPrintHeaderHTML(reportLine);
   const footer = getCopyrightFooterHTML();
 
   return `<!DOCTYPE html>
@@ -78,7 +80,7 @@ export const wrapWithPrintHeader = (title: string, bodyHTML: string, totalRecord
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0; }
     th, td { border: 1px solid #333; padding: 6px 8px; text-align: left; font-size: 11px; }
     th { background: #f0f0f0; font-weight: 600; }
     .no-print { }
@@ -87,10 +89,6 @@ export const wrapWithPrintHeader = (title: string, bodyHTML: string, totalRecord
 </head>
 <body>
   ${header}
-  <div style="margin-bottom:10px;">
-    <h2 style="font-size:14px;font-weight:bold;margin:0;">${title}</h2>
-    ${totalRecords !== undefined ? `<p style="font-size:10px;color:#666;margin-top:2px;">Total Records: ${totalRecords}</p>` : ""}
-  </div>
   ${bodyHTML}
   ${footer}
 </body>

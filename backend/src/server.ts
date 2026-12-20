@@ -24,7 +24,9 @@ const checkEnv = () => {
   if (isProd && process.env.CORS_ORIGIN && process.env.CORS_STRICT !== "true") warn("CORS_STRICT is not 'true' - any *.onrender.com site can call the API (H5)");
   const groups: Record<string, string[]> = {
     Cloudinary: ["CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"],
-    Razorpay: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"],
+    "Razorpay (legacy)": ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"],
+    "Razorpay (TEST)": ["RAZORPAY_TEST_KEY_ID", "RAZORPAY_TEST_KEY_SECRET"],
+    "Razorpay (LIVE)": ["RAZORPAY_LIVE_KEY_ID", "RAZORPAY_LIVE_KEY_SECRET"],
   };
   for (const [name, keys] of Object.entries(groups)) {
     const set = keys.filter((k) => process.env[k]);

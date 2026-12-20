@@ -89,6 +89,10 @@ export const createOrderService =
 
     };
 
+    if (!razorpay) {
+      throw new Error("Razorpay is not configured on the server");
+    }
+
     let order;
     try {
       order = await razorpay.orders.create(options);

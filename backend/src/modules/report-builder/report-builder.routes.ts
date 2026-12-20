@@ -17,12 +17,14 @@ import {
 
 import { authMiddleware } from '../../middleware/auth.middleware';
 import { resolveTenant } from '../../middleware/tenant.middleware';
+import { allowRoles } from '../../middleware/role.middleware';
 
 const router = Router();
 
-// Auth + Tenant middleware
+// Auth + Tenant + Leadership role middleware
 router.use(authMiddleware);
 router.use(resolveTenant);
+router.use(allowRoles("ADMIN", "TENANT_ADMIN", "PRINCIPAL", "FOUNDER", "SUPER_ADMIN"));
 
 
 // Dashboard

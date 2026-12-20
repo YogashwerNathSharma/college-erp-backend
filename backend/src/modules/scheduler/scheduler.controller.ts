@@ -138,7 +138,7 @@ export const listTasks = async (req: Request, res: Response) => {
 export const createTask = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
-    const userId = (req as any).user?.id || "system";
+    const userId = ((req as any).user?.userId || (req as any).user?.id) || "system";
     const { name, description, type, cronExpression, handler, params, isActive } = req.body;
 
     if (!name || !type || !cronExpression || !handler) {

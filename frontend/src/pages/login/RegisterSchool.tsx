@@ -82,7 +82,7 @@ export default function RegisterSchool() {
         setAgreementError(agreementErr?.response?.data?.message || agreementErr?.message || "Agreement acceptance could not be recorded.");
       }
 
-      setAdminPassword(res.data?.adminPassword || "123456");
+      setAdminPassword(res.data?.adminPassword || "");
       if (res.data?.freeTrialBlocked) {
         setFreeTrialBlocked(true);
         setBlockReason(res.data?.blockReason || "Free trial already used");

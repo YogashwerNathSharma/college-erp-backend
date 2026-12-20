@@ -255,7 +255,7 @@ export default function DuplicateManager() {
                         <p className="text-xs text-slate-500">{s.admissionNo} | {s.enrollments?.[0]?.class?.name || ""} | {s.status}</p>
                       </div>
                       <button
-                        onClick={() => navigate(`/students/${s.id}`)}
+                        onClick={() => navigate(`/students/{s.id}/profile`)}
                         className="p-2 rounded-lg text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-900/20"
                       >
                         <Eye className="w-4 h-4" />
@@ -332,7 +332,7 @@ export default function DuplicateManager() {
                               <td className="px-3 py-2 text-slate-400 text-xs">{new Date(student.createdAt).toLocaleDateString("en-IN")}</td>
                               <td className="px-3 py-2 text-center">
                                 <button
-                                  onClick={() => navigate(`/students/${student.id}`)}
+                                  onClick={() => navigate(`/students/{student.id}/profile`)}
                                   className="p-1 rounded text-slate-400 hover:text-indigo-500"
                                 >
                                   <Eye className="w-4 h-4" />

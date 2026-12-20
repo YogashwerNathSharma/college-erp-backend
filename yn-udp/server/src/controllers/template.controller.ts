@@ -1,19 +1,21 @@
 import { PrismaClient } from "@prisma/client";
-import { Request, Response } from "express";
+import { Response } from "express";
+import { AuthRequest } from "../middleware/auth";
 
 const prisma = new PrismaClient();
 
-// GET /api/templates?tenantId=xxx&type=yyy
-export const getTemplates = async (req: Request, res: Response) => {
+// GET /api/templates?type=yyy (tenantId comes strictly from verified JWT)
+export const getTemplates = async (req: AuthRequest, res: Response) => {
   try {
-    const { tenantId, type } = req.query;
+    const tenantId = req.tenantId;
+    const { type } = req.query;
 
     if (!tenantId) {
-      return res.status(400).json({ success: false, message: "tenantId is required" });
+      return res.status(401).json({ success: false, message: "Unauthorized: tenantId missing" });
     }
 
     const where: any = {
-      tenantId: tenantId as string,
+      tenantId,
       isDeleted: false,
     };
 
@@ -47,12 +49,16 @@ export const getTemplates = async (req: Request, res: Response) => {
 };
 
 // GET /api/templates/:id
-export const getTemplate = async (req: Request, res: Response) => {
+export const getTemplate = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
+    const tenantId = req.tenantId;
+    if (!tenantId) {
+      return res.status(401).json({ success: false, message: "Unauthorized: tenantId missing" });
+    }
 
     const template = await prisma.designTemplate.findFirst({
-      where: { id, isDeleted: false },
+      where: { id, tenantId, isDeleted: false },
     });
 
     if (!template) {
@@ -67,12 +73,17 @@ export const getTemplate = async (req: Request, res: Response) => {
 };
 
 // POST /api/templates
-export const createTemplate = async (req: Request, res: Response) => {
+export const createTemplate = async (req: AuthRequest, res: Response) => {
   try {
-    const { name, type, category, canvasJSON, pageWidth, pageHeight, orientation, tenantId, thumbnail } = req.body;
+    const tenantId = req.tenantId;
+    const { name, type, category, canvasJSON, pageWidth, pageHeight, orientation, thumbnail } = req.body;
 
-    if (!name || !type || !tenantId) {
-      return res.status(400).json({ success: false, message: "name, type, and tenantId are required" });
+    if (!tenantId) {
+      return res.status(401).json({ success: false, message: "Unauthorized: tenantId missing" });
+    }
+
+    if (!name || !type) {
+      return res.status(400).json({ success: false, message: "name and type are required" });
     }
 
     const template = await prisma.designTemplate.create({
@@ -97,13 +108,18 @@ export const createTemplate = async (req: Request, res: Response) => {
 };
 
 // PUT /api/templates/:id
-export const updateTemplate = async (req: Request, res: Response) => {
+export const updateTemplate = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
+    const tenantId = req.tenantId;
     const { name, type, category, canvasJSON, pageWidth, pageHeight, orientation, thumbnail } = req.body;
 
+    if (!tenantId) {
+      return res.status(401).json({ success: false, message: "Unauthorized: tenantId missing" });
+    }
+
     const existing = await prisma.designTemplate.findFirst({
-      where: { id, isDeleted: false },
+      where: { id, tenantId, isDeleted: false },
     });
 
     if (!existing) {
@@ -111,7 +127,7 @@ export const updateTemplate = async (req: Request, res: Response) => {
     }
 
     const template = await prisma.designTemplate.update({
-      where: { id },
+      where: { id: existing.id },
       data: {
         ...(name && { name }),
         ...(type && { type }),
@@ -132,12 +148,16 @@ export const updateTemplate = async (req: Request, res: Response) => {
 };
 
 // DELETE /api/templates/:id
-export const deleteTemplate = async (req: Request, res: Response) => {
+export const deleteTemplate = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
+    const tenantId = req.tenantId;
+    if (!tenantId) {
+      return res.status(401).json({ success: false, message: "Unauthorized: tenantId missing" });
+    }
 
     const existing = await prisma.designTemplate.findFirst({
-      where: { id, isDeleted: false },
+      where: { id, tenantId, isDeleted: false },
     });
 
     if (!existing) {
@@ -145,7 +165,7 @@ export const deleteTemplate = async (req: Request, res: Response) => {
     }
 
     await prisma.designTemplate.update({
-      where: { id },
+      where: { id: existing.id },
       data: { isDeleted: true },
     });
 
@@ -157,12 +177,16 @@ export const deleteTemplate = async (req: Request, res: Response) => {
 };
 
 // POST /api/templates/:id/duplicate
-export const duplicateTemplate = async (req: Request, res: Response) => {
+export const duplicateTemplate = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
+    const tenantId = req.tenantId;
+    if (!tenantId) {
+      return res.status(401).json({ success: false, message: "Unauthorized: tenantId missing" });
+    }
 
     const existing = await prisma.designTemplate.findFirst({
-      where: { id, isDeleted: false },
+      where: { id, tenantId, isDeleted: false },
     });
 
     if (!existing) {
@@ -191,13 +215,18 @@ export const duplicateTemplate = async (req: Request, res: Response) => {
 };
 
 // POST /api/templates/:id/render
-export const renderTemplate = async (req: Request, res: Response) => {
+export const renderTemplate = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
+    const tenantId = req.tenantId;
     const { data } = req.body; // Student/Exam/Fee data object
 
+    if (!tenantId) {
+      return res.status(401).json({ success: false, message: "Unauthorized: tenantId missing" });
+    }
+
     const template = await prisma.designTemplate.findFirst({
-      where: { id, isDeleted: false },
+      where: { id, tenantId, isDeleted: false },
     });
 
     if (!template) {
@@ -207,11 +236,11 @@ export const renderTemplate = async (req: Request, res: Response) => {
     // Replace placeholders in canvas JSON
     let canvasStr = JSON.stringify(template.canvasJSON);
     
-    if (data) {
+    if (data && typeof data === "object") {
       Object.keys(data).forEach((key) => {
         const placeholder = `{{${key}}}`;
-        const value = data[key] || "";
-        canvasStr = canvasStr.replace(new RegExp(placeholder.replace(/[{}]/g, "\\$&"), "g"), value);
+        const safeValue = JSON.stringify(String(data[key] ?? "")).slice(1, -1);
+        canvasStr = canvasStr.replace(new RegExp(placeholder.replace(/[{}]/g, "\\$&"), "g"), safeValue);
       });
     }
 

@@ -3,6 +3,7 @@ import { randomInt } from "crypto";
 import { uploadToCloudinary } from "../../config/cloudinary";
 import prisma from "../../utils/prisma";
 import bcrypt from "bcrypt";
+import { generateSecurePassword } from "../../utils/password";
 import { loginService, registerService } from "./auth.service";
 import { sendEmail } from "../communication/helpers/email.helper";
 import { autoAssignFreePlanService, checkFreePlanAlreadyUsed } from "../subscription/subscription.service";
@@ -146,7 +147,9 @@ export const registerTenant = async (req: Request, res: Response) => {
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) return res.status(400).json({ success: false, message: "Email already registered" });
 
-    const initialPassword = "123456";
+    // Random temp password (Critical fix NC2 — was a hardcoded "123456"
+    // shared across every self-registered tenant admin).
+    const initialPassword = generateSecurePassword();
     const result = await prisma.$transaction(async (tx) => {
       const files = (req as any).files || {};
       const logoFile = files?.logo?.[0] || null;

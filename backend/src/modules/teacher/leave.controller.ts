@@ -91,7 +91,7 @@ export const stats = async (req: any, res: Response) => {
 export const approve = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
-    const userId = req.user?.id;
+    const userId = (req.user?.userId || (req.user as any)?.id);
     const { id } = req.params;
     const { status } = req.body;
 

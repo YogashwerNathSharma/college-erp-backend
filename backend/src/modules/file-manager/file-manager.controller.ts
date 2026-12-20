@@ -19,7 +19,7 @@ const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 export const uploadFiles = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const userName = (req as any).user?.name || "Unknown";
     const { category = "GENERAL", entityId, entityType, folderId, description, tags } = req.body;
 
@@ -28,13 +28,35 @@ export const uploadFiles = async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, message: "No files uploaded" });
     }
 
+    const safeTenant = String(tenantId || "").replace(/[^a-zA-Z0-9_-]/g, "");
+    const safeCategory = String(category || "GENERAL").toLowerCase().replace(/[^a-z0-9_-]/g, "") || "general";
+    if (!safeTenant) {
+      return res.status(400).json({ success: false, message: "Invalid tenantId" });
+    }
+
+    const ALLOWED_EXTENSIONS = new Set([
+      "pdf", "doc", "docx", "xls", "xlsx", "csv", "txt",
+      "png", "jpg", "jpeg", "gif", "webp", "zip",
+    ]);
+
     const uploadedFiles = [];
 
     for (const file of files) {
       const extension = path.extname(file.originalname).replace(".", "").toLowerCase();
+      if (!ALLOWED_EXTENSIONS.has(extension)) {
+        return res.status(400).json({
+          success: false,
+          message: `File type .${extension || "unknown"} is not allowed`,
+        });
+      }
+
       const fileName = `${crypto.randomUUID()}.${extension}`;
-      const relativePath = `tenants/${tenantId}/${category.toLowerCase()}/${fileName}`;
-      const fullPath = path.join(UPLOAD_DIR, relativePath);
+      const relativePath = `tenants/${safeTenant}/${safeCategory}/${fileName}`;
+      const fullPath = path.resolve(UPLOAD_DIR, relativePath);
+      const baseDir = path.resolve(UPLOAD_DIR) + path.sep;
+      if (!fullPath.startsWith(baseDir)) {
+        return res.status(400).json({ success: false, message: "Invalid upload path" });
+      }
 
       // Ensure directory exists
       const dir = path.dirname(fullPath);
@@ -234,7 +256,7 @@ export const deleteFile = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
     const fileId = req.params.id as string;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
 
     const file = await prisma.fileStorage.findFirst({
       where: { id: fileId, tenantId, isDeleted: false },
@@ -303,7 +325,7 @@ export const moveFile = async (req: Request, res: Response) => {
 export const createFolder = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const userName = (req as any).user?.name || "Unknown";
     const { name, parentId, color, icon } = req.body;
 

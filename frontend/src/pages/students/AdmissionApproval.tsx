@@ -571,7 +571,7 @@ export default function AdmissionApproval() {
               </div>
               <div className="flex gap-2 pt-4">
                 <button
-                  onClick={() => { setDetailModal({ student: null, open: false }); navigate(`/students/${detailModal.student!.id}`); }}
+                  onClick={() => { setDetailModal({ student: null, open: false }); navigate(`/students/${detailModal.student!.id}/profile`); }}
                   className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg px-4 py-2.5 text-sm transition-colors"
                 >
                   View Full Profile

@@ -264,7 +264,7 @@ export const getLogs = async (req: Request, res: Response) => {
 export const getInAppNotifications = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const { unreadOnly, category, page = "1", limit = "20" } = req.query;
 
     const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
@@ -306,7 +306,7 @@ export const getInAppNotifications = async (req: Request, res: Response) => {
 export const markAsRead = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const { id } = req.params;
 
     if (id === "all") {
@@ -332,7 +332,7 @@ export const markAsRead = async (req: Request, res: Response) => {
 export const dismissNotification = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const { id } = req.params;
 
     await prisma.inAppNotification.updateMany({

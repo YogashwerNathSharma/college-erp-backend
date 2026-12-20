@@ -6,6 +6,7 @@
 import prisma from "../../utils/prisma";
 import bcrypt from "bcrypt";
 import { RAZORPAY_KEY_ID } from "../../utils/razorpay";
+import { generateSecurePassword } from "../../utils/password";
 
 // ============================================================
 // 📋 GET TENANT SETTINGS (Tenant Admin ke liye)
@@ -449,26 +450,6 @@ export const resetUserPasswordService = async (tenantId: string, userId: string)
 };
 
 function generateRandomPassword(): string {
-  const uppercase = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  const lowercase = "abcdefghijklmnopqrstuvwxyz";
-  const numbers = "0123456789";
-  const special = "@#$&!";
-  const all = uppercase + lowercase + numbers + special;
-
-  let pwd = "";
-  pwd += uppercase[Math.floor(Math.random() * uppercase.length)];
-  pwd += lowercase[Math.floor(Math.random() * lowercase.length)];
-  pwd += numbers[Math.floor(Math.random() * numbers.length)];
-  pwd += special[Math.floor(Math.random() * special.length)];
-
-  for (let i = 4; i < 10; i++) {
-    pwd += all[Math.floor(Math.random() * all.length)];
-  }
-
-  // Shuffle
-  return pwd
-    .split("")
-    .sort(() => Math.random() - 0.5)
-    .join("");
+  return generateSecurePassword(12);
 }
 

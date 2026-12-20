@@ -68,7 +68,7 @@ export const globalSearch = async (req: Request, res: Response) => {
     }
 
     // Log search
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     if (userId) {
       prisma.searchHistory.create({
         data: {
@@ -310,7 +310,7 @@ export const reindexAll = async (req: Request, res: Response) => {
 export const getRecentSearches = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
 
     const recent = await prisma.searchHistory.findMany({
       where: { tenantId, userId },

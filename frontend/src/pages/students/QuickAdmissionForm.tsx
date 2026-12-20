@@ -278,7 +278,7 @@ export default function QuickAdmissionForm() {
 
           <div className="flex flex-col sm:flex-row gap-3">
             <button
-              onClick={() => navigate(`/students/${success.student.id}`)}
+              onClick={() => navigate(`/students/${success.student.id}/profile`)}
               className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl px-4 py-3 transition-colors"
             >
               View Profile

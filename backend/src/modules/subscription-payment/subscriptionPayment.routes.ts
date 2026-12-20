@@ -6,6 +6,7 @@ from "./subscriptionPayment.controller";
 import {
   authMiddleware,
 } from "../../middleware/auth.middleware";
+import { allowRoles } from "../../middleware/role.middleware";
 
 const router = Router();
 
@@ -30,6 +31,7 @@ router.post(
 
 router.post(
   "/custom-order",
+  allowRoles("SUPER_ADMIN"),
   controller.createCustomOrder
 );
 

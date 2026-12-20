@@ -14,6 +14,7 @@ import {
 
 import { authMiddleware } from '../../middleware/auth.middleware';
 import { resolveTenant } from '../../middleware/tenant.middleware';
+import { allowRoles } from '../../middleware/role.middleware';
 
 const router = Router({ mergeParams: true });
 
@@ -22,9 +23,10 @@ const router = Router({ mergeParams: true });
 // Base: /api/queue
 // ══════════════════════════════════════════════════════════
 
-// Dashboard & Monitoring
+// Dashboard & Monitoring — restricted to admins only (NH1)
 router.use(authMiddleware);
 router.use(resolveTenant);
+router.use(allowRoles("ADMIN", "TENANT_ADMIN", "SUPER_ADMIN"));
 
 router.get("/status", getStatus);
 router.get("/jobs", listJobs);

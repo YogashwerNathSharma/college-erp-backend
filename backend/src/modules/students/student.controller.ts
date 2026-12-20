@@ -92,8 +92,13 @@ export const getAllStudentsHandler = async (req: any, res: any) => {
     // Admission Approval page sends ?admissionStatus=pending|verified|approved|rejected (+ search / dateFrom / dateTo)
     const ADM: Record<string, string[]> = { pending: ["pending"], verified: ["verified"], approved: ["active"], rejected: ["rejected"] };
     const adm = String(req.query.admissionStatus || "").toLowerCase();
-    const extra = ADM[adm]
-      ? { statuses: ADM[adm], search: req.query.search as string, dateFrom: req.query.dateFrom as string, dateTo: req.query.dateTo as string }
+    // Search/date filters must apply even when Status = "All" (no
+    // admissionStatus sent) — previously they were only attached when a
+    // specific admissionStatus was recognized, so picking "All" silently
+    // dropped the search box entirely.
+    const hasSearchOrDate = !!(req.query.search || req.query.dateFrom || req.query.dateTo);
+    const extra = ADM[adm] || hasSearchOrDate
+      ? { ...(ADM[adm] ? { statuses: ADM[adm] } : {}), search: req.query.search as string, dateFrom: req.query.dateFrom as string, dateTo: req.query.dateTo as string }
       : undefined;
 
     // Use simple service with academic year filtering

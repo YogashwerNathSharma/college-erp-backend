@@ -13,7 +13,7 @@ import prisma from "../../utils/prisma";
 export const createForm = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const { name, description, module, fields, settings } = req.body;
 
     if (!name) {
@@ -197,7 +197,7 @@ export const deleteForm = async (req: Request, res: Response) => {
 export const duplicateForm = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const { id } = req.params;
 
     const original = await prisma.formTemplate.findFirst({
@@ -235,7 +235,7 @@ export const duplicateForm = async (req: Request, res: Response) => {
 export const submitForm = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id || null;
+    const userId = ((req as any).user?.userId || (req as any).user?.id) || null;
     const userName = (req as any).user?.name || null;
     const userEmail = (req as any).user?.email || null;
     const { id } = req.params;
@@ -243,7 +243,7 @@ export const submitForm = async (req: Request, res: Response) => {
 
     // Get form template
     const form = await prisma.formTemplate.findFirst({
-      where: { id: id as string, tenantId, isDeleted: false, isActive: true },
+      where: { id: id as string, ...(tenantId ? { tenantId } : {}), isDeleted: false, isActive: true },
     });
 
     if (!form) {
@@ -254,6 +254,8 @@ export const submitForm = async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, message: "Form is not published yet" });
     }
 
+    const effectiveTenantId = form.tenantId;
+
     // Check settings
     const settings = form.settings as any;
     if (settings?.requireLogin && !userId) {
@@ -263,7 +265,7 @@ export const submitForm = async (req: Request, res: Response) => {
     // Check max submissions
     if (settings?.maxSubmissions > 0) {
       const count = await prisma.formSubmission.count({
-        where: { formId: id as string, tenantId },
+        where: { formId: id as string, tenantId: effectiveTenantId },
       });
       if (count >= settings.maxSubmissions) {
         return res.status(400).json({ success: false, message: "Maximum submissions reached" });
@@ -314,13 +316,13 @@ export const submitForm = async (req: Request, res: Response) => {
 
     const submission = await prisma.formSubmission.create({
       data: {
-        tenantId,
-        formId: id as string,
+        tenantId: effectiveTenantId,
+        formId: form.id,
         data: data || {},
         submittedBy: userId,
         userName: userName || data?.name || null,
         userEmail: userEmail || data?.email || null,
-        status: status || "SUBMITTED",
+        status: "SUBMITTED",
         ipAddress: (req.headers["x-forwarded-for"] as string) || req.ip || null,
         userAgent: req.headers["user-agent"] || null,
       },
@@ -407,7 +409,7 @@ export const getSubmission = async (req: Request, res: Response) => {
 export const updateSubmissionStatus = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const { id, subId } = req.params;
     const { status, remarks } = req.body;
 

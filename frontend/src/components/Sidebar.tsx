@@ -398,7 +398,8 @@ const superAdminMenu: SectionGroup[] = [
     section: "SETTINGS",
     items: [
       { name: "System Settings", icon: <Settings size={20} />, path: "/super-admin/settings" },
-      { name: "Theme", icon: <Palette size={20} />, path: "/super-admin/theme" },
+      { name: "Branding Theme", icon: <Palette size={20} />, path: "/super-admin/theme" },
+      { name: "Sidebar Theme", icon: <Palette size={20} />, path: "/settings/theme" },
     ],
   },
 ];

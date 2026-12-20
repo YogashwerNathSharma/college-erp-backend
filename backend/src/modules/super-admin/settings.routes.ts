@@ -83,7 +83,15 @@ router.put("/platform", allowRoles("SUPER_ADMIN"), async (req: any, res: Respons
       });
       return res.json({ success: true, data: updated });
     } else {
-      const created = await prisma.platformSettings.create({ data: req.body });
+      const created = await prisma.platformSettings.create({
+        data: {
+          ...(req.body.appName && { appName: req.body.appName }),
+          ...(req.body.tagline && { tagline: req.body.tagline }),
+          ...(req.body.primaryColor && { primaryColor: req.body.primaryColor }),
+          ...(req.body.logoUrl && { logoUrl: req.body.logoUrl }),
+          ...(req.body.faviconUrl && { faviconUrl: req.body.faviconUrl }),
+        },
+      });
       return res.json({ success: true, data: created });
     }
   } catch (error: any) {

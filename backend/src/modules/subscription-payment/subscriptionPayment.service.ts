@@ -159,9 +159,17 @@ export const createOrderService =
 // VERIFY PAYMENT
 //////////////////////////////////////////////////////////////
 
+const safeTimingEqual = (a: string, b: string): boolean => {
+  const bufA = Buffer.from(String(a || ""), "utf8");
+  const bufB = Buffer.from(String(b || ""), "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+};
+
 export const verifyPaymentService =
   async (
-    body: any
+    body: any,
+    caller?: { tenantId?: string; role?: string }
   ) => {
 
     const {
@@ -174,7 +182,15 @@ export const verifyPaymentService =
 
       razorpay_signature,
 
-    } = body;
+    } = body || {};
+
+    if (!subscriptionId || !razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      throw new Error("Incomplete payment verification data");
+    }
+
+    if (!RAZORPAY_KEY_SECRET) {
+      throw new Error("Razorpay is not configured on the server");
+    }
 
     //////////////////////////////////////////////////
     // VERIFY SIGNATURE
@@ -193,9 +209,10 @@ export const verifyPaymentService =
         )
         .digest("hex");
 
-    const isAuthentic =
-      generatedSignature ===
-      razorpay_signature;
+    const isAuthentic = safeTimingEqual(
+      generatedSignature,
+      razorpay_signature
+    );
 
     if (!isAuthentic) {
 
@@ -224,6 +241,20 @@ export const verifyPaymentService =
         "Subscription not found"
       );
 
+    }
+
+    if (
+      caller &&
+      caller.role !== "SUPER_ADMIN" &&
+      caller.tenantId &&
+      subscription.tenantId !== caller.tenantId
+    ) {
+      throw new Error("Forbidden: Subscription belongs to another tenant");
+    }
+
+    // Bind the verified Razorpay order to this exact subscription (prevents replay/plan fraud).
+    if (!subscription.razorpayOrderId || subscription.razorpayOrderId !== razorpay_order_id) {
+      throw new Error("Payment order does not match this subscription");
     }
 
     //////////////////////////////////////////////////

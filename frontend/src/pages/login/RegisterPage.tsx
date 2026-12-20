@@ -46,7 +46,7 @@ export default function RegisterPage() {
 
       console.log("REGISTER RESPONSE:", res.data);
 
-      setAdminPassword(res.data?.adminPassword || "123456");
+      setAdminPassword(res.data?.adminPassword || "");
       setSuccess(true);
     } catch (err: any) {
       console.log("REGISTER ERROR:", err);

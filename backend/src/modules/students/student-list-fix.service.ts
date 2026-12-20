@@ -21,13 +21,23 @@ export const getStudentsSimple = async (
     };
     if (extra?.search) {
       const q = String(extra.search).trim();
-      where.OR = [
-        { firstName: { contains: q, mode: "insensitive" } },
-        { lastName: { contains: q, mode: "insensitive" } },
-        { admissionNo: { contains: q, mode: "insensitive" } },
-        { fatherName: { contains: q, mode: "insensitive" } },
-        { fatherPhone: { contains: q, mode: "insensitive" } },
-      ];
+      // Support a full-name search like "Aashvi Vashishtha" — firstName and
+      // lastName are separate DB fields, so a single-field "contains" on the
+      // whole two-word string never matches anything. Split into tokens and
+      // require EACH token to match some field, so "Aashvi Vashishtha" needs
+      // one field containing "Aashvi" AND one containing "Vashishtha" —
+      // which correctly matches first+last name together.
+      const tokens = q.split(/\s+/).filter(Boolean);
+      const tokenFilter = (t: string) => ({
+        OR: [
+          { firstName: { contains: t, mode: "insensitive" } },
+          { lastName: { contains: t, mode: "insensitive" } },
+          { admissionNo: { contains: t, mode: "insensitive" } },
+          { fatherName: { contains: t, mode: "insensitive" } },
+          { fatherPhone: { contains: t, mode: "insensitive" } },
+        ],
+      });
+      where.AND = tokens.map(tokenFilter);
     }
     if (extra?.dateFrom || extra?.dateTo) {
       where.admissionDate = {};

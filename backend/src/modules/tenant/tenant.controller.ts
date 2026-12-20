@@ -12,6 +12,7 @@ import {
   tenantSelfSubscribeService,
 } from "./tenant.service";
 import bcrypt from "bcrypt";
+import { generateSecurePassword } from "../../utils/password";
 
 // BASE URL (ENV SAFE)
 const BASE_URL = process.env.BASE_URL || "http://localhost:5000";
@@ -96,7 +97,9 @@ export const create = async (req: any, res: Response) => {
     const email = name.toLowerCase().replace(/\s/g, "") + "@admin.com";
 
     // 3. AUTO DEFAULT CREDENTIALS
-    const rawPwd = "Admin@123";
+    // Random per-tenant temp password (Critical fix NC2 — was a hardcoded
+    // "Admin@123" shared across every tenant).
+    const rawPwd = generateSecurePassword();
     const hashedPwd = await bcrypt.hash(rawPwd, 10);
 
     // 4. CREATE ADMIN USER
@@ -107,6 +110,7 @@ export const create = async (req: any, res: Response) => {
         password: hashedPwd,
         role: "ADMIN",
         tenantId: tenant.id,
+        isFirstLogin: true,
       },
     });
 

@@ -178,7 +178,7 @@ export const transferStudentHandler = async (req: any, res: Response) => {
         data: {
           tenantId, studentId, type: "TC",
           certificateNo: tcNo,
-          generatedBy: req.user?.id || null,
+          generatedBy: (req.user?.userId || (req.user as any)?.id) || null,
           issuedBy: req.user?.name || "Admin",
           generatedAt: new Date(),
           status: "ISSUED",

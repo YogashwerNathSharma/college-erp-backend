@@ -12,7 +12,7 @@ import prisma from "../../utils/prisma";
 export const getLayouts = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
 
     const layouts = await prisma.dashboardLayout.findMany({
       where: { tenantId, userId },
@@ -57,7 +57,7 @@ export const getLayoutById = async (req: Request, res: Response) => {
 export const createLayout = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const { name, widgets, gridConfig, isDefault } = req.body;
 
     if (!name) {
@@ -97,7 +97,7 @@ export const createLayout = async (req: Request, res: Response) => {
 export const updateLayout = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const { id } = req.params;
     const { name, widgets, gridConfig, isDefault } = req.body;
 
@@ -141,7 +141,7 @@ export const updateLayout = async (req: Request, res: Response) => {
 export const deleteLayout = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const { id } = req.params;
 
     const existing = await prisma.dashboardLayout.findFirst({
@@ -212,7 +212,7 @@ export const getWidgets = async (req: Request, res: Response) => {
 export const createWidget = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const { name, type, dataSource, config, isPublic } = req.body;
 
     if (!name || !type || !dataSource) {

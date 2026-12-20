@@ -111,8 +111,6 @@ export const syncAdmissionCounter = async (
       lastNumber: maxSerial,
     },
     create: {
-      tenantId,
-      academicYearId,
       prefix: "ADM",
       lastNumber: maxSerial,
       tenant: {

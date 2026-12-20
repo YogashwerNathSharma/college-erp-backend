@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { authMiddleware } from "../../middleware/auth.middleware";
+import { allowRoles } from "../../middleware/role.middleware";
 import {
   uploadFiles,
   getFiles,
@@ -15,7 +16,9 @@ import {
 
 const router = Router();
 
+// Staff/leadership only — students/parents use /api/student-portal/documents
 router.use(authMiddleware);
+router.use(allowRoles("ADMIN", "TENANT_ADMIN", "PRINCIPAL", "FOUNDER", "TEACHER", "SUPER_ADMIN"));
 
 // File operations
 router.post("/upload", uploadFiles);

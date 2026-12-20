@@ -1,0 +1,25 @@
+// Maps each Desktop-Style card look (dashboardStyleList.ts) to the closest
+// matching Sidebar color preset (ThemeContext.themePresets) by color/vibe,
+// so picking a style from the navbar palette menu updates the sidebar too.
+export const DASH_STYLE_TO_SIDEBAR_THEME: Record<string, string> = {
+  basic: "slate-minimal",
+  extrude: "slate-minimal",
+  raised: "indigo",
+  gloss: "blue-classic",
+  tiltl: "indigo",
+  tiltup: "indigo",
+  stack: "slate-minimal",
+  emboss: "slate-minimal",
+  neon: "purple",
+  gold: "navy-amber",
+  pillow: "rose",
+  ocean: "ocean-blue",
+  forest: "emerald",
+  rose: "rose",
+  midnight: "blue-classic",
+  copper: "sunset-orange",
+  ice: "blue-classic",
+  lava: "sunset-orange",
+  mint: "teal",
+  royal: "purple",
+};

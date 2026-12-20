@@ -362,25 +362,44 @@ const fetchAcademicYears = async () => {
     return `${tenant.logo}`;
   };
 
+  const escapeHtml = (value: string | undefined | null): string =>
+    String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
   const renderCertificateContent = (): string => {
     if (!selectedStudent || !selectedAcademicYear || !selectedClass) return '';
 
     const student = selectedStudent;
-    const dob = formatDate(student.dateOfBirth);
-    const dobWords = numberToWords(student.dateOfBirth);
+    const sName = escapeHtml(student.name);
+    const sFather = escapeHtml(student.fatherName);
+    const sMother = escapeHtml(student.motherName);
+    const sAdm = escapeHtml(student.admissionNo);
+    const sAddr = escapeHtml(student.address);
+    const cName = escapeHtml(selectedClass.name);
+    const secName = escapeHtml(selectedSection?.name || '');
+    const ayYear = escapeHtml(selectedAcademicYear.year);
+    const dob = escapeHtml(formatDate(student.dateOfBirth));
+    const dobWords = escapeHtml(numberToWords(student.dateOfBirth));
+    const reason = escapeHtml(reasonForLeaving);
+    const conduct = escapeHtml(conductCharacter);
+    const certPurpose = escapeHtml(purpose);
 
     switch (certificateType) {
       case 'TC':
-        return `This is to certify that <strong>${student.name}</strong>, son/daughter of Shri <strong>${student.fatherName}</strong>, bearing Admission No. <strong>${student.admissionNo}</strong>, was a bonafide student of this institution. He/She was studying in Class <strong>${selectedClass.name}</strong> Section <strong>${selectedSection?.name || ''}</strong> during the academic session <strong>${selectedAcademicYear.year}</strong>. His/Her date of birth as per school records is <strong>${dob}</strong>. He/She is leaving the school on account of <strong>${reasonForLeaving}</strong>. His/Her character and conduct during the stay in this school was <strong>${conductCharacter}</strong>. He/She has paid all dues to the school.`;
+        return `This is to certify that <strong>${sName}</strong>, son/daughter of Shri <strong>${sFather}</strong>, bearing Admission No. <strong>${sAdm}</strong>, was a bonafide student of this institution. He/She was studying in Class <strong>${cName}</strong> Section <strong>${secName}</strong> during the academic session <strong>${ayYear}</strong>. His/Her date of birth as per school records is <strong>${dob}</strong>. He/She is leaving the school on account of <strong>${reason}</strong>. His/Her character and conduct during the stay in this school was <strong>${conduct}</strong>. He/She has paid all dues to the school.`;
 
       case 'Bonafide':
-        return `This is to certify that <strong>${student.name}</strong>, son/daughter of Shri <strong>${student.fatherName}</strong>, bearing Admission No. <strong>${student.admissionNo}</strong>, is a bonafide student of this institution studying in Class <strong>${selectedClass.name}</strong> Section <strong>${selectedSection?.name || ''}</strong> during the academic session <strong>${selectedAcademicYear.year}</strong>. His/Her date of birth as per school records is <strong>${dobWords}</strong>. This certificate is issued for the purpose of <strong>${purpose}</strong>.`;
+        return `This is to certify that <strong>${sName}</strong>, son/daughter of Shri <strong>${sFather}</strong>, bearing Admission No. <strong>${sAdm}</strong>, is a bonafide student of this institution studying in Class <strong>${cName}</strong> Section <strong>${secName}</strong> during the academic session <strong>${ayYear}</strong>. His/Her date of birth as per school records is <strong>${dobWords}</strong>. This certificate is issued for the purpose of <strong>${certPurpose}</strong>.`;
 
       case 'Character':
-        return `This is to certify that <strong>${student.name}</strong>, son/daughter of Shri <strong>${student.fatherName}</strong>, bearing Admission No. <strong>${student.admissionNo}</strong>, is/was a student of this institution. He/She was studying in Class <strong>${selectedClass.name}</strong> Section <strong>${selectedSection?.name || ''}</strong>. His/Her character and moral conduct during stay in this institution has been found <strong>GOOD</strong>. He/She bears a good moral character. I wish him/her all success in life.`;
+        return `This is to certify that <strong>${sName}</strong>, son/daughter of Shri <strong>${sFather}</strong>, bearing Admission No. <strong>${sAdm}</strong>, is/was a student of this institution. He/She was studying in Class <strong>${cName}</strong> Section <strong>${secName}</strong>. His/Her character and moral conduct during stay in this institution has been found <strong>GOOD</strong>. He/She bears a good moral character. I wish him/her all success in life.`;
 
       case 'Birth':
-        return `This is to certify that as per our school records, <strong>${student.name}</strong>, son/daughter of Shri <strong>${student.fatherName}</strong> and Smt. <strong>${student.motherName}</strong>, bearing Admission No. <strong>${student.admissionNo}</strong>, studying in Class <strong>${selectedClass.name}</strong> Section <strong>${selectedSection?.name || ''}</strong>, was born on <strong>${dobWords}</strong> (<strong>${dob}</strong>). His/Her place of birth is <strong>${student.address}</strong>.`;
+        return `This is to certify that as per our school records, <strong>${sName}</strong>, son/daughter of Shri <strong>${sFather}</strong> and Smt. <strong>${sMother}</strong>, bearing Admission No. <strong>${sAdm}</strong>, studying in Class <strong>${cName}</strong> Section <strong>${secName}</strong>, was born on <strong>${dobWords}</strong> (<strong>${dob}</strong>). His/Her place of birth is <strong>${sAddr}</strong>.`;
 
       default:
         return '';

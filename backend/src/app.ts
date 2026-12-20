@@ -176,7 +176,12 @@ app.use(corsConfig);
 //////////////////////////////////////////////////////
 // BODY PARSER
 //////////////////////////////////////////////////////
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({
+  limit: "1mb",
+  verify: (req: any, _res, buf) => {
+    if (buf && buf.length) req.rawBody = buf.toString("utf8");
+  },
+}));
 
 //////////////////////////////////////////////////////
 // SECURITY HEADERS

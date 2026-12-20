@@ -69,7 +69,8 @@ export const verifyPayment =
 
       const payment =
         await verifyPaymentService(
-          req.body
+          req.body,
+          { tenantId: req.user?.tenantId, role: req.user?.role }
         );
 
       return res.status(200).json({
@@ -109,11 +110,17 @@ export const getPayments =
       const payments =
         await getPaymentsService();
 
+      const safePayments = req.user?.role === "SUPER_ADMIN"
+        ? payments
+        : (Array.isArray(payments)
+            ? payments.filter((p: any) => p?.subscription?.tenantId === req.user?.tenantId || p?.tenantId === req.user?.tenantId)
+            : []);
+
       return res.status(200).json({
 
         success: true,
 
-        data: payments,
+        data: safePayments,
 
       });
 

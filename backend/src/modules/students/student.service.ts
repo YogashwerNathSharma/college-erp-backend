@@ -130,8 +130,13 @@ export const createStudent = async (data: any, tenantId: string, userId: string)
   };
 
   // 1. Create Student (no transaction — avoids MongoDB replica set timeout)
-  const student = await prisma.student.create({
-    data: {
+  // The admission-number counter can drift behind legacy/seeded students
+  // whose admissionNo was never generated through it, so the first
+  // generated number can already be taken (unique constraint on
+  // admissionNo+tenantId). If that happens, resync the counter from the
+  // real data and retry once with a fresh number instead of failing the
+  // whole admission.
+  const buildStudentData = (admNo: string) => ({
       firstName,
       lastName,
       fullName: `${firstName} ${lastName}`,
@@ -140,7 +145,7 @@ export const createStudent = async (data: any, tenantId: string, userId: string)
       email: email || null,
       phone: phone || null,
       address: address || "N/A",
-      admissionNo: finalAdmissionNo,
+      admissionNo: admNo,
       srNo,
       bloodGroup: normalizeBloodGroup(bloodGroup) as any,
       religionId: resolvedReligionId || null,
@@ -163,8 +168,21 @@ export const createStudent = async (data: any, tenantId: string, userId: string)
       isDeleted: false,
       tenant: { connect: { id: tenantId } },
       academicYear: { connect: { id: academicYearId } },
-    },
   });
+
+  let student;
+  try {
+    student = await prisma.student.create({ data: buildStudentData(finalAdmissionNo) });
+  } catch (err: any) {
+    const isDuplicateAdmissionNo =
+      err?.code === "P2002" && JSON.stringify(err?.meta || "").includes("admissionNo");
+    if (!isDuplicateAdmissionNo) throw err;
+
+    console.warn(`⚠️ Admission number ${finalAdmissionNo} already taken — resyncing counter and retrying`);
+    await syncAdmissionCounter(tenantId, academicYearId);
+    finalAdmissionNo = await generateAdmissionNumber(tenantId, academicYearId);
+    student = await prisma.student.create({ data: buildStudentData(finalAdmissionNo) });
+  }
 
   // 2. Create Enrollment (if classId provided)
   let enrollment = null;

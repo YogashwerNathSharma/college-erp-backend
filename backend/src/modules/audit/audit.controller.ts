@@ -195,7 +195,7 @@ export const rollbackChange = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
     const logId = req.params.id as string;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
 
     const log = await prisma.auditLog.findFirst({
       where: { id: logId, tenantId, isRollbackable: true, rolledBack: false },

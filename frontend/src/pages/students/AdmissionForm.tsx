@@ -941,7 +941,13 @@ export default function AdmissionForm() {
 
         // ✅ Auto-generate initial admission number
         if (yearRes.data?.data?.length > 0) {
-          const firstYear = yearRes.data.data[0];
+          // Default to the tenant's CURRENT/active session, not just the
+          // first item in the array — "All Students", the Dashboard and
+          // Admission Approval all scope by the isActive/isCurrent year, so
+          // defaulting to any other year makes a new admission invisible
+          // everywhere even though it was created successfully.
+          const years = yearRes.data.data;
+          const firstYear = years.find((y: any) => y.isActive || y.isCurrent) || years[0];
           if (firstYear?.id) {
             try {
               const admRes = await axios.get(

@@ -268,7 +268,7 @@ export default function StudentSiblings() {
               <div className="flex items-center gap-2">
                 {sibling.siblingStudentId && (
                   <button
-                    onClick={() => navigate(`/students/${sibling.siblingStudentId}`)}
+                    onClick={() => navigate(`/students/${sibling.siblingStudentId}/profile`)}
                     className="p-2 rounded-lg text-slate-400 hover:text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors"
                     title="View Profile"
                   >

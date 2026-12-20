@@ -3,6 +3,8 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import { Check, Monitor } from "lucide-react";
 import { API_BASE_URL } from "../../../config/api";
+import { DASH_STYLE_TO_SIDEBAR_THEME } from "../../../utils/dashStyleToSidebarTheme";
+import { useThemeContext } from "../../../context/ThemeContext";
 import "../../../dashboardStyles.css";
 import { DASH_STYLES } from "../../../utils/dashboardStyleList";
 
@@ -15,6 +17,7 @@ const BARS = [40, 65, 50, 85, 30, 55, 95];
 export default function DesktopStylePage() {
   const [current, setCurrent] = useState<string>(() => { try { return localStorage.getItem("todayDash:styleId") || "basic"; } catch { return "basic"; } });
   const [saving, setSaving] = useState<string | null>(null);
+  const { setTheme } = useThemeContext();
 
   useEffect(() => {
     axios.get(`${API}/dashboard/prefs`, { timeout: 15000 }).then((r) => {
@@ -39,6 +42,8 @@ export default function DesktopStylePage() {
         for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ""; if (k.startsWith("todayDash:prefs:v1:")) { localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k) || "{}"), style: id })); } }
       } catch {}
       setCurrent(id);
+      // same mapping the navbar's Desktop-Style icon uses, so the sidebar theme stays in sync here too.
+      const sidebarThemeId = DASH_STYLE_TO_SIDEBAR_THEME[id]; if (sidebarThemeId) setTheme(sidebarThemeId);
       toast.success("Style saved");
     } catch (e: any) {
       toast.error(e?.response?.data?.message || "Could not save style");

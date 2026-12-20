@@ -291,23 +291,27 @@ export const verifyPayment = async (req: Request, res: Response) => {
       return res.status(200).json({ success: true, message: "Payment already verified", data: payment });
     }
 
-    if (payment.config?.provider === "RAZORPAY") {
-      if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-        return res.status(400).json({ success: false, message: "Payment verification data is incomplete" });
-      }
+    if (payment.config?.provider !== "RAZORPAY" || !payment.config?.apiSecret) {
+      return res.status(400).json({ success: false, message: "Payment gateway verification is not configured for this order" });
+    }
 
-      const expectedSignature = crypto
-        .createHmac("sha256", payment.config.apiSecret || "")
-        .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-        .digest("hex");
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return res.status(400).json({ success: false, message: "Payment verification data is incomplete" });
+    }
 
-      if (expectedSignature !== razorpay_signature) {
-        await prisma.onlinePayment.updateMany({
-          where: { id: payment.id, tenantId, status: { not: "SUCCESS" } },
-          data: { status: "FAILED", gatewayResponse: req.body },
-        });
-        return res.status(400).json({ success: false, message: "Payment signature verification failed" });
-      }
+    const expectedSignature = crypto
+      .createHmac("sha256", payment.config.apiSecret)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest("hex");
+
+    const sigBufA = Buffer.from(expectedSignature, "utf8");
+    const sigBufB = Buffer.from(String(razorpay_signature), "utf8");
+    if (sigBufA.length !== sigBufB.length || !crypto.timingSafeEqual(sigBufA, sigBufB)) {
+      await prisma.onlinePayment.updateMany({
+        where: { id: payment.id, tenantId, status: { not: "SUCCESS" } },
+        data: { status: "FAILED", gatewayResponse: req.body },
+      });
+      return res.status(400).json({ success: false, message: "Payment signature verification failed" });
     }
 
     const updatedPayment = await finalizeSuccessfulPayment(payment.id, tenantId, {
@@ -334,7 +338,7 @@ export const verifyPayment = async (req: Request, res: Response) => {
 export const webhookHandler = async (req: Request, res: Response) => {
   try {
     const signature = req.headers["x-razorpay-signature"] as string;
-    const body = JSON.stringify(req.body);
+    const rawBody = (req as any).rawBody || JSON.stringify(req.body);
     const event = req.body;
     const orderId = event?.payload?.order?.entity?.receipt;
 
@@ -353,10 +357,12 @@ export const webhookHandler = async (req: Request, res: Response) => {
 
     const expectedSignature = crypto
       .createHmac("sha256", payment.config.webhookSecret)
-      .update(body)
+      .update(rawBody)
       .digest("hex");
 
-    if (!signature || expectedSignature !== signature) {
+    const whA = Buffer.from(expectedSignature, "utf8");
+    const whB = Buffer.from(String(signature || ""), "utf8");
+    if (!signature || whA.length !== whB.length || !crypto.timingSafeEqual(whA, whB)) {
       return res.status(400).json({ success: false, message: "Invalid webhook signature" });
     }
 

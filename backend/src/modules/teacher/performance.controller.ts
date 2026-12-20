@@ -19,7 +19,7 @@ export const create = async (req: any, res: Response) => {
     // Use middleware-injected academicYearId as primary, fallback to body
     const academicYearId = (req as any).academicYearId || req.body.academicYearId;
     const data = await createPerformance(
-      { ...req.body, academicYearId, evaluatedBy: req.user?.id },
+      { ...req.body, academicYearId, evaluatedBy: (req.user?.userId || (req.user as any)?.id) },
       tenantId
     );
     return res.status(201).json({ success: true, data });

@@ -97,7 +97,7 @@ export const generateQR = async (req: Request, res: Response) => {
 export const scanQR = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const userName = (req as any).user?.name || "Unknown";
     const { data, purpose, location, deviceInfo } = req.body;
 

@@ -28,7 +28,7 @@ function generateHash(content: string): string {
 export const uploadSignature = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const {
       name,
       designation,
@@ -153,7 +153,7 @@ export const getSignature = async (req: Request, res: Response) => {
 export const signDocument = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const userName = (req as any).user?.name;
     const documentId = req.params.documentId as string;
     const { documentType, documentTitle, signatureId, documentContent } = req.body;

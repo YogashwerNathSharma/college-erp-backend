@@ -544,7 +544,7 @@ export default function StudentsPage() {
       let url = "/api/students?limit=2000";
       try {
         const yearRes = await axios.get(getFullUrl("/api/academic"), authHeaders());
-        const active = (yearRes.data?.data || []).find((y: any) => y.isActive);
+        const active = (yearRes.data?.data || []).find((y: any) => y.isActive || y.isCurrent);
         if (active) {
           url = `/api/students?limit=2000&academicYearId=${active.id}`;
         }

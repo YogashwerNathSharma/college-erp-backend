@@ -29,12 +29,20 @@ export const authService = {
    */
   async login(payload: LoginPayload): Promise<LoginResponse> {
     const res = await axios.post(`${API_URL}/auth/login`, payload);
-    const data = res.data.data || res.data;
-    if (data.token) {
-      localStorage.setItem("student_token", data.token);
-      localStorage.setItem("student_user", JSON.stringify(data.user));
+    const body = res.data || {};
+    // Backend returns { success, token, refreshToken, data: user }.
+    // Also tolerate nested { data: { token, user } } if the contract changes.
+    const token = body.token || body.data?.token;
+    const user = body.user || body.data?.user || (body.data && !body.data.token ? body.data : null);
+    if (token) {
+      localStorage.setItem("student_token", token);
+      if (user) {
+        localStorage.setItem("student_user", JSON.stringify(user));
+      } else {
+        localStorage.removeItem("student_user");
+      }
     }
-    return data;
+    return { token, user } as LoginResponse;
   },
 
   /**
@@ -57,7 +65,12 @@ export const authService = {
    */
   getUser(): LoginResponse["user"] | null {
     const user = localStorage.getItem("student_user");
-    return user ? JSON.parse(user) : null;
+    if (!user || user === "undefined" || user === "null") return null;
+    try {
+      return JSON.parse(user);
+    } catch {
+      return null;
+    }
   },
 
   /**

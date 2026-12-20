@@ -13,7 +13,7 @@ import prisma from "../../utils/prisma";
 export const createWorkflow = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const { name, module, triggerEvent, description, steps } = req.body;
 
     if (!name || !module || !triggerEvent || !steps || !Array.isArray(steps)) {
@@ -140,7 +140,7 @@ export const updateWorkflow = async (req: Request, res: Response) => {
     }
 
     const updated = await prisma.workflow.update({
-      where: { id: id as string },
+      where: { id: existing.id, tenantId },
       data: {
         ...(name && { name }),
         ...(description !== undefined && { description }),
@@ -165,10 +165,14 @@ export const deleteWorkflow = async (req: Request, res: Response) => {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
     const { id } = req.params;
 
-    await prisma.workflow.update({
-      where: { id: id as string },
+    const deleted = await prisma.workflow.updateMany({
+      where: { id: id as string, tenantId, isDeleted: false },
       data: { isDeleted: true, isActive: false },
     });
+
+    if (deleted.count === 0) {
+      return res.status(404).json({ success: false, message: "Workflow not found" });
+    }
 
     return res.json({ success: true, message: "Workflow deleted" });
   } catch (error: any) {
@@ -185,7 +189,7 @@ export const deleteWorkflow = async (req: Request, res: Response) => {
 export const initiateWorkflow = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const userName = (req as any).user?.name || "System";
     const { workflowId, entityId, entityType, data } = req.body;
 
@@ -259,7 +263,7 @@ export const initiateWorkflow = async (req: Request, res: Response) => {
 export const approveWorkflow = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const userName = (req as any).user?.name || "Unknown";
     const { id } = req.params;
     const { remarks } = req.body;
@@ -297,7 +301,7 @@ export const approveWorkflow = async (req: Request, res: Response) => {
     if (currentStepIndex >= instance.totalSteps) {
       // Workflow fully approved
       await prisma.workflowInstance.update({
-        where: { id: id as string },
+        where: { id: instance.id, tenantId },
         data: {
           status: "APPROVED",
           history,
@@ -329,7 +333,7 @@ export const approveWorkflow = async (req: Request, res: Response) => {
       }
 
       await prisma.workflowInstance.update({
-        where: { id: id as string },
+        where: { id: instance.id, tenantId },
         data: {
           status: "IN_PROGRESS",
           currentStep: nextStepIndex,
@@ -358,7 +362,7 @@ export const approveWorkflow = async (req: Request, res: Response) => {
 export const rejectWorkflow = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const userName = (req as any).user?.name || "Unknown";
     const { id } = req.params;
     const { remarks } = req.body;
@@ -391,7 +395,7 @@ export const rejectWorkflow = async (req: Request, res: Response) => {
     });
 
     await prisma.workflowInstance.update({
-      where: { id: id as string },
+      where: { id: instance.id, tenantId },
       data: {
         status: "REJECTED",
         history,
@@ -418,7 +422,7 @@ export const rejectWorkflow = async (req: Request, res: Response) => {
 export const getPendingApprovals = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const userRole = (req as any).user?.role;
 
     // Find instances where user is a current assignee OR has the right role
@@ -532,7 +536,7 @@ export const listWorkflowInstances = async (req: Request, res: Response) => {
 export const cancelWorkflow = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const userName = (req as any).user?.name || "Unknown";
     const { id } = req.params;
     const { remarks } = req.body;
@@ -561,7 +565,7 @@ export const cancelWorkflow = async (req: Request, res: Response) => {
     });
 
     await prisma.workflowInstance.update({
-      where: { id: id as string },
+      where: { id: instance.id, tenantId },
       data: {
         status: "CANCELLED",
         history,

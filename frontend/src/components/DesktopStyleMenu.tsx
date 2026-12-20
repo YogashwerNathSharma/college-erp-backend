@@ -4,6 +4,8 @@ import toast from "react-hot-toast";
 import { Palette, Check } from "lucide-react";
 import { API_BASE_URL } from "../config/api";
 import { DASH_STYLES } from "../utils/dashboardStyleList";
+import { DASH_STYLE_TO_SIDEBAR_THEME } from "../utils/dashStyleToSidebarTheme";
+import { useThemeContext } from "../context/ThemeContext";
 
 // Quick desktop-style switcher for the navbar (next to dark mode). Same save path as Settings → Desktop Style.
 const API = `${API_BASE_URL}/api`;
@@ -11,6 +13,7 @@ const STYLES: [string, string][] = DASH_STYLES.map((x) => [x.id, x.name]);
 
 export default function DesktopStyleMenu() {
   const [open, setOpen] = useState(false);
+  const { setTheme } = useThemeContext();
   const [current, setCurrent] = useState<string>(() => { try { return localStorage.getItem("todayDash:styleId") || "basic"; } catch { return "basic"; } });
   const ref = useRef<HTMLDivElement>(null);
 
@@ -27,6 +30,9 @@ export default function DesktopStyleMenu() {
     // instant: set it straight on the dashboard element, no waiting for React or the server
     document.querySelectorAll("[data-dash-root]").forEach((el) => el.setAttribute("data-dash-style", id));
     window.dispatchEvent(new Event("dashStyleChanged"));
+    // keep the sidebar's color theme matching the chosen desktop style, same as the
+    // Teacher/Student/Founder/Transport-Manager portals already do with their own theme picker.
+    const sidebarThemeId = DASH_STYLE_TO_SIDEBAR_THEME[id]; if (sidebarThemeId) setTheme(sidebarThemeId);
     try {
       // keep every other dashboard preference exactly as it is
       const r = await axios.get(`${API}/dashboard/prefs`, { timeout: 15000 });

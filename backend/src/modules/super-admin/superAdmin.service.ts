@@ -3,6 +3,7 @@
 import prisma from "../../utils/prisma";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import { generateSecurePassword } from "../../utils/password";
 import { resetPasswordService } from "./user-management.service";
 import { RAZORPAY_KEY_ID } from "../../utils/razorpay";
 
@@ -170,7 +171,9 @@ export const createTenantService = async (data: any) => {
 
     // 2️⃣ Auto-generate Admin User for this tenant
     const adminEmail = String(data.email || `admin.${tenant.id}@erp.com`).toLowerCase().trim();
-    const defaultPassword = "123456";
+    // Random per-tenant temp password (Critical fix NC2 — was a hardcoded
+    // "123456" shared across every tenant). isFirstLogin forces a change.
+    const defaultPassword = generateSecurePassword();
     const hashedPassword = await bcrypt.hash(defaultPassword, 10);
 
     // Check if email already exists
@@ -493,7 +496,9 @@ export const cloneTenantService = async (id: string, newName: string) => {
 
     // Create admin for cloned tenant
     const adminEmail = `admin.${cloned.id}@erp.com`;
-    const defaultPassword = "Admin@123";
+    // Random per-clone temp password (Critical fix NC2 — was a hardcoded
+    // "Admin@123" shared across every cloned tenant).
+    const defaultPassword = generateSecurePassword();
     const hashedPassword = await bcrypt.hash(defaultPassword, 10);
 
     await tx.user.create({

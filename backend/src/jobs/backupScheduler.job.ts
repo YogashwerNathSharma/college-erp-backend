@@ -1,10 +1,10 @@
 import prisma from "../config/prisma";
-import { exec } from "child_process";
+import { execFile } from "child_process";
 import { promisify } from "util";
 import path from "path";
 import fs from "fs";
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 /**
  * Backup Scheduler Job
@@ -31,6 +31,10 @@ export const runBackupSchedulerJob = async () => {
       throw new Error("DATABASE_URL not configured");
     }
 
+    if (/^mongodb(\+srv)?:\/\//i.test(databaseUrl)) {
+      throw new Error("Automated pg_dump backup is not supported for MongoDB URLs. Use the ERP MongoDB backup module instead.");
+    }
+
     // Parse database URL for pg_dump
     const url = new URL(databaseUrl);
     const host = url.hostname;
@@ -38,10 +42,12 @@ export const runBackupSchedulerJob = async () => {
     const database = url.pathname.slice(1);
     const username = url.username;
 
-    // Run pg_dump
-    const command = `PGPASSWORD="${url.password}" pg_dump -h ${host} -p ${port} -U ${username} -d ${database} -F c -f ${filepath}`;
-
-    await execAsync(command);
+    // Run pg_dump safely via execFile (no shell interpolation, password via env)
+    await execFileAsync(
+      "pg_dump",
+      ["-h", host, "-p", port, "-U", username, "-d", database, "-F", "c", "-f", filepath],
+      { env: { ...process.env, PGPASSWORD: decodeURIComponent(url.password || "") } }
+    );
 
     // Get file size
     const stats = fs.statSync(filepath);

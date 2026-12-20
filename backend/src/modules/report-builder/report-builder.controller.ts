@@ -9,7 +9,7 @@ import prisma from "../../utils/prisma";
 export const createTemplate = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
 
     const {
       name, module, description, query, columns, filters,
@@ -150,9 +150,11 @@ export const updateTemplate = async (req: Request, res: Response) => {
       return res.status(404).json({ success: false, message: "Template not found" });
     }
 
+    const { id: _id, tenantId: _tid, createdAt: _ca, isDeleted: _del, ...safeBody } = req.body || {};
+
     const template = await prisma.reportTemplate.update({
-      where: { id: id as string },
-      data: { ...req.body, updatedAt: new Date() },
+      where: { id: existing.id, tenantId },
+      data: { ...safeBody, updatedAt: new Date() },
     });
 
     return res.json({
@@ -171,10 +173,14 @@ export const deleteTemplate = async (req: Request, res: Response) => {
     const tenantId = (req as any).tenantId as string;
     const { id } = req.params;
 
-    await prisma.reportTemplate.update({
-      where: { id: id as string },
+    const deleted = await prisma.reportTemplate.updateMany({
+      where: { id: id as string, tenantId, isDeleted: false },
       data: { isDeleted: true, isActive: false },
     });
+
+    if (deleted.count === 0) {
+      return res.status(404).json({ success: false, message: "Template not found" });
+    }
 
     return res.json({ success: true, message: "Template deleted successfully" });
   } catch (error: any) {
@@ -190,7 +196,7 @@ export const deleteTemplate = async (req: Request, res: Response) => {
 export const generateReport = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId as string;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const { templateId, parameters, format } = req.body;
 
     if (!templateId) {
@@ -224,7 +230,7 @@ export const generateReport = async (req: Request, res: Response) => {
 
     // Update with results
     await prisma.generatedReport.update({
-      where: { id: generatedReport.id },
+      where: { id: generatedReport.id, tenantId },
       data: {
         status: "COMPLETED",
         rowCount: reportData.length,
@@ -399,7 +405,8 @@ export const updateSchedule = async (req: Request, res: Response) => {
       return res.status(404).json({ success: false, message: "Schedule not found" });
     }
 
-    const data = { ...req.body };
+    const { id: _id, tenantId: _tid, createdAt: _ca, isDeleted: _del, ...safeScheduleBody } = req.body || {};
+    const data = { ...safeScheduleBody };
     if (data.frequency || data.time || data.dayOfWeek || data.dayOfMonth) {
       data.nextRunAt = calculateNextRun(
         data.frequency || existing.frequency,
@@ -410,7 +417,7 @@ export const updateSchedule = async (req: Request, res: Response) => {
     }
 
     const schedule = await prisma.scheduledReport.update({
-      where: { id: id as string },
+      where: { id: existing.id, tenantId },
       data,
     });
 
@@ -430,9 +437,13 @@ export const deleteSchedule = async (req: Request, res: Response) => {
     const tenantId = (req as any).tenantId as string;
     const { id } = req.params;
 
-    await prisma.scheduledReport.delete({
-      where: { id: id as string },
+    const deleted = await prisma.scheduledReport.deleteMany({
+      where: { id: id as string, tenantId },
     });
+
+    if (deleted.count === 0) {
+      return res.status(404).json({ success: false, message: "Schedule not found" });
+    }
 
     return res.json({ success: true, message: "Schedule deleted successfully" });
   } catch (error: any) {

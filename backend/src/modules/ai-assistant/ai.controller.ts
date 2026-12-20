@@ -349,7 +349,7 @@ export const predictDefaulters = async (req: Request, res: Response) => {
 export const chat = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
     const { message, conversationId } = req.body;
 
     if (!message) {
@@ -560,7 +560,7 @@ export const dismissInsight = async (req: Request, res: Response) => {
 export const getConversations = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId || req.user?.tenantId;
-    const userId = (req as any).user?.id;
+    const userId = ((req as any).user?.userId || (req as any).user?.id);
 
     const conversations = await prisma.aIConversation.findMany({
       where: { tenantId, userId },

@@ -39,7 +39,7 @@ export async function createTicket(req: Request, res: Response) {
   try {
     const ticket = await supportService.createTicket({
       ...req.body,
-      reportedBy: (req as any).user?.id || req.body.reportedBy,
+      reportedBy: req.user?.userId,
     });
     res.json({ success: true, ticket });
   } catch (error: any) {
@@ -78,7 +78,7 @@ export async function addComment(req: Request, res: Response) {
   try {
     const comment = await supportService.addTicketComment(
       req.params.id,
-      (req as any).user?.id || req.body.authorId,
+      req.user?.userId || "",
       req.body.content
     );
     res.json({ success: true, comment });

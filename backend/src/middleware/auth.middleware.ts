@@ -73,6 +73,7 @@ export const authMiddleware = async (
     }
 
     req.user = decoded;
+    
 
     next();
   } catch (error) {

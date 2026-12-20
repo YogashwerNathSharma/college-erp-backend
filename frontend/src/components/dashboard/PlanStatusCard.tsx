@@ -14,12 +14,14 @@ interface SubscriptionData {
 }
 
 /**
- * Dashboard card showing the tenant's current subscription plan and how
- * many days are left before it expires, plus a button to buy/renew a plan.
- * Fetches GET /api/subscriptions/tenant/:tenantId (same endpoint the
- * Subscriptions page uses) — the single source of truth for plan status,
- * same data the backend's own expiry check (subscriptionCheckMiddleware)
- * relies on, so this card never disagrees with what actually gets enforced.
+ * Thin dashboard strip (tenant-only — Super Admin has no plan of their own,
+ * they can access everything) showing the current subscription plan and
+ * how many days are left before it expires, with a button on the SAME
+ * strip to go buy/renew a plan. Fetches GET /api/subscriptions/tenant/:tenantId
+ * (same endpoint the Subscriptions page uses) — the single source of truth
+ * for plan status, same data the backend's own expiry check
+ * (subscriptionCheckMiddleware) relies on, so this strip never disagrees
+ * with what actually gets enforced.
  */
 export default function PlanStatusCard() {
   const [sub, setSub] = useState<SubscriptionData | null>(null);
@@ -52,9 +54,8 @@ export default function PlanStatusCard() {
 
   if (loading) {
     return (
-      <div className="rounded-2xl border border-slate-200 p-6 shadow-sm bg-white animate-pulse">
-        <div className="h-6 bg-slate-200 rounded w-1/2 mb-3"></div>
-        <div className="h-4 bg-slate-100 rounded w-3/4"></div>
+      <div className="rounded-full border border-slate-200 dark:border-slate-700 px-4 py-2.5 shadow-sm bg-white dark:bg-slate-800 animate-pulse">
+        <div className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-1/3"></div>
       </div>
     );
   }
@@ -62,19 +63,18 @@ export default function PlanStatusCard() {
   // No active plan at all — most urgent state.
   if (!sub) {
     return (
-      <div className="rounded-2xl border border-red-200 p-6 shadow-sm bg-red-50">
-        <div className="flex items-center gap-2 mb-2">
-          <AlertTriangle size={20} className="text-red-600" />
-          <h3 className="text-lg font-bold text-red-700">No Active Plan</h3>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-full border border-red-200 dark:border-red-900/50 px-4 py-2 shadow-sm bg-red-50 dark:bg-red-950/30">
+        <div className="flex items-center gap-2 min-w-0">
+          <AlertTriangle size={18} className="text-red-600 dark:text-red-400 shrink-0" />
+          <p className="text-sm font-semibold text-red-700 dark:text-red-400 truncate">
+            No Active Plan — purchase a plan to keep using all features.
+          </p>
         </div>
-        <p className="text-sm text-red-600 mb-4">
-          You don't have an active subscription plan. Purchase a plan to keep using all features.
-        </p>
         <button
           onClick={() => navigate("/subscriptions/plans")}
-          className="w-full bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg px-4 py-2 text-sm transition-colors"
+          className="shrink-0 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-full px-4 py-1.5 text-xs transition-colors"
         >
-          Purchase New Plan
+          Purchase Plan
         </button>
       </div>
     );
@@ -86,40 +86,58 @@ export default function PlanStatusCard() {
   const isExpired = daysRemaining <= 0;
   const isNearExpiry = !isExpired && daysRemaining <= 7;
 
-  const cardBorder = isExpired ? "border-red-200" : isNearExpiry ? "border-amber-200" : "border-slate-200";
-  const cardBg = isExpired ? "bg-red-50" : isNearExpiry ? "bg-amber-50" : "bg-white";
+  // Default/healthy state is the requested "blue strip"; urgent states keep
+  // their semantic amber/red so an expiring or expired plan still stands out.
+  const stripBorder = isExpired
+    ? "border-red-200 dark:border-red-900/50"
+    : isNearExpiry
+    ? "border-amber-200 dark:border-amber-900/50"
+    : "border-blue-200 dark:border-blue-900/50";
+  const stripBg = isExpired
+    ? "bg-red-50 dark:bg-red-950/30"
+    : isNearExpiry
+    ? "bg-amber-50 dark:bg-amber-950/30"
+    : "bg-blue-50 dark:bg-blue-950/30";
+  const iconColor = isExpired
+    ? "text-red-600 dark:text-red-400"
+    : isNearExpiry
+    ? "text-amber-600 dark:text-amber-400"
+    : "text-blue-600 dark:text-blue-400";
+  const textColor = isExpired
+    ? "text-red-700 dark:text-red-400"
+    : isNearExpiry
+    ? "text-amber-700 dark:text-amber-400"
+    : "text-blue-700 dark:text-blue-400";
+  const btnColor = isExpired
+    ? "bg-red-600 hover:bg-red-700"
+    : isNearExpiry
+    ? "bg-amber-600 hover:bg-amber-700"
+    : "bg-blue-600 hover:bg-blue-700";
 
   return (
-    <div className={`rounded-2xl border ${cardBorder} p-6 shadow-sm ${cardBg}`}>
-      <div className="flex items-center gap-2 mb-2">
-        <CalendarClock size={20} className={isExpired ? "text-red-600" : isNearExpiry ? "text-amber-600" : "text-indigo-600"} />
-        <h3 className="text-lg font-bold text-slate-800">
+    <div className={`flex flex-wrap items-center justify-between gap-3 rounded-full border ${stripBorder} px-4 py-2 shadow-sm ${stripBg}`}>
+      <div className="flex items-center gap-2 min-w-0">
+        <CalendarClock size={18} className={`${iconColor} shrink-0`} />
+        <span className="text-sm font-bold text-slate-800 dark:text-white shrink-0">
           {sub.plan?.name || "Current Plan"}
-        </h3>
+        </span>
+        {isExpired ? (
+          <span className={`text-sm font-semibold ${textColor} truncate`}>
+            ⚠️ Expired — renew now to restore full access
+          </span>
+        ) : (
+          <span className={`text-sm ${isNearExpiry ? `font-semibold ${textColor}` : "text-slate-600 dark:text-slate-300"} truncate`}>
+            · {daysRemaining} day{daysRemaining === 1 ? "" : "s"} left · expires{" "}
+            {endDate.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+          </span>
+        )}
       </div>
-
-      {isExpired ? (
-        <p className="text-sm font-semibold text-red-600 mb-4">
-          ⚠️ Your plan has expired. Renew now to restore full access.
-        </p>
-      ) : (
-        <p className={`text-sm mb-4 ${isNearExpiry ? "text-amber-700 font-semibold" : "text-slate-600"}`}>
-          {daysRemaining} day{daysRemaining === 1 ? "" : "s"} remaining — expires on{" "}
-          {endDate.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
-        </p>
-      )}
 
       <button
         onClick={() => navigate("/subscriptions/plans")}
-        className={`w-full font-semibold rounded-lg px-4 py-2 text-sm transition-colors text-white ${
-          isExpired
-            ? "bg-red-600 hover:bg-red-700"
-            : isNearExpiry
-            ? "bg-amber-600 hover:bg-amber-700"
-            : "bg-indigo-600 hover:bg-indigo-700"
-        }`}
+        className={`shrink-0 font-semibold rounded-full px-4 py-1.5 text-xs transition-colors text-white ${btnColor}`}
       >
-        Purchase New Plan
+        {isExpired || isNearExpiry ? "Renew Plan" : "View Plans"}
       </button>
     </div>
   );

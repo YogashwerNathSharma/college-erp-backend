@@ -1,12 +1,11 @@
+import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import morgan from "morgan";
 import path from "path";
-import dotenv from "dotenv";
+import { authMiddleware } from "./middleware/auth";
 import templateRoutes from "./routes/template.routes";
 import aiRoutes from "./routes/ai.routes";
-
-dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -20,9 +19,9 @@ app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use(morgan("dev"));
 
-// API Routes
-app.use("/api/templates", templateRoutes);
-app.use("/api/ai", aiRoutes);
+// API Routes (all require a valid shared JWT — NC1)
+app.use("/api/templates", authMiddleware, templateRoutes);
+app.use("/api/ai", authMiddleware, aiRoutes);
 
 // Health check
 app.get("/api/health", (_req, res) => {

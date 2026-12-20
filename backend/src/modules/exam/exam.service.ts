@@ -1587,6 +1587,9 @@ async function resolveHouseNames(tenantId: string, studentIds: string[]): Promis
 //        whose report fails to build (e.g. no enrollment) is skipped rather
 //        than failing the whole batch.
 // ─────────────────────────────────────────────────────
+// Short 30s cache of class-wide marks for single-student report card browsing.
+const classMarksCache = new Map<string, { at: number; marks: any[]; ids: Set<string> }>();
+
 export const getBulkConsolidatedReportsService = async (
   studentIds: string[],
   academicYearId: string,
@@ -1667,24 +1670,31 @@ export const getBulkConsolidatedReportsService = async (
     throw new Error("No exams found for this class and academic year");
   }
 
+  // Start resolving exam subject rows IMMEDIATELY in parallel with templateRows
+  // (previously waited sequentially for templateRows + markingSchemes + scaleRows!).
+  const pAllExamSubjects = bg<any[]>(
+    Promise.all(exams.map((e: any) => resolveExamSubjectRows(e, tenantId))).then((r) => r.flat())
+  );
+
   const templateRows = await prisma.reportCardTemplate.findMany({
     where: { tenantId, examId: { in: exams.map((e: any) => e.id) } },
     select: { examId: true },
   });
   const printExamId: string = pickPrintTemplateExamId(exams, templateRows.map((r: any) => r.examId));
-  // Print-extras lookups depend only on printExamId — start them now, in parallel.
-  const pExamForExtras = bg<any>(prisma.exam.findFirst({ where: { id: printExamId, tenantId, isDeleted: false } }));
+  // Reuse the already-loaded exam object (removes redundant exam.findFirst round-trip).
+  const examForExtras = exams.find((e: any) => e.id === printExamId) || null;
+  const pExamForExtras = Promise.resolve(examForExtras);
   const pExtrasTemplate = bg<any>(prisma.reportCardTemplate.findFirst({
     where: { tenantId, examId: printExamId },
     include: { skills: { orderBy: { sortOrder: "asc" } } },
   }));
-  const pSchoolReopen = bg<any>(pExamForExtras.then((ex: any) =>
-    ex
+  const pSchoolReopen = bg<any>(
+    examForExtras
       ? prisma.schoolReopenMaster.findFirst({
-          where: { tenantId, academicYearId: ex.academicYearId, classId: ex.classId, isActive: true },
+          where: { tenantId, academicYearId: examForExtras.academicYearId, classId: examForExtras.classId, isActive: true },
         })
-      : null
-  ));
+      : Promise.resolve(null)
+  );
 
   const examOrderKey = (name?: string | null): number => {
     const n = (name || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -1718,13 +1728,8 @@ export const getBulkConsolidatedReportsService = async (
 
   const examIds = exams.map((e: any) => e.id);
 
-  // A5: subjects + max/passing marks per exam from the ONE shared resolver
-  // (same as single report card / Results / Marks Entry): id→name mapping
-  // for old-year subject ids, deleted subjects removed, inactive ignored in
-  // fallback, and subjects with marks but not in "Add Subjects" included.
-  let allExamSubjects: any[] = (
-    await Promise.all(exams.map((e: any) => resolveExamSubjectRows(e, tenantId)))
-  ).flat();
+  // A5: subjects + max/passing marks per exam from the ONE shared resolver (started earlier in parallel!).
+  let allExamSubjects: any[] = await pAllExamSubjects;
 
   const allSubjectIds = [...new Set<any>(allExamSubjects.map((es: any) => es.subjectId))];
   let allSubjects = await prisma.subject.findMany({
@@ -1787,14 +1792,23 @@ export const getBulkConsolidatedReportsService = async (
   // version effectively gets by querying marks for that exact studentId).
   const allRelevantStudentIds = [...new Set([...classStudentIds, ...studentIds])];
 
-  const allStudentMarks = await prisma.marksEntry.findMany({
-    where: { studentId: { in: allRelevantStudentIds }, examId: { in: examIds }, tenantId, isDeleted: false },
-    // This is the single heaviest query in bulk mode (class-wide marks
-    // across every exam in scope). Projecting only the fields actually
-    // used below cuts the amount of data MongoDB has to serialize and
-    // send back, instead of every scalar field on the document.
-    select: { studentId: true, examId: true, subjectId: true, marksObtained: true, isAbsent: true, status: true },
-  });
+  // Short 30s cache for class-wide marks when browsing students one-by-one in the same class.
+  const marksCacheKey = `${tenantId}|${academicYearId}|${classId}|${[...examIds].sort().join(",")}`;
+  const isSingleStudent = studentIds.length === 1;
+  const cachedMarks = isSingleStudent ? classMarksCache.get(marksCacheKey) : undefined;
+  let allStudentMarks: any[];
+  if (cachedMarks && Date.now() - cachedMarks.at < 30_000 && cachedMarks.ids.has(studentIds[0])) {
+    allStudentMarks = cachedMarks.marks;
+  } else {
+    allStudentMarks = await prisma.marksEntry.findMany({
+      where: { studentId: { in: allRelevantStudentIds }, examId: { in: examIds }, tenantId, isDeleted: false },
+      select: { studentId: true, examId: true, subjectId: true, marksObtained: true, isAbsent: true, status: true },
+    });
+    if (isSingleStudent) {
+      if (classMarksCache.size > 100) classMarksCache.clear();
+      classMarksCache.set(marksCacheKey, { at: Date.now(), marks: allStudentMarks, ids: new Set(allRelevantStudentIds) });
+    }
+  }
   const marksByStudent = new Map<string, typeof allStudentMarks>();
   allStudentMarks.forEach((m: any) => {
     if (!marksByStudent.has(m.studentId)) marksByStudent.set(m.studentId, []);
@@ -1821,11 +1835,7 @@ export const getBulkConsolidatedReportsService = async (
   const sections: any[] = await pSections;
   const sectionById = new Map<any, any>(sections.map((s: any) => [s.id, s]));
 
-  // Life Skills + Health print extras — same resolution as
-  // getReportCardPrintExtrasService, but the exam/template/skill-master/
-  // school-reopen lookups (identical for every student) run ONCE, and the
-  // per-student rows (life skills, health) are fetched in one batched query.
-  const examForExtras = await pExamForExtras;
+  // Life Skills + Health print extras — examForExtras already resolved from exams above.
 
   // Class Teacher Evaluation's two term columns use the SAME shared
   // resolution as the single-student page and the printed report card —

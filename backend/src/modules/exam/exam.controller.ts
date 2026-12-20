@@ -336,6 +336,12 @@ export const getBulkReportCards = async (req: any, res: Response) => {
 /////////////////////////
 // GET CONSOLIDATED REPORT CARD (All Terms)
 /////////////////////////
+// 30s cache + inflight dedupe for single-student consolidated report cards.
+// Prevents double-load (4702ms + 4173ms) and makes re-opening instant. ?fresh=1 bypasses cache.
+const consolidatedCache = new Map<string, { at: number; data: any }>();
+const consolidatedInflight = new Map<string, Promise<any>>();
+const CONSOLIDATED_TTL_MS = 30_000;
+
 export const getConsolidatedReport = async (req: any, res: Response) => {
   try {
     const tenantId = req.user?.tenantId;
@@ -343,6 +349,7 @@ export const getConsolidatedReport = async (req: any, res: Response) => {
     // ✅ Primary: middleware-injected academicYearId, fallback: query param
     const academicYearId = req.academicYearId || req.query.academicYearId;
     const classId = req.query.classId;
+    const scope = req.query.scope === "half-yearly" ? "half-yearly" : "full";
 
     if (!studentId || !academicYearId || !classId) {
       return res.status(400).json({
@@ -351,14 +358,34 @@ export const getConsolidatedReport = async (req: any, res: Response) => {
       });
     }
 
-    const result = await getConsolidatedReportService(
-      studentId,
-      academicYearId as string,
-      classId as string,
-      tenantId,
-      req.query.scope === "half-yearly" ? "half-yearly" : "full"
-    );
+    const cacheKey = `${tenantId}|${academicYearId}|${classId}|${studentId}|${scope}`;
+    const fresh = req.query.fresh === "1";
+    const hit = consolidatedCache.get(cacheKey);
+    if (!fresh && hit && Date.now() - hit.at < CONSOLIDATED_TTL_MS) {
+      return res.json({ success: true, data: hit.data });
+    }
 
+    let pending = !fresh ? consolidatedInflight.get(cacheKey) : undefined;
+    if (!pending) {
+      pending = getConsolidatedReportService(
+        studentId,
+        academicYearId as string,
+        classId as string,
+        tenantId,
+        scope
+      )
+        .then((data) => {
+          consolidatedCache.set(cacheKey, { at: Date.now(), data });
+          if (consolidatedCache.size > 300) consolidatedCache.delete(consolidatedCache.keys().next().value as string);
+          return data;
+        })
+        .finally(() => {
+          if (!fresh) consolidatedInflight.delete(cacheKey);
+        });
+      if (!fresh) consolidatedInflight.set(cacheKey, pending);
+    }
+
+    const result = await pending;
     return res.json({ success: true, data: result });
   } catch (error: any) {
     console.error("CONSOLIDATED REPORT ERROR:", error);

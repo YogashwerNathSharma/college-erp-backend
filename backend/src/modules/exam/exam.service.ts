@@ -2710,7 +2710,7 @@ export const getExamDashboardService = async (
   if (academicYearId) enrWhere.academicYearId = academicYearId;
   if (classId) enrWhere.classId = classId;
 
-  const [exams, enrollGroups, totalSubjects] = await Promise.all([
+  const [exams, enrollGroups, totalSubjects, gradeRows] = await Promise.all([
     prisma.exam.findMany({
       where: examWhere,
       select: { id: true, name: true, type: true, classId: true, sectionId: true, startDate: true, endDate: true, isPublished: true, createdAt: true },
@@ -2718,13 +2718,14 @@ export const getExamDashboardService = async (
     }),
     (prisma.enrollment as any).groupBy({ by: ["classId", "sectionId"], where: enrWhere, _count: { _all: true } }) as Promise<any[]>,
     prisma.subject.count({ where: { tenantId, isDeleted: false } }),
+    prisma.gradeSetting.findMany({ where: { tenantId, isDeleted: false }, select: { grade: true, minPercent: true } }),
   ]);
 
   const examIds: string[] = exams.map((e: any) => e.id);
   const classIds: string[] = [...new Set<string>(exams.map((e: any) => e.classId))];
   const sectionIds: string[] = [...new Set<string>(exams.map((e: any) => e.sectionId).filter(Boolean))];
 
-  const [classRows, sectionRows, summaries, markPairs, gradeRows] = await Promise.all([
+  const [classRows, sectionRows, summaries, markPairs] = await Promise.all([
     classIds.length ? prisma.class.findMany({ where: { tenantId, id: { in: classIds } }, select: { id: true, name: true } }) : Promise.resolve([] as any[]),
     sectionIds.length ? prisma.section.findMany({ where: { tenantId, id: { in: sectionIds } }, select: { id: true, name: true } }) : Promise.resolve([] as any[]),
     examIds.length
@@ -2736,7 +2737,6 @@ export const getExamDashboardService = async (
     examIds.length
       ? ((prisma.marksEntry as any).groupBy({ by: ["examId", "studentId"], where: { tenantId, isDeleted: false, examId: { in: examIds } } }) as Promise<any[]>)
       : Promise.resolve([] as any[]),
-    prisma.gradeSetting.findMany({ where: { tenantId, isDeleted: false }, select: { grade: true, minPercent: true } }),
   ]);
 
   const className = new Map<string, string>(classRows.map((c: any) => [c.id, c.name] as [string, string]));

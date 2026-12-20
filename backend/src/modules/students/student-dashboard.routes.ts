@@ -57,6 +57,7 @@ function requireAcademicYearId(req: any): string {
 // GET /api/students/overview  → everything the dashboard shows, scoped to tenant + session.
 // Counts are based on ACTIVE enrollments of the selected session (same as Today Dashboard).
 const overviewCache = new Map<string, { data: any; expiry: number }>();
+const overviewInflight = new Map<string, Promise<any>>();
 router.get("/overview", async (req: any, res: Response) => {
   try {
     const tenantId = req.tenantId;
@@ -66,18 +67,30 @@ router.get("/overview", async (req: any, res: Response) => {
     const hit = overviewCache.get(key);
     if (!req.query.fresh && hit && hit.expiry > Date.now()) return res.json({ success: true, data: hit.data, _cached: true });
 
+    // Coalesce concurrent requests for the same tenant+year so only ONE DB scan runs.
+    if (!req.query.fresh && overviewInflight.has(key)) {
+      const data = await overviewInflight.get(key);
+      return res.json({ success: true, data, _cached: true });
+    }
+
+    const compute = async () => {
     const IST = 5.5 * 3600000;
     const nowI = new Date(Date.now() + IST);
     const monthStart = new Date(Date.UTC(nowI.getUTCFullYear(), nowI.getUTCMonth(), 1) - IST);
     const ay = yearId ? { academicYearId: yearId } : {};
     const enrBase: any = { tenantId, isDeleted: false, ...ay };
 
-    const [enrollments, otherEnr, classes, sections, categories, pendingApproval, transportRows, hostelRows] = await Promise.all([
+    // Run students fetch IN PARALLEL with enrollments (removes sequential 1489-element $in round-trip).
+    const [enrollments, otherEnr, allStudents, classes, sections, categories, pendingApproval, transportRows, hostelRows] = await Promise.all([
       prisma.enrollment.findMany({
         where: { ...enrBase, status: "active" },
         select: { id: true, studentId: true, classId: true, sectionId: true, rollNumber: true, createdAt: true },
       }),
       prisma.enrollment.count({ where: { ...enrBase, status: { not: "active" } } }),
+      prisma.student.findMany({
+        where: { tenantId, isDeleted: false },
+        select: { id: true, firstName: true, lastName: true, admissionNo: true, gender: true, dob: true, categoryId: true, fatherPhone: true, phone: true, photoUrl: true, admissionDate: true },
+      }),
       prisma.class.findMany({ where: { tenantId, ...ay }, select: { id: true, name: true, isActive: true, isDeleted: true } }),
       prisma.section.findMany({ where: { tenantId, ...ay }, select: { id: true, name: true, classId: true, classTeacherId: true, isActive: true, isDeleted: true } }),
       prisma.category.findMany({ where: { tenantId }, select: { id: true, name: true } }),
@@ -93,13 +106,8 @@ router.get("/overview", async (req: any, res: Response) => {
       (prisma as any).hostelAllocation.findMany({ where: { tenantId, status: "ACTIVE", isActive: true, ...ay }, select: { studentId: true } }).catch(() => []),
     ]);
 
-    const ids = [...new Set(enrollments.map((e) => e.studentId))];
-    const students = ids.length
-      ? await prisma.student.findMany({
-          where: { tenantId, id: { in: ids }, isDeleted: false },
-          select: { id: true, firstName: true, lastName: true, admissionNo: true, gender: true, dob: true, categoryId: true, fatherPhone: true, phone: true, photoUrl: true, admissionDate: true },
-        })
-      : [];
+    const enrolledIdSet = new Set(enrollments.map((e) => e.studentId));
+    const students = allStudents.filter((x) => enrolledIdSet.has(x.id));
     const stu = new Map<string, any>(students.map((x) => [x.id, x] as [string, any]));
     const className = new Map<string, string>(classes.map((c) => [c.id, c.name] as [string, string]));
     const secRow = new Map<string, any>(sections.map((x) => [x.id, x] as [string, any]));
@@ -192,6 +200,12 @@ router.get("/overview", async (req: any, res: Response) => {
       trend,
     };
     overviewCache.set(key, { data, expiry: Date.now() + 60000 });
+    return data;
+    };
+
+    const pending = compute().finally(() => overviewInflight.delete(key));
+    if (!req.query.fresh) overviewInflight.set(key, pending);
+    const data = await pending;
     return res.json({ success: true, data });
   } catch (err: any) {
     console.error("Student Overview Error:", err.message);

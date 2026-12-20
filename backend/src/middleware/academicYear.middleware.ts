@@ -26,14 +26,20 @@ import prisma from "../utils/prisma";
 // Avoids a DB hit on every single request when no year header is sent.
 // Invalidated when academic year is created/toggled/set-active.
 const currentYearCache = new Map<string, { id: string; expiry: number }>();
+const validYearCache = new Map<string, { valid: boolean; isDeleted: boolean; expiry: number }>();
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const MAX_VALID_YEAR_CACHE = 2000;
 
 /**
- * Clear the current-year cache for a tenant.
- * Call this whenever an academic year is created, toggled, or set active.
+ * Clear the current-year and validation caches for a tenant.
+ * Call this whenever an academic year is created, toggled, deleted, or set active.
  */
 export const invalidateAcademicYearCache = (tenantId: string): void => {
   currentYearCache.delete(tenantId);
+  const prefix = `${tenantId}:`;
+  for (const key of validYearCache.keys()) {
+    if (key.startsWith(prefix)) validYearCache.delete(key);
+  }
 };
 
 /**
@@ -76,13 +82,27 @@ export const resolveAcademicYear = async (
         });
       }
 
-      const year = await prisma.academicYear.findFirst({
-        where: {
-          id: academicYearId,
-          tenantId,
-        },
-        select: { id: true, isDeleted: true },
-      });
+      const cacheKey = `${tenantId}:${academicYearId}`;
+      const nowMs = Date.now();
+      const cachedValid = validYearCache.get(cacheKey);
+      let year: { id?: string; isDeleted: boolean } | null;
+      if (cachedValid && cachedValid.expiry > nowMs) {
+        year = cachedValid.valid ? { isDeleted: cachedValid.isDeleted } : null;
+      } else {
+        year = await prisma.academicYear.findFirst({
+          where: {
+            id: academicYearId,
+            tenantId,
+          },
+          select: { id: true, isDeleted: true },
+        });
+        if (validYearCache.size >= MAX_VALID_YEAR_CACHE) validYearCache.clear();
+        validYearCache.set(cacheKey, {
+          valid: !!year,
+          isDeleted: !!year?.isDeleted,
+          expiry: nowMs + CACHE_TTL_MS,
+        });
+      }
 
       if (!year) {
         return res.status(400).json({

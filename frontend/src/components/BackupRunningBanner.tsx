@@ -14,20 +14,25 @@ export default function BackupRunningBanner() {
     if (String(user?.role || "").toUpperCase() !== "ADMIN") return;
 
     let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const check = async () => {
-      if (document.hidden) return;
-      try {
-        const res = await axios.get(getFullUrl("/api/backup/status"), {
-          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-        });
-        if (!stopped) setRunning(!!res.data?.data?.running);
-      } catch {
-        /* a failed check must never disturb the page */
+      let isRunning = false;
+      if (!document.hidden) {
+        try {
+          const res = await axios.get(getFullUrl("/api/backup/status"), {
+            headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+          });
+          isRunning = !!res.data?.data?.running;
+          if (!stopped) setRunning(isRunning);
+        } catch {
+          /* a failed check must never disturb the page */
+        }
       }
+      // Poll every 15s while a backup is active, every 60s when idle (cuts idle API load by 75%).
+      if (!stopped) timer = setTimeout(check, isRunning ? 15000 : 60000);
     };
     check();
-    const timer = setInterval(check, 15000);
-    return () => { stopped = true; clearInterval(timer); };
+    return () => { stopped = true; if (timer) clearTimeout(timer); };
   }, []);
 
   if (!running) return null;

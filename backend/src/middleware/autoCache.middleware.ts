@@ -5,6 +5,7 @@
 // ══════════════════════════════════════════════════════════════════════
 
 import { Request, Response, NextFunction } from "express";
+import crypto from "crypto";
 
 interface CacheEntry {
   body: any;
@@ -22,13 +23,17 @@ const MAX_CACHE_ENTRIES = 1000;
 const CACHE_TIERS: Array<{ patterns: RegExp[]; ttl: number; label: string }> = [
   {
     label: "master",
-    ttl: 60_000, // 60 seconds — class/section lists rarely change
+    ttl: 60_000, // 60 seconds — class/section/config lists rarely change (invalidated on any write)
     patterns: [
       /^\/api\/class$/,
       /^\/api\/section$/,
       /^\/api\/subject$/,
       /^\/api\/academic/,
       /^\/api\/grade$/,
+      /^\/api\/fees\/discounts$/,
+      /^\/api\/fees\/settings$/,
+      /^\/api\/transport\/routes$/,
+      /^\/api\/transport\/vehicles$/,
     ],
   },
   {
@@ -94,8 +99,9 @@ function getCacheKey(req: Request): string {
  */
 function matchCacheTier(req: Request): { ttl: number; label: string } | null {
   if (req.method !== "GET") return null;
+  const pathname = (req.originalUrl || "").split("?")[0];
   for (const tier of CACHE_TIERS) {
-    if (tier.patterns.some(pattern => pattern.test(req.originalUrl))) {
+    if (tier.patterns.some(pattern => pattern.test(pathname))) {
       return { ttl: tier.ttl, label: tier.label };
     }
   }
@@ -155,6 +161,13 @@ export function autoCacheMiddleware(req: Request, res: Response, next: NextFunct
     return next();
   }
 
+  // Never cache without a verified tenantId (prevents cross-tenant cache bleed
+  // under a shared "global" bucket and keeps SUPER_ADMIN cross-tenant queries fresh).
+  const tenantId = (req as any).tenantId || (req as any).user?.tenantId;
+  if (!tenantId || (req as any).user?.role === "SUPER_ADMIN") {
+    return next();
+  }
+
   const key = getCacheKey(req);
   const now = Date.now();
   const existing = cache.get(key);
@@ -183,7 +196,6 @@ export function autoCacheMiddleware(req: Request, res: Response, next: NextFunct
       // ⚡ P7: Generate ETag from response body
       let etag: string | undefined;
       try {
-        const crypto = require("crypto");
         etag = `"${crypto.createHash("md5").update(JSON.stringify(body)).digest("hex").slice(0, 16)}"`;
         res.setHeader("ETag", etag);
       } catch {}

@@ -36,7 +36,7 @@ const safe = async <T,>(label: string, p: Promise<T>, fallback: T, warnings: str
 
 // ⚡ Short cache: auto-refresh / multiple tabs / quick reloads reuse one result for 20s.
 // "Refresh" button sends ?fresh=1 to bypass it. Same tenant+year only — no data leaks.
-const CACHE_MS = 20_000;          // fresh window
+const CACHE_MS = 60_000;          // fresh window (matches 60s auto-refresh)
 const STALE_MS = 5 * 60_000;      // serve instantly up to 5 min old, refresh in background
 const orphanWarnedAt = new Map<string, number>();
 const cache = new Map<string, { at: number; body: any }>();

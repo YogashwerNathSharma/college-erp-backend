@@ -16,6 +16,47 @@ import prisma from ".././utils/prisma";
 //   - SUPER_ADMIN is never blocked, so they can always disable maintenance.
 //   - Auth / super-admin / subscription paths are skipped so login + admin stay reachable.
 /////////////////////////
+export interface MaintenanceStatus {
+  enabled: boolean;
+  message: string;
+  scheduledEnd: string | null;
+  blockApp: boolean;
+}
+
+const MAINTENANCE_CACHE_TTL_MS = 30 * 1000; // 30s — changes rarely, read on every request
+let maintenanceCache: { data: MaintenanceStatus; expires: number } | null = null;
+let maintenanceInflight: Promise<MaintenanceStatus> | null = null;
+
+export const invalidateMaintenanceCache = (): void => {
+  maintenanceCache = null;
+};
+
+export const getMaintenanceStatus = async (): Promise<MaintenanceStatus> => {
+  const now = Date.now();
+  if (maintenanceCache && maintenanceCache.expires > now) {
+    return maintenanceCache.data;
+  }
+  if (!maintenanceInflight) {
+    maintenanceInflight = (prisma as any).platformSetting
+      .findFirst({ where: { key: "maintenance_mode" } })
+      .then((setting: any): MaintenanceStatus => {
+        const meta = (setting?.metadata as any) || {};
+        const data: MaintenanceStatus = {
+          enabled: setting?.value === "true",
+          message: meta.message || "System is under maintenance",
+          scheduledEnd: meta.scheduledEnd || null,
+          blockApp: meta.blockApp === true,
+        };
+        maintenanceCache = { data, expires: Date.now() + MAINTENANCE_CACHE_TTL_MS };
+        return data;
+      })
+      .finally(() => {
+        maintenanceInflight = null;
+      });
+  }
+  return maintenanceInflight;
+};
+
 export const maintenanceGateMiddleware = async (
   req: Request,
   res: Response,
@@ -36,19 +77,14 @@ export const maintenanceGateMiddleware = async (
       "/api/settings",
       "/api/subscriptions",
       "/api/subscription-payments",
+      "/api/maintenance-status",
     ];
     const reqPath = req.originalUrl || req.path || "";
     if (skipPaths.some((p) => reqPath.startsWith(p))) {
       return next();
     }
 
-    const setting = await (prisma as any).platformSetting.findFirst({
-      where: { key: "maintenance_mode" },
-    });
-
-    const enabled = setting?.value === "true";
-    const meta = (setting?.metadata as any) || {};
-    const blockApp = meta.blockApp === true;
+    const { enabled, message, scheduledEnd, blockApp } = await getMaintenanceStatus();
 
     // Only HARD maintenance (enabled + blockApp) blocks the app.
     // Soft maintenance lets everything through (frontend shows a banner).
@@ -56,8 +92,8 @@ export const maintenanceGateMiddleware = async (
       return res.status(503).json({
         success: false,
         maintenance: true,
-        message: meta.message || "System is under maintenance",
-        scheduledEnd: meta.scheduledEnd || null,
+        message,
+        scheduledEnd,
       });
     }
 

@@ -23,6 +23,7 @@ export default function MaintenanceBanner() {
   useEffect(() => {
     let active = true;
     const load = async () => {
+      if (document.hidden) return;
       try {
         const { data } = await axios.get(getFullUrl("/api/maintenance-status"));
         if (active) setStatus(data || null);

@@ -61,22 +61,15 @@ router.get("/developer-profile", async (req, res) => {
   }
 });
 
+import { getMaintenanceStatus } from "../middleware/maintenance.middleware";
+
 //////////////////////////////////////////////////////
 // PUBLIC: Maintenance status (no auth - tenant/login screen reads this)
 //////////////////////////////////////////////////////
-router.get("/maintenance-status", async (req, res) => {
+router.get("/maintenance-status", async (_req, res) => {
   try {
-    const setting = await (prisma as any).platformSetting.findFirst({
-      where: { key: "maintenance_mode" },
-    });
-    const meta = (setting?.metadata as any) || {};
-    res.json({
-      success: true,
-      enabled: setting?.value === "true",
-      message: meta.message || "System is under maintenance",
-      scheduledEnd: meta.scheduledEnd || null,
-      blockApp: meta.blockApp === true,
-    });
+    const status = await getMaintenanceStatus();
+    res.json({ success: true, ...status });
   } catch {
     // Fail-open: never block the app due to a status lookup error
     res.json({ success: true, enabled: false, message: "", scheduledEnd: null, blockApp: false });

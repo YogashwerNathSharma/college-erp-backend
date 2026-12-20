@@ -34,9 +34,10 @@ export default function SchoolHealthPanel({ academicYearId }: { academicYearId?:
         if (!dead) { setD(r.data?.data || null); setErr(false); }
       } catch { if (!dead) setErr(true); }
     };
-    go();
+    // Stagger initial fetch so TodayDashboard gets the DB pool first (prevents 40+ query stampede).
+    const first = setTimeout(go, 800);
     const t = setInterval(() => { if (document.visibilityState === "visible") go(); }, 120000);
-    return () => { dead = true; clearInterval(t); };
+    return () => { dead = true; clearTimeout(first); clearInterval(t); };
   }, [academicYearId]);
 
   const kv = (label: string, value: React.ReactNode, cls = "", to?: string) => (

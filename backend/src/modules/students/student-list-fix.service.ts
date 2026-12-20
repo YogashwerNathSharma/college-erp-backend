@@ -14,19 +14,13 @@ export const getStudentsSimple = async (
   try {
     const skip = (page - 1) * limit;
 
-    const where: any = {
+    const studentWhere: any = {
       tenantId,
       isDeleted: false,
       status: { in: extra?.statuses?.length ? extra.statuses : ["active", "pending", "verified"] },
     };
     if (extra?.search) {
       const q = String(extra.search).trim();
-      // Support a full-name search like "Aashvi Vashishtha" — firstName and
-      // lastName are separate DB fields, so a single-field "contains" on the
-      // whole two-word string never matches anything. Split into tokens and
-      // require EACH token to match some field, so "Aashvi Vashishtha" needs
-      // one field containing "Aashvi" AND one containing "Vashishtha" —
-      // which correctly matches first+last name together.
       const tokens = q.split(/\s+/).filter(Boolean);
       const tokenFilter = (t: string) => ({
         OR: [
@@ -37,18 +31,19 @@ export const getStudentsSimple = async (
           { fatherPhone: { contains: t, mode: "insensitive" } },
         ],
       });
-      where.AND = tokens.map(tokenFilter);
+      studentWhere.AND = tokens.map(tokenFilter);
     }
     if (extra?.dateFrom || extra?.dateTo) {
-      where.admissionDate = {};
-      if (extra.dateFrom) where.admissionDate.gte = new Date(extra.dateFrom);
-      if (extra.dateTo) where.admissionDate.lte = new Date(new Date(extra.dateTo).getTime() + 86399999);
+      studentWhere.admissionDate = {};
+      if (extra.dateFrom) studentWhere.admissionDate.gte = new Date(extra.dateFrom);
+      if (extra.dateTo) studentWhere.admissionDate.lte = new Date(new Date(extra.dateTo).getTime() + 86399999);
     }
     // Rejected students have inactive enrollments — do not hide them by enrollment status
     const anyEnrollment = !!extra?.statuses?.some((x) => x === "rejected" || x === "inactive");
 
-    // Build enrollment filter if any enrollment-related filter is provided
+    // Build flat enrollment filter (avoids MongoDB/Prisma slow relational `some` + 4-level nested joins).
     const enrollmentFilter: any = {
+      tenantId,
       ...(anyEnrollment ? {} : { status: { in: ["active", "pending", "verified"] } }),
       isDeleted: false,
     };
@@ -72,79 +67,104 @@ export const getStudentsSimple = async (
       hasEnrollmentFilter = true;
     }
 
-    if (hasEnrollmentFilter) {
-      where.enrollments = { some: enrollmentFilter };
+    // Fetch enrollments + tiny lookup tables in parallel (single flat round-trip).
+    const [enrollmentRows, classes, sections, academicYears, categories, religions] = await Promise.all([
+      prisma.enrollment.findMany({
+        where: enrollmentFilter,
+        select: { id: true, studentId: true, rollNumber: true, classId: true, sectionId: true, academicYearId: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.class.findMany({ where: { tenantId }, select: { id: true, name: true } }),
+      prisma.section.findMany({ where: { tenantId }, select: { id: true, name: true } }),
+      prisma.academicYear.findMany({ where: { tenantId }, select: { id: true, name: true } }),
+      prisma.category.findMany({ where: { tenantId }, select: { id: true, name: true } }),
+      prisma.religion.findMany({ where: { tenantId }, select: { id: true, name: true } }),
+    ]);
+
+    // Keep latest enrollment per studentId in memory (<1ms)
+    const latestEnrollmentByStudent = new Map<string, any>();
+    for (const enr of enrollmentRows) {
+      if (!latestEnrollmentByStudent.has(enr.studentId)) {
+        latestEnrollmentByStudent.set(enr.studentId, enr);
+      }
     }
 
-    const students = await prisma.student.findMany({
-      where,
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        fullName: true,
-        admissionNo: true,
-        srNo: true,
-        rollNumber: true,
-        gender: true,
-        dob: true,
-        categoryId: true,
-        religionId: true,
-        status: true,
-        phone: true,
-        email: true,
-        fatherName: true,
-        fatherPhone: true,
-        motherName: true,
-        photoUrl: true,
-        bloodGroup: true,
-        admissionDate: true,
-        createdAt: true,
-        enrollments: {
-          where: {
-            ...(anyEnrollment ? {} : { status: { in: ["active", "pending", "verified"] } }),
-            isDeleted: false,
-            ...(academicYearId ? { academicYearId } : {}),
-          },
-          select: {
-            id: true,
-            rollNumber: true,
-            class: { select: { id: true, name: true } },
-            section: { select: { id: true, name: true } },
-            academicYear: { select: { id: true, name: true } },
-          },
-          orderBy: { createdAt: "desc" },
-          take: 1,
+    if (hasEnrollmentFilter) {
+      const enrolledIds = [...latestEnrollmentByStudent.keys()];
+      if (enrolledIds.length === 0) {
+        return { students: [], total: 0, page, limit, totalPages: 0 };
+      }
+      studentWhere.id = { in: enrolledIds };
+    }
+
+    const [students, total] = await Promise.all([
+      prisma.student.findMany({
+        where: studentWhere,
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          fullName: true,
+          admissionNo: true,
+          srNo: true,
+          rollNumber: true,
+          gender: true,
+          dob: true,
+          categoryId: true,
+          religionId: true,
+          status: true,
+          phone: true,
+          email: true,
+          fatherName: true,
+          fatherPhone: true,
+          motherName: true,
+          photoUrl: true,
+          bloodGroup: true,
+          admissionDate: true,
+          createdAt: true,
         },
-      },
-      orderBy: { firstName: "asc" },
-      skip,
-      take: limit,
-    });
-
-    const total = await prisma.student.count({ where });
-
-    // Resolve categoryId/religionId (raw lookup FKs) to readable names.
-    const categoryIds = [...new Set(students.map((s: any) => s.categoryId).filter(Boolean))];
-    const religionIds = [...new Set(students.map((s: any) => s.religionId).filter(Boolean))];
-    const [categories, religions] = await Promise.all([
-      categoryIds.length ? prisma.category.findMany({ where: { id: { in: categoryIds }, tenantId }, select: { id: true, name: true } }) : [],
-      religionIds.length ? prisma.religion.findMany({ where: { id: { in: religionIds }, tenantId }, select: { id: true, name: true } }) : [],
+        orderBy: { firstName: "asc" },
+        skip,
+        take: limit,
+      }),
+      // When fetching all matching rows on page 1 (e.g. limit=2000 for 1489 students), skip redundant count() query.
+      page === 1 && limit >= 1000 ? Promise.resolve(-1) : prisma.student.count({ where: studentWhere }),
     ]);
+
+    const classMap = new Map(classes.map((c: any) => [c.id, { id: c.id, name: c.name }]));
+    const sectionMap = new Map(sections.map((s: any) => [s.id, { id: s.id, name: s.name }]));
+    const yearMap = new Map(academicYears.map((y: any) => [y.id, { id: y.id, name: y.name }]));
     const categoryMap = new Map(categories.map((c: any) => [c.id, c.name]));
     const religionMap = new Map(religions.map((r: any) => [r.id, r.name]));
-    const studentsResolved = students.map((s: any) => ({
-      ...s,
-      category: s.categoryId ? categoryMap.get(s.categoryId) || null : null,
-      religion: s.religionId ? religionMap.get(s.religionId) || null : null,
-    }));
+
+    const studentsResolved = students.map((s: any) => {
+      const enr = latestEnrollmentByStudent.get(s.id);
+      return {
+        ...s,
+        enrollments: enr
+          ? [
+              {
+                id: enr.id,
+                rollNumber: enr.rollNumber,
+                class: enr.classId ? classMap.get(enr.classId) || null : null,
+                section: enr.sectionId ? sectionMap.get(enr.sectionId) || null : null,
+                academicYear: enr.academicYearId ? yearMap.get(enr.academicYearId) || null : null,
+              },
+            ]
+          : [],
+        category: s.categoryId ? categoryMap.get(s.categoryId) || null : null,
+        religion: s.religionId ? religionMap.get(s.religionId) || null : null,
+      };
+    });
+
+    const finalTotal = total >= 0 ? total : (studentsResolved.length < limit ? studentsResolved.length : await prisma.student.count({ where: studentWhere }));
 
     return {
       students: studentsResolved,
-      total,
+      total: finalTotal,
       page,
       limit,
-      totalPages: Math.ceil(total / limit),
+      totalPages: Math.ceil(finalTotal / limit),
     };
   } catch (error: any) {
     console.error("❌ getStudentsSimple error:", error.message);

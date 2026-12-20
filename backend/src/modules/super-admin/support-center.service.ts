@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════
 
 import prisma from "../../utils/prisma";
+import { invalidateMaintenanceCache } from "../../middleware/maintenance.middleware";
 
 // ─── Types ───────────────────────────────────────────────
 export type TicketPriority = "low" | "medium" | "high" | "critical";
@@ -342,7 +343,7 @@ export async function getMaintenanceStatus() {
 }
 
 export async function toggleMaintenanceMode(enabled: boolean, message?: string, scheduledEnd?: string, blockApp?: boolean) {
-  return (prisma as any).platformSetting.upsert({
+  const res = await (prisma as any).platformSetting.upsert({
     where: { key: "maintenance_mode" },
     create: {
       key: "maintenance_mode",
@@ -355,6 +356,8 @@ export async function toggleMaintenanceMode(enabled: boolean, message?: string, 
       metadata: { message: message || "System is under maintenance", scheduledEnd: scheduledEnd || null, blockApp: blockApp === true },
     },
   });
+  invalidateMaintenanceCache();
+  return res;
 }
 
 // ─── System Status ───────────────────────────────────────

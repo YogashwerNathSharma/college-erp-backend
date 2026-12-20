@@ -101,15 +101,18 @@ export function ModuleProvider({ children }: { children: ReactNode }) {
         setMode("loading");
         fetchModules();
       }
-    }, 300);
+    }, 1000);
 
     // Re-fetch when token changes (login/logout) — cross-tab
     const handleStorage = (e: StorageEvent) => {
       if (e.key === "token") fetchModules();
     };
 
-    // Re-fetch when user comes back to the tab (Super Admin may have changed modules)
+    // Re-fetch when user comes back to the tab (throttled to 15s cooldown)
+    let lastFocusFetch = Date.now();
     const handleFocus = () => {
+      if (Date.now() - lastFocusFetch < 15000) return;
+      lastFocusFetch = Date.now();
       fetchModules();
     };
 

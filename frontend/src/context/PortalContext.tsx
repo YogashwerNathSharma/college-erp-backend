@@ -113,7 +113,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     const t = window.setInterval(() => {
       const k = authKey();
       if (k !== last) { last = k; setPortal(null); setLoading(true); fetchPortal(true); }
-    }, 300);
+    }, 1000);
     return () => window.clearInterval(t);
   }, [fetchPortal]);
 

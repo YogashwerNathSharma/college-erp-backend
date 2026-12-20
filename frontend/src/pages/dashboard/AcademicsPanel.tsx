@@ -31,9 +31,10 @@ export default function AcademicsPanel({ academicYearId }: { academicYearId?: st
         if (!dead) { setD(r.data?.data || null); setErr(false); }
       } catch { if (!dead) setErr(true); }
     };
-    go();
+    // Stagger initial fetch so TodayDashboard & Health don't fight 40+ queries at once.
+    const first = setTimeout(go, 1600);
     const t = setInterval(() => { if (document.visibilityState === "visible") go(); }, 120000);
-    return () => { dead = true; clearInterval(t); };
+    return () => { dead = true; clearTimeout(first); clearInterval(t); };
   }, [academicYearId]);
 
   const kv = (label: string, value: React.ReactNode, cls = "", to: string = EXAM_PAGE) => (

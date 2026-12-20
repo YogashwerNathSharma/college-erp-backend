@@ -39,7 +39,8 @@ const safe = async <T,>(label: string, p: Promise<T>, fallback: T, warnings: str
   }
 };
 
-const CACHE_MS = 60_000;
+const CACHE_MS = 120_000;
+const STALE_MS = 10 * 60_000;
 const cache = new Map<string, { at: number; body: any }>();
 const inflight = new Map<string, Promise<any>>();
 
@@ -55,17 +56,31 @@ export const getSchoolHealth = async (req: Request, res: Response) => {
   const fresh = req.query.fresh === "1";
 
   const hit = cache.get(key);
-  if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return res.json(hit.body);
-
-  try {
+  const refresh = () => {
     let p = inflight.get(key);
     if (!p) {
-      p = buildHealth(tenantId, academicYearId).finally(() => inflight.delete(key));
+      p = buildHealth(tenantId, academicYearId)
+        .then((body) => {
+          cache.set(key, { at: Date.now(), body });
+          if (cache.size > 300) cache.delete(cache.keys().next().value as string);
+          return body;
+        })
+        .finally(() => inflight.delete(key));
       inflight.set(key, p);
     }
-    const body = await p;
-    cache.set(key, { at: Date.now(), body });
-    if (cache.size > 300) cache.delete(cache.keys().next().value as string);
+    return p;
+  };
+  if (!fresh && hit) {
+    const age = Date.now() - hit.at;
+    if (age < CACHE_MS) return res.json(hit.body);
+    if (age < STALE_MS) {
+      refresh().catch(() => {});
+      return res.json(hit.body);
+    }
+  }
+
+  try {
+    const body = await refresh();
     return res.json(body);
   } catch (err: any) {
     console.error("HEALTH DASHBOARD ERROR:", err);

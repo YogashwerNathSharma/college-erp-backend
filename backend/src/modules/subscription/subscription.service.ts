@@ -17,11 +17,32 @@ export const createPlanService = async (data: any) => {
 // GET PLANS
 //////////////////////////////////////////////////////////////
 
-export const getPlansService = async () => {
-  return prisma.subscriptionPlan.findMany({
+export const getPlansService = async (tenantId?: string, role?: string) => {
+  const plans = await prisma.subscriptionPlan.findMany({
     where: { isActive: true },
     orderBy: { createdAt: "desc" },
   });
+
+  // SUPER_ADMIN still sees every plan (their own tools use a separate
+  // endpoint, but keep this permissive for them just in case).
+  if (role === "SUPER_ADMIN") return plans;
+
+  // 🔒 A tenant only ever sees: the public 14-day trial, every paid plan,
+  // and — if they were specifically gifted one by a Super Admin — their own
+  // current free "gift" plan. Any other free, non-trial plan (gift-only,
+  // meant to be hand-assigned) must stay invisible to every other tenant.
+  let currentPlanId: string | null = null;
+  if (tenantId) {
+    const activeSub = await prisma.tenantSubscription.findFirst({
+      where: { tenantId, isActive: true, status: SubscriptionStatus.ACTIVE },
+      select: { planId: true },
+    });
+    currentPlanId = activeSub?.planId || null;
+  }
+
+  return plans.filter(
+    (plan) => plan.price > 0 || plan.isTrial || plan.id === currentPlanId
+  );
 };
 
 //////////////////////////////////////////////////////////////
@@ -59,7 +80,14 @@ export const deletePlanService = async (id: string) => {
 
 export const assignSubscriptionService = async (
   tenantId: string,
-  planId: string
+  planId: string,
+  // 🔒 SUPER ADMIN ONLY (this whole function is behind superAdminOnly on the
+  // route). When a tenant pays outside the app (bank transfer, cash, UPI to
+  // the school's own account, etc.) and tells the Super Admin, the Super
+  // Admin can directly mark the plan PAID + ACTIVE here instead of forcing
+  // them through the Razorpay checkout flow.
+  activateNow: boolean = false,
+  note?: string
 ) => {
   const tenant = await prisma.tenant.findUnique({ where: { id: tenantId } });
   if (!tenant) throw new Error("Tenant not found");
@@ -84,11 +112,12 @@ export const assignSubscriptionService = async (
       subscriptionCode: `SUB-${Date.now()}`,
       startDate,
       endDate,
-      status: SubscriptionStatus.PENDING,
-      isActive: false,
+      status: activateNow ? SubscriptionStatus.ACTIVE : SubscriptionStatus.PENDING,
+      isActive: activateNow,
       amount: plan.price,
-      paymentStatus: PaymentStatus.PENDING,
-      paymentGateway: "RAZORPAY",
+      paymentStatus: activateNow ? PaymentStatus.PAID : PaymentStatus.PENDING,
+      paymentGateway: activateNow ? "MANUAL" : "RAZORPAY",
+      notes: activateNow ? (note || "Manually activated by Super Admin — payment received outside the app.") : undefined,
       maxStudents: plan.maxStudents,
       maxTeachers: plan.maxTeachers,
       maxAdmins: plan.maxAdmins,

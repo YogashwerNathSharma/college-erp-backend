@@ -7,10 +7,22 @@ import { SubscriptionStatus, PaymentStatus } from "@prisma/client";
 
 export const getAllPlansService = async (includeInactive = false) => {
   const where = includeInactive ? {} : { isActive: true };
-  return prisma.subscriptionPlan.findMany({
+  const plans = await prisma.subscriptionPlan.findMany({
     where,
     orderBy: { price: "asc" },
   });
+
+  // Attach a live active-subscriber count to each plan, since the UI
+  // (SubscriptionManagement.tsx) reads `plan.activeSubscribers` /
+  // `plan._count.tenantSubscriptions` to show the SUBSCRIBERS column.
+  return Promise.all(
+    plans.map(async (plan) => {
+      const activeSubscribers = await prisma.tenantSubscription.count({
+        where: { planId: plan.id, isActive: true, status: SubscriptionStatus.ACTIVE },
+      });
+      return { ...plan, activeSubscribers };
+    })
+  );
 };
 
 export const createPlanService = async (data: {
@@ -426,6 +438,13 @@ export const getRevenueAnalyticsService = async (period: string = "12months") =>
   const pendingPayments = await prisma.tenantSubscription.count({
     where: { paymentStatus: PaymentStatus.PENDING },
   });
+  const cancelledInPeriod = await prisma.tenantSubscription.count({
+    where: { status: SubscriptionStatus.CANCELLED, cancelledAt: { gte: startDate } },
+  });
+  const churnRate =
+    activeSubscriptions + cancelledInPeriod > 0
+      ? Math.round((cancelledInPeriod / (activeSubscriptions + cancelledInPeriod)) * 10000) / 100
+      : 0;
 
   // Monthly trend data
   const monthlyTrend = Object.entries(monthlyRevenue).map(([month, revenue]) => ({
@@ -446,6 +465,7 @@ export const getRevenueAnalyticsService = async (period: string = "12months") =>
     activeSubscriptions,
     totalSubscriptions,
     pendingPayments,
+    churnRate,
     monthlyTrend,
     planBreakdown,
     averageRevenuePerSubscription: totalSubscriptions > 0 ? Math.round(totalRevenue / totalSubscriptions) : 0,
@@ -502,9 +522,12 @@ export const bulkRenewSubscriptionsService = async (ids: string[]) => {
 // ══════════════════════════════════════════════════════════════
 
 export const getSubscriptionStatsService = async () => {
-  const [totalPlans, activeSubs, totalRevenue, pendingPayments, expiringThisMonth] = await Promise.all([
+  const [totalPlans, activeSubsData, totalRevenue, pendingPayments, expiringThisMonth, cancelledThisMonth] = await Promise.all([
     prisma.subscriptionPlan.count({ where: { isActive: true } }),
-    prisma.tenantSubscription.count({ where: { isActive: true, status: SubscriptionStatus.ACTIVE } }),
+    prisma.tenantSubscription.findMany({
+      where: { isActive: true, status: SubscriptionStatus.ACTIVE },
+      include: { plan: { select: { durationInDays: true } } },
+    }),
     prisma.tenantSubscription.aggregate({
       where: { paymentStatus: PaymentStatus.PAID },
       _sum: { amount: true },
@@ -520,12 +543,38 @@ export const getSubscriptionStatsService = async () => {
         },
       },
     }),
+    prisma.tenantSubscription.count({
+      where: {
+        status: SubscriptionStatus.CANCELLED,
+        cancelledAt: { gte: new Date(new Date().setDate(1)) },
+      },
+    }),
   ]);
+
+  const activeSubscriptions = activeSubsData.length;
+
+  // Normalize every active subscription's amount to a monthly figure so
+  // yearly/quarterly plans don't inflate "Monthly Recurring Revenue".
+  const monthlyRevenue = activeSubsData.reduce((sum, sub: any) => {
+    const months = Math.max((sub.plan?.durationInDays || 30) / 30, 1);
+    return sum + sub.amount / months;
+  }, 0);
+
+  const arpu = activeSubscriptions > 0 ? Math.round(monthlyRevenue / activeSubscriptions) : 0;
+  const churnRate =
+    activeSubscriptions > 0
+      ? Math.round((cancelledThisMonth / (activeSubscriptions + cancelledThisMonth)) * 10000) / 100
+      : 0;
 
   return {
     totalPlans,
-    activeSubscriptions: activeSubs,
+    activeSubscriptions,
+    activeSubscribers: activeSubscriptions, // alias — UI reads either key
     totalRevenue: totalRevenue._sum.amount || 0,
+    monthlyRevenue: Math.round(monthlyRevenue),
+    mrr: Math.round(monthlyRevenue), // alias — UI reads either key
+    arpu,
+    churnRate,
     pendingPayments,
     expiringThisMonth,
   };

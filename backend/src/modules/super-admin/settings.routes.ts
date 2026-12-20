@@ -5,6 +5,7 @@ import prisma from "../../utils/prisma";
 import bcrypt from "bcrypt";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { allowRoles } from "../../middleware/role.middleware";
+import { RAZORPAY_KEY_ID } from "../../utils/razorpay";
 
 const router = Router();
 
@@ -42,8 +43,8 @@ router.get("/", async (req: any, res: Response) => {
     const systemConfig =
       role === "SUPER_ADMIN"
         ? {
-            razorpayKeyId: process.env.RAZORPAY_KEY_ID
-              ? "***" + process.env.RAZORPAY_KEY_ID.slice(-6)
+            razorpayKeyId: RAZORPAY_KEY_ID
+              ? "***" + RAZORPAY_KEY_ID.slice(-6)
               : "Not Set",
             smtpHost: process.env.SMTP_HOST || "Not Set",
             smtpPort: process.env.SMTP_PORT || "Not Set",

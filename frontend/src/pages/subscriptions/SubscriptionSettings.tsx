@@ -70,10 +70,11 @@ export default function SubscriptionSettings() {
         { headers }
       );
 
-      const { order, subscriptionId } = res.data.data;
+      const { order, subscriptionId, keyId } = res.data.data;
 
       const options = {
-        key: import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_SufLEYxZg1RUP2",
+        // 🔒 Use the exact key the backend created this order under.
+        key: keyId,
         amount: order.amount,
         currency: order.currency,
         name: "College ERP",

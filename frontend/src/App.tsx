@@ -776,6 +776,21 @@ function RoleDashboard() {
 }
 
 //////////////////////////////////////////////////////
+// Super-Admin-only route guard
+// /subscriptions is the internal "assign any plan to any tenant / edit /
+// delete plan" tool. The router had no role check on it at all — any
+// logged-in tenant user who navigated there directly (as one did, by
+// clicking "Current Plan" on the tenant-facing plan comparison page) could
+// self-assign a free/paid plan, or edit/delete plans, bypassing payment
+// entirely. Wrap it with this so only SUPER_ADMIN can render the real page.
+//////////////////////////////////////////////////////
+function RequireSuperAdmin({ children }: { children: React.ReactNode }) {
+  const user = JSON.parse(localStorage.getItem("user") || "{}");
+  if (user?.role !== "SUPER_ADMIN") return <Navigate to="/dashboard" replace />;
+  return <>{children}</>;
+}
+
+//////////////////////////////////////////////////////
 // Role-based Settings
 //////////////////////////////////////////////////////
 function RoleSettings() {
@@ -909,7 +924,7 @@ export default function App() {
               <Route path="/super-admin/settings" element={<SystemSettings />} />
 
               {/* SUBSCRIPTIONS */}
-              <Route path="/subscriptions" element={<SubscriptionsPage />} />
+              <Route path="/subscriptions" element={<RequireSuperAdmin><SubscriptionsPage /></RequireSuperAdmin>} />
               <Route path="/subscriptions/plans" element={<PlanComparison />} />
 
               {/* REPORTS */}

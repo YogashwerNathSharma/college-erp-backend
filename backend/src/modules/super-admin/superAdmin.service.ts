@@ -4,6 +4,7 @@ import prisma from "../../utils/prisma";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { resetPasswordService } from "./user-management.service";
+import { RAZORPAY_KEY_ID } from "../../utils/razorpay";
 
 //////////////////////////////////////////////////////
 // 📊 DASHBOARD SERVICE
@@ -344,8 +345,8 @@ export const getSuperAdminSettingsService = async (userId: string) => {
 
   // System config
   const systemConfig = {
-    razorpayKeyId: process.env.RAZORPAY_KEY_ID
-      ? "***" + process.env.RAZORPAY_KEY_ID.slice(-6)
+    razorpayKeyId: RAZORPAY_KEY_ID
+      ? "***" + RAZORPAY_KEY_ID.slice(-6)
       : "Not Set",
     smtpHost: process.env.SMTP_HOST || "Not Set",
     smtpPort: process.env.SMTP_PORT || "Not Set",
@@ -399,7 +400,7 @@ export const updateSuperAdminProfileService = async (userId: string, data: any) 
 
 export const getSystemConfigService = async () => {
   return {
-    razorpayKeyId: process.env.RAZORPAY_KEY_ID ? "Configured" : "Not Set",
+    razorpayKeyId: RAZORPAY_KEY_ID ? "Configured" : "Not Set",
     smtpConfigured: !!process.env.SMTP_HOST,
     baseUrl: process.env.BASE_URL || "http://localhost:5000",
   };

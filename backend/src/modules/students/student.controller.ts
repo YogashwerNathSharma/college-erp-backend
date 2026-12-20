@@ -97,8 +97,15 @@ export const getAllStudentsHandler = async (req: any, res: any) => {
       : undefined;
 
     // Use simple service with academic year filtering
-    const result = await getStudentsSimple(req.tenantId, parseInt(limit) || 50, parseInt(page) || 1, academicYearId, classId, sectionId, undefined, extra);
-    
+    // Admission Approval queue: a pending student may have NO enrollment yet
+    // (e.g. the admission form was submitted without a class/section, or
+    // approval happens before enrollment is finalized). Forcing the current
+    // academicYearId onto the enrollment filter would silently hide such
+    // students from the queue. Only scope by academic year here when the
+    // admin explicitly filtered by class/section.
+    const effectiveAcademicYearId = extra && !classId && !sectionId ? undefined : academicYearId;
+    const result = await getStudentsSimple(req.tenantId, parseInt(limit) || 50, parseInt(page) || 1, effectiveAcademicYearId, classId, sectionId, undefined, extra);
+
     console.log("✅ Students found:", result.total);
     res.json({ success: true, data: { students: result.students, total: result.total, page: result.page, totalPages: result.totalPages } });
   } catch (err: any) {

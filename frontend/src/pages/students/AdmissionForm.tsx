@@ -970,7 +970,7 @@ export default function AdmissionForm() {
           const routeRes = await axios.get(getFullUrl("/api/transport/routes"), authHeaders());
 
 
-          setRoutes(routeRes.data?.data || []);
+          setRoutes(routeRes.data?.data?.routes || (Array.isArray(routeRes.data?.data) ? routeRes.data.data : []));
 
 
         } catch {
@@ -1475,6 +1475,7 @@ export default function AdmissionForm() {
 
 
         if (!formData.classId) newErrors.classId = "Class is required";
+        if (!formData.sectionId) newErrors.sectionId = "Section is required";
 
 
       }
@@ -1582,10 +1583,10 @@ export default function AdmissionForm() {
     // Extra safety: ensure critical IDs are present
 
 
-    if (!formData.classId || !formData.academicYearId) {
+    if (!formData.classId || !formData.sectionId || !formData.academicYearId) {
 
 
-      toast.error("Class and Academic Year are required");
+      toast.error("Class, Section and Academic Year are required");
 
 
       return;
@@ -2594,7 +2595,7 @@ export default function AdmissionForm() {
         {renderSelect("Class", "classId", classes, { required: true })}
 
 
-        {renderSelect("Section", "sectionId", sections)}
+        {renderSelect("Section", "sectionId", sections, { required: true })}
 
 
         {renderInput("Roll Number", "rollNumber", { placeholder: "Roll number" })}

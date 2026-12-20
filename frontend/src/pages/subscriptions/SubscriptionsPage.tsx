@@ -130,6 +130,47 @@ export default function SubscriptionsPage() {
 
   };
 
+  // 🔒 SUPER ADMIN ONLY — manually mark a plan PAID + ACTIVE for a tenant,
+  // for when they paid outside the app (bank transfer, UPI, cash, etc.) and
+  // told the Super Admin directly. Skips Razorpay entirely; the subscription
+  // goes straight to ACTIVE.
+  const activatePlanManually = async (
+    planId: string
+  ) => {
+    try {
+      const tenantId = selectedTenant[planId];
+      if (!tenantId) {
+        alert("Please select tenant");
+        return;
+      }
+
+      const confirmed = window.confirm(
+        "This will activate the plan immediately WITHOUT going through Razorpay — only do this if you have already confirmed the tenant's payment (bank transfer, UPI, cash, etc.) outside the app. Continue?"
+      );
+      if (!confirmed) return;
+
+      const token = localStorage.getItem("token");
+
+      const res = await axios.post(
+        getFullUrl("/api/subscriptions/assign"),
+        {
+          tenantId,
+          planId,
+          activateNow: true,
+          note: "Manually activated by Super Admin — payment confirmed outside the app.",
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      if (res.data?.success) {
+        alert("✅ Plan activated for the tenant.");
+      }
+    } catch (error: any) {
+      const errMsg = error?.response?.data?.message || error?.message || "Unknown error";
+      alert("❌ Activation failed: " + errMsg);
+    }
+  };
+
   //////////////////////////////////////////////////////
   // FETCH TENANTS
   //////////////////////////////////////////////////////
@@ -402,7 +443,7 @@ export default function SubscriptionsPage() {
 
         );
 
-      const order =
+      const { order, keyId } =
         orderResponse.data.data;
 
       console.log(
@@ -417,7 +458,11 @@ export default function SubscriptionsPage() {
       const options = {
 
         key:
-          import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_SufLEYxZg1RUP2",
+          // 🔒 Always use the key the backend created THIS order under —
+          // never a separately-configured frontend key, which can silently
+          // drift out of sync (e.g. backend live, frontend test) and make
+          // Razorpay reject the checkout with a generic error.
+          keyId,
 
         amount:
           order.amount,
@@ -1055,6 +1100,25 @@ export default function SubscriptionsPage() {
 
               Assign & Pay
 
+            </button>
+
+            {/* MANUAL ACTIVATE — payment received outside the app */}
+            <button
+              onClick={() => activatePlanManually(plan.id)}
+              className="
+                w-full
+                mt-2
+                bg-amber-600
+                hover:bg-amber-700
+                text-white
+                py-2.5
+                rounded-xl
+                font-semibold
+                text-sm
+              "
+              title="Use this only after confirming the tenant paid you outside the app (bank transfer, UPI, cash, etc.)"
+            >
+              Mark as Paid &amp; Activate
             </button>
 
             {/* ACTIONS */}

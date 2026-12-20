@@ -95,7 +95,34 @@ export const subscriptionCheckMiddleware = async (
   next: NextFunction
 ) => {
   try {
-    const user = req.user;
+    // IMPORTANT: this middleware is registered globally (app.use(subscriptionCheckMiddleware))
+    // at a point in the stack BEFORE many route groups attach their own authMiddleware
+    // (e.g. app.use("/api/students", authMiddleware, ...) is registered further down).
+    // Relying on req.user set by a prior authMiddleware meant this check silently did
+    // nothing for most routes (req.user was always undefined here, so it always hit the
+    // "no user attached" early-return below and skipped the subscription check entirely).
+    // Decode the token ourselves so the check is self-contained regardless of middleware order.
+    let user = req.user;
+    if (!user) {
+      const authHeader = req.headers.authorization;
+      if (authHeader) {
+        const parts = authHeader.split(" ");
+        if (parts.length === 2 && parts[0] === "Bearer") {
+          try {
+            const decoded = jwt.verify(parts[1], process.env.JWT_SECRET!) as {
+              userId: string;
+              tenantId: string;
+              role: string;
+            };
+            user = decoded;
+            req.user = decoded;
+          } catch {
+            // Invalid/expired token — let the route's own authMiddleware (or lack of
+            // one, for public routes) decide what happens; this check has nothing to do.
+          }
+        }
+      }
+    }
 
     // If no user attached (no auth), skip
     if (!user) {

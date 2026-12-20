@@ -66,6 +66,13 @@ export default function SubscriptionExpired() {
   const [usedFreeTrial, setUsedFreeTrial] = useState(false);
   const [expiredDate, setExpiredDate] = useState<string | null>(null);
   const [graceEndDate, setGraceEndDate] = useState<string | null>(null);
+  // Whether the tenant's subscription has actually lapsed. This page is
+  // also reused as the real payment/upgrade screen when a tenant clicks
+  // "Upgrade Now" from the Plan Comparison page while their plan is still
+  // active — in that case the red "Subscription Expired" alert must NOT
+  // show, since nothing has expired; only the plan picker + payment flow
+  // is needed.
+  const [isExpired, setIsExpired] = useState(false);
   const navigate = useNavigate();
 
   const tenant = JSON.parse(localStorage.getItem("tenant") || "{}");
@@ -137,6 +144,17 @@ export default function SubscriptionExpired() {
         const grace = new Date(end);
         grace.setDate(grace.getDate() + 7);
         setGraceEndDate(grace.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }));
+        // Actually expired only if the subscription's own status/flags say
+        // so, or its end date has already passed — not just because this
+        // page was opened.
+        const lapsed =
+          sub.status === "EXPIRED" ||
+          sub.isActive === false ||
+          end.getTime() < Date.now();
+        setIsExpired(lapsed);
+      } else {
+        // No subscription record at all — nothing to call "expired".
+        setIsExpired(false);
       }
     } catch {
       // Ignore — dates just won't display
@@ -205,7 +223,7 @@ export default function SubscriptionExpired() {
           { headers: getHeaders() }
         );
 
-        const { order, subscriptionId } = res.data.data;
+        const { order, subscriptionId, keyId } = res.data.data;
 
         if (!order) {
           toast.error("Failed to create payment order");
@@ -214,7 +232,10 @@ export default function SubscriptionExpired() {
 
         // Open Razorpay checkout
         const options = {
-          key: import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_SufLEYxZg1RUP2",
+          // 🔒 Use the exact key the backend created this order under —
+          // never a separately-configured frontend key (that mismatch is
+          // what caused the "Something went wrong" Razorpay error).
+          key: keyId,
           amount: order.amount,
           currency: order.currency,
           name: tenant.name || "School ERP",
@@ -312,6 +333,7 @@ export default function SubscriptionExpired() {
       <div className="flex-1 flex flex-col items-center justify-center px-6 py-10">
 
         {/* Warning Banner */}
+        {isExpired ? (
         <div className="bg-red-50 border border-red-200 rounded-2xl p-6 max-w-lg w-full text-center mb-8">
           <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
             <AlertTriangle className="text-red-500" size={32} />
@@ -352,6 +374,17 @@ export default function SubscriptionExpired() {
             </ul>
           </div>
         </div>
+        ) : (
+          /* Not expired — tenant arrived here to voluntarily upgrade from
+             the Plan Comparison page, so show a neutral header instead of
+             an "expired" scare message. */
+          <div className="text-center mb-8 max-w-lg w-full">
+            <h2 className="text-2xl font-bold text-gray-800 mb-1">Upgrade Your Plan</h2>
+            <p className="text-gray-500 text-sm">
+              Choose a plan below to upgrade. Your current plan stays active until the new one is paid for.
+            </p>
+          </div>
+        )}
 
         {/* Plans Grid */}
         {loading ? (

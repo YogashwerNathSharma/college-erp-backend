@@ -32,13 +32,28 @@ router.get(
 );
 
 //////////////////////////////////////////////////////////////
-// 🔥 ASSIGN SUBSCRIPTION — Accessible to logged-in users
-// (so expired users can subscribe to a new plan)
+// 🔒 ASSIGN SUBSCRIPTION — SUPER ADMIN ONLY.
+// This creates a subscription for ANY tenantId taken straight from the
+// request body, with no payment and no check that the caller owns that
+// tenant — it is the backing endpoint for the Super Admin's "Assign & Pay"
+// tool. It was previously reachable by any logged-in user (any tenant admin
+// could POST an arbitrary tenantId + planId here), a real authorization
+// bypass: a tenant could create subscription records for itself or ANOTHER
+// tenant, skipping the real self-service flow's payment and one-trial-per-
+// tenant checks. A tenant's own self-service subscribe/pay flow is the
+// separate /api/tenant/self-subscribe endpoint, scoped to the caller's own
+// tenant — that one stays open to any logged-in user. This one does not.
 //////////////////////////////////////////////////////////////
 
 router.post(
   "/assign",
   authMiddleware,
+  (req: any, res: any, next: any) => {
+    if (req.user?.role !== "SUPER_ADMIN") {
+      return res.status(403).json({ success: false, message: "Access denied" });
+    }
+    next();
+  },
   controller.assignSubscription
 );
 

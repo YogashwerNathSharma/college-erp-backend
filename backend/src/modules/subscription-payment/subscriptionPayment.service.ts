@@ -2,7 +2,6 @@ import crypto from "crypto";
 
 import prisma from "../../utils/prisma";
 
-import Razorpay from "razorpay";
 
 import {
   PaymentStatus,
@@ -14,19 +13,7 @@ import {
 // RAZORPAY
 //////////////////////////////////////////////////////////////
 
-const razorpay =
-  new Razorpay({
-
-    key_id:
-      process.env.RAZORPAY_KEY_ID!,
-
-    key_secret:
-      process.env.RAZORPAY_KEY_SECRET!,
-
-  });
-
-console.log("✅ Razorpay initialized with key:", process.env.RAZORPAY_KEY_ID?.substring(0, 12) + "...");
-console.log("✅ Razorpay secret present:", !!process.env.RAZORPAY_KEY_SECRET);
+import { razorpay, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } from "../../utils/razorpay";
 
 //////////////////////////////////////////////////////////////
 // CREATE ORDER
@@ -164,7 +151,7 @@ export const createOrderService =
 
     });
 
-    return order;
+    return { order, keyId: RAZORPAY_KEY_ID };
 
   };
 
@@ -197,8 +184,7 @@ export const verifyPaymentService =
       crypto
         .createHmac(
           "sha256",
-          process.env
-            .RAZORPAY_KEY_SECRET!
+          RAZORPAY_KEY_SECRET
         )
         .update(
           razorpay_order_id +

@@ -11,6 +11,22 @@ const ACTIVE_STATUSES = ["active", "pending", "verified"] as const;
 // ============================================
 export const createStudent = async (data: any, tenantId: string, userId: string) => {
   const {
+    classId,
+    sectionId,
+    academicYearId,
+  } = data;
+
+  // Enrollment requires BOTH classId and sectionId (schema: sectionId is
+  // non-nullable on Enrollment) — without this guard a student created with
+  // only a Class picked (no Section) silently gets NO enrollment at all,
+  // which makes it invisible in every class/section-scoped list (All
+  // Students, Recent Admissions, dashboard counts) while still counting
+  // toward "pending approval". Fail loudly instead of creating an orphan.
+  if ((classId && !sectionId) || (!classId && sectionId)) {
+    throw new Error("Both Class and Section must be selected together to enroll the student.");
+  }
+
+  const {
     firstName,
     lastName,
     gender,
@@ -35,9 +51,6 @@ export const createStudent = async (data: any, tenantId: string, userId: string)
     guardianPhone,
     guardianRelation,
     photoUrl,
-    classId,
-    sectionId,
-    academicYearId,
     rollNumber,
     religionId,
     casteId,

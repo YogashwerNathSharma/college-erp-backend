@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import axios from "axios";
 import {
   CreditCard,
   Package,
@@ -74,6 +75,7 @@ import {
   StatsCard,
   PageHeader,
   StatusBadge,
+  getStatusVariant,
   ChartCard,
   ConfirmDialog,
 } from "../../components/enterprise";
@@ -116,6 +118,7 @@ interface BillingRecord {
   status: "paid" | "pending" | "failed" | "refunded";
   method: string;
   transactionId: string;
+  notes: string;
 }
 
 interface Invoice {
@@ -360,6 +363,91 @@ function formatNumber(num: number): string {
   return new Intl.NumberFormat("en-IN").format(num);
 }
 
+// ═══════════════════════════════════════════════════════════
+// PLAN SHAPE MAPPING — the real SubscriptionPlan model (backend)
+// is flat (durationInDays, maxStudents, maxTeachers, maxStorageInGB,
+// isActive) while this screen's local Plan type nests limits and
+// uses a "status" string. These two convert between them so the
+// rest of this file's UI code (built against the local shape)
+// doesn't need to change.
+// ═══════════════════════════════════════════════════════════
+function billingCycleFromDuration(days: number): string {
+  if (days <= 20) return "14-days";
+  if (days <= 45) return "monthly";
+  if (days <= 100) return "quarterly";
+  if (days >= 3000) return "one-time";
+  return "yearly";
+}
+function durationFromBillingCycle(cycle: string): number {
+  switch (cycle) {
+    case "14-days": return 14;
+    case "monthly": return 30;
+    case "quarterly": return 90;
+    case "yearly": return 365;
+    case "one-time": return 36500; // effectively lifetime
+    default: return 30;
+  }
+}
+function typeFromBillingCycle(cycle: string): Plan["type"] {
+  if (cycle === "one-time") return "Lifetime";
+  if (cycle === "yearly") return "Yearly";
+  if (cycle === "14-days") return "Custom";
+  return "Monthly";
+}
+function mapBackendPlanToUI(p: any): Plan {
+  const billingCycle = p.billingCycle || billingCycleFromDuration(p.durationInDays || 30);
+  return {
+    id: p.id,
+    name: p.name,
+    description: p.description || "",
+    type: typeFromBillingCycle(billingCycle),
+    price: p.price || 0,
+    billingCycle,
+    features: Array.isArray(p.features) ? p.features : [],
+    limits: {
+      maxStudents: p.maxStudents || 0,
+      maxTeachers: p.maxTeachers || 0,
+      maxStorage: p.maxStorageInGB || 0,
+      maxApiCalls: p.maxApiCalls || 0,
+    },
+    activeSubscribers: p._count?.tenantSubscriptions ?? p.activeSubscribers ?? 0,
+    status: p.isActive === false ? "inactive" : "active",
+    discount: p.discount || 0,
+    isPopular: !!p.isPopular,
+    createdAt: p.createdAt || new Date().toISOString().split("T")[0],
+  } as Plan;
+}
+function mapUIPlanToBackend(plan: Partial<Plan>) {
+  const billingCycle = plan.billingCycle || "monthly";
+  // The real SubscriptionPlan model requires a unique "slug" (never sent by
+  // this form before) and has NO "billingCycle" / "maxApiCalls" fields —
+  // sending those two made every create/update call fail at the database
+  // layer ("Unknown argument"). Only send fields that actually exist on
+  // the model; derive a unique slug from the name + a short timestamp
+  // suffix so two plans with the same name never collide.
+  const baseSlug = (plan.name || "plan")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "") || "plan";
+  return {
+    name: plan.name,
+    slug: `${baseSlug}-${Date.now().toString(36)}`,
+    description: plan.description,
+    price: plan.price,
+    durationInDays: durationFromBillingCycle(billingCycle),
+    maxStudents: plan.limits?.maxStudents ?? 0,
+    maxTeachers: plan.limits?.maxTeachers ?? 0,
+    // Not editable in this form yet — a sensible default so plan creation
+    // doesn't fail; raise via Edit later once an Admins field is added.
+    maxAdmins: 5,
+    maxStorageInGB: plan.limits?.maxStorage ?? 0,
+    features: plan.features || [],
+    isPopular: !!plan.isPopular,
+    isTrial: billingCycle === "14-days",
+  };
+}
+
 // ══════════════════════════════════════════════════════════════════════════════
 // MAIN COMPONENT
 // ══════════════════════════════════════════════════════════════════════════════
@@ -376,7 +464,7 @@ export default function SubscriptionManagement() {
   const fetchStats = async () => {
     try {
       const token = localStorage.getItem("token");
-      const res = await axios.get(getFullUrl("/api/super-admin/subscriptions/stats"), {
+      const res = await axios.get(getFullUrl("/api/super-admin/subscription-management/stats"), {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.data.success) {
@@ -402,7 +490,10 @@ export default function SubscriptionManagement() {
         actions={
           <div className="flex items-center gap-3">
             <button
-              onClick={() => toast.success("Data refreshed")}
+              onClick={() => {
+                fetchStats();
+                toast.success("Data refreshed");
+              }}
               className="flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               <RefreshCw className="w-4 h-4" />
@@ -467,7 +558,7 @@ export default function SubscriptionManagement() {
 
         {/* Tab Content */}
         <div className="p-6">
-          {activeTab === "plans" && <PlansTab />}
+          {activeTab === "plans" && <PlansTab onStatsChange={fetchStats} />}
           {activeTab === "billing" && <BillingTab />}
           {activeTab === "invoices" && <InvoicesTab />}
           {activeTab === "coupons" && <CouponsTab />}
@@ -484,8 +575,9 @@ export default function SubscriptionManagement() {
 // PLANS TAB
 // ══════════════════════════════════════════════════════════════════════════════
 
-function PlansTab() {
-  const [plans, setPlans] = useState<Plan[]>(MOCK_PLANS);
+function PlansTab({ onStatsChange }: { onStatsChange?: () => void }) {
+  // Real plans load from the backend on mount via fetchPlans() below.
+  const [plans, setPlans] = useState<Plan[]>([]);
   const [plansLoading, setPlansLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -500,41 +592,139 @@ function PlansTab() {
   const fetchPlans = async () => {
     try {
       const token = localStorage.getItem("token");
-      const res = await axios.get(getFullUrl("/api/super-admin/subscriptions/plans"), {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.data.success && res.data.data?.length > 0) {
-        setPlans(res.data.data);
+      // NOTE: this used to call the wrong path ("/api/super-admin/subscription-management/plans",
+      // which doesn't exist) and silently fell back to hardcoded MOCK_PLANS on the 404 —
+      // so every plan this screen ever showed was fake, and every create/edit/delete/
+      // duplicate/toggle below only mutated that in-memory mock array. None of it was
+      // ever saved. The real endpoint is subscription-management's own /plans route.
+      const url = getFullUrl("/api/super-admin/subscription-management/plans?includeInactive=true");
+      const headers = { Authorization: `Bearer ${token}` };
+      // One silent retry — the dev backend (ts-node-dev/nodemon) briefly drops
+      // connections while restarting after a file save, which otherwise shows
+      // as a scary toast for something that isn't a real failure.
+      let res;
+      try {
+        res = await axios.get(url, { headers });
+      } catch {
+        await new Promise((r) => setTimeout(r, 800));
+        res = await axios.get(url, { headers });
       }
-    } catch {
-      // Keep mock data as fallback
+      const rows = res.data?.success ? (res.data.data || []) : [];
+      setPlans(rows.map(mapBackendPlanToUI));
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error("fetchPlans failed:", err);
+      setPlans([]);
+      toast.error("Could not load plans from the server.");
     } finally {
       setPlansLoading(false);
     }
   };
   const [deletingPlanId, setDeletingPlanId] = useState<string | null>(null);
+  // 🔒 SUPER ADMIN ONLY — assign a plan directly to a tenant, with an
+  // option to mark it PAID + ACTIVE immediately (for payments received
+  // outside the app — bank transfer, UPI, cash, etc.) instead of making
+  // the tenant go through Razorpay checkout.
+  const [assigningPlan, setAssigningPlan] = useState<Plan | null>(null);
+  const [tenantsList, setTenantsList] = useState<{ id: string; name: string }[]>([]);
+  const [assignTenantId, setAssignTenantId] = useState("");
+  const [assignBusy, setAssignBusy] = useState(false);
 
-  const handleDuplicate = (plan: Plan) => {
-    const newPlan: Plan = {
-      ...plan,
-      id: `plan-${Date.now()}`,
-      name: `${plan.name} (Copy)`,
-      activeSubscribers: 0,
-      createdAt: new Date().toISOString().split("T")[0],
-    };
-    setPlans([...plans, newPlan]);
-    toast.success(`Plan "${plan.name}" duplicated successfully`);
+  useEffect(() => {
+    axios
+      .get(getFullUrl("/api/tenant"), { headers: authHeaders() })
+      .then((res) => setTenantsList(res.data?.data || res.data?.tenants || []))
+      .catch(() => {});
+  }, []);
+
+  const handleAssignToTenant = async (activateNow: boolean) => {
+    if (!assigningPlan || !assignTenantId) {
+      toast.error("Please select a tenant");
+      return;
+    }
+    if (activateNow) {
+      const confirmed = window.confirm(
+        "This activates the plan immediately WITHOUT Razorpay — only do this after confirming the tenant's payment outside the app. Continue?"
+      );
+      if (!confirmed) return;
+    }
+    setAssignBusy(true);
+    try {
+      await axios.post(
+        getFullUrl("/api/subscriptions/assign"),
+        {
+          tenantId: assignTenantId,
+          planId: assigningPlan.id,
+          activateNow,
+          note: activateNow
+            ? "Manually activated by Super Admin — payment confirmed outside the app."
+            : undefined,
+        },
+        { headers: authHeaders() }
+      );
+      toast.success(activateNow ? "Plan activated for the tenant" : "Plan assigned (pending payment)");
+      setAssigningPlan(null);
+      setAssignTenantId("");
+      fetchPlans();
+      onStatsChange?.();
+    } catch (err: any) {
+      const backendMsg = err?.response?.data?.message;
+      const detail = backendMsg
+        ? backendMsg
+        : err?.response?.status
+        ? `Server returned ${err.response.status}`
+        : err?.message || "No response from server (check backend logs/console)";
+      console.error("ASSIGN PLAN ERROR:", err?.response?.data || err);
+      toast.error(`Failed to assign plan: ${detail}`);
+    } finally {
+      setAssignBusy(false);
+    }
   };
 
-  const handleToggleStatus = (planId: string) => {
-    setPlans(plans.map((p) => p.id === planId ? { ...p, status: p.status === "active" ? "inactive" : "active" } : p));
-    toast.success("Plan status updated");
+  const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
+
+  const handleDuplicate = async (plan: Plan) => {
+    try {
+      await axios.post(
+        getFullUrl(`/api/super-admin/subscription-management/plans/${plan.id}/duplicate`),
+        {},
+        { headers: authHeaders() }
+      );
+      toast.success(`Plan "${plan.name}" duplicated successfully`);
+      fetchPlans();
+    } catch {
+      toast.error("Failed to duplicate plan");
+    }
   };
 
-  const handleDelete = () => {
-    if (deletingPlanId) {
-      setPlans(plans.filter((p) => p.id !== deletingPlanId));
+  const handleToggleStatus = async (planId: string) => {
+    const target = plans.find((p) => p.id === planId);
+    if (!target) return;
+    try {
+      await axios.put(
+        getFullUrl(`/api/super-admin/subscription-management/plans/${planId}`),
+        { isActive: target.status !== "active" },
+        { headers: authHeaders() }
+      );
+      toast.success("Plan status updated");
+      fetchPlans();
+    } catch {
+      toast.error("Failed to update plan status");
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deletingPlanId) return;
+    try {
+      await axios.delete(
+        getFullUrl(`/api/super-admin/subscription-management/plans/${deletingPlanId}`),
+        { headers: authHeaders() }
+      );
       toast.success("Plan deleted successfully");
+      fetchPlans();
+    } catch {
+      toast.error("Failed to delete plan");
+    } finally {
       setShowDeleteConfirm(false);
       setDeletingPlanId(null);
     }
@@ -610,7 +800,7 @@ function PlansTab() {
       key: "status",
       label: "Status",
       render: (row) => (
-        <StatusBadge status={row.status} />
+        <StatusBadge label={row.status} variant={getStatusVariant(row.status)} />
       ),
     },
     {
@@ -639,6 +829,13 @@ function PlansTab() {
             title={row.status === "active" ? "Deactivate" : "Activate"}
           >
             {row.status === "active" ? <ToggleRight className="w-4 h-4 text-emerald-500" /> : <ToggleLeft className="w-4 h-4" />}
+          </button>
+          <button
+            onClick={(e) => { e.stopPropagation(); setAssigningPlan(row); setAssignTenantId(""); }}
+            className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors"
+            title="Assign to Tenant"
+          >
+            <Send className="w-4 h-4" />
           </button>
           <button
             onClick={(e) => { e.stopPropagation(); setDeletingPlanId(row.id); setShowDeleteConfirm(true); }}
@@ -688,10 +885,19 @@ function PlansTab() {
         <PlanModal
           title="Create New Plan"
           onClose={() => setShowCreateModal(false)}
-          onSave={(plan) => {
-            setPlans([...plans, { ...plan, id: `plan-${Date.now()}`, activeSubscribers: 0, createdAt: new Date().toISOString().split("T")[0] }]);
-            setShowCreateModal(false);
-            toast.success("Plan created successfully");
+          onSave={async (plan) => {
+            try {
+              await axios.post(
+                getFullUrl("/api/super-admin/subscription-management/plans"),
+                mapUIPlanToBackend(plan),
+                { headers: authHeaders() }
+              );
+              toast.success("Plan created successfully");
+              setShowCreateModal(false);
+              fetchPlans();
+            } catch (err: any) {
+              toast.error(err?.response?.data?.message || "Failed to create plan");
+            }
           }}
         />
       )}
@@ -702,11 +908,20 @@ function PlansTab() {
           title="Edit Plan"
           initialData={editingPlan}
           onClose={() => { setShowEditModal(false); setEditingPlan(null); }}
-          onSave={(plan) => {
-            setPlans(plans.map((p) => p.id === editingPlan.id ? { ...editingPlan, ...plan } : p));
-            setShowEditModal(false);
-            setEditingPlan(null);
-            toast.success("Plan updated successfully");
+          onSave={async (plan) => {
+            try {
+              await axios.put(
+                getFullUrl(`/api/super-admin/subscription-management/plans/${editingPlan.id}`),
+                mapUIPlanToBackend({ ...editingPlan, ...plan }),
+                { headers: authHeaders() }
+              );
+              toast.success("Plan updated successfully");
+              setShowEditModal(false);
+              setEditingPlan(null);
+              fetchPlans();
+            } catch (err: any) {
+              toast.error(err?.response?.data?.message || "Failed to update plan");
+            }
           }}
         />
       )}
@@ -721,6 +936,55 @@ function PlansTab() {
         onConfirm={handleDelete}
         onCancel={() => { setShowDeleteConfirm(false); setDeletingPlanId(null); }}
       />
+
+      {/* Assign Plan to Tenant */}
+      {assigningPlan && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 max-w-md w-full">
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">
+              Assign "{assigningPlan.name}" to Tenant
+            </h3>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">
+              Choose a tenant, then either send them to pay via Razorpay, or mark it paid
+              immediately if they already paid you outside the app.
+            </p>
+            <select
+              value={assignTenantId}
+              onChange={(e) => setAssignTenantId(e.target.value)}
+              className="w-full border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-xl px-4 py-3 mb-4"
+            >
+              <option value="">Select Tenant</option>
+              {tenantsList.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </select>
+            <div className="flex flex-col gap-2">
+              <button
+                disabled={assignBusy}
+                onClick={() => handleAssignToTenant(false)}
+                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl font-semibold disabled:opacity-50"
+              >
+                Assign (Tenant Pays via Razorpay)
+              </button>
+              <button
+                disabled={assignBusy}
+                onClick={() => handleAssignToTenant(true)}
+                className="w-full bg-amber-600 hover:bg-amber-700 text-white py-2.5 rounded-xl font-semibold disabled:opacity-50"
+                title="Use only after confirming payment received outside the app"
+              >
+                Mark as Paid &amp; Activate Now
+              </button>
+              <button
+                disabled={assignBusy}
+                onClick={() => { setAssigningPlan(null); setAssignTenantId(""); }}
+                className="w-full text-slate-500 dark:text-slate-400 py-2 text-sm"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1087,7 +1351,7 @@ function BillingTab() {
   const fetchBilling = async () => {
     try {
       const token = localStorage.getItem("token");
-      const res = await axios.get(getFullUrl("/api/super-admin/subscriptions/billing"), {
+      const res = await axios.get(getFullUrl("/api/super-admin/subscription-management/billing"), {
         headers: { Authorization: `Bearer ${token}` },
       });
       const rawData = res.data.success ? (res.data.data?.data || res.data.data || []) : [];
@@ -1101,8 +1365,9 @@ function BillingTab() {
           amount: item.amount || item.plan?.price || 0,
           date: item.createdAt ? new Date(item.createdAt).toISOString().split("T")[0] : "—",
           status: (item.paymentStatus || item.status || "pending").toLowerCase(),
-          method: item.paymentMethod || "—",
-          transactionId: item.transactionId || item.id?.slice(-8) || "—",
+          method: item.paymentGateway || item.paymentMethod || "—",
+          transactionId: item.paymentReference || item.razorpayPaymentId || item.razorpayOrderId || item.transactionId || item.id?.slice(-8) || "—",
+          notes: item.notes || "",
         }));
         setBilling(mapped);
       } else {
@@ -1158,7 +1423,7 @@ function BillingTab() {
       label: "Status",
       render: (row) => {
         const variant = row.status === "paid" ? "success" : row.status === "pending" ? "warning" : row.status === "failed" ? "error" : "info";
-        return <StatusBadge status={row.status} />;
+        return <StatusBadge label={row.status} variant={getStatusVariant(row.status)} />;
       },
     },
     { key: "method", label: "Method" },
@@ -1166,6 +1431,16 @@ function BillingTab() {
       key: "transactionId",
       label: "Transaction ID",
       render: (row) => <span className="text-xs font-mono text-slate-500 dark:text-slate-400">{row.transactionId}</span>,
+    },
+    {
+      key: "notes",
+      label: "Verification Note",
+      render: (row) =>
+        row.notes ? (
+          <span className="text-xs text-slate-600 dark:text-slate-300" title={row.notes}>{row.notes}</span>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        ),
     },
   ];
 
@@ -1241,7 +1516,7 @@ function InvoicesTab() {
   const fetchInvoices = async () => {
     try {
       const token = localStorage.getItem("token");
-      const res = await axios.get(getFullUrl("/api/super-admin/subscriptions/invoices"), {
+      const res = await axios.get(getFullUrl("/api/super-admin/subscription-management/invoices"), {
         headers: { Authorization: `Bearer ${token}` },
       });
       const rawData = res.data.success ? (res.data.data?.data || res.data.data || []) : [];
@@ -1249,8 +1524,8 @@ function InvoicesTab() {
         const mapped: Invoice[] = rawData.map((item: any, idx: number) => ({
           id: item.id,
           invoiceNumber: item.invoiceNumber || `INV-${new Date().getFullYear()}-${String(idx + 1).padStart(4, "0")}`,
-          tenant: item.tenant?.name || "Unknown",
-          plan: item.plan?.name || "—",
+          tenant: item.tenantName || item.tenant?.name || "Unknown",
+          plan: item.planName || item.plan?.name || "—",
           amount: item.amount || item.plan?.price || 0,
           tax: Math.round((item.amount || item.plan?.price || 0) * 0.18),
           total: Math.round((item.amount || item.plan?.price || 0) * 1.18),
@@ -1297,7 +1572,7 @@ function InvoicesTab() {
     {
       key: "status",
       label: "Status",
-      render: (row) => <StatusBadge status={row.status} />,
+      render: (row) => <StatusBadge label={row.status} variant={getStatusVariant(row.status)} />,
     },
     {
       key: "issuedDate",
@@ -1468,7 +1743,7 @@ function CouponsTab() {
   const fetchCoupons = async () => {
     try {
       const token = localStorage.getItem("token");
-      const res = await axios.get(getFullUrl("/api/super-admin/subscriptions/coupons"), {
+      const res = await axios.get(getFullUrl("/api/super-admin/subscription-management/coupons"), {
         headers: { Authorization: `Bearer ${token}` },
       });
       const rawData = res.data.success ? (res.data.data || []) : [];
@@ -1554,7 +1829,7 @@ function CouponsTab() {
     {
       key: "status",
       label: "Status",
-      render: (row) => <StatusBadge status={row.status} />,
+      render: (row) => <StatusBadge label={row.status} variant={getStatusVariant(row.status)} />,
     },
     {
       key: "actions",
@@ -1608,11 +1883,15 @@ function CouponsTab() {
         </div>
         <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-200 dark:border-slate-700">
           <p className="text-sm text-slate-500 dark:text-slate-400">Total Discount Given</p>
-          <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1">{formatCurrency(456780)}</p>
+          <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
+            {formatCurrency(
+              coupons.reduce((sum, c) => sum + (String(c.discountType).toUpperCase() === "FIXED" ? c.discountValue * c.usedCount : 0), 0)
+            )}
+          </p>
         </div>
         <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-200 dark:border-slate-700">
           <p className="text-sm text-slate-500 dark:text-slate-400">Avg. Conversion Uplift</p>
-          <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">+23.5%</p>
+          <p className="text-2xl font-bold text-slate-400 dark:text-slate-500 mt-1">Not tracked yet</p>
         </div>
       </div>
 
@@ -1973,7 +2252,7 @@ function RefundsTab() {
   const fetchRefunds = async () => {
     try {
       const token = localStorage.getItem("token");
-      const res = await axios.get(getFullUrl("/api/super-admin/subscriptions/refunds"), {
+      const res = await axios.get(getFullUrl("/api/super-admin/subscription-management/refunds"), {
         headers: { Authorization: `Bearer ${token}` },
       });
       const rawData = res.data.success ? (res.data.data || []) : [];
@@ -2019,7 +2298,7 @@ function RefundsTab() {
     {
       key: "status",
       label: "Status",
-      render: (row) => <StatusBadge status={row.status} />,
+      render: (row) => <StatusBadge label={row.status} variant={getStatusVariant(row.status)} />,
     },
     {
       key: "actions",
@@ -2126,7 +2405,7 @@ function RefundsTab() {
                 </div>
                 <div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">Status</p>
-                  <StatusBadge status={processingRefund.status} />
+                  <StatusBadge label={processingRefund.status} variant={getStatusVariant(processingRefund.status)} />
                 </div>
                 <div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">Request Date</p>
@@ -2179,6 +2458,7 @@ function AnalyticsTab() {
     activeSubscriptions: number;
     averageRevenuePerSubscription: number;
     mrr: number;
+    churnRate: number;
   } | null>(null);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
 
@@ -2259,10 +2539,10 @@ function AnalyticsTab() {
         </div>
         <div className="p-5 bg-gradient-to-br from-amber-500 to-amber-700 rounded-xl text-white">
           <p className="text-sm opacity-80">Churn Rate</p>
-          <p className="text-2xl font-bold mt-1">—</p>
+          <p className="text-2xl font-bold mt-1">{analytics ? `${analytics.churnRate}%` : "—"}</p>
           <div className="flex items-center gap-1 mt-2">
             <ArrowDownRight className="w-4 h-4" />
-            <span className="text-sm">Not tracked yet</span>
+            <span className="text-sm">This period</span>
           </div>
         </div>
         <div className="p-5 bg-gradient-to-br from-purple-500 to-purple-700 rounded-xl text-white">

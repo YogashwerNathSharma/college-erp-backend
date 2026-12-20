@@ -34,6 +34,15 @@ export const create = async (req: Request, res: Response) => {
 export const getAll = async (req: Request, res: Response) => {
   try {
     const tenantId = (req as any).tenantId;
+    // SUPER_ADMIN requests (and any other caller without a tenant context,
+    // e.g. the shared navbar/session widgets that call this for every role)
+    // have no tenantId — querying Prisma with an undefined tenantId throws
+    // a validation error and 500s the whole request. There's no tenant's
+    // academic years to return in that case, so answer with an empty list
+    // instead of crashing.
+    if (!tenantId) {
+      return res.status(200).json({ success: true, data: [] });
+    }
     const data = await getAcademicYears(tenantId);
 
     return res.status(200).json({

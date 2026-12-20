@@ -60,7 +60,7 @@ export const getPlans = async (
   try {
 
     const plans =
-      await getPlansService();
+      await getPlansService((req as any).user?.tenantId, (req as any).user?.role);
 
     return res.status(200).json({
       success: true,
@@ -190,12 +190,16 @@ export const assignSubscription =
       const {
         tenantId,
         planId,
+        activateNow,
+        note,
       } = req.body;
 
       const subscription =
         await assignSubscriptionService(
           tenantId,
-          planId
+          planId,
+          !!activateNow,
+          note
         );
 
       return res.status(201).json({

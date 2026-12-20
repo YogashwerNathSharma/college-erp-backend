@@ -6,6 +6,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Save, Loader2, ClipboardList, Printer, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { getFullUrl } from "../../utils/url";
+import { getPrintSignatureHTML } from "../../components/PrintSignature";
+import { getCopyrightFooterHTML } from "../../utils/printHelper";
 import { useAcademicYear } from "../../context/AcademicYearContext";
 import {
   useUrlFilters,
@@ -557,7 +559,7 @@ const MarksEntry: React.FC = () => {
   };
 
   // ─── Print the currently selected class/section register ───
-  const handlePrint = () => {
+  const handlePrint = async () => {
     if (visibleStudents.length === 0) {
       toast.error("No students to print");
       return;
@@ -708,6 +710,9 @@ const MarksEntry: React.FC = () => {
       (sessionLabel ? ` (${sessionLabel})` : "")
     ).toUpperCase();
 
+    const principalSignatureHTML = await getPrintSignatureHTML();
+    const copyrightFooterHTML = getCopyrightFooterHTML();
+
     const html = `<!DOCTYPE html>
 <html>
 <head>
@@ -715,7 +720,7 @@ const MarksEntry: React.FC = () => {
 <title>Marks Register - ${className} ${sectionName}</title>
 <style>
   * { box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: 24px; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: 24px; padding-bottom: 20mm; }
   .head { text-align: center; margin-bottom: 16px; }
   .head h1 { font-size: 20px; margin: 0 0 4px; }
   .head h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
@@ -778,10 +783,18 @@ const MarksEntry: React.FC = () => {
     <b>Legend:</b> AB = Absent &nbsp;•&nbsp; L = Leave &nbsp;•&nbsp; M = Medical
     &nbsp;(students who did not appear for the exam)
   </div>
-  <div class="foot">
-    <span>Printed: ${printedDate} ${printedTime}</span>
-    <span>Signature: ____________________</span>
+  <div class="foot" style="align-items:flex-end;">
+    <div style="text-align:center;">
+      ${principalSignatureHTML || `<div style="width:140px;border-top:1.5px solid #222;margin:40px auto 0;padding-top:4px;"><p style="font-size:11px;font-weight:bold;margin:0;">Principal</p></div>`}
+    </div>
+    <div style="text-align:center;">
+      <div style="width:140px;border-top:1.5px solid #222;margin:40px auto 0;padding-top:4px;">
+        <p style="font-size:11px;font-weight:bold;margin:0;">Class Teacher</p>
+      </div>
+    </div>
   </div>
+  <div style="margin-top:8px;font-size:9px;color:#888;text-align:center;">Printed: ${printedDate} ${printedTime}</div>
+  ${copyrightFooterHTML}
   <script>window.onload = function(){ window.print(); };</script>
 </body>
 </html>`;

@@ -5,6 +5,7 @@
 
 import prisma from "../../utils/prisma";
 import bcrypt from "bcrypt";
+import { RAZORPAY_KEY_ID } from "../../utils/razorpay";
 
 // ============================================================
 // 📋 GET TENANT SETTINGS (Tenant Admin ke liye)
@@ -88,8 +89,8 @@ export const getSuperAdminProfileService = async (userId: string) => {
   };
 
   const systemConfig = {
-    razorpayKeyId: process.env.RAZORPAY_KEY_ID
-      ? "***" + process.env.RAZORPAY_KEY_ID.slice(-4)
+    razorpayKeyId: RAZORPAY_KEY_ID
+      ? "***" + RAZORPAY_KEY_ID.slice(-4)
       : "",
     smtpHost: process.env.SMTP_HOST || "",
     smtpPort: process.env.SMTP_PORT || "",

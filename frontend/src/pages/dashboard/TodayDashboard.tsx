@@ -12,6 +12,7 @@ import { printDocument } from "../../utils/print";
 import { useAcademicYear } from "../../context/AcademicYearContext";
 import "../../dashboardStyles.css";
 import { DASH_STYLES } from "../../utils/dashboardStyleList";
+import PlanStatusCard from "../../components/dashboard/PlanStatusCard";
 // Optional widget: loaded only when the user adds "School health overview"
 const SchoolHealthPanel = React.lazy(() => import("./SchoolHealthPanel"));
 const AcademicsPanel = React.lazy(() => import("./AcademicsPanel"));
@@ -773,6 +774,9 @@ export default function TodayDashboard() {
 
   return (
     <div data-dash-root="1" data-dash-style={dashStyle} className="flex flex-col gap-3 text-gray-900 dark:text-gray-100">
+      {/* Subscription plan status — shown above everything else, standalone (not part of the
+          customizable widget/KPI system below) so it is never hidden by widget toggles. */}
+      <PlanStatusCard />
       {/* ═════ Session + Live (shown in top navbar; fallback here on mobile / if slot missing) ═════ */}
       {(() => {
         const bar = (

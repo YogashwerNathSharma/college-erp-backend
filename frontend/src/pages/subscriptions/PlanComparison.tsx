@@ -19,6 +19,7 @@ interface Plan {
   maxStorageInGB: number;
   features: string[];
   isActive: boolean;
+  isTrial?: boolean;
 }
 
 // Static feature comparison matrix
@@ -132,7 +133,19 @@ export default function PlanComparison() {
 
       {/* Plan Cards */}
       <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
-        {plans.map((plan) => {
+        {plans
+          .filter((plan) => {
+            // Only the 14-day free trial plan is shown to everyone, plus
+            // every paid plan. A free, non-trial "gift" plan (like the
+            // Enterprise Free plan a Super Admin can hand-assign to a
+            // specific tenant) must never appear as something any tenant
+            // can pick for themselves — it only shows for the one tenant
+            // it was actually gifted to, as their current plan.
+            if (plan.price > 0) return true;
+            if (plan.isTrial) return true;
+            return plan.id === currentPlanId;
+          })
+          .map((plan) => {
           const tier = getPlanTier(plan);
           const isCurrent = plan.id === currentPlanId;
           const gradient = PLAN_GRADIENTS[tier] || PLAN_GRADIENTS.basic;
@@ -207,10 +220,21 @@ export default function PlanComparison() {
 
                 {/* CTA */}
                 <button
-                  onClick={() => navigate(isCurrent ? "/subscriptions" : "/subscription-expired")}
+                  disabled={isCurrent}
+                  onClick={() => {
+                    // The tenant's current plan has nothing to do here — there is no
+                    // tenant-facing action for it. It must NEVER navigate to
+                    // /subscriptions: that is the Super Admin's internal "assign any
+                    // plan to any tenant / edit / delete" tool, and this button was
+                    // sending every tenant straight into it (a real privilege-escalation
+                    // bug — a tenant could self-assign a free plan or edit/delete plans).
+                    // Any other plan still correctly goes to the real tenant-facing
+                    // Razorpay payment flow at /subscription-expired.
+                    if (!isCurrent) navigate("/subscription-expired");
+                  }}
                   className={`w-full mt-3 py-2.5 rounded-xl font-semibold text-sm transition-all ${
                     isCurrent
-                      ? "bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-gray-400"
+                      ? "bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-gray-400 cursor-not-allowed"
                       : "bg-indigo-600 hover:bg-indigo-700 text-white"
                   }`}
                 >

@@ -1,15 +1,6 @@
 import prisma from "../../utils/prisma";
-import Razorpay from "razorpay";
 import { PaymentStatus } from "@prisma/client";
-
-//////////////////////////////////////////////////////
-// RAZORPAY INSTANCE
-//////////////////////////////////////////////////////
-
-const razorpay = process.env.RAZORPAY_KEY_ID ? new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID!,
-  key_secret: process.env.RAZORPAY_KEY_SECRET!
-}) : null;
+import { razorpay, RAZORPAY_KEY_ID } from "../../utils/razorpay";
 
 /////////////////////////
 // CREATE TENANT
@@ -169,6 +160,15 @@ export const tenantSelfSubscribeService = async (
     throw new Error("Plan not found");
   }
 
+  // 🔒 A free (price === 0) plan is only safe to self-activate when it is
+  // the public 14-day trial. A free "gift" plan (e.g. an Enterprise plan a
+  // Super Admin hand-assigns to one tenant) must NEVER be self-activatable —
+  // without this check any tenant could POST that plan's id here and grant
+  // themselves it for free, bypassing the Super Admin entirely.
+  if (plan.price === 0 && !plan.isTrial) {
+    throw new Error("This plan is not available for self-subscription. Please contact support.");
+  }
+
   // Create subscription
   const subscriptionCode = `SUB-${tenantId.slice(-6)}-${Date.now()}`;
 
@@ -259,5 +259,5 @@ export const tenantSelfSubscribeService = async (
     },
   });
 
-  return { order, subscriptionId: subscription.id };
+  return { order, subscriptionId: subscription.id, keyId: RAZORPAY_KEY_ID };
 };

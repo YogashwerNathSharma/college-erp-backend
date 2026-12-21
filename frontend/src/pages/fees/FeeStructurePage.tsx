@@ -669,7 +669,7 @@ const FeeStructurePage: React.FC = () => {
 
       {/* ===== CREATE/EDIT MODAL ===== */}
       {showModal && (
-        createPortal(<div className="fixed inset-0 z-50 overflow-y-auto">
+        createPortal(<div className="fixed inset-0 z-[9000] overflow-y-auto">
           <div className="flex items-start justify-center min-h-screen px-4 pt-6 pb-20">
             <div className="fixed inset-0 bg-gray-500 bg-opacity-75" onClick={() => setShowModal(false)} />
 

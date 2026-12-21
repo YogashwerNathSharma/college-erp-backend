@@ -6471,3 +6471,117 @@ model ChapterTest {
   @@index([tenantId, isDeleted])
   @@map("student_portal_chapter_tests")
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// FINANCE MODULE (additive — new models only, no existing model touched)
+// Full Income/Expense ledgers + combined general ledger + trial balance +
+// inventory valuation tie-in (inventory module itself is untouched; these
+// finance models only ever READ inventory.StockItem at query time).
+// Scoping: every model carries tenantId (multi-tenant isolation) and
+// academicYearId (academic-year isolation) as plain scalar fields, exactly
+// like other recently-added models in this schema (e.g. ChapterTest,
+// StudentPortalApplication) — no relation back-fields added to Tenant or
+// AcademicYear, so those models remain fully untouched.
+// ═══════════════════════════════════════════════════════════════════════════
+
+enum FinanceHeadType {
+  INCOME
+  EXPENSE
+}
+
+// Chart-of-accounts style master — one list of heads shared by Income and
+// Expense entries (type discriminates). Mirrors FeeHead's role in the fees
+// module.
+model FinanceHead {
+  id             String           @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String           @db.ObjectId
+  name           String
+  code           String?
+  type           FinanceHeadType
+  category       String?          // free-text grouping, e.g. "Donation", "Utility", "Salary"
+  description    String?
+  isActive       Boolean          @default(true)
+  isDeleted      Boolean          @default(false)
+  deletedAt      DateTime?
+  createdBy      String?          @db.ObjectId
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@index([tenantId, type, isDeleted])
+  @@index([tenantId, isActive])
+  @@map("finance_heads")
+}
+
+// Full Income ledger — every non-fee income entry (donations, grants, rent,
+// misc. receipts, etc.). Fee collections stay recorded in the existing
+// Payment model and are merged in at report time, never duplicated here.
+model IncomeEntry {
+  id             String        @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String        @db.ObjectId
+  academicYearId String        @db.ObjectId
+  voucherNo      String
+  headId         String        @db.ObjectId
+  date           DateTime
+  amount         Float
+  mode           PaymentMethod @default(CASH)
+  referenceNo    String?
+  receivedFrom   String?
+  description    String?
+  attachmentUrl  String?
+  createdBy      String?       @db.ObjectId
+  isDeleted      Boolean       @default(false)
+  deletedAt      DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([tenantId, voucherNo])
+  @@index([tenantId, academicYearId, date])
+  @@index([tenantId, academicYearId, headId])
+  @@index([tenantId, isDeleted])
+  @@map("finance_income_entries")
+}
+
+// Full Expense ledger — every expense entry (utilities, maintenance,
+// purchases, misc. payouts, etc.).
+model ExpenseEntry {
+  id             String        @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String        @db.ObjectId
+  academicYearId String        @db.ObjectId
+  voucherNo      String
+  headId         String        @db.ObjectId
+  date           DateTime
+  amount         Float
+  mode           PaymentMethod @default(CASH)
+  referenceNo    String?
+  paidTo         String?
+  billNo         String?
+  description    String?
+  attachmentUrl  String?
+  approvedBy     String?       @db.ObjectId
+  createdBy      String?       @db.ObjectId
+  isDeleted      Boolean       @default(false)
+  deletedAt      DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([tenantId, voucherNo])
+  @@index([tenantId, academicYearId, date])
+  @@index([tenantId, academicYearId, headId])
+  @@index([tenantId, isDeleted])
+  @@map("finance_expense_entries")
+}
+
+// Per-tenant finance configuration (voucher prefixes, opening balances) —
+// mirrors FeeSettings's role in the fees module.
+model FinanceSettings {
+  id                   String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId             String   @db.ObjectId @unique
+  incomeVoucherPrefix  String   @default("INC")
+  expenseVoucherPrefix String   @default("EXP")
+  openingCashBalance   Float    @default(0)
+  openingBankBalance   Float    @default(0)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@map("finance_settings")
+}

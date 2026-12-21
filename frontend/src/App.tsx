@@ -339,6 +339,13 @@ const AssetList = lazyWithRetry(() => import("./pages/inventory/AssetList"));
 const AssetIssue = lazyWithRetry(() => import("./pages/inventory/AssetIssue"));
 const StockManage = lazyWithRetry(() => import("./pages/inventory/StockManage"));
 
+// Finance Module (new)
+const FinanceDashboard = lazyWithRetry(() => import("./pages/finance/FinanceDashboard"));
+const IncomeLedgerPage = lazyWithRetry(() => import("./pages/finance/IncomeLedgerPage"));
+const ExpenseLedgerPage = lazyWithRetry(() => import("./pages/finance/ExpenseLedgerPage"));
+const FinanceHeadsPage = lazyWithRetry(() => import("./pages/finance/FinanceHeadsPage"));
+const FinanceReportsPage = lazyWithRetry(() => import("./pages/finance/FinanceReportsPage"));
+
 // Admission Module
 const AdmissionList = lazyWithRetry(() => import("./pages/admission/AdmissionList"));
 const NewAdmission = lazyWithRetry(() => import("./pages/admission/NewAdmission"));
@@ -625,7 +632,7 @@ function ProtectedRoute() {
   const adminRoutes = [
     "/dashboard", "/tenants", "/students", "/teachers", "/fees", "/exams", "/settings", "/classes",
     "/subjects", "/academic-years", "/attendance", "/reports", "/library", "/transport", "/backup",
-    "/subscriptions", "/hostel", "/hr", "/communication", "/certificates", "/inventory", "/admission",
+    "/subscriptions", "/hostel", "/hr", "/communication", "/certificates", "/inventory", "/admission", "/finance",
     "/gate-pass", "/events", "/helpdesk", "/workflow", "/form-builder", "/report-builder", "/audit",
     "/scheduler", "/dashboard-builder", "/qr-barcode", "/payment-gateway", "/file-manager", "/notifications",
     "/import-export", "/queue-monitor", "/digital-signature", "/languages", "/ai-assistant", "/masters"
@@ -1095,6 +1102,14 @@ export default function App() {
               <Route path="/inventory/assets" element={<AssetList />} />
               <Route path="/inventory/issue" element={<AssetIssue />} />
               <Route path="/inventory/stock" element={<StockManage />} />
+
+              {/* FINANCE MODULE (new) */}
+              <Route path="/finance" element={<FinanceDashboard />} />
+              <Route path="/finance/dashboard" element={<FinanceDashboard />} />
+              <Route path="/finance/income" element={<IncomeLedgerPage />} />
+              <Route path="/finance/expense" element={<ExpenseLedgerPage />} />
+              <Route path="/finance/heads" element={<FinanceHeadsPage />} />
+              <Route path="/finance/reports" element={<FinanceReportsPage />} />
 
               {/* ADMISSION MODULE */}
               <Route path="/admission" element={<AdmissionList />} />

@@ -208,6 +208,18 @@ const tenantMenu: SectionGroup[] = [
         ],
       },
       { name: "Payment Gateway", icon: <CreditCard size={20} />, path: "/payment-gateway", moduleSlug: "fees" },
+      {
+        name: "Finance",
+        icon: <Wallet size={20} />,
+        moduleSlug: "finance",
+        children: [
+          { name: "Overview", icon: <LayoutDashboard size={16} />, path: "/finance" },
+          { name: "Income Ledger", icon: <IndianRupee size={16} />, path: "/finance/income" },
+          { name: "Expense Ledger", icon: <CreditCard size={16} />, path: "/finance/expense" },
+          { name: "Finance Heads", icon: <BookOpen size={16} />, path: "/finance/heads" },
+          { name: "Reports (Printable)", icon: <BarChart3 size={16} />, path: "/finance/reports" },
+        ],
+      },
     ],
   },
   {

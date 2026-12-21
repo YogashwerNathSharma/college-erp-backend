@@ -123,6 +123,143 @@ html.dark hr {
 }
 
 /* ================================================================
+   GLOBAL READABILITY FIXES — LIGHT MODE (darker, clearer text)
+   Darkens faint gray/slate utility text across the ERP without
+   touching dark sidebars, portals, dark cards, or print sheets.
+   ================================================================ */
+html:not(.dark) :is(main, [role="dialog"], .fixed.inset-0, .top-navbar) :is(.text-gray-300, .text-slate-300):not(#report-card-print *):not(#print-area *):not(.sidebar-desktop *):not(.sidebar-mobile *):not(aside *):not(.teacher-portal-root *):not(.student-portal-root *):not(.bg-slate-800 *):not(.bg-slate-900 *):not(.bg-gray-800 *):not(.bg-gray-900 *):not(.bg-black *):not([class*="bg-gradient-"] *) {
+  color: #64748b !important; /* slate-500 */
+}
+html:not(.dark) :is(main, [role="dialog"], .fixed.inset-0, .top-navbar) :is(.text-gray-400, .text-slate-400):not(#report-card-print *):not(#print-area *):not(.sidebar-desktop *):not(.sidebar-mobile *):not(aside *):not(.teacher-portal-root *):not(.student-portal-root *):not(.bg-slate-800 *):not(.bg-slate-900 *):not(.bg-gray-800 *):not(.bg-gray-900 *):not(.bg-black *):not([class*="bg-gradient-"] *) {
+  color: #4b5563 !important; /* gray-600 */
+}
+html:not(.dark) :is(main, [role="dialog"], .fixed.inset-0, .top-navbar) :is(.text-gray-500, .text-slate-500):not(#report-card-print *):not(#print-area *):not(.sidebar-desktop *):not(.sidebar-mobile *):not(aside *):not(.teacher-portal-root *):not(.student-portal-root *):not(.bg-slate-800 *):not(.bg-slate-900 *):not(.bg-gray-800 *):not(.bg-gray-900 *):not(.bg-black *):not([class*="bg-gradient-"] *) {
+  color: #374151 !important; /* gray-700 */
+}
+html:not(.dark) :is(main, [role="dialog"], .fixed.inset-0, .top-navbar) :is(.text-gray-600, .text-slate-600):not(#report-card-print *):not(#print-area *):not(.sidebar-desktop *):not(.sidebar-mobile *):not(aside *):not(.teacher-portal-root *):not(.student-portal-root *):not(.bg-slate-800 *):not(.bg-slate-900 *):not(.bg-gray-800 *):not(.bg-gray-900 *):not(.bg-black *):not([class*="bg-gradient-"] *) {
+  color: #1f2937 !important; /* gray-800 */
+}
+html:not(.dark) :is(input, textarea)::placeholder {
+  color: #6b7280 !important; /* gray-500 */
+  opacity: 1;
+}
+
+/* ================================================================
+   GLOBAL READABILITY FIXES — DARK MODE (light pastel boxes + text)
+   Fixes white/pastel bg-*-50/100 panels where dark-mode light text
+   (e.g. text-gray-700 -> #e2e8f0) became invisible on light boxes.
+   ================================================================ */
+html.dark :is(.bg-primary-50, .bg-primary-50\/50, .bg-primary-50\/40):not(#report-card-print *):not(#print-area *) {
+  background-color: color-mix(in srgb, var(--primary-color) 16%, #0f172a) !important;
+}
+html.dark .bg-primary-100:not(#report-card-print *):not(#print-area *) {
+  background-color: color-mix(in srgb, var(--primary-color) 24%, #0f172a) !important;
+}
+html.dark :is(.bg-gray-50\/70, .bg-gray-50\/60, .bg-gray-50\/50, .bg-gray-50\/40, .bg-gray-50\/30, .bg-slate-50\/50):not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(30, 41, 59, 0.7) !important;
+}
+html.dark :is(.bg-blue-50, .bg-blue-50\/50):not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(59, 130, 246, 0.14) !important;
+}
+html.dark .bg-blue-100:not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(59, 130, 246, 0.22) !important;
+}
+html.dark :is(.bg-sky-50, .bg-sky-100):not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(14, 165, 233, 0.16) !important;
+}
+html.dark :is(.bg-indigo-50, .bg-indigo-50\/60, .bg-indigo-50\/50):not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(99, 102, 241, 0.14) !important;
+}
+html.dark .bg-indigo-100:not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(99, 102, 241, 0.22) !important;
+}
+html.dark :is(.bg-purple-50, .bg-violet-50):not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(168, 85, 247, 0.14) !important;
+}
+html.dark :is(.bg-purple-100, .bg-violet-100):not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(168, 85, 247, 0.22) !important;
+}
+html.dark :is(.bg-emerald-50, .bg-emerald-50\/50, .bg-emerald-50\/40, .bg-green-50\/50):not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+html.dark .bg-emerald-100:not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(16, 185, 129, 0.22) !important;
+}
+html.dark :is(.bg-teal-50, .bg-cyan-50):not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(20, 184, 166, 0.14) !important;
+}
+html.dark :is(.bg-teal-100, .bg-cyan-100):not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(20, 184, 166, 0.22) !important;
+}
+html.dark :is(.bg-amber-50, .bg-amber-50\/50, .bg-amber-50\/20, .bg-yellow-50):not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+html.dark .bg-amber-100:not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(245, 158, 11, 0.22) !important;
+}
+html.dark .bg-orange-50:not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(249, 115, 22, 0.14) !important;
+}
+html.dark .bg-orange-100:not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(249, 115, 22, 0.22) !important;
+}
+html.dark :is(.bg-red-50, .bg-red-50\/60, .bg-red-50\/50, .bg-red-50\/30, .bg-rose-50):not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(239, 68, 68, 0.14) !important;
+}
+html.dark .bg-rose-100:not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(239, 68, 68, 0.22) !important;
+}
+html.dark .bg-pink-50:not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(236, 72, 153, 0.14) !important;
+}
+html.dark .bg-pink-100:not(#report-card-print *):not(#print-area *) {
+  background-color: rgba(236, 72, 153, 0.22) !important;
+}
+
+/* Matching soft borders for tinted panels in dark mode */
+html.dark :is(.border-primary-200, .border-primary-300):not(#report-card-print *):not(#print-area *) {
+  border-color: color-mix(in srgb, var(--primary-color) 42%, #334155) !important;
+}
+html.dark :is(.border-blue-200, .border-indigo-200, .border-sky-200):not(#report-card-print *):not(#print-area *) {
+  border-color: rgba(99, 102, 241, 0.35) !important;
+}
+html.dark :is(.border-green-200, .border-emerald-200, .border-teal-200):not(#report-card-print *):not(#print-area *) {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+html.dark :is(.border-amber-200, .border-yellow-200, .border-orange-200):not(#report-card-print *):not(#print-area *) {
+  border-color: rgba(245, 158, 11, 0.35) !important;
+}
+html.dark :is(.border-red-200, .border-rose-200, .border-pink-200):not(#report-card-print *):not(#print-area *) {
+  border-color: rgba(239, 68, 68, 0.35) !important;
+}
+html.dark :is(.border-purple-200, .border-violet-200):not(#report-card-print *):not(#print-area *) {
+  border-color: rgba(168, 85, 247, 0.35) !important;
+}
+
+/* Readable dark-mode shades for dark semantic text utilities */
+html.dark :is(.text-primary-700, .text-primary-800):not(#report-card-print *):not(#print-area *) {
+  color: color-mix(in srgb, var(--primary-color) 45%, white) !important;
+}
+html.dark :is(.text-blue-700, .text-blue-800, .text-blue-900, .text-sky-700):not(#report-card-print *):not(#print-area *) {
+  color: #93c5fd !important;
+}
+html.dark :is(.text-indigo-700, .text-indigo-800, .text-indigo-900):not(#report-card-print *):not(#print-area *) {
+  color: #a5b4fc !important;
+}
+html.dark :is(.text-purple-700, .text-purple-800, .text-purple-900, .text-violet-700):not(#report-card-print *):not(#print-area *) {
+  color: #d8b4fe !important;
+}
+html.dark :is(.text-green-800, .text-green-900, .text-emerald-700, .text-emerald-800, .text-teal-700, .text-cyan-700):not(#report-card-print *):not(#print-area *) {
+  color: #6ee7b7 !important;
+}
+html.dark :is(.text-amber-700, .text-amber-800, .text-amber-900, .text-yellow-700, .text-yellow-800, .text-orange-700, .text-orange-800):not(#report-card-print *):not(#print-area *) {
+  color: #fcd34d !important;
+}
+html.dark :is(.text-red-700, .text-red-800, .text-red-900, .text-rose-700, .text-pink-700):not(#report-card-print *):not(#print-area *) {
+  color: #fca5a5 !important;
+}
+
+/* ================================================================
    PRINT STYLES — always light, hide chrome
    ================================================================ */
 @media print {

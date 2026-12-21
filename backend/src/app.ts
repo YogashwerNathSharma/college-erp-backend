@@ -100,6 +100,9 @@ import enrollmentRoutes from "./modules/enrollment/enrollment.routes";
 // FEES
 import feesRoutes from "./modules/fees/fees.routes";
 
+// FINANCE (new module — Income/Expense ledgers, combined ledger, trial balance, inventory valuation)
+import financeRoutes from "./modules/finance/finance.routes";
+
 // SUPER ADMIN
 import superAdminRoutes from "./modules/super-admin/superAdmin.routes";
 import superadminreportsRoutes from "./modules/super-admin/reports.routes";
@@ -401,6 +404,11 @@ app.use("/api/enrollment", moduleGate("students"), enrollmentRoutes);
 // FEES
 //////////////////////////////////////////////////////
 app.use("/api/fees", moduleGate("fees"), feesRoutes);
+
+//////////////////////////////////////////////////////
+// FINANCE (new module — mounted the same way as every other tenant module)
+//////////////////////////////////////////////////////
+app.use("/api/finance", moduleGate("finance"), financeRoutes);
 
 //////////////////////////////////////////////////////
 // EXAMS

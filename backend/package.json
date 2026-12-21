@@ -14,6 +14,7 @@
     "seed-erp": "ts-node prisma/seed-erp.ts",
     "seed-superadmin": "ts-node prisma/seed-superadmin.ts",
     "map:update": "node scripts/generate-project-map.js",
+    "seed-finance-module": "node scripts/seed-finance-module.js",
     "add-feature": "node scripts/add-feature.js",
     "lint": "eslint \"src/**/*.ts\"",
     "test:workflow": "node tests/workflow-tester/index.cjs",

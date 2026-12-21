@@ -836,7 +836,7 @@ router.post("/", allowRoles("ADMIN", "SUPER_ADMIN"), checkLimit("students"), val
 
 router.get("/:id", getStudentByIdHandler);
 
-router.put("/:id", allowRoles("ADMIN", "SUPER_ADMIN"), validate(updateStudentSchema), updateStudentHandler);
+router.put("/:id", allowRoles("ADMIN", "SUPER_ADMIN", "TEACHER"), validate(updateStudentSchema), updateStudentHandler);
 
 router.delete("/:id", allowRoles("ADMIN", "SUPER_ADMIN"), softDeleteStudentHandler);
 

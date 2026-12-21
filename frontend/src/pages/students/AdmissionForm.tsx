@@ -1261,7 +1261,7 @@ export default function AdmissionForm() {
 
 
     // Resize/compress in the browser so the saved photo's size never
-    // depends on the device/camera that took it — lands at ~50KB-200KB.
+    // depends on the device/camera that took it — lands at ~30KB-100KB.
     let finalFile: File;
     try {
       finalFile = await compressImageToTarget(file);
@@ -1827,7 +1827,7 @@ export default function AdmissionForm() {
 
 
     // Resize/compress in the browser so the saved photo's size never
-    // depends on the device/camera that took it — lands at ~50KB-200KB.
+    // depends on the device/camera that took it — lands at ~30KB-100KB.
     let finalFile: File;
     try {
       finalFile = await compressImageToTarget(file);

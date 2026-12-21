@@ -113,7 +113,7 @@ export default function MyStudentsPage() {
     setUploadingId(sid);
     try {
       // Resize/compress in the browser so the saved photo's size never
-      // depends on the phone/camera that took it — lands at ~50KB-200KB.
+      // depends on the phone/camera that took it — lands at ~30KB-100KB.
       let finalFile: File;
       try {
         finalFile = await compressImageToTarget(file);
@@ -245,6 +245,7 @@ export default function MyStudentsPage() {
                     />
                   </label>
                 </div>
+                <p className="text-xs text-gray-400 mt-1.5">Auto-compressed (30–100 KB) • saves instantly</p>
               </div>
             </div>
 

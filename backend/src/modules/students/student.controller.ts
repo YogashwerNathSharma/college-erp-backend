@@ -138,7 +138,34 @@ export const getStudentByIdHandler = async (req: any, res: any) => {
 
 export const updateStudentHandler = async (req: any, res: any) => {
   try {
-    const result = await updateStudent(req.params.id, req.body, req.tenantId);
+    const isTeacher = String(req.user?.role || "").toUpperCase() === "TEACHER";
+    let payload = req.body;
+
+    if (isTeacher) {
+      // Teachers can only update contact details for students in their own class-teacher section(s)
+      const academicYearId = req.academicYearId || (req.query?.academicYearId as string | undefined);
+      const scope = await getTeacherStudentScope(req.user, academicYearId);
+      if (!scope || scope.sectionIds.length === 0) {
+        return res.status(403).json({ success: false, message: "You can only update students in your own class." });
+      }
+      const inMyClass = await prisma.enrollment.findFirst({
+        where: {
+          studentId: req.params.id,
+          tenantId: req.tenantId,
+          sectionId: { in: scope.sectionIds },
+          isDeleted: false,
+          ...(academicYearId ? { academicYearId } : {}),
+        },
+        select: { id: true },
+      });
+      if (!inMyClass) {
+        return res.status(403).json({ success: false, message: "You can only update students in your own class." });
+      }
+      const { phone, address, guardianName, guardianPhone } = req.body || {};
+      payload = { phone, address, guardianName, guardianPhone };
+    }
+
+    const result = await updateStudent(req.params.id, payload, req.tenantId);
     // Invalidate dashboard + stats caches so status/gender changes reflect immediately
     invalidateCache(`dashboard:main:${req.tenantId}:${req.academicYearId || "all"}`);
     invalidateCache(`student-dash:${req.tenantId}:${req.academicYearId || "all"}`);

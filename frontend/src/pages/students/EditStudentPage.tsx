@@ -206,7 +206,7 @@ export default function EditStudentPage() {
     setUploading(true);
     // Resize/compress in the browser so the uploaded photo's size never
     // depends on the device/camera that took it (desktop or mobile) —
-    // lands at ~50KB-200KB here before it ever reaches the server.
+    // lands at ~30KB-100KB here before it ever reaches the server.
     let finalFile: File;
     try {
       finalFile = await compressImageToTarget(file);
@@ -357,7 +357,7 @@ export default function EditStudentPage() {
                 <button type="button" onClick={() => photoRef.current?.click()} className="text-xs text-primary-600 dark:text-primary-400 mt-1.5 hover:underline">
                   {photoPreview ? "Change Photo" : "Add Photo"}
                 </button>
-                <p className="text-[9px] text-gray-400 dark:text-gray-500 mt-0.5">Auto-resized to ~50–200KB</p>
+                <p className="text-[9px] text-gray-400 dark:text-gray-500 mt-0.5">Auto-resized to ~30–100KB</p>
                 {photoPreview && (
                   <button type="button" onClick={handleDeletePhoto} className="text-[10px] text-red-500 mt-0.5 hover:underline">
                     Remove

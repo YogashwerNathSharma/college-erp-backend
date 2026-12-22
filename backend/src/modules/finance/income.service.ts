@@ -1,15 +1,26 @@
 // @ts-nocheck
 import prisma from "../../utils/prisma";
 import { ensureDefaultFinanceHeads } from "./financeHead.service";
+import { invalidateFinanceCache } from "./financeReports.service";
 
 // ============================================
 // Voucher numbering — mirrors inventory's "AST-00001" / "STK-00001"
 // auto-increment pattern, scoped per tenant + academic year so numbering
 // restarts cleanly each session.
 // ============================================
-const nextVoucherNo = async (tenantId: string, academicYearId: string, prefix: string) => {
-  const count = await prisma.incomeEntry.count({ where: { tenantId, academicYearId } });
-  return `${prefix}-${String(count + 1).padStart(5, "0")}`;
+const nextVoucherNo = async (tenantId: string, prefix: string, offset = 0) => {
+  // Scan existing tenant voucher numbers starting with prefix (voucherNo is unique per tenant)
+  const existing = await prisma.incomeEntry.findMany({
+    where: { tenantId, voucherNo: { startsWith: `${prefix}-` } },
+    select: { voucherNo: true },
+  });
+  let maxSeq = 0;
+  for (const row of existing) {
+    const part = String(row.voucherNo || "").slice(prefix.length + 1);
+    const n = parseInt(part, 10);
+    if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+  }
+  return `${prefix}-${String(maxSeq + 1 + offset).padStart(5, "0")}`;
 };
 
 const getPrefix = async (tenantId: string) => {
@@ -32,24 +43,31 @@ export const createIncomeEntry = async (
   if (head.type !== "INCOME") throw new Error("Selected head is not an Income head");
 
   const prefix = await getPrefix(tenantId);
-  const voucherNo = await nextVoucherNo(tenantId, academicYearId, prefix);
-
-  return prisma.incomeEntry.create({
-    data: {
-      tenantId,
-      academicYearId,
-      voucherNo,
-      headId: data.headId,
-      date: new Date(data.date),
-      amount: data.amount,
-      mode: data.mode || "CASH",
-      referenceNo: data.referenceNo,
-      receivedFrom: data.receivedFrom,
-      description: data.description,
-      attachmentUrl: data.attachmentUrl,
-      createdBy: userId,
-    },
-  });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const voucherNo = await nextVoucherNo(tenantId, prefix, attempt);
+    try {
+      return await prisma.incomeEntry.create({
+        data: {
+          tenantId,
+          academicYearId,
+          voucherNo,
+          headId: data.headId,
+          date: new Date(data.date),
+          amount: data.amount,
+          mode: data.mode || "CASH",
+          referenceNo: data.referenceNo,
+          receivedFrom: data.receivedFrom,
+          description: data.description,
+          attachmentUrl: data.attachmentUrl,
+          createdBy: userId,
+        },
+      }).then((r) => { invalidateFinanceCache(tenantId); return r; });
+    } catch (err: any) {
+      if (err?.code === "P2002" && attempt < 2) continue;
+      throw err;
+    }
+  }
+  throw new Error("Could not allocate a unique voucher number. Please try again.");
 };
 
 export const getAllIncomeEntries = async (
@@ -86,6 +104,7 @@ export const getAllIncomeEntries = async (
       { voucherNo: { contains: filters.search, mode: "insensitive" } },
       { receivedFrom: { contains: filters.search, mode: "insensitive" } },
       { referenceNo: { contains: filters.search, mode: "insensitive" } },
+      { description: { contains: filters.search, mode: "insensitive" } },
     ];
   }
 
@@ -132,7 +151,7 @@ export const updateIncomeEntry = async (id: string, data: any, tenantId: string)
     if (head.type !== "INCOME") throw new Error("Selected head is not an Income head");
   }
 
-  return prisma.incomeEntry.update({
+  const updated = await prisma.incomeEntry.update({
     where: { id },
     data: {
       headId: data.headId ?? existing.headId,
@@ -145,14 +164,18 @@ export const updateIncomeEntry = async (id: string, data: any, tenantId: string)
       attachmentUrl: data.attachmentUrl ?? existing.attachmentUrl,
     },
   });
+  invalidateFinanceCache(tenantId);
+  return updated;
 };
 
 export const softDeleteIncomeEntry = async (id: string, tenantId: string) => {
   const existing = await prisma.incomeEntry.findFirst({ where: { id, tenantId, isDeleted: false } });
   if (!existing) throw new Error("Income entry not found");
 
-  return prisma.incomeEntry.update({
+  const deleted = await prisma.incomeEntry.update({
     where: { id },
     data: { isDeleted: true, deletedAt: new Date() },
   });
+  invalidateFinanceCache(tenantId);
+  return deleted;
 };

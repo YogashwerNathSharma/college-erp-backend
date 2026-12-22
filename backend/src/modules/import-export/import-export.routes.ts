@@ -432,21 +432,23 @@ const normalizeStudentImportMapping = async (req: any, _res: any, next: any) => 
 
 
 
-router.post("/import/upload", upload.single("file"), uploadForImport);
+const IMPORT_EXPORT_ROLES = allowRoles("ADMIN", "TENANT_ADMIN", "FOUNDER", "PRINCIPAL", "ACCOUNTANT", "SUPER_ADMIN");
 
-router.post("/import/validate", normalizeStudentImportMapping, validateStudentImport);
+router.post("/import/upload", IMPORT_EXPORT_ROLES, upload.single("file"), uploadForImport);
 
-router.post("/import/process", processStudentImportFast);
+router.post("/import/validate", IMPORT_EXPORT_ROLES, normalizeStudentImportMapping, validateStudentImport);
+
+router.post("/import/process", IMPORT_EXPORT_ROLES, processStudentImportFast);
 
 router.get("/import/jobs", listImportJobs);
 
 router.get("/import/templates/:module", getImportTemplate);
 
-router.delete("/import/jobs/:id", cancelImportJob);
+router.delete("/import/jobs/:id", IMPORT_EXPORT_ROLES, cancelImportJob);
 
 
 
-router.post("/export/generate", generateExport);
+router.post("/export/generate", IMPORT_EXPORT_ROLES, generateExport);
 
 router.get("/export/jobs", listExportJobs);
 

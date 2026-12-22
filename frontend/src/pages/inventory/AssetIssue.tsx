@@ -370,6 +370,7 @@ function IssueFormModal({
     remarks: "",
   });
   const [assets, setAssets] = useState<AvailableAsset[]>([]);
+  const [borrowers, setBorrowers] = useState<{ id: string; name: string; type: string; code: string }[]>([]);
   const [loadingAssets, setLoadingAssets] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -379,8 +380,17 @@ function IssueFormModal({
   useEffect(() => {
     const fetchAvailable = async () => {
       try {
-        const res = await axios.get(getFullUrl("/api/inventory/assets"), { headers, params: { status: "AVAILABLE" } });
-        setAssets(res.data.data || []);
+        const [aRes, bRes] = await Promise.allSettled([
+          axios.get(getFullUrl("/api/inventory/assets"), { headers, params: { status: "AVAILABLE" } }),
+          axios.get(getFullUrl("/api/inventory/issues/borrowers"), { headers }),
+        ]);
+        if (aRes.status === "fulfilled") {
+          const payload = aRes.value.data?.data;
+          setAssets(Array.isArray(payload) ? payload : payload?.assets || []);
+        }
+        if (bRes.status === "fulfilled") {
+          setBorrowers(bRes.value.data?.data || []);
+        }
       } catch {
         // silent
       } finally {
@@ -444,15 +454,23 @@ function IssueFormModal({
           {/* Recipient */}
           <div className="grid grid-cols-2 gap-4">
             <div className="col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Issued To *</label>
-              <input
-                type="text"
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Issued To (Staff / Teacher) *</label>
+              <select
                 value={form.issuedTo}
-                onChange={(e) => setForm({ ...form, issuedTo: e.target.value })}
-                placeholder="Staff name or department"
+                onChange={(e) => {
+                  const chosen = borrowers.find((b) => b.id === e.target.value);
+                  setForm({ ...form, issuedTo: e.target.value, issuedToType: (chosen?.type as any) || "STAFF" });
+                }}
                 className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-orange-500 outline-none"
                 required
-              />
+              >
+                <option value="">Select staff or teacher</option>
+                {borrowers.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name} ({b.type}{b.code ? ` · ${b.code}` : ""})
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">Recipient Type</label>

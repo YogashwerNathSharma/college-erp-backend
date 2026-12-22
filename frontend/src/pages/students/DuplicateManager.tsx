@@ -65,12 +65,13 @@ export default function DuplicateManager() {
   // — opening a student and pressing Back re-shows the same results instead
   // of having to Scan / Check again.
   const [urlFilters, setUrlFilter] = useUrlFilters({ field: "phone", value: "", scanned: "", checked: "" });
-  const checkField = (["aadhaar", "phone", "email"].includes(urlFilters.field) ? urlFilters.field : "phone") as "aadhaar" | "phone" | "email";
-  const setCheckField = (v: "aadhaar" | "phone" | "email") => setUrlFilter("field", v);
+  const checkField = (["aadhaar", "phone", "email", "admissionNo"].includes(urlFilters.field) ? urlFilters.field : "phone") as "aadhaar" | "phone" | "email" | "admissionNo";
+  const setCheckField = (v: "aadhaar" | "phone" | "email" | "admissionNo") => { setUrlFilter("field", v); setUrlFilter("checked", ""); setCheckResult(null); };
   const checkValue = urlFilters.value;
   const setCheckValue = (v: string) => { setUrlFilter("value", v); setUrlFilter("checked", ""); };
   const [checkResult, setCheckResult] = useState<DuplicateStudent[] | null>(null);
   const [checking, setChecking] = useState(false);
+  const [groupFilter, setGroupFilter] = useState("");
 
   // ─── Scan for Duplicates ───────────────────────────────────
   const handleScan = async () => {
@@ -82,13 +83,14 @@ export default function DuplicateManager() {
         authHeaders()
       );
       if (res.data.success) {
-        setDuplicates(res.data.data || []);
+        const list = Array.isArray(res.data.data) ? res.data.data : [];
+        setDuplicates(list);
         setHasScanned(true);
         setUrlFilter("scanned", "1");
-        if ((res.data.data || []).length === 0) {
+        if (list.length === 0) {
           toast.success("No duplicates found! Database is clean.");
         } else {
-          toast("Found potential duplicates", { icon: "⚠️" });
+          toast(`Found ${list.length} potential duplicate group(s)`, { icon: "⚠️" });
         }
       }
     } catch (err: any) {
@@ -100,7 +102,8 @@ export default function DuplicateManager() {
 
   // ─── Manual Check ──────────────────────────────────────────
   const handleManualCheck = async () => {
-    if (!checkValue.trim()) {
+    const trimmed = checkValue.trim();
+    if (!trimmed) {
       toast.error("Please enter a value to check");
       return;
     }
@@ -108,25 +111,48 @@ export default function DuplicateManager() {
     setCheckResult(null);
     try {
       const params = new URLSearchParams();
-      if (checkField === "aadhaar") params.append("aadharNo", checkValue);
-      if (checkField === "phone") params.append("phone", checkValue);
-      if (checkField === "email") params.append("email", checkValue);
+      params.append("manual", "1");
+      if (checkField === "aadhaar") params.append("aadharNo", trimmed);
+      if (checkField === "phone") params.append("phone", trimmed);
+      if (checkField === "email") params.append("email", trimmed);
+      if (checkField === "admissionNo") params.append("admissionNo", trimmed);
 
       const res = await axios.get(
         `${API_BASE_URL}/api/students/search/check-duplicate?${params.toString()}`,
         authHeaders()
       );
-      setCheckResult(res.data.data || []);
+      const raw = res.data?.data;
+      const list: DuplicateStudent[] = Array.isArray(raw)
+        ? raw
+        : Array.isArray(raw?.duplicates)
+          ? raw.duplicates.map((d: any) => d.student).filter(Boolean)
+          : [];
+      setCheckResult(list);
       setUrlFilter("checked", "1");
-      if ((res.data.data || []).length === 0) {
+      if (list.length === 0) {
         toast.success("No duplicates found for this value");
       }
     } catch (err: any) {
-      toast.error("Check failed");
+      toast.error(err.response?.data?.message || "Check failed");
     } finally {
       setChecking(false);
     }
   };
+
+  const filteredDuplicates = groupFilter.trim()
+    ? duplicates.filter((g) => {
+        const q = groupFilter.trim().toLowerCase();
+        return (
+          g.field.toLowerCase().includes(q) ||
+          g.value.toLowerCase().includes(q) ||
+          g.students.some((s) =>
+            `${s.firstName || ""} ${s.lastName || ""} ${s.admissionNo || ""} ${s.fatherName || ""} ${s.phone || ""} ${s.email || ""}`
+              .toLowerCase()
+              .includes(q)
+          )
+        );
+      })
+    : duplicates;
 
   // Coming Back / refresh: re-run what was already shown (read-only GETs).
   useEffect(() => {
@@ -212,6 +238,7 @@ export default function DuplicateManager() {
                 <option value="phone">Phone Number</option>
                 <option value="aadhaar">Aadhaar Number</option>
                 <option value="email">Email</option>
+                <option value="admissionNo">Admission / SR No</option>
               </select>
             </div>
             <div className="flex-1 min-w-[200px]">
@@ -220,7 +247,16 @@ export default function DuplicateManager() {
                 type="text"
                 value={checkValue}
                 onChange={(e) => setCheckValue(e.target.value)}
-                placeholder={checkField === "phone" ? "Enter 10-digit number" : checkField === "aadhaar" ? "Enter 12-digit Aadhaar" : "Enter email"}
+                onKeyDown={(e) => { if (e.key === "Enter") handleManualCheck(); }}
+                placeholder={
+                  checkField === "phone"
+                    ? "Enter phone number"
+                    : checkField === "aadhaar"
+                      ? "Enter 12-digit Aadhaar"
+                      : checkField === "admissionNo"
+                        ? "Enter Admission / SR No"
+                        : "Enter email"
+                }
                 className="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-2 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
               />
             </div>
@@ -232,6 +268,16 @@ export default function DuplicateManager() {
               {checking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
               Check
             </button>
+            {(checkValue || checkResult !== null) && (
+              <button
+                onClick={() => { setCheckValue(""); setCheckResult(null); }}
+                className="flex items-center gap-1 border border-slate-200 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 px-3 py-2 rounded-lg text-sm transition-colors"
+                title="Clear"
+              >
+                <X className="w-4 h-4" />
+                Clear
+              </button>
+            )}
           </div>
 
           {/* Manual Check Results */}
@@ -252,11 +298,14 @@ export default function DuplicateManager() {
                     <div key={s.id} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
                       <div>
                         <p className="text-sm font-medium text-slate-900 dark:text-white">{s.firstName} {s.lastName}</p>
-                        <p className="text-xs text-slate-500">{s.admissionNo} | {s.enrollments?.[0]?.class?.name || ""} | {s.status}</p>
+                        <p className="text-xs text-slate-500">
+                          {s.admissionNo || "—"} | {s.enrollments?.[0]?.class?.name || "No class"}{s.enrollments?.[0]?.section?.name ? ` ${s.enrollments[0].section.name}` : ""} | {s.phone || s.email || s.aadharNo || "—"} | {s.status}
+                        </p>
                       </div>
                       <button
-                        onClick={() => navigate(`/students/{s.id}/profile`)}
+                        onClick={() => navigate(`/students/${s.id}/profile`)}
                         className="p-2 rounded-lg text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-900/20"
+                        title="View Profile"
                       >
                         <Eye className="w-4 h-4" />
                       </button>
@@ -278,7 +327,35 @@ export default function DuplicateManager() {
                 <p className="text-sm text-slate-500 mt-1">Your student database is clean!</p>
               </div>
             ) : (
-              duplicates.map((group, idx) => (
+              <>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
+                  <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                    Showing <span className="font-bold text-indigo-600">{filteredDuplicates.length}</span> of {duplicates.length} duplicate group(s)
+                  </p>
+                  <div className="relative w-full sm:w-72">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={groupFilter}
+                      onChange={(e) => setGroupFilter(e.target.value)}
+                      placeholder="Filter by name, adm no, phone, email..."
+                      className="w-full pl-9 pr-8 py-1.5 text-sm border border-slate-200 dark:border-slate-600 rounded-lg bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white"
+                    />
+                    {groupFilter && (
+                      <button
+                        onClick={() => setGroupFilter("")}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {filteredDuplicates.length === 0 ? (
+                  <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-6 text-center text-sm text-slate-500">
+                    No duplicate groups match "{groupFilter}"
+                  </div>
+                ) : filteredDuplicates.map((group, idx) => (
                 <div key={idx} className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-6">
                   <div className="flex items-center gap-2 mb-4">
                     <AlertTriangle className="w-5 h-5 text-amber-500" />
@@ -331,12 +408,35 @@ export default function DuplicateManager() {
                               </td>
                               <td className="px-3 py-2 text-slate-400 text-xs">{new Date(student.createdAt).toLocaleDateString("en-IN")}</td>
                               <td className="px-3 py-2 text-center">
-                                <button
-                                  onClick={() => navigate(`/students/{student.id}/profile`)}
-                                  className="p-1 rounded text-slate-400 hover:text-indigo-500"
-                                >
-                                  <Eye className="w-4 h-4" />
-                                </button>
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    onClick={() => navigate(`/students/${student.id}/profile`)}
+                                    className="p-1 rounded text-slate-400 hover:text-indigo-500"
+                                    title="View Profile"
+                                  >
+                                    <Eye className="w-4 h-4" />
+                                  </button>
+                                  {group.students.length > 2 && selectedPrimary[groupKey] && !isPrimary && (
+                                    <button
+                                      onClick={() => {
+                                        const primaryId = selectedPrimary[groupKey];
+                                        const primaryStudent = group.students.find((s) => s.id === primaryId);
+                                        if (primaryId && primaryStudent) {
+                                          setMergeConfirm({
+                                            primaryId,
+                                            duplicateId: student.id,
+                                            primaryName: `${primaryStudent.firstName} ${primaryStudent.lastName}`,
+                                          });
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-orange-600 hover:bg-orange-700 text-white text-xs font-medium"
+                                      title="Merge this duplicate into selected primary"
+                                    >
+                                      <Merge className="w-3 h-3" />
+                                      Merge
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );
@@ -366,7 +466,8 @@ export default function DuplicateManager() {
                     </div>
                   )}
                 </div>
-              ))
+              ))}
+              </>
             )}
           </div>
         )}

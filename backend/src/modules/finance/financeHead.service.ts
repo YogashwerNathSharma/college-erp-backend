@@ -1,5 +1,6 @@
 // @ts-nocheck
 import prisma from "../../utils/prisma";
+import { invalidateFinanceCache } from "./financeReports.service";
 
 // ============================================
 // FINANCE HEAD (chart of accounts master)
@@ -7,7 +8,7 @@ import prisma from "../../utils/prisma";
 // ============================================
 
 export const createFinanceHead = async (data: any, tenantId: string, userId?: string) => {
-  return prisma.financeHead.create({
+  const created = await prisma.financeHead.create({
     data: {
       name: data.name,
       type: data.type,
@@ -18,12 +19,15 @@ export const createFinanceHead = async (data: any, tenantId: string, userId?: st
       createdBy: userId || undefined,
     },
   });
+  invalidateFinanceCache(tenantId);
+  return created;
 };
 
 export const getAllFinanceHeads = async (
   tenantId: string,
-  filters?: { type?: "INCOME" | "EXPENSE"; isActive?: boolean; search?: string }
+  filters?: { type?: "INCOME" | "EXPENSE"; isActive?: boolean; search?: string; academicYearId?: string }
 ) => {
+  await ensureDefaultFinanceHeads(tenantId);
   const where: any = { tenantId, isDeleted: false };
   if (filters?.type) where.type = filters.type;
   if (filters?.isActive !== undefined) where.isActive = filters.isActive;
@@ -31,10 +35,35 @@ export const getAllFinanceHeads = async (
     where.OR = [
       { name: { contains: filters.search, mode: "insensitive" } },
       { code: { contains: filters.search, mode: "insensitive" } },
+      { category: { contains: filters.search, mode: "insensitive" } },
     ];
   }
 
-  return prisma.financeHead.findMany({ where, orderBy: { name: "asc" } });
+  const entryWhere: any = {
+    tenantId,
+    isDeleted: false,
+    ...(filters?.academicYearId ? { academicYearId: filters.academicYearId } : {}),
+  };
+
+  const [heads, incomeAgg, expenseAgg] = await Promise.all([
+    prisma.financeHead.findMany({ where, orderBy: { name: "asc" } }),
+    prisma.incomeEntry.groupBy({ by: ["headId"], where: entryWhere, _sum: { amount: true }, _count: { id: true } }),
+    prisma.expenseEntry.groupBy({ by: ["headId"], where: entryWhere, _sum: { amount: true }, _count: { id: true } }),
+  ]);
+
+  const statsMap = new Map<string, { totalAmount: number; entryCount: number }>();
+  for (const r of [...incomeAgg, ...expenseAgg] as any[]) {
+    statsMap.set(r.headId, {
+      totalAmount: r._sum?.amount || 0,
+      entryCount: r._count?.id || 0,
+    });
+  }
+
+  return heads.map((h: any) => ({
+    ...h,
+    totalAmount: statsMap.get(h.id)?.totalAmount || 0,
+    entryCount: statsMap.get(h.id)?.entryCount || 0,
+  }));
 };
 
 export const getFinanceHeadById = async (id: string, tenantId: string) => {
@@ -45,7 +74,7 @@ export const updateFinanceHead = async (id: string, data: any, tenantId: string)
   const existing = await prisma.financeHead.findFirst({ where: { id, tenantId, isDeleted: false } });
   if (!existing) throw new Error("Finance head not found");
 
-  return prisma.financeHead.update({
+  const updated = await prisma.financeHead.update({
     where: { id },
     data: {
       name: data.name ?? existing.name,
@@ -56,16 +85,20 @@ export const updateFinanceHead = async (id: string, data: any, tenantId: string)
       isActive: data.isActive ?? existing.isActive,
     },
   });
+  invalidateFinanceCache(tenantId);
+  return updated;
 };
 
 export const softDeleteFinanceHead = async (id: string, tenantId: string) => {
   const existing = await prisma.financeHead.findFirst({ where: { id, tenantId, isDeleted: false } });
   if (!existing) throw new Error("Finance head not found");
 
-  return prisma.financeHead.update({
+  const deleted = await prisma.financeHead.update({
     where: { id },
     data: { isDeleted: true, deletedAt: new Date(), isActive: false },
   });
+  invalidateFinanceCache(tenantId);
+  return deleted;
 };
 
 // Convenience: used by income/expense services to ensure default heads

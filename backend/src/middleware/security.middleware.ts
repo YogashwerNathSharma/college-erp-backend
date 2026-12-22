@@ -47,9 +47,11 @@ export const corsConfig = cors({
     if (!origin) return callback(null, true);
 
     const isConfigured = configuredOrigins.includes(origin);
-    // H5: set CORS_STRICT=true on Render (with CORS_ORIGIN = exact frontend URL)
-    // to stop allowing every *.onrender.com site. Default = old behaviour.
-    const strict = String(process.env.CORS_STRICT || "").toLowerCase() === "true" && !!process.env.CORS_ORIGIN;
+    // H5 (production audit fix): strict is now ON by default whenever CORS_ORIGIN
+    // is explicitly configured — the old behaviour required an extra opt-in
+    // (CORS_STRICT=true) that was never set on Render, so every *.onrender.com
+    // site could call the API. Set CORS_STRICT=false only for a temporary rollback.
+    const strict = !!process.env.CORS_ORIGIN && String(process.env.CORS_STRICT || "").toLowerCase() !== "false";
     const isRenderOrigin = !strict && /^https:\/\/([a-z0-9-]+)\.onrender\.com$/i.test(origin);
 
     if (isConfigured || isRenderOrigin) {

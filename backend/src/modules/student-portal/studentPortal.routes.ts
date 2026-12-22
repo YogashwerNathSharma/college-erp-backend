@@ -37,6 +37,11 @@ import {
   getMyChapterTestsController,
 } from "./chapterTest.controller";
 
+import {
+  getMyHomeworkController,
+  submitMyHomeworkController,
+} from "./homework.controller";
+
 const router = Router();
 
 // All routes need auth + tenant + selected academic year + STUDENT role.
@@ -65,5 +70,9 @@ router.post("/applications", applyApplicationController);
 
 // Chapter Test (student/parent side) — subject-wise, read-only
 router.get("/chapter-tests", getMyChapterTestsController);
+
+// Homework / Assignments (student side) — list + submit
+router.get("/homework", getMyHomeworkController);
+router.post("/homework/:id/submit", submitMyHomeworkController);
 
 export default router;

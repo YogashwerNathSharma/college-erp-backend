@@ -95,6 +95,8 @@ import teacherSettingsRoutes from "./modules/teacher/settings.routes";
 // ADMISSION
 import admissionRoutes from "./modules/admission/admission.routes";
 import admissionViewRoutes from "./modules/admission/admission-view.routes";
+import enquiryRoutes from "./modules/enquiry/enquiry.routes";
+import assignmentRoutes from "./modules/assignment/assignment.routes";
 import enrollmentRoutes from "./modules/enrollment/enrollment.routes";
 
 // FEES
@@ -322,6 +324,7 @@ app.use("/api/students", authMiddleware, (req: any, res: any, next: any) => {
 });
 app.use("/api/students", moduleGate("students"), studentHouseRoutes);
 app.use("/api/students", moduleGate("students"), studentDashboardRoutes);
+app.use("/api/students/search", moduleGate("students"), studentSearchRoutes);
 app.use("/api/students", moduleGate("students"), studentSearchRoutes);
 app.use("/api/students", moduleGate("students"), studentCommunicationRoutes);
 app.use("/api/students", moduleGate("students"), studentOperationsRoutes);
@@ -397,6 +400,8 @@ app.use("/api/timetable", moduleGate("timetable"), timetableRoutes);
 // read-only Admission Dashboard / List / Detail (GET only; POST / stays in admissionRoutes)
 app.use("/api/admission", moduleGate("students"), admissionViewRoutes);
 app.use("/api/admissions", moduleGate("students"), admissionViewRoutes);
+app.use("/api/enquiry", moduleGate("students"), enquiryRoutes);
+app.use("/api/assignment", moduleGate("students"), assignmentRoutes);
 app.use("/api/admission", moduleGate("students"), admissionRoutes);
 app.use("/api/enrollment", moduleGate("students"), enrollmentRoutes);
 

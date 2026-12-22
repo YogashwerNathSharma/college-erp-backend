@@ -1,0 +1,14 @@
+{
+  "baseUrl": "http://localhost:5000",
+
+  "tenantA": {
+    "email": "admin@tenant-a.example.com",
+    "password": "replace-me"
+  },
+  "tenantB": {
+    "email": "admin@tenant-b.example.com",
+    "password": "replace-me"
+  },
+
+  "timeoutMs": 15000
+}

@@ -1,400 +1,348 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import axios from "axios";
-import { getFullUrl } from "../../utils/url";
+import toast from "react-hot-toast";
+import { Link } from "react-router-dom";
 import {
-  Package, PackageCheck, PackageMinus, Wrench, AlertTriangle,
-  Plus, Send, RotateCcw, ClipboardCheck, Search, Filter,
-  Download, ChevronLeft, ChevronRight, ArrowUpRight, ArrowDownRight,
-  Monitor, Armchair, Dumbbell, FlaskConical, MoreHorizontal,
-} from "lucide-react";
-import {
-  PieChart, Pie, Cell, ResponsiveContainer, Tooltip,
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend,
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  PieChart,
+  Pie,
+  Cell,
 } from "recharts";
+import {
+  Package,
+  Boxes,
+  AlertTriangle,
+  Send,
+  Truck,
+  IndianRupee,
+  RefreshCw,
+  ArrowRight,
+  Printer,
+  Download,
+  TrendingDown,
+  TrendingUp,
+  History,
+  Landmark,
+} from "lucide-react";
+import { money, moneyCompact, fmtDate, escapeHtml, exportRowsToExcel, printFinanceDocument, safeApiError } from "../finance/financeFormat";
 
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// TYPES
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const COND_COLORS: Record<string, string> = {
+  NEW: "#10b981",
+  GOOD: "#3b82f6",
+  FAIR: "#f59e0b",
+  POOR: "#f97316",
+  DAMAGED: "#ef4444",
+};
 
-interface StatCard {
-  label: string;
-  value: number;
-  icon: React.ReactNode;
-  color: string;
-  bgColor: string;
-  trend?: number;
-  trendUp?: boolean;
-}
+const KpiCard: React.FC<{ title: string; value: string; sub?: string; icon: React.ReactNode; tint: string; to?: string }> = ({
+  title, value, sub, icon, tint, to,
+}) => {
+  const inner = (
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md transition h-full flex flex-col justify-between">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</p>
+          <p className="text-2xl font-bold text-slate-900 tabular-nums mt-1.5">{value}</p>
+        </div>
+        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tint}`}>{icon}</div>
+      </div>
+      {sub && <p className="text-xs text-slate-500 mt-3">{sub}</p>}
+    </div>
+  );
+  return to ? <Link to={to} className="block">{inner}</Link> : inner;
+};
 
-interface IssuedAsset {
-  id: string;
-  itemName: string;
-  issuedTo: string;
-  issuedToType: "Staff" | "Student";
-  issueDate: string;
-  dueReturn: string;
-  status: "Issued" | "Returned" | "Overdue";
-}
-
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// COMPONENT
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-export default function InventoryDashboard() {
-  const navigate = useNavigate();
+const InventoryDashboard: React.FC = () => {
+  const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
-  const [stats, setStats] = useState({
-    totalAssets: 0,
-    issued: 0,
-    inStock: 0,
-    underMaintenance: 0,
-    lowStockAlerts: 0,
-  });
-  const [categoryData, setCategoryData] = useState<any[]>([]);
-  const [monthlyData, setMonthlyData] = useState<any[]>([]);
-  const [conditionData, setConditionData] = useState<any[]>([]);
-  const [recentIssues, setRecentIssues] = useState<IssuedAsset[]>([]);
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
-
-  const fetchDashboardData = async () => {
+  const load = async () => {
     try {
       setLoading(true);
-      const res = await axios.get(getFullUrl("/api/inventory/dashboard"), {
-        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-      });
-      if (res.data?.success && res.data.data) {
-        const d = res.data.data;
-        // Map backend response to frontend state
-        setStats({
-          totalAssets: d.totalAssets || 0,
-          issuedAssets: d.issuedAssets || 0,
-          lowStock: d.lowStockItems || 0,
-          totalValue: d.totalValue || 0,
-        });
-        // Category data from groupBy
-        if (d.assetsByCategory?.length) {
-          setCategoryData(d.assetsByCategory.map((c: any) => ({ name: c.category, count: c._count })));
-        }
-      } else {
-        // Fallback defaults
-        setStats(stats);
-        setCategoryData(defaultCategoryData);
-        setMonthlyData(defaultMonthlyData);
-        setConditionData(defaultConditionData);
-        setRecentIssues(defaultRecentIssues);
-      }
-    } catch (error) {
-      console.error("Failed to fetch inventory dashboard:", error);
-      // Use default data for demo
-      setStats({ totalAssets: 1247, issued: 342, inStock: 856, underMaintenance: 49, lowStockAlerts: 12 });
-      setCategoryData(defaultCategoryData);
-      setMonthlyData(defaultMonthlyData);
-      setConditionData(defaultConditionData);
-      setRecentIssues(defaultRecentIssues);
+      const res = await axios.get("/api/inventory/dashboard");
+      setData(res.data.data);
+    } catch (err: any) {
+      toast.error(safeApiError(err, "Failed to load inventory dashboard"));
     } finally {
       setLoading(false);
     }
   };
 
-  // ── Stat Cards Config ──
-  const statCards: StatCard[] = [
-    { label: "Total Assets", value: stats.totalAssets, icon: <Package size={22} />, color: "text-blue-600", bgColor: "bg-blue-50 dark:bg-blue-950", trend: 5.2, trendUp: true },
-    { label: "Issued", value: stats.issued, icon: <PackageMinus size={22} />, color: "text-orange-600", bgColor: "bg-orange-50 dark:bg-orange-950", trend: 3.1, trendUp: true },
-    { label: "In Stock", value: stats.inStock, icon: <PackageCheck size={22} />, color: "text-emerald-600", bgColor: "bg-emerald-50 dark:bg-emerald-950", trend: 2.4, trendUp: false },
-    { label: "Under Maintenance", value: stats.underMaintenance, icon: <Wrench size={22} />, color: "text-purple-600", bgColor: "bg-purple-50 dark:bg-purple-950", trend: 1.8, trendUp: true },
-    { label: "Low Stock Alerts", value: stats.lowStockAlerts, icon: <AlertTriangle size={22} />, color: "text-red-600", bgColor: "bg-red-50 dark:bg-red-950", trend: 4.0, trendUp: true },
-  ];
+  useEffect(() => {
+    load();
+  }, []);
 
-  // ── Quick Actions ──
-  const quickActions = [
-    { label: "Add Asset", icon: <Plus size={20} />, color: "bg-blue-500 hover:bg-blue-600", onClick: () => navigate("/inventory/assets") },
-    { label: "Issue Asset", icon: <Send size={20} />, color: "bg-orange-500 hover:bg-orange-600", onClick: () => navigate("/inventory/issue") },
-    { label: "Return Asset", icon: <RotateCcw size={20} />, color: "bg-emerald-500 hover:bg-emerald-600", onClick: () => navigate("/inventory/assets") },
-    { label: "Stock Check", icon: <ClipboardCheck size={20} />, color: "bg-purple-500 hover:bg-purple-600", onClick: () => navigate("/inventory/stock") },
-  ];
+  const handlePrint = async () => {
+    if (!data) return;
+    const esc = escapeHtml;
+    const body = `
+      <p style="font-size:10pt;margin-bottom:8px;">
+        <strong>Total Assets:</strong> ${esc(data.totalAssets)} (${esc(money(data.totalAssetValue))}) &nbsp;|&nbsp;
+        <strong>Stock SKUs:</strong> ${esc(data.totalStockItems)} (${esc(money(data.stockTotalValue))}) &nbsp;|&nbsp;
+        <strong>Grand Valuation:</strong> ${esc(money(data.grandValuation))}
+      </p>
+      <p style="font-size:9.5pt;margin-bottom:10px;color:#334155;">
+        Finance Purchase Spend (AY): <b>${esc(money(data.finance?.totalSpend))}</b> &nbsp;|&nbsp;
+        Store Sales Income (AY): <b>${esc(money(data.finance?.storeSales))}</b>
+      </p>
+      <h3>Assets by Category</h3>
+      <table><thead><tr><th>Category</th><th class="text-right">Count</th><th class="text-right">Value</th></tr></thead>
+      <tbody>${(data.assetsByCategory || []).map((c: any) => `<tr><td>${esc(c.category)}</td><td class="text-right">${esc(c.count)}</td><td class="text-right">${esc(money(c.value))}</td></tr>`).join("")}</tbody></table>
+      <h3 style="margin-top:12px;">Stock by Category</h3>
+      <table><thead><tr><th>Category</th><th class="text-right">SKUs</th><th class="text-right">Total Qty</th><th class="text-right">Value</th></tr></thead>
+      <tbody>${(data.stockByCategory || []).map((c: any) => `<tr><td>${esc(c.category)}</td><td class="text-right">${esc(c.count)}</td><td class="text-right">${esc(c.qty)}</td><td class="text-right">${esc(money(c.value))}</td></tr>`).join("")}</tbody></table>
+      ${(data.lowStockList?.length || 0) > 0 ? `
+        <h3 style="margin-top:12px;">Low Stock Reorder Alerts</h3>
+        <table><thead><tr><th>Item</th><th>SKU</th><th class="text-right">Qty</th><th class="text-right">Min</th><th class="text-right">Cost/Unit</th></tr></thead>
+        <tbody>${data.lowStockList.map((i: any) => `<tr><td>${esc(i.name)}</td><td>${esc(i.sku)}</td><td class="text-right">${esc(i.currentStock)}</td><td class="text-right">${esc(i.minimumStock)}</td><td class="text-right">${esc(money(i.costPrice))}</td></tr>`).join("")}</tbody></table>` : ""}
+    `;
+    await printFinanceDocument("Inventory & Asset Summary Report", body);
+  };
 
-  const DONUT_COLORS = ["#3b82f6", "#f59e0b", "#10b981", "#8b5cf6", "#ef4444"];
-  const itemsPerPage = 5;
-  const filteredIssues = recentIssues.filter((item) =>
-    item.itemName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.issuedTo.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-  const totalPages = Math.ceil(filteredIssues.length / itemsPerPage);
-  const paginatedIssues = filteredIssues.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const handleExport = () => {
+    if (!data) return;
+    exportRowsToExcel(
+      [
+        ...(data.assetsByCategory || []).map((c: any) => ({ Section: "Assets", Category: c.category, Count: c.count, Qty: c.count, Value: c.value })),
+        ...(data.stockByCategory || []).map((c: any) => ({ Section: "Stock", Category: c.category, Count: c.count, Qty: c.qty, Value: c.value })),
+      ],
+      "inventory-summary.xlsx",
+      "Summary"
+    );
+    toast.success("Exported Excel summary");
+  };
 
-  if (loading) {
+  if (loading && !data) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="relative">
-          <div className="w-12 h-12 rounded-full border-4 border-gray-200 dark:border-slate-700" />
-          <div className="absolute inset-0 w-12 h-12 rounded-full border-4 border-transparent border-t-blue-500 animate-spin" />
+      <div className="p-6 space-y-5">
+        <div className="h-8 w-64 bg-slate-200 rounded animate-pulse" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => <div key={i} className="h-28 bg-white rounded-2xl border border-slate-200 animate-pulse" />)}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* ── Page Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="p-4 md:p-6 space-y-6 max-w-[1600px] mx-auto">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Inventory & Assets</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage all school assets, inventory, and stock</p>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Inventory & Asset Command Center</h1>
+          <p className="text-sm text-slate-500 mt-1">Connected live with Finance — every valuation, purchase expense & store sale stays synced.</p>
         </div>
-        <div className="flex gap-2">
-          <button className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
-            <Plus size={16} /> Add Asset
+        <div className="flex flex-wrap gap-2">
+          <button onClick={load} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50">
+            <RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh
           </button>
-          <button className="flex items-center gap-2 px-4 py-2 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors text-sm">
-            <Download size={16} /> Export
+          <button onClick={handleExport} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-sm font-medium text-emerald-700 hover:bg-emerald-100">
+            <Download size={15} /> Excel
           </button>
+          <button onClick={handlePrint} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800">
+            <Printer size={15} /> Print Report
+          </button>
+          <Link to="/finance/modules?tab=inventory" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700">
+            <Landmark size={15} /> Finance View
+          </Link>
         </div>
       </div>
 
-      {/* ── Stat Cards ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        {statCards.map((card, idx) => (
-          <div key={idx} className="bg-white dark:bg-slate-800 rounded-xl p-4 shadow-sm border border-gray-100 dark:border-slate-700 hover:shadow-md transition-shadow">
-            <div className="flex items-center gap-3">
-              <div className={`w-11 h-11 rounded-lg ${card.bgColor} ${card.color} flex items-center justify-center`}>
-                {card.icon}
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{card.label}</p>
-                <div className="flex items-center gap-2">
-                  <p className="text-xl font-bold text-gray-900 dark:text-white">{card.value.toLocaleString()}</p>
-                  {card.trend && (
-                    <span className={`flex items-center text-xs font-medium ${card.trendUp ? "text-green-600" : "text-red-500"}`}>
-                      {card.trendUp ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
-                      {card.trend}%
-                    </span>
-                  )}
-                </div>
-              </div>
+      {/* Primary KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <KpiCard title="Grand Valuation" value={money(data?.grandValuation)} sub="Matches Finance valuation" icon={<IndianRupee size={20} className="text-indigo-600" />} tint="bg-indigo-50" to="/finance/modules?tab=inventory" />
+        <KpiCard title="Fixed Assets" value={String(data?.totalAssets || 0)} sub={`Value: ${moneyCompact(data?.totalAssetValue)}`} icon={<Package size={20} className="text-blue-600" />} tint="bg-blue-50" to="/inventory/assets" />
+        <KpiCard title="Stock SKUs" value={String(data?.totalStockItems || 0)} sub={`Qty ${data?.totalStockQty || 0} · ${moneyCompact(data?.stockTotalValue)}`} icon={<Boxes size={20} className="text-emerald-600" />} tint="bg-emerald-50" to="/inventory/stock" />
+        <KpiCard title="Low Stock Alerts" value={String(data?.lowStockItems || 0)} sub={`Out of stock: ${data?.outOfStockCount || 0}`} icon={<AlertTriangle size={20} className={(data?.lowStockItems || 0) > 0 ? "text-rose-600" : "text-emerald-600"} />} tint={(data?.lowStockItems || 0) > 0 ? "bg-rose-50" : "bg-emerald-50"} to="/inventory/stock" />
+        <KpiCard title="Issued Assets" value={String(data?.issuedAssets || 0)} sub={`Available: ${data?.availableAssets || 0}`} icon={<Send size={20} className="text-amber-600" />} tint="bg-amber-50" to="/inventory/issue" />
+        <KpiCard title="Suppliers" value={String(data?.suppliersCount || 0)} sub="Active vendors" icon={<Truck size={20} className="text-purple-600" />} tint="bg-purple-50" to="/inventory/suppliers" />
+      </div>
+
+      {/* Finance Integration Strip */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Link to="/finance/expense" className="bg-rose-50/70 border border-rose-200 rounded-xl p-4 flex items-center justify-between hover:shadow-sm transition">
+          <div>
+            <div className="text-xs font-semibold text-rose-700 flex items-center gap-1.5"><TrendingDown size={14} /> Asset Purchases (Posted to Finance)</div>
+            <div className="text-xl font-bold text-rose-900 tabular-nums mt-1">{money(data?.finance?.assetSpend)}</div>
+          </div>
+          <ArrowRight size={16} className="text-rose-500" />
+        </Link>
+        <Link to="/finance/expense" className="bg-amber-50/70 border border-amber-200 rounded-xl p-4 flex items-center justify-between hover:shadow-sm transition">
+          <div>
+            <div className="text-xs font-semibold text-amber-700 flex items-center gap-1.5"><TrendingDown size={14} /> Stock Purchases (Posted to Finance)</div>
+            <div className="text-xl font-bold text-amber-900 tabular-nums mt-1">{money(data?.finance?.stockSpend)}</div>
+          </div>
+          <ArrowRight size={16} className="text-amber-500" />
+        </Link>
+        <Link to="/finance/income" className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 flex items-center justify-between hover:shadow-sm transition">
+          <div>
+            <div className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5"><TrendingUp size={14} /> Store Sales (Posted to Finance)</div>
+            <div className="text-xl font-bold text-emerald-900 tabular-nums mt-1">{money(data?.finance?.storeSales)}</div>
+          </div>
+          <ArrowRight size={16} className="text-emerald-500" />
+        </Link>
+      </div>
+
+      {/* Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <h2 className="text-base font-bold text-slate-900">Asset Value by Category</h2>
+          <p className="text-xs text-slate-500 mb-3">Capital value across school departments</p>
+          {(data?.assetsByCategory?.length || 0) === 0 ? (
+            <div className="h-60 flex items-center justify-center text-sm text-slate-400">No assets recorded yet.</div>
+          ) : (
+            <div className="h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.assetsByCategory}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                  <XAxis dataKey="category" tick={{ fontSize: 10, fill: "#64748b" }} />
+                  <YAxis tickFormatter={(v) => moneyCompact(v)} tick={{ fontSize: 11, fill: "#64748b" }} />
+                  <Tooltip formatter={(v: any) => money(v)} />
+                  <Bar dataKey="value" name="Value" fill="#6366f1" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
-          </div>
-        ))}
-      </div>
-
-      {/* ── Quick Actions ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {quickActions.map((action, idx) => (
-          <button
-            key={idx}
-            onClick={action.onClick}
-            className={`flex items-center justify-center gap-2 px-4 py-3 ${action.color} text-white rounded-xl font-medium text-sm transition-all hover:scale-[1.02] active:scale-[0.98]`}
-          >
-            {action.icon}
-            {action.label}
-          </button>
-        ))}
-      </div>
-
-      {/* ── Charts Row ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Asset Distribution - Donut */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-slate-700">
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">Asset Distribution</h3>
-          <ResponsiveContainer width="100%" height={220}>
-            <PieChart>
-              <Pie
-                data={categoryData}
-                cx="50%"
-                cy="50%"
-                innerRadius={55}
-                outerRadius={85}
-                dataKey="value"
-                paddingAngle={3}
-              >
-                {categoryData.map((_, index) => (
-                  <Cell key={index} fill={DONUT_COLORS[index % DONUT_COLORS.length]} />
-                ))}
-              </Pie>
-              <Tooltip formatter={(value: any) => [value, "Items"]} />
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="flex flex-wrap gap-3 mt-3">
-            {categoryData.map((item, idx) => (
-              <div key={idx} className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-400">
-                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: DONUT_COLORS[idx % DONUT_COLORS.length] }} />
-                {item.name}
-              </div>
-            ))}
-          </div>
+          )}
         </div>
-
-        {/* Monthly Issue/Return - Bar */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-slate-700">
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">Monthly Issue / Return</h3>
-          <ResponsiveContainer width="100%" height={250}>
-            <BarChart data={monthlyData} barGap={4}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-              <XAxis dataKey="month" tick={{ fontSize: 11 }} stroke="#9ca3af" />
-              <YAxis tick={{ fontSize: 11 }} stroke="#9ca3af" />
-              <Tooltip />
-              <Legend wrapperStyle={{ fontSize: "12px" }} />
-              <Bar dataKey="issued" name="Issued" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="returned" name="Returned" fill="#10b981" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Asset Condition - Horizontal Bars */}
-        <div className="bg-white dark:bg-slate-800 rounded-xl p-5 shadow-sm border border-gray-100 dark:border-slate-700">
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">Asset Condition</h3>
-          <div className="space-y-4 mt-6">
-            {conditionData.map((item, idx) => (
-              <div key={idx}>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-sm text-gray-700 dark:text-gray-300">{item.name}</span>
-                  <span className="text-sm font-semibold text-gray-900 dark:text-white">{item.value}%</span>
-                </div>
-                <div className="w-full h-2.5 bg-gray-100 dark:bg-slate-700 rounded-full overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-500"
-                    style={{ width: `${item.value}%`, backgroundColor: item.color }}
-                  />
-                </div>
-              </div>
+        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+          <h2 className="text-base font-bold text-slate-900">Asset Condition Mix</h2>
+          <p className="text-xs text-slate-500 mb-3">Track repairs and damaged equipment</p>
+          {(data?.assetsByCondition?.length || 0) === 0 ? (
+            <div className="h-60 flex items-center justify-center text-sm text-slate-400">No assets yet.</div>
+          ) : (
+            <div className="h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={data.assetsByCondition} dataKey="count" nameKey="condition" innerRadius={42} outerRadius={72} paddingAngle={2}>
+                    {data.assetsByCondition.map((c: any) => (
+                      <Cell key={c.condition} fill={COND_COLORS[c.condition] || "#64748b"} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-3 justify-center mt-2">
+            {(data?.assetsByCondition || []).map((c: any) => (
+              <span key={c.condition} className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                <span className="w-2.5 h-2.5 rounded-full" style={{ background: COND_COLORS[c.condition] || "#64748b" }} />
+                {c.condition}: <b>{c.count}</b>
+              </span>
             ))}
           </div>
         </div>
       </div>
 
-      {/* ── Recently Issued Table ── */}
-      <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700">
-        <div className="px-5 py-4 border-b border-gray-100 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Recently Issued Assets</h3>
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search..."
-                value={searchTerm}
-                onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                className="pl-9 pr-3 py-2 text-sm border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-700 dark:text-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none w-48"
-              />
-            </div>
-            <button className="p-2 border border-gray-200 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700">
-              <Filter size={14} className="text-gray-500" />
-            </button>
+      {/* Bottom Tables */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+          <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5"><History size={15} className="text-indigo-600" /> Recent Stock Movements</h3>
+            <Link to="/inventory/transactions" className="text-xs font-semibold text-indigo-600">View All →</Link>
           </div>
-        </div>
-
-        <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-gray-100 dark:border-slate-700">
-                <th className="text-left px-5 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Item</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Issued To</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Type</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Issue Date</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Due Return</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Action</th>
+            <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+              <tr>
+                <th className="text-left px-4 py-2.5">Item</th>
+                <th className="text-left px-4 py-2.5">Type</th>
+                <th className="text-right px-4 py-2.5">Qty</th>
+                <th className="text-right px-4 py-2.5">Est. Value</th>
               </tr>
             </thead>
-            <tbody>
-              {paginatedIssues.map((item, idx) => (
-                <tr key={item.id || idx} className="border-b border-gray-50 dark:border-slate-700/50 hover:bg-gray-50 dark:hover:bg-slate-700/30 transition-colors">
-                  <td className="px-5 py-3 font-medium text-gray-900 dark:text-white">{item.itemName}</td>
-                  <td className="px-5 py-3 text-gray-600 dark:text-gray-300">{item.issuedTo}</td>
-                  <td className="px-5 py-3">
-                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${item.issuedToType === "Staff" ? "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400" : "bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400"}`}>
-                      {item.issuedToType}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3 text-gray-600 dark:text-gray-300">{item.issueDate}</td>
-                  <td className="px-5 py-3 text-gray-600 dark:text-gray-300">{item.dueReturn}</td>
-                  <td className="px-5 py-3">
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${
-                      item.status === "Issued" ? "bg-orange-50 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400" :
-                      item.status === "Returned" ? "bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400" :
-                      "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400"
-                    }`}>
-                      {item.status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3">
-                    <button className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-600 text-gray-500">
-                      <MoreHorizontal size={16} />
-                    </button>
-                  </td>
+            <tbody className="divide-y divide-slate-100">
+              {(data?.recentTransactions?.length || 0) === 0 ? (
+                <tr><td colSpan={4} className="text-center py-6 text-slate-400">No stock movements yet</td></tr>
+              ) : (
+                data.recentTransactions.map((t: any) => (
+                  <tr key={t.id}>
+                    <td className="px-4 py-2.5"><div className="font-medium text-slate-900">{t.itemName}</div><div className="text-[11px] text-slate-400">{fmtDate(t.date)}</div></td>
+                    <td className="px-4 py-2.5">
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${t.type === "IN" ? "bg-emerald-50 text-emerald-700" : t.type === "OUT" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"}`}>{t.type}</span>
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">{t.quantity}</td>
+                    <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{money(t.estimatedValue)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+          <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5"><Send size={15} className="text-amber-600" /> Recent Asset Issues</h3>
+            <Link to="/inventory/issue" className="text-xs font-semibold text-indigo-600">Manage Issues →</Link>
+          </div>
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+              <tr>
+                <th className="text-left px-4 py-2.5">Asset</th>
+                <th className="text-left px-4 py-2.5">Issued To</th>
+                <th className="text-left px-4 py-2.5">Date</th>
+                <th className="text-center px-4 py-2.5">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {(data?.recentIssues?.length || 0) === 0 ? (
+                <tr><td colSpan={4} className="text-center py-6 text-slate-400">No asset issues yet</td></tr>
+              ) : (
+                data.recentIssues.map((i: any) => (
+                  <tr key={i.id}>
+                    <td className="px-4 py-2.5"><div className="font-medium text-slate-900">{i.itemName}</div><div className="text-[11px] font-mono text-slate-400">{i.assetCode}</div></td>
+                    <td className="px-4 py-2.5 text-slate-700">{i.issuedTo} <span className="text-[11px] text-slate-400">({i.issuedToType})</span></td>
+                    <td className="px-4 py-2.5 text-slate-500 whitespace-nowrap">{fmtDate(i.issueDate)}</td>
+                    <td className="px-4 py-2.5 text-center">
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${i.status === "ISSUED" ? "bg-amber-50 text-amber-700" : i.status === "RETURNED" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{i.status}</span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Low Stock Reorder List */}
+      {(data?.lowStockList?.length || 0) > 0 && (
+        <div className="bg-white rounded-2xl border border-rose-200 shadow-sm overflow-x-auto">
+          <div className="px-5 py-3.5 bg-rose-50/70 border-b border-rose-200 flex items-center justify-between">
+            <h3 className="text-sm font-bold text-rose-900 flex items-center gap-1.5"><AlertTriangle size={15} /> Low Stock Reorder Alerts</h3>
+            <Link to="/inventory/transactions" className="text-xs font-semibold text-rose-700">Record Restock Purchase →</Link>
+          </div>
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+              <tr>
+                <th className="text-left px-4 py-2.5">Item</th>
+                <th className="text-left px-4 py-2.5">SKU</th>
+                <th className="text-left px-4 py-2.5">Supplier</th>
+                <th className="text-right px-4 py-2.5">Current</th>
+                <th className="text-right px-4 py-2.5">Minimum</th>
+                <th className="text-right px-4 py-2.5">Cost/Unit</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {data.lowStockList.map((i: any) => (
+                <tr key={i.id}>
+                  <td className="px-4 py-2.5 font-medium text-slate-900">{i.name}</td>
+                  <td className="px-4 py-2.5 font-mono text-xs">{i.sku}</td>
+                  <td className="px-4 py-2.5 text-slate-600">{i.supplier || "—"}</td>
+                  <td className="px-4 py-2.5 text-right font-bold text-rose-600 tabular-nums">{i.currentStock} {i.unit}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">{i.minimumStock}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">{money(i.costPrice)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-
-        {/* Pagination */}
-        <div className="px-5 py-3 flex items-center justify-between border-t border-gray-100 dark:border-slate-700">
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, filteredIssues.length)} of {filteredIssues.length}
-          </p>
-          <div className="flex items-center gap-1">
-            <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 disabled:opacity-40">
-              <ChevronLeft size={16} />
-            </button>
-            {Array.from({ length: totalPages }, (_, i) => (
-              <button
-                key={i}
-                onClick={() => setCurrentPage(i + 1)}
-                className={`w-8 h-8 rounded-lg text-xs font-medium ${currentPage === i + 1 ? "bg-blue-600 text-white" : "hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300"}`}
-              >
-                {i + 1}
-              </button>
-            ))}
-            <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 disabled:opacity-40">
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   );
-}
+};
 
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// DEFAULT / DEMO DATA
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-const defaultCategoryData = [
-  { name: "Furniture", value: 420 },
-  { name: "Electronics", value: 310 },
-  { name: "Sports", value: 185 },
-  { name: "Lab Equipment", value: 230 },
-  { name: "Stationery", value: 102 },
-];
-
-const defaultMonthlyData = [
-  { month: "Jan", issued: 45, returned: 38 },
-  { month: "Feb", issued: 52, returned: 44 },
-  { month: "Mar", issued: 38, returned: 50 },
-  { month: "Apr", issued: 61, returned: 42 },
-  { month: "May", issued: 49, returned: 55 },
-  { month: "Jun", issued: 55, returned: 48 },
-];
-
-const defaultConditionData = [
-  { name: "Good", value: 72, color: "#10b981" },
-  { name: "Fair", value: 18, color: "#f59e0b" },
-  { name: "Poor", value: 7, color: "#f97316" },
-  { name: "Damaged", value: 3, color: "#ef4444" },
-];
-
-const defaultRecentIssues: IssuedAsset[] = [
-  { id: "1", itemName: "Dell Laptop", issuedTo: "Mr. Sharma", issuedToType: "Staff", issueDate: "2026-06-25", dueReturn: "2026-07-25", status: "Issued" },
-  { id: "2", itemName: "Cricket Kit", issuedTo: "Rahul Verma", issuedToType: "Student", issueDate: "2026-06-24", dueReturn: "2026-06-26", status: "Overdue" },
-  { id: "3", itemName: "Projector", issuedTo: "Mrs. Gupta", issuedToType: "Staff", issueDate: "2026-06-23", dueReturn: "2026-06-30", status: "Issued" },
-  { id: "4", itemName: "Microscope", issuedTo: "Science Lab", issuedToType: "Staff", issueDate: "2026-06-22", dueReturn: "2026-06-28", status: "Returned" },
-  { id: "5", itemName: "Football Set", issuedTo: "Amit Kumar", issuedToType: "Student", issueDate: "2026-06-21", dueReturn: "2026-06-23", status: "Returned" },
-  { id: "6", itemName: "Whiteboard Marker", issuedTo: "Mr. Singh", issuedToType: "Staff", issueDate: "2026-06-20", dueReturn: "2026-06-27", status: "Issued" },
-  { id: "7", itemName: "Chemistry Kit", issuedTo: "Priya Patel", issuedToType: "Student", issueDate: "2026-06-19", dueReturn: "2026-06-25", status: "Overdue" },
-  { id: "8", itemName: "Audio Speaker", issuedTo: "Music Dept", issuedToType: "Staff", issueDate: "2026-06-18", dueReturn: "2026-07-18", status: "Issued" },
-];
+export default InventoryDashboard;

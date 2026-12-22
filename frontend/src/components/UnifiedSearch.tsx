@@ -55,20 +55,25 @@ export default function UnifiedSearch({ autoFocus = false, onDone }: { autoFocus
       .map((x) => x.m);
   }, [term, isNumber]);
 
-  // ── Students (server, debounced) ──
+  // ── Students (server, debounced — works for all staff, name / SR No / phone / email) ──
   useEffect(() => {
     if (term.length < 2) { setHits([]); setSearching(false); return; }
     setSearching(true);
     const t = setTimeout(async () => {
       try {
-        const body = isNumber ? { srNo: term, limit: 8 } : { name: term, limit: 8, academicYearId: selectedAcademicYearId || undefined };
-        const res = await axios.post(getFullUrl("/api/fees/collection/search-advanced"), body);
+        const res = await axios.get(getFullUrl("/api/students/search/quick"), {
+          params: {
+            q: term,
+            limit: 10,
+            academicYearId: selectedAcademicYearId || undefined,
+          },
+        });
         setHits(res.data?.results || []);
       } catch { setHits([]); }
       finally { setSearching(false); }
-    }, 300);
+    }, 250);
     return () => clearTimeout(t);
-  }, [term, isNumber, selectedAcademicYearId]);
+  }, [term, selectedAcademicYearId]);
 
   const rows: Row[] = useMemo(() => [
     ...modules.map((m) => ({ kind: "module" as const, m })),
@@ -140,8 +145,8 @@ export default function UnifiedSearch({ autoFocus = false, onDone }: { autoFocus
                 <button onClick={() => setPicked(null)} className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-white" aria-label="Close"><X className="w-4 h-4" /></button>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                <button onClick={() => go(`/fees/collection?enr=${picked.enrollmentId}`)} className="px-3 py-1.5 rounded-md text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white">Collect Fee</button>
-                <button onClick={() => go(`/fees/ledger?enr=${picked.enrollmentId}`)} className={btn}>Fee History</button>
+                {picked.enrollmentId && <button onClick={() => go(`/fees/collection?enr=${picked.enrollmentId}`)} className="px-3 py-1.5 rounded-md text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white">Collect Fee</button>}
+                {picked.enrollmentId && <button onClick={() => go(`/fees/ledger?enr=${picked.enrollmentId}`)} className={btn}>Fee History</button>}
                 {picked.studentId && <button onClick={() => go(`/students/${picked.studentId}/profile`)} className={btn}>Profile</button>}
                 {picked.studentId && <button onClick={() => go(`/certificates/tc?studentId=${picked.studentId}`)} className={btn}>TC / Certificate</button>}
                 {picked.phone && <a href={waLink(picked.phone, `Dear Parent of ${picked.name}, `)} target="_blank" rel="noreferrer" onClick={finish} className="px-3 py-1.5 rounded-md text-xs font-semibold bg-green-600 hover:bg-green-700 text-white">WhatsApp Parent</a>}

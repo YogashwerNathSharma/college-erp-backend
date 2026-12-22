@@ -73,14 +73,18 @@ export const advancedSearch = async (tenantId: string, filters: StudentAdvancedS
   }
 
   if (mobile) {
-    const existing = (where.OR as unknown[]) || [];
-    where.OR = [
-      ...existing,
+    const mobileOR = [
       { phone: { contains: mobile } },
       { fatherPhone: { contains: mobile } },
       { motherPhone: { contains: mobile } },
       { guardianPhone: { contains: mobile } },
     ];
+    if (where.OR) {
+      where.AND = [...((where.AND as unknown[]) || []), { OR: where.OR }, { OR: mobileOR }];
+      delete where.OR;
+    } else {
+      where.OR = mobileOR;
+    }
   }
 
   if (aadhaar) {
@@ -211,7 +215,250 @@ export const advancedSearch = async (tenantId: string, filters: StudentAdvancedS
 };
 
 // ============================================
-// CHECK DUPLICATE
+// QUICK SEARCH (Top Navbar UnifiedSearch)
+// Works across name, fatherName, admissionNo/SR No, phone & email
+// Strictly tenantId scoped; prefers active academicYear enrollment
+// ============================================
+export const quickSearchStudents = async (
+  tenantId: string,
+  query: string,
+  academicYearId?: string,
+  limit = 10
+) => {
+  const q = String(query || "").trim();
+  if (q.length < 2) return [];
+
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 10), 25);
+
+  const students = await prisma.student.findMany({
+    where: {
+      tenantId,
+      isDeleted: false,
+      OR: [
+        { firstName: { contains: q, mode: "insensitive" } },
+        { lastName: { contains: q, mode: "insensitive" } },
+        { fullName: { contains: q, mode: "insensitive" } },
+        { admissionNo: { contains: q, mode: "insensitive" } },
+        { fatherName: { contains: q, mode: "insensitive" } },
+        { phone: { contains: q } },
+        { fatherPhone: { contains: q } },
+        { email: { contains: q, mode: "insensitive" } },
+      ],
+    },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      fullName: true,
+      admissionNo: true,
+      fatherName: true,
+      phone: true,
+      fatherPhone: true,
+      enrollments: {
+        where: { isDeleted: false },
+        select: {
+          id: true,
+          academicYearId: true,
+          status: true,
+          class: { select: { name: true } },
+          section: { select: { name: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+      },
+    },
+    orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+    take: safeLimit,
+  });
+
+  return students.map((s) => {
+    const enr =
+      (academicYearId && s.enrollments.find((e) => e.academicYearId === academicYearId && e.status === "active")) ||
+      s.enrollments.find((e) => e.status === "active") ||
+      s.enrollments[0] ||
+      null;
+
+    return {
+      enrollmentId: enr?.id || "",
+      studentId: s.id,
+      name: s.fullName || `${s.firstName || ""} ${s.lastName || ""}`.trim() || "Unknown",
+      admissionNo: s.admissionNo || "",
+      fatherName: s.fatherName || "",
+      phone: s.phone || s.fatherPhone || "",
+      className: enr?.class?.name || "",
+      sectionName: enr?.section?.name || "",
+    };
+  });
+};
+
+// ============================================
+// SCAN DUPLICATES (Full tenant DB scan)
+// Groups students sharing non-empty Aadhaar, Phone, or Email
+// ============================================
+const normalizeDupValue = (raw: string | null | undefined, field: "aadhaar" | "phone" | "email" | "admissionNo") => {
+  const val = String(raw || "").trim();
+  if (!val) return "";
+  const lower = val.toLowerCase();
+  if (["-", "--", "n/a", "na", "none", "null", "nil", "0", "0000000000", "000000000000"].includes(lower)) return "";
+  if (field === "email") return lower;
+  if (field === "phone") {
+    const digits = val.replace(/\D/g, "");
+    if (digits.length < 7) return "";
+    return digits.length > 10 ? digits.slice(-10) : digits;
+  }
+  if (field === "aadhaar") {
+    const digits = val.replace(/\D/g, "");
+    return digits.length >= 8 ? digits : "";
+  }
+  return lower;
+};
+
+export const scanDuplicateStudents = async (tenantId: string) => {
+  const students = await prisma.student.findMany({
+    where: { tenantId, isDeleted: false },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      fullName: true,
+      admissionNo: true,
+      phone: true,
+      fatherPhone: true,
+      email: true,
+      aadharNo: true,
+      fatherName: true,
+      status: true,
+      createdAt: true,
+      enrollments: {
+        where: { isDeleted: false },
+        select: {
+          status: true,
+          class: { select: { name: true } },
+          section: { select: { name: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+      },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+
+  const groups: Array<{ field: string; value: string; students: typeof students }> = [];
+
+  const groupByField = (
+    field: "aadhaar" | "phone" | "email",
+    label: string,
+    extract: (s: (typeof students)[number]) => string | null | undefined
+  ) => {
+    const map = new Map<string, { display: string; rows: typeof students }>();
+    for (const s of students) {
+      const raw = extract(s);
+      const norm = normalizeDupValue(raw, field);
+      if (!norm) continue;
+      const bucket = map.get(norm) || { display: String(raw).trim(), rows: [] };
+      bucket.rows.push(s);
+      map.set(norm, bucket);
+    }
+    for (const [, bucket] of map.entries()) {
+      if (bucket.rows.length > 1) {
+        groups.push({
+          field: label,
+          value: bucket.display,
+          students: bucket.rows,
+        });
+      }
+    }
+  };
+
+  groupByField("aadhaar", "Aadhaar", (s) => s.aadharNo);
+  groupByField("phone", "Phone", (s) => s.phone);
+  groupByField("email", "Email", (s) => s.email);
+
+  // Also detect duplicate Admission No if any
+  const admMap = new Map<string, { display: string; rows: typeof students }>();
+  for (const s of students) {
+    const norm = normalizeDupValue(s.admissionNo, "admissionNo");
+    if (!norm) continue;
+    const bucket = admMap.get(norm) || { display: String(s.admissionNo).trim(), rows: [] };
+    bucket.rows.push(s);
+    admMap.set(norm, bucket);
+  }
+  for (const [, bucket] of admMap.entries()) {
+    if (bucket.rows.length > 1) {
+      groups.push({
+        field: "Admission No",
+        value: bucket.display,
+        students: bucket.rows,
+      });
+    }
+  }
+
+  return groups;
+};
+
+// ============================================
+// MANUAL CHECK DUPLICATES (returns full list for DuplicateManager UI)
+// ============================================
+export const manualCheckDuplicates = async (
+  tenantId: string,
+  params: { aadharNo?: string; phone?: string; email?: string; admissionNo?: string }
+) => {
+  const orConditions: any[] = [];
+  if (params.aadharNo?.trim()) {
+    orConditions.push({ aadharNo: { contains: params.aadharNo.trim() } });
+  }
+  if (params.phone?.trim()) {
+    const p = params.phone.trim();
+    orConditions.push(
+      { phone: { contains: p } },
+      { fatherPhone: { contains: p } },
+      { motherPhone: { contains: p } }
+    );
+  }
+  if (params.email?.trim()) {
+    orConditions.push({ email: { contains: params.email.trim(), mode: "insensitive" } });
+  }
+  if (params.admissionNo?.trim()) {
+    orConditions.push({ admissionNo: { contains: params.admissionNo.trim(), mode: "insensitive" } });
+  }
+  if (orConditions.length === 0) return [];
+
+  return prisma.student.findMany({
+    where: {
+      tenantId,
+      isDeleted: false,
+      OR: orConditions,
+    },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      fullName: true,
+      admissionNo: true,
+      phone: true,
+      email: true,
+      aadharNo: true,
+      fatherName: true,
+      status: true,
+      createdAt: true,
+      enrollments: {
+        where: { isDeleted: false },
+        select: {
+          status: true,
+          class: { select: { name: true } },
+          section: { select: { name: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+      },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+};
+
+// ============================================
+// CHECK DUPLICATE (pre-admission check)
 // ============================================
 export const checkDuplicate = async (
   tenantId: string,
@@ -352,6 +599,26 @@ export const getDeletedSavedFilters = async (tenantId: string, userId: string) =
   });
 };
 
+// Toggle/set default saved filter
+export const toggleDefaultSavedFilter = async (id: string, tenantId: string, userId: string) => {
+  const filter = await prisma.studentSavedFilter.findFirst({
+    where: { id, tenantId, userId, isDeleted: false },
+  });
+  if (!filter) throw new Error("Filter not found or access denied");
+
+  const nextDefault = !filter.isDefault;
+  if (nextDefault) {
+    await prisma.studentSavedFilter.updateMany({
+      where: { tenantId, userId, isDefault: true, id: { not: id } },
+      data: { isDefault: false },
+    });
+  }
+  return prisma.studentSavedFilter.update({
+    where: { id, tenantId },
+    data: { isDefault: nextDefault },
+  });
+};
+
 // Restore a saved filter from Recycle Bin
 export const restoreSavedFilter = async (id: string, tenantId: string, userId: string) => {
   const filter = await prisma.studentSavedFilter.findFirst({
@@ -372,7 +639,7 @@ export const restoreSavedFilter = async (id: string, tenantId: string, userId: s
 async function getTransportStudentIds(tenantId: string): Promise<string[]> {
   try {
     const assignments = await prisma.transportAssignment.findMany({
-      where: { tenantId, isActive: true },
+      where: { tenantId, status: "ACTIVE" },
       select: { studentId: true },
     });
     return assignments.map((a) => a.studentId).filter((id): id is string => Boolean(id));
@@ -387,7 +654,7 @@ async function getTransportStudentIds(tenantId: string): Promise<string[]> {
 async function getHostelStudentIds(tenantId: string): Promise<string[]> {
   try {
     const allocations = await prisma.hostelAllocation.findMany({
-      where: { tenantId, isActive: true },
+      where: { tenantId, status: "ACTIVE", isActive: true },
       select: { studentId: true },
     });
     return allocations.map((a) => a.studentId).filter((id): id is string => Boolean(id));

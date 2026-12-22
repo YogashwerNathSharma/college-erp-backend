@@ -72,6 +72,26 @@ export const portalService = {
   },
 
   /**
+   * Get my homework/assignments (with my submission status per item)
+   */
+  async getHomework() {
+    const res = await axios.get(`${API_URL}/student-portal/homework`, getHeaders());
+    return res.data.data;
+  },
+
+  /**
+   * Submit homework (text and/or an already-uploaded file URL)
+   */
+  async submitHomework(assignmentId: string, payload: { submissionText?: string; attachmentUrl?: string }) {
+    const res = await axios.post(
+      `${API_URL}/student-portal/homework/${assignmentId}/submit`,
+      payload,
+      getHeaders()
+    );
+    return res.data.data;
+  },
+
+  /**
    * Get downloadable documents (TC, marksheets, etc.)
    */
   async getDocuments() {

@@ -472,6 +472,9 @@ function StockFormModal({
     unit: item?.unit || "pieces",
     supplier: item?.supplier || "",
     costPerUnit: item?.costPerUnit?.toString() || "",
+    postToFinance: !item,
+    paymentMode: "CASH",
+    billNo: "",
   });
   const [saving, setSaving] = useState(false);
 
@@ -556,6 +559,38 @@ function StockFormModal({
               <label className="block text-sm font-medium text-gray-700 mb-1.5">Supplier</label>
               <input type="text" value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} placeholder="Supplier name or contact" className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-purple-500 outline-none" />
             </div>
+            {!item && (
+              <div className="sm:col-span-2 rounded-xl bg-indigo-50 border border-indigo-200 p-4 space-y-3">
+                <label className="flex items-center gap-2 text-sm font-semibold text-indigo-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.postToFinance}
+                    onChange={(e) => setForm({ ...form, postToFinance: e.target.checked })}
+                  />
+                  Auto-post opening stock purchase to Finance Expense Ledger
+                </label>
+                {form.postToFinance && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <select
+                      value={form.paymentMode}
+                      onChange={(e) => setForm({ ...form, paymentMode: e.target.value })}
+                      className="px-3 py-2 border border-indigo-200 bg-white rounded-lg text-xs"
+                    >
+                      {["CASH", "ONLINE", "UPI", "CHEQUE", "BANK_TRANSFER", "DD", "CARD"].map((m) => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={form.billNo}
+                      onChange={(e) => setForm({ ...form, billNo: e.target.value })}
+                      placeholder="Bill / Invoice No"
+                      className="px-3 py-2 border border-indigo-200 bg-white rounded-lg text-xs"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end gap-3 pt-2">

@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import prisma from "../../utils/prisma";
 import { classSubjects, loadPerf, summarize, changeOf, SKILLS, DISCIPLINE } from "../teacher/studentPerformance.shared";
+import { getEnquiryStats } from "../enquiry/enquiry.service";
 
 /**
  * FOUNDER INSIGHTS  —  /api/founder/*
@@ -64,11 +65,12 @@ export const getAdmissions = async (req: any, res: Response) => {
     if (!tenantId) return res.status(400).json({ success: false, message: "Tenant not found" });
     const ay = yearId || NONE;
     const p = await periodOf(tenantId, yearId);
-    const [byClass, byStatus, students, classes] = await Promise.all([
+    const [byClass, byStatus, students, classes, enquiryFunnel] = await Promise.all([
       prisma.enrollment.groupBy({ by: ["classId"], where: { tenantId, academicYearId: ay, isDeleted: false, status: "active" }, _count: { _all: true } } as any),
       prisma.enrollment.groupBy({ by: ["status"], where: { tenantId, academicYearId: ay, isDeleted: false }, _count: { _all: true } } as any),
       prisma.student.findMany({ where: { tenantId, isDeleted: false, createdAt: { gte: p.from, lte: p.to } }, select: { createdAt: true }, take: 20000 }),
       prisma.class.findMany({ where: { tenantId }, select: { id: true, name: true } }),
+      getEnquiryStats(tenantId, yearId || undefined).catch(() => null),
     ]);
     const cn = new Map<string, string>(classes.map((c: any) => [c.id, c.name]));
     const classRows = (byClass as any[]).map((r) => ({ classId: r.classId, name: cn.get(r.classId) || "Class", students: r._count?._all || 0 }))
@@ -86,7 +88,9 @@ export const getAdmissions = async (req: any, res: Response) => {
         newAdmissions: "New admissions = students whose record was created inside this academic year's dates.",
         withdrawals: "Withdrawals = enrollments of this year whose status is not 'active'. Withdrawal % = withdrawals ÷ (active + withdrawals).",
         classes: "Class-wise strength = active enrollments of the selected academic year.",
-        notAvailable: "Admission conversion (enquiry → admission) and seat utilization need enquiry and class-capacity data, which this system does not store.",
+      enquiryFunnel: enquiryFunnel ? { counts: enquiryFunnel.counts, total: enquiryFunnel.total, conversionRate: enquiryFunnel.conversionRate } : null,
+        enquiryFunnel: "Enquiry -> admission conversion % = ADMITTED ÷ (ADMITTED + LOST) enquiries, from the Enquiry module. Null until the Enquiry module has decided (admitted/lost) enquiries.",
+        notAvailable: "Seat utilization needs class-capacity data, which this system does not store.",
       },
     } });
   } catch (e: any) { console.error("FOUNDER admissions:", e?.message); return res.status(500).json({ success: false, message: "Could not load admissions" }); }

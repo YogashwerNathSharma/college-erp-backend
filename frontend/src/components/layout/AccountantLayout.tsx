@@ -54,6 +54,18 @@ const accountantMenu: NavSection[] = [
     ],
   },
   {
+    section: "UNIFIED FINANCE",
+    items: [
+      { name: "Finance Overview", icon: <PieChart size={20} />, path: "/finance" },
+      { name: "All Transactions", icon: <BookOpenCheck size={20} />, path: "/finance/ledger" },
+      { name: "ERP Money Hub", icon: <Layers size={20} />, path: "/finance/modules" },
+      { name: "Income Ledger", icon: <IndianRupee size={20} />, path: "/finance/income" },
+      { name: "Expense Ledger", icon: <CreditCard size={20} />, path: "/finance/expense" },
+      { name: "Finance Reports", icon: <BarChart3 size={20} />, path: "/finance/reports" },
+      { name: "Inventory Hub", icon: <Layers size={20} />, path: "/inventory" },
+    ],
+  },
+  {
     section: "REPORTS",
     items: [
       { name: "Fee Reports", icon: <BarChart3 size={20} />, path: "/fees/reports" },

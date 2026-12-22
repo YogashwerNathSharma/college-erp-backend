@@ -8,9 +8,12 @@ import { getFinanceSettingsHandler, updateFinanceSettingsHandler } from "./finan
 
 const router = Router();
 
+const READ_ROLES = ["ADMIN", "TENANT_ADMIN", "FOUNDER", "ACCOUNTANT", "PRINCIPAL", "SUPER_ADMIN"];
+const WRITE_ROLES = ["ADMIN", "TENANT_ADMIN", "SUPER_ADMIN"];
+
 router.use(authMiddleware, resolveTenant);
 
-router.get("/", getFinanceSettingsHandler);
-router.put("/", allowRoles("ADMIN"), validate(financeSettingsSchema), updateFinanceSettingsHandler);
+router.get("/", allowRoles(...READ_ROLES), getFinanceSettingsHandler);
+router.put("/", allowRoles(...WRITE_ROLES), validate(financeSettingsSchema), updateFinanceSettingsHandler);
 
 export default router;

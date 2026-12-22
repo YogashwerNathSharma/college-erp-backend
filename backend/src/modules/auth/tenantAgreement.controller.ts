@@ -1,12 +1,21 @@
 import { Request, Response } from "express";
+import jwt from "jsonwebtoken";
 import prisma from "../../utils/prisma";
 
 export const TENANT_AGREEMENT_VERSION = "1.0";
 export const TENANT_AGREEMENT_TITLE = "YN Software School ERP SaaS Subscription & License Agreement";
 
+const ADMIN_AGREEMENT_ROLES = new Set(["ADMIN", "TENANT_ADMIN", "FOUNDER", "PRINCIPAL"]);
+
+const extractBearerToken = (req: Request): string | null => {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith("Bearer ")) return null;
+  return header.slice(7).trim() || null;
+};
+
 export const acceptTenantAgreement = async (req: Request, res: Response) => {
   try {
-    const { tenantId, name, email, agreementVersion } = req.body || {};
+    const { tenantId, name, email, agreementVersion, agreementToken } = req.body || {};
 
     if (!tenantId || !name || !email) {
       return res.status(400).json({
@@ -22,9 +31,59 @@ export const acceptTenantAgreement = async (req: Request, res: Response) => {
       });
     }
 
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+      return res.status(500).json({ success: false, message: "Server authentication is not configured." });
+    }
+
+    const targetTenantId = String(tenantId).trim();
     const normalizedEmail = String(email).toLowerCase().trim();
+
+    let isAuthorizedAdmin = false;
+    let isOnboardingToken = false;
+
+    const bearer = extractBearerToken(req);
+    if (bearer) {
+      try {
+        const decoded: any = jwt.verify(bearer, secret);
+        const role = String(decoded?.role || "").toUpperCase();
+        if (role === "SUPER_ADMIN") {
+          isAuthorizedAdmin = true;
+        } else if (
+          ADMIN_AGREEMENT_ROLES.has(role) &&
+          String(decoded?.tenantId || "") === targetTenantId
+        ) {
+          isAuthorizedAdmin = true;
+        }
+      } catch {
+        return res.status(401).json({ success: false, message: "Invalid or expired authentication token." });
+      }
+    } else if (agreementToken) {
+      try {
+        const decoded: any = jwt.verify(String(agreementToken), secret);
+        if (
+          decoded?.purpose === "TENANT_AGREEMENT_ACCEPT" &&
+          String(decoded?.tenantId || "") === targetTenantId &&
+          String(decoded?.email || "").toLowerCase().trim() === normalizedEmail
+        ) {
+          isOnboardingToken = true;
+        } else {
+          return res.status(403).json({ success: false, message: "Agreement token does not match this tenant or administrator." });
+        }
+      } catch {
+        return res.status(401).json({ success: false, message: "Invalid or expired agreement token." });
+      }
+    }
+
+    if (!isAuthorizedAdmin && !isOnboardingToken) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication or a valid registration agreement token is required.",
+      });
+    }
+
     const user = await prisma.user.findFirst({
-      where: { email: normalizedEmail, tenantId: String(tenantId) },
+      where: { email: normalizedEmail, tenantId: targetTenantId },
       select: { id: true, name: true, email: true, tenantId: true, role: true },
     });
 
@@ -36,7 +95,7 @@ export const acceptTenantAgreement = async (req: Request, res: Response) => {
     }
 
     const tenant = await prisma.tenant.findUnique({
-      where: { id: String(tenantId) },
+      where: { id: targetTenantId },
       select: { id: true, name: true },
     });
 
@@ -44,17 +103,25 @@ export const acceptTenantAgreement = async (req: Request, res: Response) => {
       return res.status(404).json({ success: false, message: "Tenant not found." });
     }
 
+    const existing = await prisma.tenantAgreement.findFirst({
+      where: { tenantId: targetTenantId, agreementVersion: TENANT_AGREEMENT_VERSION },
+    });
+
+    // Prevent overwriting an already-accepted legal record using an onboarding token.
+    if (existing && !isAuthorizedAdmin) {
+      return res.status(409).json({
+        success: false,
+        message: "The tenant agreement has already been accepted and cannot be overwritten without administrator authentication.",
+      });
+    }
+
     const forwarded = req.headers["x-forwarded-for"];
     const ipAddress = typeof forwarded === "string"
       ? forwarded.split(",")[0].trim()
       : req.ip || req.socket.remoteAddress || null;
 
-    const existing = await prisma.tenantAgreement.findFirst({
-      where: { tenantId: String(tenantId), agreementVersion: TENANT_AGREEMENT_VERSION },
-    });
-
     const agreementData = {
-      tenantId: String(tenantId),
+      tenantId: targetTenantId,
       agreementVersion: TENANT_AGREEMENT_VERSION,
       agreementTitle: TENANT_AGREEMENT_TITLE,
       acceptedAt: new Date(),
@@ -91,7 +158,20 @@ export const acceptTenantAgreement = async (req: Request, res: Response) => {
 
 export const getTenantAgreementStatus = async (req: Request, res: Response) => {
   try {
-    const tenantId = String(req.query.tenantId || "").trim();
+    const isSuperAdmin = req.user?.role === "SUPER_ADMIN";
+    const callerTenantId = String(req.user?.tenantId || "").trim();
+    const requestedTenantId = String(req.query.tenantId || "").trim();
+
+    if (!isSuperAdmin) {
+      if (!callerTenantId) {
+        return res.status(403).json({ success: false, message: "Forbidden: Missing tenant context." });
+      }
+      if (requestedTenantId && requestedTenantId !== callerTenantId) {
+        return res.status(403).json({ success: false, message: "Forbidden: Cannot view another tenant's agreement." });
+      }
+    }
+
+    const tenantId = isSuperAdmin ? (requestedTenantId || callerTenantId) : callerTenantId;
     if (!tenantId) return res.status(400).json({ success: false, message: "Tenant ID is required." });
 
     const agreement = await prisma.tenantAgreement.findFirst({

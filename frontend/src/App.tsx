@@ -230,7 +230,9 @@ const MarkAttendancePage = lazyWithRetry(() => import("./pages/teacher-portal/Ma
 const TeacherSkillsPage = lazyWithRetry(() => import("./pages/teacher-portal/TeacherSkillsPage"));
 const MarksEntryPage = lazyWithRetry(() => import("./pages/teacher-portal/MarksEntryPage"));
 const TeacherHomeworkPage = lazyWithRetry(() => import("./pages/teacher-portal/HomeworkPage"));
+const TeacherHomeworkDetailPage = lazyWithRetry(() => import("./pages/teacher-portal/HomeworkDetailPage"));
 const MyTimetablePage = lazyWithRetry(() => import("./pages/teacher-portal/MyTimetablePage"));
+
 const MyLeavePage = lazyWithRetry(() => import("./pages/teacher-portal/MyLeavePage"));
 const MySalaryPage = lazyWithRetry(() => import("./pages/teacher-portal/MySalaryPage"));
 const TeacherNoticesPage = lazyWithRetry(() => import("./pages/teacher-portal/NoticesPage"));
@@ -335,21 +337,29 @@ const CharacterCert = lazyWithRetry(() => import("./pages/certificates/Character
 const MigrationCert = lazyWithRetry(() => import("./pages/certificates/MigrationCert"));
 
 // Inventory Module
+const InventoryDashboard = lazyWithRetry(() => import("./pages/inventory/InventoryDashboard"));
 const AssetList = lazyWithRetry(() => import("./pages/inventory/AssetList"));
 const AssetIssue = lazyWithRetry(() => import("./pages/inventory/AssetIssue"));
 const StockManage = lazyWithRetry(() => import("./pages/inventory/StockManage"));
+const StockTransactionsPage = lazyWithRetry(() => import("./pages/inventory/StockTransactionsPage"));
+const SuppliersPage = lazyWithRetry(() => import("./pages/inventory/SuppliersPage"));
 
-// Finance Module (new)
+// Finance Module
 const FinanceDashboard = lazyWithRetry(() => import("./pages/finance/FinanceDashboard"));
+const AllTransactionsPage = lazyWithRetry(() => import("./pages/finance/AllTransactionsPage"));
+const ErpMoneyHubPage = lazyWithRetry(() => import("./pages/finance/ErpMoneyHubPage"));
 const IncomeLedgerPage = lazyWithRetry(() => import("./pages/finance/IncomeLedgerPage"));
 const ExpenseLedgerPage = lazyWithRetry(() => import("./pages/finance/ExpenseLedgerPage"));
 const FinanceHeadsPage = lazyWithRetry(() => import("./pages/finance/FinanceHeadsPage"));
 const FinanceReportsPage = lazyWithRetry(() => import("./pages/finance/FinanceReportsPage"));
+const FinanceSettingsPage = lazyWithRetry(() => import("./pages/finance/FinanceSettingsPage"));
 
 // Admission Module
 const AdmissionList = lazyWithRetry(() => import("./pages/admission/AdmissionList"));
 const NewAdmission = lazyWithRetry(() => import("./pages/admission/NewAdmission"));
 const AdmissionDetail = lazyWithRetry(() => import("./pages/admission/AdmissionDetail"));
+const EnquiryList = lazyWithRetry(() => import("./pages/enquiry/EnquiryList"));
+const EnquiryDetail = lazyWithRetry(() => import("./pages/enquiry/EnquiryDetail"));
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // ENTERPRISE MODULE IMPORTS
@@ -357,8 +367,9 @@ const AdmissionDetail = lazyWithRetry(() => import("./pages/admission/AdmissionD
 
 // Gate Pass
 const GatePassDashboard = lazyWithRetry(() => import("./pages/gate-pass/GatePassDashboard"));
-// Events
+// Events & Academic Calendar
 const EventDashboard = lazyWithRetry(() => import("./pages/events/EventDashboard"));
+const AcademicCalendarPage = lazyWithRetry(() => import("./pages/events/AcademicCalendarPage"));
 // Help Desk
 const HelpDeskDashboard = lazyWithRetry(() => import("./pages/helpdesk/HelpDeskDashboard"));
 // Workflow Engine
@@ -649,7 +660,13 @@ function ProtectedRoute() {
     return <Navigate to="/principal-portal" replace />;
   }
   if (userRole === "ACCOUNTANT" && isAdminRoute) {
-    return <Navigate to="/accountant/dashboard" replace />;
+    const p = location.pathname;
+    const allowedForAccountant = ["/fees", "/finance", "/inventory", "/payment-gateway", "/notifications"].some(
+      (a) => p === a || p.startsWith(a + "/")
+    );
+    if (!allowedForAccountant) {
+      return <Navigate to="/accountant/dashboard" replace />;
+    }
   }
   if (userRole === "PARENT" && isAdminRoute) {
     return <Navigate to="/parent/dashboard" replace />;
@@ -887,6 +904,7 @@ export default function App() {
               <Route path="marks" element={<MarksEntryPage />} />
               <Route path="skills" element={<TeacherSkillsPage />} />
               <Route path="homework" element={<TeacherHomeworkPage />} />
+              <Route path="homework/:id" element={<TeacherHomeworkDetailPage />} />
               <Route path="timetable" element={<MyTimetablePage />} />
               <Route path="leave" element={<MyLeavePage />} />
               <Route path="salary" element={<MySalaryPage />} />
@@ -1097,24 +1115,34 @@ export default function App() {
               <Route path="/certificates/character" element={<CharacterCert />} />
               <Route path="/certificates/migration" element={<MigrationCert />} />
 
-              {/* INVENTORY MODULE */}
-              <Route path="/inventory" element={<AssetList />} />
+              {/* INVENTORY MODULE (Finance-Integrated) */}
+              <Route path="/inventory" element={<InventoryDashboard />} />
+              <Route path="/inventory/dashboard" element={<InventoryDashboard />} />
               <Route path="/inventory/assets" element={<AssetList />} />
               <Route path="/inventory/issue" element={<AssetIssue />} />
               <Route path="/inventory/stock" element={<StockManage />} />
+              <Route path="/inventory/transactions" element={<StockTransactionsPage />} />
+              <Route path="/inventory/suppliers" element={<SuppliersPage />} />
 
-              {/* FINANCE MODULE (new) */}
+              {/* FINANCE MODULE (Unified ERP Command Center) */}
               <Route path="/finance" element={<FinanceDashboard />} />
               <Route path="/finance/dashboard" element={<FinanceDashboard />} />
+              <Route path="/finance/ledger" element={<AllTransactionsPage />} />
+              <Route path="/finance/modules" element={<ErpMoneyHubPage />} />
               <Route path="/finance/income" element={<IncomeLedgerPage />} />
               <Route path="/finance/expense" element={<ExpenseLedgerPage />} />
               <Route path="/finance/heads" element={<FinanceHeadsPage />} />
               <Route path="/finance/reports" element={<FinanceReportsPage />} />
+              <Route path="/finance/settings" element={<FinanceSettingsPage />} />
 
               {/* ADMISSION MODULE */}
               <Route path="/admission" element={<AdmissionList />} />
               <Route path="/admission/new" element={<NewAdmission />} />
               <Route path="/admission/:id" element={<AdmissionDetail />} />
+
+              {/* ADMISSION ENQUIRY MODULE */}
+              <Route path="/enquiry" element={<EnquiryList />} />
+              <Route path="/enquiry/:id" element={<EnquiryDetail />} />
 
               {/* DESIGNER */}
               <Route path="/designer/:type" element={<DesignerPage />} />
@@ -1134,8 +1162,10 @@ export default function App() {
               {/* GATE PASS */}
               <Route path="/gate-pass" element={<GatePassDashboard />} />
 
-              {/* EVENTS */}
+              {/* EVENTS & ACADEMIC CALENDAR */}
               <Route path="/events" element={<EventDashboard />} />
+              <Route path="/events/calendar" element={<AcademicCalendarPage />} />
+              <Route path="/academic-calendar" element={<AcademicCalendarPage />} />
 
               {/* HELP DESK */}
               <Route path="/helpdesk" element={<HelpDeskDashboard />} />

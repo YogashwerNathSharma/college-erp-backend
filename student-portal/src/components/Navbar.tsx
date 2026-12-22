@@ -13,6 +13,7 @@ const navLinks = [
   { path: "/results", label: "Results" },
   { path: "/fees", label: "Fees" },
   { path: "/timetable", label: "Timetable" },
+  { path: "/homework", label: "Homework" },
   { path: "/notices", label: "Notices" },
   { path: "/documents", label: "Documents" },
 ];

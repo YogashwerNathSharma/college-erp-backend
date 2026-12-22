@@ -30,8 +30,9 @@ router.post(
   registerTenant
 );
 
-// Tenant SaaS agreement: public acceptance is tied to a verified tenant admin.
-router.get("/tenant-agreement/status", getTenantAgreementStatus);
+// Tenant SaaS agreement: status requires auth; accept requires either a signed
+// onboarding token from /register-tenant or an authenticated tenant admin JWT.
+router.get("/tenant-agreement/status", authMiddleware, getTenantAgreementStatus);
 router.post("/tenant-agreement/accept", acceptTenantAgreement);
 
 // One-time bootstrap only: once a SUPER_ADMIN exists, this endpoint is closed.

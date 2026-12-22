@@ -15,12 +15,16 @@ import {
 
 const router = Router();
 
+const READ_ROLES = ["ADMIN", "TENANT_ADMIN", "FOUNDER", "ACCOUNTANT", "PRINCIPAL", "SUPER_ADMIN"];
+const WRITE_ROLES = ["ADMIN", "TENANT_ADMIN", "ACCOUNTANT", "SUPER_ADMIN"];
+const DELETE_ROLES = ["ADMIN", "TENANT_ADMIN", "SUPER_ADMIN"];
+
 router.use(authMiddleware, resolveTenant, resolveAcademicYear);
 
-router.get("/", getAllFinanceHeadsHandler);
-router.get("/:id", getFinanceHeadByIdHandler);
-router.post("/", allowRoles("ADMIN"), validate(createFinanceHeadSchema), createFinanceHeadHandler);
-router.put("/:id", allowRoles("ADMIN"), validate(updateFinanceHeadSchema), updateFinanceHeadHandler);
-router.delete("/:id", allowRoles("ADMIN"), deleteFinanceHeadHandler);
+router.get("/", allowRoles(...READ_ROLES), getAllFinanceHeadsHandler);
+router.get("/:id", allowRoles(...READ_ROLES), getFinanceHeadByIdHandler);
+router.post("/", allowRoles(...WRITE_ROLES), validate(createFinanceHeadSchema), createFinanceHeadHandler);
+router.put("/:id", allowRoles(...WRITE_ROLES), validate(updateFinanceHeadSchema), updateFinanceHeadHandler);
+router.delete("/:id", allowRoles(...DELETE_ROLES), deleteFinanceHeadHandler);
 
 export default router;

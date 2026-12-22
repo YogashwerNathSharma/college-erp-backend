@@ -123,6 +123,7 @@ const tenantMenu: SectionGroup[] = [
         children: [
           { name: "Dashboard", icon: <LayoutDashboard size={16} />, path: "/student-dashboard" },
           { name: "All Students", icon: <Users size={16} />, path: "/students" },
+          { name: "Admission Enquiry", icon: <UserPlus size={16} />, path: "/enquiry" },
           { name: "New Admission", icon: <UserCheck size={16} />, path: "/students/new-admission" },
           { name: "Quick Admission", icon: <UserCheck size={16} />, path: "/students/quick-admission" },
           { name: "Admission Approval", icon: <FileText size={16} />, path: "/students/admission-approval" },
@@ -214,10 +215,13 @@ const tenantMenu: SectionGroup[] = [
         moduleSlug: "finance",
         children: [
           { name: "Overview", icon: <LayoutDashboard size={16} />, path: "/finance" },
+          { name: "All Transactions", icon: <BookOpenCheck size={16} />, path: "/finance/ledger" },
+          { name: "ERP Money Hub", icon: <Layers size={16} />, path: "/finance/modules" },
           { name: "Income Ledger", icon: <IndianRupee size={16} />, path: "/finance/income" },
           { name: "Expense Ledger", icon: <CreditCard size={16} />, path: "/finance/expense" },
           { name: "Finance Heads", icon: <BookOpen size={16} />, path: "/finance/heads" },
           { name: "Reports (Printable)", icon: <BarChart3 size={16} />, path: "/finance/reports" },
+          { name: "Settings", icon: <Settings size={16} />, path: "/finance/settings" },
         ],
       },
     ],
@@ -242,9 +246,12 @@ const tenantMenu: SectionGroup[] = [
         icon: <Package size={20} />,
         moduleSlug: "inventory",
         children: [
+          { name: "Overview", icon: <LayoutDashboard size={16} />, path: "/inventory" },
           { name: "Asset List", icon: <Package size={16} />, path: "/inventory/assets" },
           { name: "Issue Assets", icon: <Send size={16} />, path: "/inventory/issue" },
           { name: "Stock Management", icon: <Database size={16} />, path: "/inventory/stock" },
+          { name: "Stock Movements", icon: <FileClockIcon size={16} />, path: "/inventory/transactions" },
+          { name: "Suppliers", icon: <Building2 size={16} />, path: "/inventory/suppliers" },
         ],
       },
       {

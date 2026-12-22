@@ -84,7 +84,7 @@ export const getSubjectsService = async (tenantId: string, academicYearId?: stri
   // Resolve class names separately to avoid relation errors
   const classIds = [...new Set(subjects.map((s) => s.classId))];
   const classes = classIds.length > 0
-    ? await prisma.class.findMany({ where: { id: { in: classIds } } })
+    ? await prisma.class.findMany({ where: { id: { in: classIds }, tenantId } })
     : [];
 
   return subjects.map((s) => ({
@@ -94,6 +94,8 @@ export const getSubjectsService = async (tenantId: string, academicYearId?: stri
 };
 // UPDATE SUBJECT
 export const updateSubjectService = async (id: string, data: any, tenantId: string) => {
+  const existing = await prisma.subject.findFirst({ where: { id, tenantId, isDeleted: false } });
+  if (!existing) throw new Error("Subject not found");
   return prisma.subject.update({
     where: { id },
     data: { name: data.name },
@@ -193,7 +195,7 @@ export const getDeletedSubjectsService = async (tenantId: string) => {
 
   const classIds = [...new Set(subjects.map((s) => s.classId))];
   const classes = classIds.length > 0
-    ? await prisma.class.findMany({ where: { id: { in: classIds } } })
+    ? await prisma.class.findMany({ where: { id: { in: classIds }, tenantId } })
     : [];
 
   return subjects.map((s) => ({
@@ -277,7 +279,7 @@ export const moveSubjectService = async (
     // Already at the top/bottom — nothing to do, but still normalize so
     // sortOrder is sequential (handles the very first reorder action).
     await Promise.all(
-      siblings.map((s, i) => prisma.subject.update({ where: { id: s.id }, data: { sortOrder: i + 1 } }))
+      siblings.map((s, i) => prisma.subject.updateMany({ where: { id: s.id, tenantId }, data: { sortOrder: i + 1 } }))
     );
     return { message: "No change — already at that end" };
   }
@@ -289,7 +291,7 @@ export const moveSubjectService = async (
   [reordered[index], reordered[swapWith]] = [reordered[swapWith], reordered[index]];
 
   await Promise.all(
-    reordered.map((s, i) => prisma.subject.update({ where: { id: s.id }, data: { sortOrder: i + 1 } }))
+    reordered.map((s, i) => prisma.subject.updateMany({ where: { id: s.id, tenantId }, data: { sortOrder: i + 1 } }))
   );
 
   return { message: "Order updated" };

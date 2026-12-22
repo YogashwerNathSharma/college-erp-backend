@@ -30,7 +30,8 @@ export const createOrder =
 
       const order =
         await createOrderService(
-          subscriptionId
+          subscriptionId,
+          { tenantId: req.user?.tenantId, role: req.user?.role }
         );
 
       return res.status(200).json({
@@ -43,7 +44,8 @@ export const createOrder =
 
     } catch (error: any) {
 
-      return res.status(400).json({
+      const status = String(error?.message || "").startsWith("Forbidden:") ? 403 : 400;
+      return res.status(status).json({
 
         success: false,
 
@@ -83,7 +85,8 @@ export const verifyPayment =
 
     } catch (error: any) {
 
-      return res.status(400).json({
+      const status = String(error?.message || "").startsWith("Forbidden:") ? 403 : 400;
+      return res.status(status).json({
 
         success: false,
 
@@ -107,20 +110,24 @@ export const getPayments =
 
     try {
 
-      const payments =
-        await getPaymentsService();
+      const isSuperAdmin = req.user?.role === "SUPER_ADMIN";
+      const callerTenantId = req.user?.tenantId;
 
-      const safePayments = req.user?.role === "SUPER_ADMIN"
-        ? payments
-        : (Array.isArray(payments)
-            ? payments.filter((p: any) => p?.subscription?.tenantId === req.user?.tenantId || p?.tenantId === req.user?.tenantId)
-            : []);
+      if (!isSuperAdmin && !callerTenantId) {
+        return res.status(403).json({
+          success: false,
+          message: "Forbidden: Missing tenant context",
+        });
+      }
+
+      const payments =
+        await getPaymentsService(isSuperAdmin ? undefined : callerTenantId);
 
       return res.status(200).json({
 
         success: true,
 
-        data: safePayments,
+        data: payments,
 
       });
 

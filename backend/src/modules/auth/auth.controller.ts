@@ -9,6 +9,7 @@ import { sendEmail } from "../communication/helpers/email.helper";
 import { autoAssignFreePlanService, checkFreePlanAlreadyUsed } from "../subscription/subscription.service";
 import { z } from "zod";
 import { auditLogin } from "../../middleware/auditMiddleware";
+import jwt from "jsonwebtoken";
 
 // Shared password policy — same as auth.service.ts
 const passwordPolicy = z.string()
@@ -198,7 +199,19 @@ export const registerTenant = async (req: Request, res: Response) => {
     }
 
     const { password: _, ...safeUser } = result.user;
-    return res.status(201).json({ success: true, message: "Tenant created successfully", tenantId: result.tenant.id, adminPassword: initialPassword, freeTrialAssigned, data: safeUser });
+    const agreementToken = process.env.JWT_SECRET
+      ? jwt.sign(
+          {
+            purpose: "TENANT_AGREEMENT_ACCEPT",
+            tenantId: result.tenant.id,
+            userId: result.user.id,
+            email: result.user.email,
+          },
+          process.env.JWT_SECRET,
+          { expiresIn: "15m" }
+        )
+      : undefined;
+    return res.status(201).json({ success: true, message: "Tenant created successfully", tenantId: result.tenant.id, adminPassword: initialPassword, freeTrialAssigned, agreementToken, data: safeUser });
   } catch (error: any) {
     console.error("Tenant registration failed:", error?.message || error);
     return res.status(500).json({ success: false, message: error?.message || "Tenant creation failed" });

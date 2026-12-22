@@ -21,7 +21,8 @@ import { razorpay, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } from "../../utils/razo
 
 export const createOrderService =
   async (
-    subscriptionId: string
+    subscriptionId: string,
+    caller?: { tenantId?: string; role?: string }
   ) => {
 
     //////////////////////////////////////////////////
@@ -43,6 +44,14 @@ export const createOrderService =
         "Subscription not found"
       );
 
+    }
+
+    if (
+      caller &&
+      caller.role !== "SUPER_ADMIN" &&
+      (!caller.tenantId || subscription.tenantId !== caller.tenantId)
+    ) {
+      throw new Error("Forbidden: Subscription belongs to another tenant");
     }
 
     //////////////////////////////////////////////////
@@ -250,8 +259,7 @@ export const verifyPaymentService =
     if (
       caller &&
       caller.role !== "SUPER_ADMIN" &&
-      caller.tenantId &&
-      subscription.tenantId !== caller.tenantId
+      (!caller.tenantId || subscription.tenantId !== caller.tenantId)
     ) {
       throw new Error("Forbidden: Subscription belongs to another tenant");
     }
@@ -346,6 +354,9 @@ export const verifyPaymentService =
         razorpayOrderId:
           razorpay_order_id,
 
+        subscriptionId:
+          subscription.id,
+
       },
 
       data: {
@@ -382,9 +393,17 @@ export const verifyPaymentService =
 //////////////////////////////////////////////////////////////
 
 export const getPaymentsService =
-  async () => {
+  async (tenantId?: string) => {
 
     return prisma.subscriptionPayment.findMany({
+
+      where: tenantId
+        ? {
+            subscription: {
+              tenantId,
+            },
+          }
+        : undefined,
 
       include: {
 

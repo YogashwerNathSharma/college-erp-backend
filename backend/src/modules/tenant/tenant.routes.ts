@@ -81,6 +81,7 @@ router.post(
 router.post(
   "/upload-images",
   authMiddleware,
+  allowRoles("ADMIN", "TENANT_ADMIN", "FOUNDER", "PRINCIPAL", "SUPER_ADMIN"),
   upload.fields([
     { name: "logo", maxCount: 1 },
     { name: "background", maxCount: 1 },

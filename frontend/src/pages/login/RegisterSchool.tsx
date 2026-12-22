@@ -67,12 +67,14 @@ export default function RegisterSchool() {
       const tenantId = res.data?.tenantId;
       if (!tenantId) throw new Error("Registration succeeded but tenant ID was not returned.");
 
+      const agreementToken = res.data?.agreementToken;
       try {
         const agreementRes = await axios.post(getFullUrl("/api/auth/tenant-agreement/accept"), {
           tenantId,
           name: name.trim(),
           email: email.toLowerCase().trim(),
           agreementVersion: TENANT_AGREEMENT_VERSION,
+          agreementToken,
         });
         if (!agreementRes.data?.success) throw new Error(agreementRes.data?.message || "Agreement acceptance could not be recorded.");
         setAgreementRecorded(true);

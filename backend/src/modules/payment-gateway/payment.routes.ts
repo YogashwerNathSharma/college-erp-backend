@@ -23,13 +23,15 @@ router.post("/webhook", webhookHandler);
 router.use(authMiddleware);
 router.use(resolveTenant);
 
+const FINANCE_GATEWAY_ROLES = allowRoles("ADMIN", "TENANT_ADMIN", "FOUNDER", "PRINCIPAL", "ACCOUNTANT", "SUPER_ADMIN");
+
 // Payment operations
-router.post("/create-order", createOrder);
-router.post("/verify", verifyPayment);
+router.post("/create-order", FINANCE_GATEWAY_ROLES, createOrder);
+router.post("/verify", FINANCE_GATEWAY_ROLES, verifyPayment);
 router.post("/refund/:id", allowRoles("ADMIN", "SUPER_ADMIN"), initiateRefund);
-router.get("/transactions", getTransactions);
-router.post("/link", generatePaymentLink);
-router.get("/stats", getPaymentStats);
+router.get("/transactions", FINANCE_GATEWAY_ROLES, getTransactions);
+router.post("/link", FINANCE_GATEWAY_ROLES, generatePaymentLink);
+router.get("/stats", FINANCE_GATEWAY_ROLES, getPaymentStats);
 
 // Configuration (admin only)
 router.get("/config", allowRoles("ADMIN", "SUPER_ADMIN"), getConfig);

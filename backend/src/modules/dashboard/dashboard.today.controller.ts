@@ -181,7 +181,7 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
       const missing: string[] = [];
       for (const id of uniq) { const e = enrById.get(id); if (e) out.set(id, e); else missing.push(id); }
       if (!missing.length) return out;
-      const enr = await safe("resolveEnrollments", prisma.enrollment.findMany({ where: { id: { in: missing } }, select: { id: true, studentId: true, classId: true, sectionId: true } }), [] as any[], warnings);
+      const enr = await safe("resolveEnrollments", prisma.enrollment.findMany({ where: { id: { in: missing }, tenantId }, select: { id: true, studentId: true, classId: true, sectionId: true } }), [] as any[], warnings);
       for (const e of enr) out.set(e.id, { ...e, student: stuMap.get(e.studentId) || null, className: classLabel(e.classId, e.sectionId) });
       return out;
     };
@@ -192,7 +192,7 @@ const buildTodayDashboard = async (tenantId: string, academicYearId?: string) =>
     // Payment -> enrollment (flat lookup)
     const feeIds = Array.from(new Set(todayPaymentsRaw.map((p: any) => p.studentFeeId).filter(Boolean)));
     const feeRows = feeIds.length
-      ? await safe("paymentFees", prisma.studentFee.findMany({ where: { id: { in: feeIds as string[] } }, select: { id: true, enrollmentId: true } }), [] as any[], warnings)
+      ? await safe("paymentFees", prisma.studentFee.findMany({ where: { id: { in: feeIds as string[] }, tenantId }, select: { id: true, enrollmentId: true } }), [] as any[], warnings)
       : [];
     const feeToEnr = new Map<string, string>(feeRows.map((f: any) => [f.id, f.enrollmentId]));
     const payEnr = await resolveEnrollments(feeRows.map((f: any) => f.enrollmentId));

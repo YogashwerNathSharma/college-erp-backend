@@ -46,6 +46,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, Record<string, boolean>> = {
     "communication.send": true, "communication.view": true,
     "library.view": true, "transport.view": true,
     "hostel.view": true, "certificates.generate": true,
+    "enquiry.view": true, "enquiry.manage": true,
   },
   TEACHER: {
     "students.view": true, // Only assigned classes (enforced at service level)
@@ -79,6 +80,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, Record<string, boolean>> = {
   FOUNDER: {
     "dashboard.view": true, "students.view": true, "teachers.view": true, "staff.view": true,
     "fees.view": true, "fees.reports": true, "attendance.view": true, "marks.view": true, "exams.view": true,
+    "enquiry.view": true,
     "reports.view": true, "communication.view": true, "leave.view": true, "settings.view": true,
   },
   DRIVER: {
@@ -100,6 +102,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, Record<string, boolean>> = {
   RECEPTIONIST: {
     "students.view": true, "students.create": true, // Admissions
     "admission.view": true, "admission.create": true,
+    "enquiry.view": true, "enquiry.manage": true,
     "gate-pass.view": true, "gate-pass.create": true,
     "communication.view": true,
     "fees.view": true, // View only for info

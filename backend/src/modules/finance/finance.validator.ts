@@ -9,6 +9,7 @@ export const createFinanceHeadSchema = z.object({
   code: z.string().optional(),
   category: z.string().optional(),
   description: z.string().optional(),
+  isActive: z.boolean().optional(),
 });
 
 export const updateFinanceHeadSchema = createFinanceHeadSchema.partial();

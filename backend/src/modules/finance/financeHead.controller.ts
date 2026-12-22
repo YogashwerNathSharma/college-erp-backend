@@ -1,5 +1,6 @@
 import { Response } from "express";
 import * as financeHeadService from "./financeHead.service";
+import { academicYearFilter } from "../../middleware/academicYear.middleware";
 
 export const createFinanceHeadHandler = async (req: any, res: Response) => {
   try {
@@ -13,10 +14,12 @@ export const createFinanceHeadHandler = async (req: any, res: Response) => {
 export const getAllFinanceHeadsHandler = async (req: any, res: Response) => {
   try {
     const { type, isActive, search } = req.query;
+    const ayId = academicYearFilter(req).academicYearId || req.academicYearId;
     const result = await financeHeadService.getAllFinanceHeads(req.tenantId, {
       type: type as any,
       isActive: isActive === undefined ? undefined : isActive === "true",
       search: search as string,
+      academicYearId: ayId,
     });
     res.json({ success: true, data: result });
   } catch (err: any) {

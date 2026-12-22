@@ -8,6 +8,7 @@ import MyResults from "./pages/MyResults";
 import MyFees from "./pages/MyFees";
 import MyTimetable from "./pages/MyTimetable";
 import Notices from "./pages/Notices";
+import Homework from "./pages/Homework";
 import DownloadDocuments from "./pages/DownloadDocuments";
 import Profile from "./pages/Profile";
 
@@ -54,6 +55,7 @@ export default function App() {
         <Route path="fees" element={<MyFees />} />
         <Route path="timetable" element={<MyTimetable />} />
         <Route path="notices" element={<Notices />} />
+        <Route path="homework" element={<Homework />} />
         <Route path="documents" element={<DownloadDocuments />} />
         <Route path="profile" element={<Profile />} />
       </Route>

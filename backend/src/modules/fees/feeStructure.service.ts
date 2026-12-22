@@ -71,8 +71,8 @@ const getAll = async (tenantId: string, filters?: GetAllFilters) => {
   const yearIds = [...new Set(feeStructures.map((f) => f.academicYearId).filter(Boolean))];
 
   const [classList, yearList] = await Promise.all([
-    prisma.class.findMany({ where: { id: { in: classIds } } }),
-    prisma.academicYear.findMany({ where: { id: { in: yearIds } } }),
+    prisma.class.findMany({ where: { id: { in: classIds }, tenantId } }),
+    prisma.academicYear.findMany({ where: { id: { in: yearIds }, tenantId } }),
   ]);
 
   const classMap = new Map(classList.map((c) => [c.id, c]));
@@ -111,8 +111,8 @@ const getById = async (id: string, tenantId: string) => {
 
   // Attach class/year null-safely (relations may be orphaned)
   const [cls, year] = await Promise.all([
-    prisma.class.findUnique({ where: { id: feeStructure.classId } }),
-    prisma.academicYear.findUnique({ where: { id: feeStructure.academicYearId } }),
+    prisma.class.findFirst({ where: { id: feeStructure.classId, tenantId } }),
+    prisma.academicYear.findFirst({ where: { id: feeStructure.academicYearId, tenantId } }),
   ]);
 
   return { ...feeStructure, class: cls || null, academicYear: year || null };
@@ -346,8 +346,8 @@ const getByClass = async (classId: string, academicYearId: string, tenantId: str
   if (!feeStructure) return null;
 
   const [cls, year] = await Promise.all([
-    prisma.class.findUnique({ where: { id: feeStructure.classId } }),
-    prisma.academicYear.findUnique({ where: { id: feeStructure.academicYearId } }),
+    prisma.class.findFirst({ where: { id: feeStructure.classId, tenantId } }),
+    prisma.academicYear.findFirst({ where: { id: feeStructure.academicYearId, tenantId } }),
   ]);
 
   return { ...feeStructure, class: cls || null, academicYear: year || null };

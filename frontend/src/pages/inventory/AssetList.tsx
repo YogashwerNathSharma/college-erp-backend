@@ -458,6 +458,10 @@ function AssetFormModal({
     quantity: asset?.quantity?.toString() || "1",
     description: asset?.description || "",
     warranty: asset?.warranty || "",
+    postToFinance: !asset,
+    paymentMode: "BANK_TRANSFER",
+    vendor: "",
+    billNo: "",
   });
   const [saving, setSaving] = useState(false);
 
@@ -555,6 +559,45 @@ function AssetFormModal({
               <label className="block text-sm font-medium text-gray-700 mb-1.5">Description</label>
               <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} placeholder="Additional details about the asset" className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-none" />
             </div>
+            {!asset && (
+              <div className="sm:col-span-2 rounded-xl bg-indigo-50 border border-indigo-200 p-4 space-y-3">
+                <label className="flex items-center gap-2 text-sm font-semibold text-indigo-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.postToFinance}
+                    onChange={(e) => setForm({ ...form, postToFinance: e.target.checked })}
+                  />
+                  Auto-post asset purchase to Finance Expense Ledger
+                </label>
+                {form.postToFinance && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <select
+                      value={form.paymentMode}
+                      onChange={(e) => setForm({ ...form, paymentMode: e.target.value })}
+                      className="px-3 py-2 border border-indigo-200 bg-white rounded-lg text-xs"
+                    >
+                      {["CASH", "ONLINE", "UPI", "CHEQUE", "BANK_TRANSFER", "DD", "CARD"].map((m) => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={form.vendor}
+                      onChange={(e) => setForm({ ...form, vendor: e.target.value })}
+                      placeholder="Vendor / Paid To"
+                      className="px-3 py-2 border border-indigo-200 bg-white rounded-lg text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={form.billNo}
+                      onChange={(e) => setForm({ ...form, billNo: e.target.value })}
+                      placeholder="Bill / Invoice No"
+                      className="px-3 py-2 border border-indigo-200 bg-white rounded-lg text-xs"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex justify-end gap-3 pt-2">

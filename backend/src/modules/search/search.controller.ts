@@ -347,8 +347,11 @@ async function directSearch(tenantId: string, query: string, type: string | unde
           OR: [
             { firstName: { contains: query, mode: "insensitive" } },
             { lastName: { contains: query, mode: "insensitive" } },
+            { fullName: { contains: query, mode: "insensitive" } },
             { admissionNo: { contains: query, mode: "insensitive" } },
             { phone: { contains: query } },
+            { fatherPhone: { contains: query } },
+            { email: { contains: query, mode: "insensitive" } },
             { fatherName: { contains: query, mode: "insensitive" } },
           ],
         },

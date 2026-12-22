@@ -72,7 +72,7 @@ export const getDashboardPerformance = async (req: Request, res: Response) => {
       // Resolve the selected academic year once. This gives the monthly payment
       // query a bounded date range instead of reading the tenant's full history.
       const academicYear = academicYearId
-        ? await prisma.academicYear.findUnique({ where: { id: academicYearId }, select: { startDate: true, endDate: true } })
+        ? await prisma.academicYear.findFirst({ where: { id: academicYearId, tenantId }, select: { startDate: true, endDate: true } })
         : null;
 
       const [totalStudents, totalClasses, totalTeachers, fees, tenant] = await Promise.all([

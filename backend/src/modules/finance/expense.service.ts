@@ -1,10 +1,21 @@
 // @ts-nocheck
 import prisma from "../../utils/prisma";
 import { ensureDefaultFinanceHeads } from "./financeHead.service";
+import { invalidateFinanceCache } from "./financeReports.service";
 
-const nextVoucherNo = async (tenantId: string, academicYearId: string, prefix: string) => {
-  const count = await prisma.expenseEntry.count({ where: { tenantId, academicYearId } });
-  return `${prefix}-${String(count + 1).padStart(5, "0")}`;
+const nextVoucherNo = async (tenantId: string, prefix: string, offset = 0) => {
+  // Scan existing tenant voucher numbers starting with prefix (voucherNo is unique per tenant)
+  const existing = await prisma.expenseEntry.findMany({
+    where: { tenantId, voucherNo: { startsWith: `${prefix}-` } },
+    select: { voucherNo: true },
+  });
+  let maxSeq = 0;
+  for (const row of existing) {
+    const part = String(row.voucherNo || "").slice(prefix.length + 1);
+    const n = parseInt(part, 10);
+    if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+  }
+  return `${prefix}-${String(maxSeq + 1 + offset).padStart(5, "0")}`;
 };
 
 const getPrefix = async (tenantId: string) => {
@@ -27,26 +38,33 @@ export const createExpenseEntry = async (
   if (head.type !== "EXPENSE") throw new Error("Selected head is not an Expense head");
 
   const prefix = await getPrefix(tenantId);
-  const voucherNo = await nextVoucherNo(tenantId, academicYearId, prefix);
-
-  return prisma.expenseEntry.create({
-    data: {
-      tenantId,
-      academicYearId,
-      voucherNo,
-      headId: data.headId,
-      date: new Date(data.date),
-      amount: data.amount,
-      mode: data.mode || "CASH",
-      referenceNo: data.referenceNo,
-      paidTo: data.paidTo,
-      billNo: data.billNo,
-      description: data.description,
-      attachmentUrl: data.attachmentUrl,
-      approvedBy: data.approvedBy,
-      createdBy: userId,
-    },
-  });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const voucherNo = await nextVoucherNo(tenantId, prefix, attempt);
+    try {
+      return await prisma.expenseEntry.create({
+        data: {
+          tenantId,
+          academicYearId,
+          voucherNo,
+          headId: data.headId,
+          date: new Date(data.date),
+          amount: data.amount,
+          mode: data.mode || "CASH",
+          referenceNo: data.referenceNo,
+          paidTo: data.paidTo,
+          billNo: data.billNo,
+          description: data.description,
+          attachmentUrl: data.attachmentUrl,
+          approvedBy: data.approvedBy,
+          createdBy: userId,
+        },
+      }).then((r) => { invalidateFinanceCache(tenantId); return r; });
+    } catch (err: any) {
+      if (err?.code === "P2002" && attempt < 2) continue;
+      throw err;
+    }
+  }
+  throw new Error("Could not allocate a unique voucher number. Please try again.");
 };
 
 export const getAllExpenseEntries = async (
@@ -84,6 +102,7 @@ export const getAllExpenseEntries = async (
       { paidTo: { contains: filters.search, mode: "insensitive" } },
       { billNo: { contains: filters.search, mode: "insensitive" } },
       { referenceNo: { contains: filters.search, mode: "insensitive" } },
+      { description: { contains: filters.search, mode: "insensitive" } },
     ];
   }
 
@@ -129,7 +148,7 @@ export const updateExpenseEntry = async (id: string, data: any, tenantId: string
     if (head.type !== "EXPENSE") throw new Error("Selected head is not an Expense head");
   }
 
-  return prisma.expenseEntry.update({
+  const updated = await prisma.expenseEntry.update({
     where: { id },
     data: {
       headId: data.headId ?? existing.headId,
@@ -144,14 +163,18 @@ export const updateExpenseEntry = async (id: string, data: any, tenantId: string
       approvedBy: data.approvedBy ?? existing.approvedBy,
     },
   });
+  invalidateFinanceCache(tenantId);
+  return updated;
 };
 
 export const softDeleteExpenseEntry = async (id: string, tenantId: string) => {
   const existing = await prisma.expenseEntry.findFirst({ where: { id, tenantId, isDeleted: false } });
   if (!existing) throw new Error("Expense entry not found");
 
-  return prisma.expenseEntry.update({
+  const deleted = await prisma.expenseEntry.update({
     where: { id },
     data: { isDeleted: true, deletedAt: new Date() },
   });
+  invalidateFinanceCache(tenantId);
+  return deleted;
 };

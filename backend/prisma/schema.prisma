@@ -661,6 +661,10 @@ model Tenant {
   sessions              Session[]
   tickets               Ticket[]
   ticketComments        TicketComment[]
+  enquiries             Enquiry[]
+  enquiryFollowUps      EnquiryFollowUp[]
+  assignments           Assignment[]
+  assignmentSubmissions AssignmentSubmission[]
   workflows             Workflow[]
   workflowInstances     WorkflowInstance[]
 
@@ -825,11 +829,13 @@ model User {
 
   // Relations
   freeTrialRecords FreeTrialRecord[]
-  sessions         Session[]
+
   reportedTickets  Ticket[] @relation("TicketReporter")
   assignedTickets  Ticket[] @relation("TicketAssignee")
+  assignedEnquiries Enquiry[] @relation("EnquiryAssignee")
+  sessions         Session[]
 
-  createdAt DateTime  @default(now())
+
   updatedAt DateTime? @updatedAt
 
   @@index([tenantId, isDeleted])
@@ -1319,8 +1325,10 @@ model AcademicYear {
   feeStructures       FeeStructure[]
   leaves              Leave[]
   teacherSalaries     TeacherSalary[]
+  enquiries           Enquiry[]
   teacherPerformances TeacherPerformance[]
   teacherSettings     TeacherSettings[]
+  assignments         Assignment[]
   admissionCounters   AdmissionCounter[]
   attendances         Attendance[]
   exams               Exam[]
@@ -1356,6 +1364,8 @@ model Class {
   notices         Notice[]
   classAgeConfigs ClassAgeConfig[]
   feeStructures   FeeStructure[]
+  enquiries       Enquiry[]
+  assignments     Assignment[]
 
   isActive  Boolean   @default(true)
   isDeleted Boolean   @default(false)
@@ -1378,6 +1388,7 @@ model Section {
 
   enrollments Enrollment[]
   timetables  Timetable[]
+  assignments Assignment[]
 
   // Class teacher of this section (Teacher.id). Null = no class teacher yet.
   // One teacher may be class teacher of only ONE section (enforced in service).
@@ -1409,6 +1420,7 @@ model Subject {
   examSchedules  ExamSchedule[]
   questionPapers QuestionPaper[]
   examResults    ExamResult[]
+  assignments    Assignment[]
 
   periodsPerWeek Int      @default(6)
   isActive       Boolean  @default(true)
@@ -1522,6 +1534,7 @@ model Student {
   vaccinations        StudentVaccination[]
   credential          StudentCredential?
   hostelAllocations   HostelAllocation[]
+  assignmentSubmissions AssignmentSubmission[]
 
   isDeleted Boolean   @default(false)
   deletedAt DateTime?
@@ -1852,6 +1865,7 @@ model Teacher {
   salaries      TeacherSalary[]
   performances  TeacherPerformance[]
   documents     TeacherDocument[]
+  assignments   Assignment[]
   invigilatorAssignments InvigilatorAssignment[]
 
   // Deactivated teacher: hidden from lists, subjects / class-teacher / timetable freed, login blocked
@@ -6584,4 +6598,166 @@ model FinanceSettings {
   updatedAt            DateTime @updatedAt
 
   @@map("finance_settings")
+}
+
+
+// ════════════════════════════════════════════════════════════════
+// ENQUIRY (Admission CRM — enquiry-to-admission funnel)
+// Added per production-readiness audit: founder.controller.ts previously
+// reported "enquiry -> admission conversion... this system does not store"
+// ════════════════════════════════════════════════════════════════
+enum EnquirySource {
+  WALK_IN
+  PHONE
+  WEBSITE
+  REFERRAL
+  SOCIAL_MEDIA
+  ADVERTISEMENT
+  OTHER
+}
+
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  FOLLOW_UP
+  VISIT_SCHEDULED
+  ADMITTED
+  LOST
+}
+
+model Enquiry {
+  id                 String        @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId           String        @db.ObjectId
+  tenant             Tenant        @relation(fields: [tenantId], references: [id])
+
+  childName          String
+  childDob           DateTime?
+  parentName         String
+  parentPhone        String
+  parentEmail        String?
+
+  interestedClassId  String?       @db.ObjectId
+  interestedClass    Class?        @relation(fields: [interestedClassId], references: [id])
+  academicYearId     String        @db.ObjectId
+  academicYear       AcademicYear  @relation(fields: [academicYearId], references: [id])
+
+  source             EnquirySource @default(WALK_IN)
+  status             EnquiryStatus @default(NEW)
+
+  assignedTo         String?       @db.ObjectId
+  assignee           User?         @relation("EnquiryAssignee", fields: [assignedTo], references: [id])
+
+  nextFollowUpAt     DateTime?
+  lostReason         String?
+  notes              String?
+
+  // Set only on conversion — the audit trail link to the real Student record
+  convertedStudentId String?       @db.ObjectId
+  convertedAt        DateTime?
+
+  followUps          EnquiryFollowUp[]
+
+  isDeleted          Boolean       @default(false)
+  deletedAt          DateTime?
+  createdBy          String?       @db.ObjectId
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@index([tenantId, status])
+  @@index([tenantId, academicYearId])
+  @@index([tenantId, nextFollowUpAt])
+  @@map("enquiries")
+}
+
+model EnquiryFollowUp {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  enquiryId  String   @db.ObjectId
+  enquiry    Enquiry  @relation(fields: [enquiryId], references: [id])
+  tenantId   String   @db.ObjectId
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+
+  note       String
+  nextAction String?
+  doneBy     String?  @db.ObjectId
+  createdAt  DateTime @default(now())
+
+  @@index([enquiryId])
+  @@index([tenantId])
+  @@map("enquiry_follow_ups")
+}
+
+// ════════════════════════════════════════════════════════════════
+// ASSIGNMENT / HOMEWORK (real tracked module — replaces the Notice-based
+// hack). Added per production-readiness audit: teacher.insights.controller.ts
+// previously said "homework is saved as a notice, so submissions are not
+// recorded in this system."
+// ════════════════════════════════════════════════════════════════
+enum AssignmentSubmissionStatus {
+  PENDING
+  SUBMITTED
+  LATE
+  GRADED
+}
+
+model Assignment {
+  id             String       @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String       @db.ObjectId
+  tenant         Tenant       @relation(fields: [tenantId], references: [id])
+
+  title          String
+  description    String?
+  attachmentUrl  String?
+  dueDate        DateTime?
+
+  classId        String       @db.ObjectId
+  class          Class        @relation(fields: [classId], references: [id])
+  sectionId      String?      @db.ObjectId
+  section        Section?     @relation(fields: [sectionId], references: [id])
+  subjectId      String?      @db.ObjectId
+  subject        Subject?     @relation(fields: [subjectId], references: [id])
+  academicYearId String       @db.ObjectId
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id])
+
+  teacherId      String       @db.ObjectId
+  teacher        Teacher      @relation(fields: [teacherId], references: [id])
+
+  submissions    AssignmentSubmission[]
+
+  isDeleted      Boolean      @default(false)
+  deletedAt      DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([tenantId, classId, academicYearId])
+  @@index([tenantId, dueDate])
+  @@map("assignments")
+}
+
+model AssignmentSubmission {
+  id              String                     @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId        String                     @db.ObjectId
+  tenant          Tenant                     @relation(fields: [tenantId], references: [id])
+
+  assignmentId    String                     @db.ObjectId
+  assignment      Assignment                 @relation(fields: [assignmentId], references: [id])
+  studentId       String                     @db.ObjectId
+  student         Student                    @relation(fields: [studentId], references: [id])
+
+  submissionText  String?
+  attachmentUrl   String?
+  status          AssignmentSubmissionStatus @default(PENDING)
+  submittedAt     DateTime?
+
+  grade           String?
+  feedback        String?
+  gradedBy        String?                    @db.ObjectId
+  gradedAt        DateTime?
+
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+
+  @@unique([assignmentId, studentId])
+  @@index([tenantId, studentId])
+  @@index([tenantId, assignmentId])
+  @@map("assignment_submissions")
 }

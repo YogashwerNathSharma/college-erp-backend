@@ -1,5 +1,6 @@
 // @ts-nocheck
 import prisma from "../../utils/prisma";
+import { invalidateFinanceCache } from "./financeReports.service";
 
 export const getFinanceSettings = async (tenantId: string) => {
   let settings = await prisma.financeSettings.findFirst({ where: { tenantId } });
@@ -11,7 +12,7 @@ export const getFinanceSettings = async (tenantId: string) => {
 
 export const updateFinanceSettings = async (tenantId: string, data: any) => {
   const existing = await getFinanceSettings(tenantId);
-  return prisma.financeSettings.update({
+  const updated = await prisma.financeSettings.update({
     where: { id: existing.id },
     data: {
       incomeVoucherPrefix: data.incomeVoucherPrefix ?? existing.incomeVoucherPrefix,
@@ -20,4 +21,6 @@ export const updateFinanceSettings = async (tenantId: string, data: any) => {
       openingBankBalance: data.openingBankBalance ?? existing.openingBankBalance,
     },
   });
+  invalidateFinanceCache(tenantId);
+  return updated;
 };

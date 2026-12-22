@@ -84,11 +84,11 @@ export const getAdmissions = async (req: any, res: Response) => {
       activeStudents: active, newAdmissions: (students as any[]).length, withdrawals: withdrawn,
       withdrawalPercent: pct(withdrawn, active + withdrawn), months, classes: classRows,
       statuses: (byStatus as any[]).map((s) => ({ status: s.status, count: s._count?._all || 0 })),
+      enquiryFunnel: enquiryFunnel ? { counts: enquiryFunnel.counts, total: enquiryFunnel.total, conversionRate: enquiryFunnel.conversionRate } : null,
       rules: {
         newAdmissions: "New admissions = students whose record was created inside this academic year's dates.",
         withdrawals: "Withdrawals = enrollments of this year whose status is not 'active'. Withdrawal % = withdrawals ÷ (active + withdrawals).",
         classes: "Class-wise strength = active enrollments of the selected academic year.",
-      enquiryFunnel: enquiryFunnel ? { counts: enquiryFunnel.counts, total: enquiryFunnel.total, conversionRate: enquiryFunnel.conversionRate } : null,
         enquiryFunnel: "Enquiry -> admission conversion % = ADMITTED ÷ (ADMITTED + LOST) enquiries, from the Enquiry module. Null until the Enquiry module has decided (admitted/lost) enquiries.",
         notAvailable: "Seat utilization needs class-capacity data, which this system does not store.",
       },

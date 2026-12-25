@@ -5,7 +5,7 @@ import axios from "axios";
 import QRCode from "qrcode";
 import prisma from "../../utils/prisma";
 import PDFDocument from "pdfkit";
-import { listDesignTemplates, generateCustomCertificatePDF, getDesignTemplate, extractPlaceholderKeys } from "./custom-certificate.service";
+import { listDesignTemplates, generateCustomCertificatePDF, getDesignTemplate, extractPlaceholderKeys, duplicateDesignTemplate, deleteDesignTemplate } from "./custom-certificate.service";
 import { generateToken } from "../../utils/jwt";
 import { saveAsset } from "../../config/cloudinary";
 
@@ -1206,6 +1206,34 @@ export const listDesignTemplatesHandler = async (req: any, res: Response) => {
       success: false,
       message: "Template Designer service is unavailable. " + (err.message || ""),
     });
+  }
+};
+
+/**
+ * POST /api/students/certificates/design-templates/:templateId/duplicate
+ */
+export const duplicateDesignTemplateHandler = async (req: any, res: Response) => {
+  try {
+    const tenantId = req.tenantId;
+    const { templateId } = req.params;
+    const duplicate = await duplicateDesignTemplate(tenantId, templateId);
+    res.status(201).json({ success: true, data: duplicate });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/**
+ * DELETE /api/students/certificates/design-templates/:templateId
+ */
+export const deleteDesignTemplateHandler = async (req: any, res: Response) => {
+  try {
+    const tenantId = req.tenantId;
+    const { templateId } = req.params;
+    await deleteDesignTemplate(tenantId, templateId);
+    res.json({ success: true, message: "Template deleted" });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
   }
 };
 

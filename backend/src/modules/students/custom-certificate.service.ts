@@ -43,6 +43,32 @@ async function callYnUdp(path: string, tenantId: string): Promise<any> {
   return resp.data;
 }
 
+// Same server-to-server auth as callYnUdp, for POST/DELETE calls (e.g.
+// duplicate/delete a design) that the GET-only helper above can't make.
+async function callYnUdpMutate(method: "post" | "delete", path: string, tenantId: string): Promise<any> {
+  const token = generateToken({ tenantId, userId: "system", role: "ADMIN" });
+  const resp = await axios.request({
+    method,
+    url: `${YN_UDP_API_URL}${path}`,
+    headers: { Authorization: `Bearer ${token}` },
+    timeout: 8000,
+  });
+  return resp.data;
+}
+
+// POST /api/templates/:id/duplicate
+export async function duplicateDesignTemplate(tenantId: string, templateId: string): Promise<any> {
+  const data = await callYnUdpMutate("post", `/api/templates/${templateId}/duplicate`, tenantId);
+  if (!data?.success) throw new Error(data?.message || "Failed to duplicate template");
+  return data.data;
+}
+
+// DELETE /api/templates/:id
+export async function deleteDesignTemplate(tenantId: string, templateId: string): Promise<void> {
+  const data = await callYnUdpMutate("delete", `/api/templates/${templateId}`, tenantId);
+  if (!data?.success) throw new Error(data?.message || "Failed to delete template");
+}
+
 export interface DesignTemplateSummary {
   id: string;
   name: string;

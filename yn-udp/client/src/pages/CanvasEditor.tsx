@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
+import QRCode from "qrcode";
+import JsBarcode from "jsbarcode";
 import {
   ArrowLeft, Save, Loader2, Type, Square, Circle as CircleIcon, Minus, Trash2, Tag,
   Copy, Clipboard, CopyPlus, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight,
@@ -19,7 +21,9 @@ const API = import.meta.env.VITE_API_URL || "";
 // ═══════════════════════════════════════
 interface CanvasElement {
   id: string;
-  type: "text" | "rect" | "circle" | "line" | "triangle" | "image" | "field" | "star" | "diamond" | "pentagon" | "hexagon" | "arrow" | "heart";
+  type: "text" | "rect" | "circle" | "line" | "triangle" | "image" | "field" | "star" | "diamond" | "pentagon" | "hexagon" | "arrow" | "heart" | "qr" | "barcode" | "table";
+  // "qr"/"barcode": text holds the encoded value (supports {{placeholders}}).
+  // "table": rows/cols/cellText define a simple data grid.
   x: number;
   y: number;
   width: number;
@@ -43,6 +47,11 @@ interface CanvasElement {
   // Positive bows upward (like a smile/semi-circle), negative bows downward.
   // Roughly -100..100; magnitude controls how tight the curve is.
   curve?: number;
+  // Table widget (type: "table")
+  rows?: number;
+  cols?: number;
+  cellText?: string[][]; // [row][col], supports {{placeholders}}
+  headerRow?: boolean; // first row styled as a header band
 }
 
 type RibbonTab = "home" | "insert" | "design" | "format" | "page" | "ai";
@@ -418,6 +427,15 @@ export default function CanvasEditor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bgInputRef = useRef<HTMLInputElement>(null);
+  // Real QR/barcode images are generated async (the qrcode/jsbarcode libs
+  // produce a data URL), then cached by "type:value" so the draw loop
+  // (synchronous) can just blit the already-rendered image.
+  const codeImageCache = useRef<Map<string, HTMLImageElement>>(new Map());
+  const [codeImagesVersion, setCodeImagesVersion] = useState(0);
+  // Smart alignment guides while dragging (PowerPoint-style): active
+  // vertical/horizontal lines to draw, computed against other elements'
+  // edges/centers and the page center.
+  const [snapGuides, setSnapGuides] = useState<{ vx: number[]; hy: number[] }>({ vx: [], hy: [] });
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -482,6 +500,34 @@ export default function CanvasEditor() {
     };
     load();
   }, [id]);
+
+  // Real QR code / barcode image generation. Both libs produce a data URL
+  // synchronously-ish (qrcode via promise, jsbarcode via an offscreen
+  // canvas) — cache by "type:value" and bump a version counter on load so
+  // the draw effect below re-runs once the image is ready.
+  const getCodeImage = (type: "qr" | "barcode", value: string): HTMLImageElement | null => {
+    const key = `${type}:${value}`;
+    const cached = codeImageCache.current.get(key);
+    if (cached) return cached;
+    if (codeImageCache.current.has(key)) return null; // generation already in flight
+    codeImageCache.current.set(key, null as any); // mark in-flight
+    const img = new window.Image();
+    img.onload = () => { codeImageCache.current.set(key, img); setCodeImagesVersion(v => v + 1); };
+    if (type === "qr") {
+      QRCode.toDataURL(value || " ", { margin: 1, width: 256 })
+        .then((url) => { img.src = url; })
+        .catch(() => { codeImageCache.current.delete(key); });
+    } else {
+      try {
+        const off = document.createElement("canvas");
+        JsBarcode(off, value || "0", { format: "CODE128", displayValue: true, margin: 4, height: 60 });
+        img.src = off.toDataURL();
+      } catch {
+        codeImageCache.current.delete(key);
+      }
+    }
+    return null;
+  };
 
   // ═══ DRAW CANVAS ═══
   useEffect(() => {
@@ -637,6 +683,42 @@ export default function CanvasEditor() {
         ctx.fillText("🖼️ " + el.imageSrc, el.x + el.width / 2, el.y + el.height / 2);
         ctx.restore();
       } else if (el.type === "image" && el.imageSrc) { const img = new window.Image(); img.src = el.imageSrc; try { ctx.drawImage(img, el.x, el.y, el.width, el.height); } catch {} }
+      else if (el.type === "qr" || el.type === "barcode") {
+        const value = el.text || "{{qr_code}}";
+        if (/\{\{/.test(value)) {
+          // Unresolved placeholder — nothing real to encode yet, show a hint box.
+          ctx.save();
+          ctx.setLineDash([4, 3]); ctx.strokeStyle = "#a5b4fc"; ctx.lineWidth = 1.5; ctx.strokeRect(el.x, el.y, el.width, el.height);
+          ctx.fillStyle = "#eef2ff"; ctx.fillRect(el.x, el.y, el.width, el.height);
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#6366f1"; ctx.font = "10px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText((el.type === "qr" ? "▦ " : "▐ ") + value, el.x + el.width / 2, el.y + el.height / 2);
+          ctx.restore();
+        } else {
+          const img = getCodeImage(el.type, value);
+          if (img) { try { ctx.drawImage(img, el.x, el.y, el.width, el.height); } catch {} }
+          else { ctx.fillStyle = "#f3f4f6"; ctx.fillRect(el.x, el.y, el.width, el.height); }
+        }
+      } else if (el.type === "table") {
+        const rows = el.rows || 3, cols = el.cols || 3;
+        const cellW = el.width / cols, cellH = el.height / rows;
+        const data = el.cellText || [];
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const cx = el.x + c * cellW, cy = el.y + r * cellH;
+            const isHeader = el.headerRow && r === 0;
+            ctx.fillStyle = isHeader ? (el.fill || "#1e3a8a") : "#ffffff";
+            ctx.fillRect(cx, cy, cellW, cellH);
+            ctx.strokeStyle = el.stroke || "#d1d5db"; ctx.lineWidth = el.strokeWidth || 1;
+            ctx.strokeRect(cx, cy, cellW, cellH);
+            const txt = data[r]?.[c] || "";
+            ctx.fillStyle = isHeader ? "#ffffff" : (el.color || "#111827");
+            ctx.font = `${isHeader ? "bold" : "normal"} ${el.fontSize || 12}px ${el.fontFamily || "Arial"}`;
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillText(txt, cx + cellW / 2, cy + cellH / 2, cellW - 6);
+          }
+        }
+      }
       ctx.restore();
       if (el.id === selected) {
         ctx.setLineDash([4, 3]); ctx.strokeStyle = "#3b82f6"; ctx.lineWidth = 1.5; ctx.strokeRect(el.x - 4, el.y - 4, el.width + 8, el.height + 8); ctx.setLineDash([]);
@@ -644,7 +726,15 @@ export default function CanvasEditor() {
       }
     });
     ctx.restore();
-  }, [elements, selected, pageWidth, pageHeight, pageBg, showGrid]);
+    // Smart alignment guides (drawn on top of everything, while dragging)
+    if (snapGuides.vx.length || snapGuides.hy.length) {
+      ctx.save();
+      ctx.strokeStyle = "#ec4899"; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+      snapGuides.vx.forEach(x => { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, pageHeight); ctx.stroke(); });
+      snapGuides.hy.forEach(y => { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(pageWidth, y); ctx.stroke(); });
+      ctx.restore();
+    }
+  }, [elements, selected, pageWidth, pageHeight, pageBg, showGrid, codeImagesVersion, snapGuides]);
 
   // ═══ MOUSE ═══
   const getPos = (e: React.MouseEvent) => { const r = canvasRef.current?.getBoundingClientRect(); if (!r) return { x: 0, y: 0 }; const s = zoom / 100; return { x: (e.clientX - r.left) / s, y: (e.clientY - r.top) / s }; };
@@ -707,11 +797,67 @@ export default function CanvasEditor() {
       // MOVE mode
       let nx = x - dragging.offsetX, ny = y - dragging.offsetY;
       if (snapToGrid) { nx = Math.round(nx / 20) * 20; ny = Math.round(ny / 20) * 20; }
+      else {
+        // Smart alignment: snap to other elements' edges/centers and the
+        // page center when within a small pixel threshold, and remember
+        // which lines matched so they can be drawn as guides.
+        const el = elements.find(e => e.id === dragging.id);
+        if (el) {
+          const THRESH = 6;
+          const myXs = [nx, nx + el.width / 2, nx + el.width];
+          const myYs = [ny, ny + el.height / 2, ny + el.height];
+          const targetsX = [0, pageWidth / 2, pageWidth];
+          const targetsY = [0, pageHeight / 2, pageHeight];
+          elements.forEach(o => {
+            if (o.id === dragging.id) return;
+            targetsX.push(o.x, o.x + o.width / 2, o.x + o.width);
+            targetsY.push(o.y, o.y + o.height / 2, o.y + o.height);
+          });
+          const vx: number[] = [], hy: number[] = [];
+          for (const mx of myXs) {
+            for (const tx of targetsX) {
+              if (Math.abs(mx - tx) < THRESH) { nx += tx - mx; vx.push(tx); break; }
+            }
+          }
+          for (const my of myYs) {
+            for (const ty of targetsY) {
+              if (Math.abs(my - ty) < THRESH) { ny += ty - my; hy.push(ty); break; }
+            }
+          }
+          setSnapGuides({ vx, hy });
+        }
+      }
       setElements(prev => prev.map(el => el.id === dragging.id ? { ...el, x: nx, y: ny } : el));
     }
   };
-  const handleMouseUp = () => { if (dragging) pushHistory(elements); setDragging(null); };
-  const handleDoubleClick = (e: React.MouseEvent) => { const { x, y } = getPos(e); for (let i = elements.length - 1; i >= 0; i--) { const el = elements[i]; if ((el.type === "text" || el.type === "field") && x >= el.x && x <= el.x + el.width && y >= el.y && y <= el.y + el.height) { setEditingText(el.id); return; } } };
+  const handleMouseUp = () => { if (dragging) pushHistory(elements); setDragging(null); setSnapGuides({ vx: [], hy: [] }); };
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    const { x, y } = getPos(e);
+    for (let i = elements.length - 1; i >= 0; i--) {
+      const el = elements[i];
+      if (x < el.x || x > el.x + el.width || y < el.y || y > el.y + el.height) continue;
+      if (el.type === "text" || el.type === "field") { setEditingText(el.id); return; }
+      if (el.type === "table") {
+        // No inline grid editor yet — a quick prompt per cell keeps table
+        // editing simple without building a full spreadsheet UI.
+        const rows = el.rows || 3, cols = el.cols || 3;
+        const cellW = el.width / cols, cellH = el.height / rows;
+        const r = Math.min(rows - 1, Math.max(0, Math.floor((y - el.y) / cellH)));
+        const c = Math.min(cols - 1, Math.max(0, Math.floor((x - el.x) / cellW)));
+        const current = el.cellText?.[r]?.[c] || "";
+        const next = window.prompt(`Cell (row ${r + 1}, col ${c + 1}) text:`, current);
+        if (next !== null) {
+          const cellText = (el.cellText || []).map(row => [...row]);
+          while (cellText.length < rows) cellText.push(new Array(cols).fill(""));
+          while (cellText[r].length < cols) cellText[r].push("");
+          cellText[r][c] = next;
+          updateEl(el.id, { cellText });
+          commitUpdate();
+        }
+        return;
+      }
+    }
+  };
 
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -872,6 +1018,17 @@ export default function CanvasEditor() {
             )}
             <span className="text-[9px] text-gray-400">Text Curve</span>
           </div>
+          {selectedEl?.type === "table" && (
+            <div className="flex flex-col items-center gap-0.5 px-3 border-r border-gray-200">
+              <div className="flex items-center gap-1">
+                <button onClick={() => { if (!selectedEl) return; const rows = (selectedEl.rows || 3) + 1; const cellText = (selectedEl.cellText || []).map(r => [...r]); cellText.push(new Array(selectedEl.cols || 3).fill("")); updateEl(selectedEl.id, { rows, cellText }); commitUpdate(); }} className="px-1.5 py-0.5 text-[10px] rounded border hover:bg-gray-100" title="Add row">+Row</button>
+                <button onClick={() => { if (!selectedEl || (selectedEl.rows || 3) <= 1) return; const rows = (selectedEl.rows || 3) - 1; const cellText = (selectedEl.cellText || []).slice(0, rows); updateEl(selectedEl.id, { rows, cellText }); commitUpdate(); }} className="px-1.5 py-0.5 text-[10px] rounded border hover:bg-gray-100" title="Remove row">-Row</button>
+                <button onClick={() => { if (!selectedEl) return; const cols = (selectedEl.cols || 3) + 1; const cellText = (selectedEl.cellText || []).map(r => [...r, ""]); updateEl(selectedEl.id, { cols, cellText }); commitUpdate(); }} className="px-1.5 py-0.5 text-[10px] rounded border hover:bg-gray-100" title="Add column">+Col</button>
+                <button onClick={() => { if (!selectedEl || (selectedEl.cols || 3) <= 1) return; const cols = (selectedEl.cols || 3) - 1; const cellText = (selectedEl.cellText || []).map(r => r.slice(0, cols)); updateEl(selectedEl.id, { cols, cellText }); commitUpdate(); }} className="px-1.5 py-0.5 text-[10px] rounded border hover:bg-gray-100" title="Remove column">-Col</button>
+              </div>
+              <span className="text-[9px] text-gray-400">Table (double-click a cell to edit)</span>
+            </div>
+          )}
           <div className="flex flex-col items-center gap-0.5 px-3 border-r border-gray-200">
             <div className="flex gap-0.5">
               <button onClick={() => { if (selected) { updateEl(selected, { textAlign: "left" }); commitUpdate(); }}} className={`p-1 rounded ${selectedEl?.textAlign === "left" ? "bg-blue-100" : "hover:bg-gray-100"}`}><AlignLeft size={13}/></button>
@@ -899,6 +1056,9 @@ export default function CanvasEditor() {
               <button onClick={() => addElement({ type: "star", width: 100, height: 100, fill: "#fbbf24", stroke: "#d97706" })} className="p-1 hover:bg-blue-50 rounded" title="Star"><Star size={14}/></button>
               <button onClick={() => addElement({ type: "arrow", width: 150, height: 60, fill: "#3b82f6", stroke: "#1d4ed8" })} className="p-1 hover:bg-blue-50 rounded" title="Arrow"><ArrowRight size={14}/></button>
               <button onClick={() => fileInputRef.current?.click()} className="p-1 hover:bg-blue-50 rounded" title="Picture"><ImageIcon size={14}/></button>
+              <button onClick={() => addElement({ type: "qr", text: "{{qr_code}}", width: 100, height: 100 })} className="p-1 hover:bg-blue-50 rounded text-[10px] font-semibold" title="QR Code (real, scannable)">▦QR</button>
+              <button onClick={() => addElement({ type: "barcode", text: "{{admission_no}}", width: 160, height: 60 })} className="p-1 hover:bg-blue-50 rounded text-[10px] font-semibold" title="Barcode (real, scannable)">▐▌▐</button>
+              <button onClick={() => addElement({ type: "table", width: 400, height: 150, rows: 3, cols: 3, headerRow: true, fill: "#1e3a8a", stroke: "#d1d5db", fontSize: 12, cellText: [["Subject","Marks","Grade"],["","",""],["","",""]] })} className="p-1 hover:bg-blue-50 rounded text-[10px] font-semibold" title="Table (rows/columns grid)">⊞Table</button>
               <button onClick={() => setShowShapesPanel(!showShapesPanel)} className={`p-1 rounded text-[9px] font-medium ${showShapesPanel ? "bg-blue-100 text-blue-700" : "hover:bg-blue-50 text-blue-600"}`} title="More Shapes">▼</button>
             </div>
             <span className="text-[9px] text-gray-400">Shapes</span>

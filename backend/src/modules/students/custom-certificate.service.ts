@@ -28,6 +28,7 @@
 
 import axios from "axios";
 import PDFDocument from "pdfkit";
+import QRCode from "qrcode";
 import { generateToken } from "../../utils/jwt";
 
 const YN_UDP_API_URL = process.env.YN_UDP_API_URL || "http://localhost:5001";
@@ -165,7 +166,7 @@ function applyFillStroke(doc: PDFKit.PDFDocument, el: any) {
   }
 }
 
-function drawElement(doc: PDFKit.PDFDocument, el: any) {
+async function drawElement(doc: PDFKit.PDFDocument, el: any) {
   const x = el.x || 0, y = el.y || 0, w = el.width || 0, h = el.height || 0;
   doc.save();
   doc.opacity(el.opacity !== undefined ? el.opacity : 1);
@@ -268,6 +269,46 @@ function drawElement(doc: PDFKit.PDFDocument, el: any) {
         }
         break;
       }
+      case "qr": {
+        const value = String(el.text ?? "").trim();
+        if (value && !/\{\{/.test(value)) {
+          try {
+            const dataUrl = await QRCode.toDataURL(value, { margin: 1, width: 256 });
+            const base64 = dataUrl.split(",")[1];
+            if (base64) doc.image(Buffer.from(base64, "base64"), x, y, { fit: [w || 100, h || 100] });
+          } catch { /* skip a bad QR value rather than failing the whole PDF */ }
+        }
+        break;
+      }
+      case "barcode": {
+        // No server-side barcode renderer yet — show the encoded value as
+        // monospace text so the data is still on the printed page.
+        const value = String(el.text ?? "").trim();
+        if (value && !/\{\{/.test(value)) {
+          doc.rect(x, y, w || 160, h || 50).strokeColor("#333333").lineWidth(1).stroke();
+          doc.fontSize(10).font("Helvetica").fillColor("#111111")
+            .text(value, x, y + (h || 50) / 2 - 5, { width: w || 160, align: "center", lineBreak: false });
+        }
+        break;
+      }
+      case "table": {
+        const rows = el.rows || 3, cols = el.cols || 3;
+        const cellW = (w || 300) / cols, cellH = (h || 150) / rows;
+        const data: string[][] = el.cellText || [];
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const cx = x + c * cellW, cy = y + r * cellH;
+            const isHeader = el.headerRow && r === 0;
+            doc.rect(cx, cy, cellW, cellH).fillColor(isHeader ? (el.fill || "#1e3a8a") : "#ffffff").fill();
+            doc.rect(cx, cy, cellW, cellH).strokeColor(el.stroke || "#d1d5db").lineWidth(el.strokeWidth || 1).stroke();
+            const txt = data[r]?.[c] || "";
+            doc.fontSize(el.fontSize || 10).font(isHeader ? "Helvetica-Bold" : "Helvetica")
+              .fillColor(isHeader ? "#ffffff" : (el.color || "#111827"))
+              .text(txt, cx + 3, cy + cellH / 2 - (el.fontSize || 10) / 2, { width: cellW - 6, align: "center", lineBreak: false });
+          }
+        }
+        break;
+      }
       default:
         break; // unknown/container element types (e.g. "certificate" metadata) are skipped
     }
@@ -299,11 +340,15 @@ export async function renderDesignTemplateToPDF(
     }
 
     const elements: any[] = Array.isArray(canvasJSON?.elements) ? canvasJSON.elements : [];
-    for (const el of elements) {
-      drawElement(doc, el);
-    }
-
-    doc.end();
+    // drawElement is async (QR codes need a network-free but async encode
+    // step) — the Promise executor above isn't async, so run the element
+    // loop in an IIFE and call doc.end() only once every element is drawn.
+    (async () => {
+      for (const el of elements) {
+        await drawElement(doc, el);
+      }
+      doc.end();
+    })();
   });
 }
 

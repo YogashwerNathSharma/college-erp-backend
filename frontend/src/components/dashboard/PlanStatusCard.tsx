@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { CalendarClock, AlertTriangle } from "lucide-react";
@@ -23,7 +23,12 @@ interface SubscriptionData {
  * (subscriptionCheckMiddleware) relies on, so this strip never disagrees
  * with what actually gets enforced.
  */
-export default function PlanStatusCard() {
+type PlanStatusCardProps = {
+  // Extra controls (e.g. academic session picker, Customize button) rendered
+  // inline on this same strip, to the right of the plan info.
+  extra?: ReactNode;
+};
+export default function PlanStatusCard({ extra }: PlanStatusCardProps) {
   const [sub, setSub] = useState<SubscriptionData | null>(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
@@ -63,19 +68,22 @@ export default function PlanStatusCard() {
   // No active plan at all — most urgent state.
   if (!sub) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-full border border-red-200 dark:border-red-900/50 px-4 py-2 shadow-sm bg-red-50 dark:bg-red-950/30">
-        <div className="flex items-center gap-2 min-w-0">
-          <AlertTriangle size={18} className="text-red-600 dark:text-red-400 shrink-0" />
-          <p className="text-sm font-semibold text-red-700 dark:text-red-400 truncate">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-full border border-red-200 dark:border-red-900/50 px-3 py-1.5 shadow-sm bg-red-50 dark:bg-red-950/30">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <AlertTriangle size={14} className="text-red-600 dark:text-red-400 shrink-0" />
+          <p className="text-xs font-semibold text-red-700 dark:text-red-400 truncate">
             No Active Plan — purchase a plan to keep using all features.
           </p>
         </div>
+        <div className="flex items-center gap-2 flex-none">
+          {extra}
         <button
           onClick={() => navigate("/subscriptions/plans")}
-          className="shrink-0 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-full px-4 py-1.5 text-xs transition-colors"
+          className="shrink-0 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-full px-3 py-1.5 text-[11px] transition-colors"
         >
           Purchase Plan
         </button>
+        </div>
       </div>
     );
   }
@@ -115,30 +123,33 @@ export default function PlanStatusCard() {
     : "bg-blue-600 hover:bg-blue-700";
 
   return (
-    <div className={`flex flex-wrap items-center justify-between gap-3 rounded-full border ${stripBorder} px-4 py-2 shadow-sm ${stripBg}`}>
-      <div className="flex items-center gap-2 min-w-0">
-        <CalendarClock size={18} className={`${iconColor} shrink-0`} />
-        <span className="text-sm font-bold text-slate-800 dark:text-white shrink-0">
+    <div className={`flex flex-wrap items-center justify-between gap-2 rounded-full border ${stripBorder} px-3 py-1.5 shadow-sm ${stripBg}`}>
+      <div className="flex items-center gap-1.5 min-w-0">
+        <CalendarClock size={14} className={`${iconColor} shrink-0`} />
+        <span className="text-xs font-bold text-slate-800 dark:text-white shrink-0">
           {sub.plan?.name || "Current Plan"}
         </span>
         {isExpired ? (
-          <span className={`text-sm font-semibold ${textColor} truncate`}>
+          <span className={`text-xs font-semibold ${textColor} truncate`}>
             ⚠️ Expired — renew now to restore full access
           </span>
         ) : (
-          <span className={`text-sm ${isNearExpiry ? `font-semibold ${textColor}` : "text-slate-600 dark:text-slate-300"} truncate`}>
+          <span className={`text-xs ${isNearExpiry ? `font-semibold ${textColor}` : "text-slate-600 dark:text-slate-300"} truncate`}>
             · {daysRemaining} day{daysRemaining === 1 ? "" : "s"} left · expires{" "}
             {endDate.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
           </span>
         )}
       </div>
 
+      <div className="flex items-center gap-2 flex-none">
+        {extra}
       <button
         onClick={() => navigate("/subscriptions/plans")}
-        className={`shrink-0 font-semibold rounded-full px-4 py-1.5 text-xs transition-colors text-white ${btnColor}`}
+        className={`shrink-0 font-semibold rounded-full px-3 py-1.5 text-[11px] transition-colors text-white ${btnColor}`}
       >
         {isExpired || isNearExpiry ? "Renew Plan" : "View Plans"}
       </button>
+      </div>
     </div>
   );
 }

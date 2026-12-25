@@ -776,32 +776,36 @@ export default function TodayDashboard() {
     <div data-dash-root="1" data-dash-style={dashStyle} className="flex flex-col gap-3 text-gray-900 dark:text-gray-100">
       {/* Subscription plan status — shown above everything else, standalone (not part of the
           customizable widget/KPI system below) so it is never hidden by widget toggles. */}
-      <PlanStatusCard />
-      {/* ═════ Session + Live (shown in top navbar; fallback here on mobile / if slot missing) ═════ */}
+      {(() => {
+        const sessionBadge = (
+          <label key="session" className={`h-8 pl-2 pr-1 inline-flex items-center gap-1 rounded-lg border text-[13px] ${selectedAcademicYear && !selectedAcademicYear.isCurrent ? "border-amber-400 bg-amber-50 dark:bg-amber-500/10 dark:border-amber-500/50" : "border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800"}`}
+            title={selectedAcademicYear && !selectedAcademicYear.isCurrent ? "Yeh current session nahi hai — purane/agle saal ka data dikh raha hai" : "Academic session"}>
+            <select
+              value={selectedAcademicYearId || ""}
+              onChange={(e) => { const y = (academicYears || []).find((a: any) => a.id === e.target.value); if (y) setSelectedAcademicYear(y); }}
+              className="h-7 w-auto rounded-md bg-transparent dark:bg-transparent border-0 font-bold text-[13px] text-gray-900 dark:text-white outline-none cursor-pointer pr-1"
+              aria-label="Academic session">
+              {!selectedAcademicYearId && <option value="">—</option>}
+              {(academicYears || []).map((y: any) => (
+                <option key={y.id} value={y.id}>{y.name}</option>
+              ))}
+            </select>
+            {selectedAcademicYear?.isCurrent
+              ? <span className="text-[9px] font-bold px-1 py-0.5 rounded bg-green-100 text-green-800 dark:bg-green-500/15 dark:text-green-300 whitespace-nowrap">CURRENT</span>
+              : selectedAcademicYear ? <span className="text-[9px] font-bold px-1 py-0.5 rounded bg-amber-200 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300 whitespace-nowrap">OLD/OTHER</span> : null}
+          </label>
+        );
+        const customizeBtn = (
+          <button key="customize" onClick={() => setCustomizing(true)} className="h-8 px-2.5 inline-flex items-center gap-1 rounded-lg border border-indigo-300 dark:border-indigo-500/50 bg-indigo-50 dark:bg-indigo-500/10 text-[13px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/20" title="Quick action buttons aur widgets apne hisaab se chuniye">
+            <LayoutGrid className="w-3.5 h-3.5" /><span className="hidden xl:inline">Customize</span>
+          </button>
+        );
+        return <PlanStatusCard extra={<>{sessionBadge}{customizeBtn}</>} />;
+      })()}
+      {/* ═════ Customize + Live (shown in top navbar; fallback here on mobile / if slot missing) ═════ */}
       {(() => {
         const bar = (
           <div className="flex items-center gap-2 flex-none">
-            {/* Current academic session — always visible */}
-            <label className={`h-10 pl-3 pr-1 inline-flex items-center gap-2 rounded-lg border text-[15px] ${selectedAcademicYear && !selectedAcademicYear.isCurrent ? "border-amber-400 bg-amber-50 dark:bg-amber-500/10 dark:border-amber-500/50" : "border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800"}`}
-              title={selectedAcademicYear && !selectedAcademicYear.isCurrent ? "Yeh current session nahi hai — purane/agle saal ka data dikh raha hai" : "Academic session"}>
-              <span className="text-[13px] font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap">Session</span>
-              <select
-                value={selectedAcademicYearId || ""}
-                onChange={(e) => { const y = (academicYears || []).find((a: any) => a.id === e.target.value); if (y) setSelectedAcademicYear(y); }}
-                className="h-9 w-auto rounded-md bg-transparent dark:bg-transparent border-0 font-bold text-gray-900 dark:text-white outline-none cursor-pointer pr-1"
-                aria-label="Academic session">
-                {!selectedAcademicYearId && <option value="">—</option>}
-                {(academicYears || []).map((y: any) => (
-                  <option key={y.id} value={y.id}>{y.name}</option>
-                ))}
-              </select>
-              {selectedAcademicYear?.isCurrent
-                ? <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-green-100 text-green-800 dark:bg-green-500/15 dark:text-green-300 whitespace-nowrap">CURRENT</span>
-                : selectedAcademicYear ? <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300 whitespace-nowrap">OLD/OTHER</span> : null}
-            </label>
-            <button onClick={() => setCustomizing(true)} className="h-10 px-3 inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 dark:border-indigo-500/50 bg-indigo-50 dark:bg-indigo-500/10 text-[15px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/20" title="Quick action buttons aur widgets apne hisaab se chuniye">
-              <LayoutGrid className="w-4 h-4" /><span className="hidden xl:inline">Customize</span>
-            </button>
             <button onClick={() => load(false, true)} className="h-10 px-3 inline-flex items-center gap-1.5 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-[15px] font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-700" title="Refresh">
               <span className={`w-2 h-2 rounded-full flex-none ${error ? "bg-red-500" : updatedAt ? "bg-green-500 animate-pulse" : "bg-gray-400"}`} title={error ? "Offline" : "Live"} />
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />

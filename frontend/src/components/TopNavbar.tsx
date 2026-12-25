@@ -278,7 +278,7 @@ export default function TopNavbar({ tenant }: TopNavbarProps) {
 
         {/* ─── CENTER: ONE global search (modules + students) + page actions slot ─── */}
         <div className="hidden md:flex flex-1 min-w-0 mx-3 items-center gap-2">
-          <div className="flex-1 min-w-0 max-w-2xl">
+          <div className="flex-1 min-w-0 max-w-4xl">
             <UnifiedSearch />
           </div>
           {/* Pages (e.g. Dashboard) can put their own controls here via a portal */}

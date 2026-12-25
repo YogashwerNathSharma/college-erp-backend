@@ -17,7 +17,7 @@ import {
 
 export const getMonitoringDashboard = async (req: Request, res: Response) => {
   try {
-    const data = getMonitoringDashboardService();
+    const data = await getMonitoringDashboardService();
     return res.status(200).json({ success: true, data });
   } catch (error: any) {
     console.error("MONITORING ERROR:", error);
@@ -31,7 +31,7 @@ export const getMonitoringDashboard = async (req: Request, res: Response) => {
 
 export const getSystemMetrics = async (req: Request, res: Response) => {
   try {
-    const data = getSystemMetricsService();
+    const data = await getSystemMetricsService();
     return res.status(200).json({ success: true, data });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: error.message });
@@ -70,7 +70,7 @@ export const getRAMHistory = async (req: Request, res: Response) => {
 
 export const getServerHealth = async (req: Request, res: Response) => {
   try {
-    const data = getServerHealthService();
+    const data = await getServerHealthService();
     return res.status(200).json({ success: true, data });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: error.message });
@@ -122,7 +122,7 @@ export const getQueues = async (req: Request, res: Response) => {
 
 export const getBackgroundJobs = async (req: Request, res: Response) => {
   try {
-    const data = getBackgroundJobsService();
+    const data = await getBackgroundJobsService();
     return res.status(200).json({ success: true, data });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: error.message });

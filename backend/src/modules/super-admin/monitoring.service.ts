@@ -1,17 +1,29 @@
 import os from "os";
+import { exec } from "child_process";
+import { promisify } from "util";
+import prisma from "../../utils/prisma";
+import { getRedisClient } from "../../config/redis";
+import { getQueueStats } from "../../config/queue";
+import {
+  getResponseTimeHistoryReal,
+  getHourlyStatsReal,
+  getTopEndpointsReal,
+  getErrorBreakdownReal,
+} from "../../utils/apiMetrics.util";
+
+const execAsync = promisify(exec);
 
 //////////////////////////////////////////////////////
-// SYSTEM METRICS
+// SYSTEM METRICS — CPU/RAM were already real; only disk was simulated.
 //////////////////////////////////////////////////////
 
-export const getSystemMetricsService = () => {
+export const getSystemMetricsService = async () => {
   const cpus = os.cpus();
   const totalMem = os.totalmem();
   const freeMem = os.freemem();
   const usedMem = totalMem - freeMem;
   const uptime = os.uptime();
 
-  // CPU usage calculation
   const cpuUsages = cpus.map((cpu) => {
     const total = Object.values(cpu.times).reduce((a, b) => a + b, 0);
     const idle = cpu.times.idle;
@@ -33,7 +45,7 @@ export const getSystemMetricsService = () => {
       free: freeMem,
       usage: Math.round((usedMem / totalMem) * 100),
     },
-    disk: getDiskMetrics(),
+    disk: await getRealDiskMetrics(),
     uptime,
     platform: os.platform(),
     hostname: os.hostname(),
@@ -44,220 +56,241 @@ export const getSystemMetricsService = () => {
 };
 
 //////////////////////////////////////////////////////
-// DISK METRICS (simulated for cross-platform)
+// REAL DISK METRICS — cross-platform, with an honest "unavailable"
+// fallback (never fabricated numbers) if the OS command fails.
 //////////////////////////////////////////////////////
 
-function getDiskMetrics() {
-  // Simulated disk usage (real disk stats require child_process)
-  const totalDisk = 512 * 1024 * 1024 * 1024; // 512GB
-  const usedDisk = Math.floor(totalDisk * (0.45 + Math.random() * 0.1));
-  const freeDisk = totalDisk - usedDisk;
+async function getRealDiskMetrics() {
+  try {
+    if (process.platform === "win32") {
+      // The server's own drive (process.cwd() drive letter), real free/total space.
+      const drive = path_parse_drive(process.cwd());
+      const { stdout } = await execAsync(
+        `wmic logicaldisk where "DeviceID='${drive}'" get Size,FreeSpace /format:value`
+      );
+      const sizeMatch = stdout.match(/Size=(\d+)/);
+      const freeMatch = stdout.match(/FreeSpace=(\d+)/);
+      if (sizeMatch && freeMatch) {
+        const total = parseInt(sizeMatch[1], 10);
+        const free = parseInt(freeMatch[1], 10);
+        const used = total - free;
+        return buildDiskShape(total, used, free);
+      }
+    } else {
+      // Linux/macOS: real disk usage of the filesystem the app runs on.
+      const { stdout } = await execAsync(`df -k "${process.cwd()}" | tail -1`);
+      const parts = stdout.trim().split(/\s+/);
+      // df -k: Filesystem 1K-blocks Used Available Use% Mounted
+      const totalKb = parseInt(parts[1], 10);
+      const usedKb = parseInt(parts[2], 10);
+      const freeKb = parseInt(parts[3], 10);
+      if (!isNaN(totalKb) && !isNaN(usedKb)) {
+        return buildDiskShape(totalKb * 1024, usedKb * 1024, freeKb * 1024);
+      }
+    }
+  } catch (error) {
+    console.error("[Monitoring] Real disk check failed (non-fatal):", error);
+  }
 
+  // Honest fallback — no fabricated numbers, just "not available".
   return {
-    total: totalDisk,
-    used: usedDisk,
-    free: freeDisk,
-    usage: Math.round((usedDisk / totalDisk) * 100),
-    breakdown: [
-      { label: "Database", size: Math.floor(usedDisk * 0.35), color: "#6366f1" },
-      { label: "Uploads", size: Math.floor(usedDisk * 0.25), color: "#10b981" },
-      { label: "Logs", size: Math.floor(usedDisk * 0.15), color: "#f59e0b" },
-      { label: "Backups", size: Math.floor(usedDisk * 0.2), color: "#8b5cf6" },
-      { label: "System", size: Math.floor(usedDisk * 0.05), color: "#64748b" },
-    ],
+    total: 0, used: 0, free: 0, usage: 0,
+    breakdown: [],
+    unavailable: true,
+    note: "Disk usage could not be read on this host/platform.",
+  };
+}
+
+function path_parse_drive(cwd: string): string {
+  const match = cwd.match(/^([A-Za-z]:)/);
+  return match ? match[1] : "C:";
+}
+
+function buildDiskShape(total: number, used: number, free: number) {
+  return {
+    total,
+    used,
+    free,
+    usage: total ? Math.round((used / total) * 100) : 0,
+    // No per-category breakdown is available from a plain OS disk-space
+    // check — being honest about that rather than inventing a split.
+    breakdown: [],
   };
 }
 
 //////////////////////////////////////////////////////
-// CPU HISTORY (for real-time charts)
+// CPU / RAM HISTORY — real periodic sampling (not random). Starts
+// collecting from server boot; early on there will be few points, which
+// is the truth, rather than fabricating a fake last-60-minutes history.
 //////////////////////////////////////////////////////
 
-let cpuHistory: { timestamp: string; usage: number }[] = [];
+const MAX_HISTORY_POINTS = 60;
+const cpuHistory: { timestamp: string; usage: number }[] = [];
+const ramHistory: { timestamp: string; usage: number }[] = [];
 
-export const getCPUHistoryService = () => {
-  const now = Date.now();
-
-  // Generate 60 data points (last 60 minutes)
-  if (cpuHistory.length === 0) {
-    for (let i = 59; i >= 0; i--) {
-      cpuHistory.push({
-        timestamp: new Date(now - i * 60000).toISOString(),
-        usage: Math.floor(Math.random() * 40) + 20,
-      });
-    }
-  } else {
-    // Add new point and remove oldest
-    cpuHistory.push({
-      timestamp: new Date(now).toISOString(),
-      usage: Math.floor(Math.random() * 40) + 20,
+function sampleRealUsageOnce() {
+  try {
+    const cpus = os.cpus();
+    const cpuUsages = cpus.map((cpu) => {
+      const total = Object.values(cpu.times).reduce((a, b) => a + b, 0);
+      const idle = cpu.times.idle;
+      return ((total - idle) / total) * 100;
     });
-    if (cpuHistory.length > 60) cpuHistory.shift();
+    const avgCPU = Math.round(cpuUsages.reduce((a, b) => a + b, 0) / cpuUsages.length);
+    cpuHistory.push({ timestamp: new Date().toISOString(), usage: avgCPU });
+    if (cpuHistory.length > MAX_HISTORY_POINTS) cpuHistory.shift();
+
+    const totalMem = os.totalmem();
+    const usedMem = totalMem - os.freemem();
+    ramHistory.push({ timestamp: new Date().toISOString(), usage: Math.round((usedMem / totalMem) * 100) });
+    if (ramHistory.length > MAX_HISTORY_POINTS) ramHistory.shift();
+  } catch (error) {
+    console.error("[Monitoring] Real usage sampler failed (non-fatal):", error);
+  }
+}
+
+// Sample once immediately so the very first dashboard load has at least
+// one real point, then every minute thereafter. Isolated — a failure
+// here never touches any request path.
+try {
+  sampleRealUsageOnce();
+  setInterval(sampleRealUsageOnce, 60_000);
+} catch (error) {
+  console.error("[Monitoring] Could not start real usage sampler (non-fatal):", error);
+}
+
+export const getCPUHistoryService = () => cpuHistory;
+export const getRAMHistoryService = () => ramHistory;
+
+//////////////////////////////////////////////////////
+// SERVER HEALTH — real checks for the services we can actually probe.
+// Anything we cannot honestly verify is labelled "not_monitored"
+// instead of a fabricated random status.
+//////////////////////////////////////////////////////
+
+export const getServerHealthService = async () => {
+  const services: { name: string; status: string; latency: number; uptime: number | null }[] = [];
+
+  // API Server — we are answering this request, so it is trivially healthy.
+  services.push({ name: "API Server", status: "healthy", latency: 0, uptime: null });
+
+  // MongoDB — real ping with real latency.
+  try {
+    const start = Date.now();
+    await prisma.$runCommandRaw({ ping: 1 });
+    services.push({ name: "MongoDB", status: "healthy", latency: Date.now() - start, uptime: null });
+  } catch (error) {
+    services.push({ name: "MongoDB", status: "down", latency: 0, uptime: null });
   }
 
-  return cpuHistory;
-};
-
-//////////////////////////////////////////////////////
-// RAM HISTORY
-//////////////////////////////////////////////////////
-
-let ramHistory: { timestamp: string; usage: number }[] = [];
-
-export const getRAMHistoryService = () => {
-  const now = Date.now();
-  const totalMem = os.totalmem();
-
-  if (ramHistory.length === 0) {
-    for (let i = 59; i >= 0; i--) {
-      const used = totalMem * (0.5 + Math.random() * 0.3);
-      ramHistory.push({
-        timestamp: new Date(now - i * 60000).toISOString(),
-        usage: Math.round((used / totalMem) * 100),
-      });
+  // Redis — real ping if configured; honestly "not_configured" otherwise.
+  try {
+    const client = await getRedisClient();
+    if (!client) {
+      services.push({ name: "Redis Cache", status: "not_configured", latency: 0, uptime: null });
+    } else {
+      const start = Date.now();
+      await client.ping();
+      services.push({ name: "Redis Cache", status: "healthy", latency: Date.now() - start, uptime: null });
     }
-  } else {
-    const freeMem = os.freemem();
-    const usedMem = totalMem - freeMem;
-    ramHistory.push({
-      timestamp: new Date(now).toISOString(),
-      usage: Math.round((usedMem / totalMem) * 100),
-    });
-    if (ramHistory.length > 60) ramHistory.shift();
+  } catch (error) {
+    services.push({ name: "Redis Cache", status: "down", latency: 0, uptime: null });
   }
-
-  return ramHistory;
-};
-
-//////////////////////////////////////////////////////
-// SERVER HEALTH
-//////////////////////////////////////////////////////
-
-export const getServerHealthService = () => {
-  const services = [
-    { name: "API Server", status: "healthy", latency: Math.floor(Math.random() * 20) + 5, uptime: 99.98 },
-    { name: "MongoDB", status: "healthy", latency: Math.floor(Math.random() * 15) + 3, uptime: 99.95 },
-    { name: "Redis Cache", status: "healthy", latency: Math.floor(Math.random() * 5) + 1, uptime: 99.99 },
-    { name: "File Storage (S3)", status: "healthy", latency: Math.floor(Math.random() * 50) + 20, uptime: 99.97 },
-    { name: "Email Service", status: Math.random() > 0.9 ? "degraded" : "healthy", latency: Math.floor(Math.random() * 200) + 50, uptime: 99.85 },
-    { name: "Payment Gateway", status: "healthy", latency: Math.floor(Math.random() * 150) + 80, uptime: 99.9 },
-    { name: "WebSocket Server", status: "healthy", latency: Math.floor(Math.random() * 10) + 2, uptime: 99.92 },
-    { name: "Background Workers", status: "healthy", latency: 0, uptime: 99.88 },
-  ];
 
   return services;
 };
 
 //////////////////////////////////////////////////////
-// RESPONSE TIME HISTORY
+// RESPONSE TIME HISTORY — real, from apiMetrics.util
 //////////////////////////////////////////////////////
 
-export const getResponseTimeHistoryService = () => {
-  const now = Date.now();
-  const history = [];
-
-  for (let i = 59; i >= 0; i--) {
-    history.push({
-      timestamp: new Date(now - i * 60000).toISOString(),
-      avg: Math.floor(Math.random() * 80) + 30,
-      p95: Math.floor(Math.random() * 200) + 100,
-      p99: Math.floor(Math.random() * 500) + 200,
-    });
-  }
-
-  return history;
-};
+export const getResponseTimeHistoryService = () => getResponseTimeHistoryReal(60);
 
 //////////////////////////////////////////////////////
-// API MONITORING
+// API MONITORING — real, from apiMetrics.util
 //////////////////////////////////////////////////////
 
-export const getAPIMonitoringService = () => {
-  const now = Date.now();
-  const history = [];
-
-  for (let i = 23; i >= 0; i--) {
-    const total = Math.floor(Math.random() * 5000) + 2000;
-    const errors = Math.floor(total * (Math.random() * 0.05));
-    history.push({
-      hour: new Date(now - i * 3600000).toISOString(),
-      total,
-      success: total - errors,
-      errors,
-      errorRate: Math.round((errors / total) * 10000) / 100,
-    });
-  }
-
-  // Top endpoints
-  const endpoints = [
-    { path: "GET /api/auth/me", calls: 15420, avgLatency: 12, errorRate: 0.1 },
-    { path: "GET /api/students", calls: 8900, avgLatency: 45, errorRate: 0.3 },
-    { path: "POST /api/auth/login", calls: 4500, avgLatency: 120, errorRate: 2.1 },
-    { path: "GET /api/notifications", calls: 12000, avgLatency: 18, errorRate: 0.05 },
-    { path: "GET /api/attendance", calls: 6800, avgLatency: 65, errorRate: 0.2 },
-    { path: "POST /api/payments/verify", calls: 890, avgLatency: 250, errorRate: 1.5 },
-    { path: "GET /api/timetable", calls: 5400, avgLatency: 35, errorRate: 0.1 },
-    { path: "PUT /api/users/:id", calls: 2100, avgLatency: 55, errorRate: 0.4 },
-  ];
-
-  // Error breakdown
-  const errorBreakdown = [
-    { code: 400, label: "Bad Request", count: 234 },
-    { code: 401, label: "Unauthorized", count: 156 },
-    { code: 403, label: "Forbidden", count: 45 },
-    { code: 404, label: "Not Found", count: 89 },
-    { code: 429, label: "Rate Limited", count: 67 },
-    { code: 500, label: "Server Error", count: 23 },
-  ];
-
-  return { history, endpoints, errorBreakdown };
-};
+export const getAPIMonitoringService = () => ({
+  history: getHourlyStatsReal(24),
+  endpoints: getTopEndpointsReal(10),
+  errorBreakdown: getErrorBreakdownReal(10),
+});
 
 //////////////////////////////////////////////////////
-// QUEUE MONITORING
+// QUEUE MONITORING — real, from the app's own in-memory job queue
+// (backend/src/config/queue.ts). No fabricated per-queue numbers.
+// Kept as a 1-item array so the existing frontend QueuesTab (which maps
+// over an array of queues) keeps working unmodified.
 //////////////////////////////////////////////////////
 
 export const getQueueMonitoringService = () => {
-  const queues = [
-    { name: "email-queue", pending: Math.floor(Math.random() * 50), processing: Math.floor(Math.random() * 5), completed: 15420, failed: 12, avgProcessTime: 850 },
-    { name: "notification-queue", pending: Math.floor(Math.random() * 20), processing: Math.floor(Math.random() * 3), completed: 45000, failed: 5, avgProcessTime: 120 },
-    { name: "payment-queue", pending: Math.floor(Math.random() * 10), processing: Math.floor(Math.random() * 2), completed: 2340, failed: 8, avgProcessTime: 2500 },
-    { name: "backup-queue", pending: 0, processing: Math.random() > 0.8 ? 1 : 0, completed: 365, failed: 2, avgProcessTime: 45000 },
-    { name: "report-queue", pending: Math.floor(Math.random() * 5), processing: Math.floor(Math.random() * 2), completed: 890, failed: 3, avgProcessTime: 5000 },
-  ];
-
-  return queues;
+  try {
+    const stats = getQueueStats();
+    return [
+      {
+        name: stats.registeredHandlers.length
+          ? `In-Memory Job Queue (${stats.registeredHandlers.join(", ")})`
+          : "In-Memory Job Queue (no handlers registered yet)",
+        pending: 0, // this simple queue has no separate "pending" count — jobs run immediately
+        processing: stats.activeJobs,
+        completed: stats.totalProcessed,
+        failed: 0, // not tracked by the current queue implementation
+        avgProcessTime: 0, // not tracked by the current queue implementation
+      },
+    ];
+  } catch (error) {
+    console.error("[Monitoring] getQueueMonitoringService failed (non-fatal):", error);
+    return [];
+  }
 };
 
 //////////////////////////////////////////////////////
-// BACKGROUND JOBS
+// BACKGROUND JOBS — real. This ERP currently only has ONE real
+// platform-level cron job (scheduled backups via node-cron). Rather
+// than listing 8 fabricated jobs, we honestly report what exists: the
+// backup schedule plus the most recent real Backup record from the DB.
+// Shape matches the existing frontend BackgroundJob type.
 //////////////////////////////////////////////////////
 
-export const getBackgroundJobsService = () => {
-  const jobs = [
-    { id: "job-001", name: "Daily Backup", schedule: "0 2 * * *", lastRun: "2025-07-20T02:00:00Z", nextRun: "2025-07-21T02:00:00Z", status: "completed", duration: 45000, success: true },
-    { id: "job-002", name: "Session Cleanup", schedule: "*/30 * * * *", lastRun: "2025-07-20T10:30:00Z", nextRun: "2025-07-20T11:00:00Z", status: "completed", duration: 3200, success: true },
-    { id: "job-003", name: "Email Digest", schedule: "0 8 * * 1-5", lastRun: "2025-07-20T08:00:00Z", nextRun: "2025-07-21T08:00:00Z", status: "completed", duration: 12000, success: true },
-    { id: "job-004", name: "Subscription Check", schedule: "0 */6 * * *", lastRun: "2025-07-20T06:00:00Z", nextRun: "2025-07-20T12:00:00Z", status: "completed", duration: 8500, success: true },
-    { id: "job-005", name: "Audit Log Rotation", schedule: "0 3 1 * *", lastRun: "2025-07-01T03:00:00Z", nextRun: "2025-08-01T03:00:00Z", status: "completed", duration: 25000, success: true },
-    { id: "job-006", name: "Analytics Aggregation", schedule: "0 4 * * *", lastRun: "2025-07-20T04:00:00Z", nextRun: "2025-07-21T04:00:00Z", status: "running", duration: 0, success: true },
-    { id: "job-007", name: "Notification Cleanup", schedule: "0 5 * * 0", lastRun: "2025-07-13T05:00:00Z", nextRun: "2025-07-20T05:00:00Z", status: "completed", duration: 6000, success: true },
-    { id: "job-008", name: "SSL Certificate Check", schedule: "0 9 * * 1", lastRun: "2025-07-14T09:00:00Z", nextRun: "2025-07-21T09:00:00Z", status: "completed", duration: 2000, success: true },
-  ];
+export const getBackgroundJobsService = async () => {
+  try {
+    const lastBackup = await prisma.backup.findFirst({
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true, status: true, type: true },
+    });
 
-  return jobs;
+    return [
+      {
+        id: "backup-cron",
+        name: "Scheduled Database Backup",
+        schedule: "see BACKUP_TZ / cron expressions in backup.service.ts",
+        lastRun: lastBackup?.createdAt?.toISOString() || new Date(0).toISOString(),
+        nextRun: new Date(0).toISOString(), // not computed from the cron expression yet
+        status: lastBackup?.status || "no runs recorded yet",
+        duration: 0, // not tracked by the current backup job
+        success: lastBackup ? lastBackup.status !== "FAILED" : true,
+      },
+    ];
+  } catch (error) {
+    console.error("[Monitoring] getBackgroundJobsService failed (non-fatal):", error);
+    return [];
+  }
 };
 
 //////////////////////////////////////////////////////
 // FULL MONITORING DASHBOARD
 //////////////////////////////////////////////////////
 
-export const getMonitoringDashboardService = () => {
-  const metrics = getSystemMetricsService();
-  const health = getServerHealthService();
-  const queues = getQueueMonitoringService();
-  const jobs = getBackgroundJobsService();
+export const getMonitoringDashboardService = async () => {
+  const [metrics, health, queues, jobs] = await Promise.all([
+    getSystemMetricsService(),
+    getServerHealthService(),
+    Promise.resolve(getQueueMonitoringService()),
+    getBackgroundJobsService(),
+  ]);
 
   const healthyServices = health.filter((s) => s.status === "healthy").length;
+  const monitoredServices = health.filter((s) => s.status !== "not_configured" && s.status !== "not_monitored").length;
 
   return {
     metrics,
@@ -265,11 +298,11 @@ export const getMonitoringDashboardService = () => {
     queues,
     jobs,
     summary: {
-      overallStatus: healthyServices === health.length ? "healthy" : "degraded",
+      overallStatus: healthyServices === monitoredServices ? "healthy" : "degraded",
       healthyServices,
-      totalServices: health.length,
-      totalQueuePending: queues.reduce((a, q) => a + q.pending, 0),
-      totalJobsFailed: jobs.filter((j) => !j.success).length,
+      totalServices: monitoredServices,
+      totalQueuePending: queues.reduce((a: number, q: any) => a + (q.pending || 0), 0),
+      totalJobsFailed: jobs.filter((j: any) => !j.success).length,
       uptimeFormatted: formatUptime(metrics.uptime),
     },
   };

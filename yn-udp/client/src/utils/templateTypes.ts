@@ -15,7 +15,7 @@ export interface DesignTemplate {
   updatedAt: string;
 }
 
-export type TemplateType = "certificate" | "id-card" | "report-card" | "admit-card" | "notification" | "custom";
+export type TemplateType = "certificate" | "id-card" | "report-card" | "admit-card" | "notification" | "receipt" | "custom";
 
 export interface PageSize {
   name: string;
@@ -39,6 +39,7 @@ export const TEMPLATE_TYPES: { value: TemplateType; label: string; color: string
   { value: "report-card", label: "Report Card", color: "#10b981" },
   { value: "admit-card", label: "Admit Card", color: "#ec4899" },
   { value: "notification", label: "Notification", color: "#f97316" },
+  { value: "receipt", label: "Fee Receipt", color: "#06b6d4" },
   { value: "custom", label: "Custom", color: "#8b5cf6" },
 ];
 

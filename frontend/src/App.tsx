@@ -96,6 +96,7 @@ const TenantModuleAssignment = lazyWithRetry(() => import("./pages/superAdmin/Te
 const PluginManagement = lazyWithRetry(() => import("./pages/superAdmin/PluginManagement"));
 const ThemeManagement = lazyWithRetry(() => import("./pages/superAdmin/ThemeManagement"));
 const MonitoringPage = lazyWithRetry(() => import("./pages/superAdmin/MonitoringPage"));
+const TenantMonitorPage = lazyWithRetry(() => import("./pages/superAdmin/TenantMonitorPage"));
 const DatabaseManagement = lazyWithRetry(() => import("./pages/superAdmin/DatabaseManagement"));
 const SecurityCenter = lazyWithRetry(() => import("./pages/superAdmin/SecurityCenter"));
 const AuditCenter = lazyWithRetry(() => import("./pages/superAdmin/AuditCenter"));
@@ -940,6 +941,7 @@ export default function App() {
               <Route path="/super-admin/plugins" element={<PluginManagement />} />
               <Route path="/super-admin/theme" element={<ThemeManagement />} />
               <Route path="/super-admin/monitoring" element={<MonitoringPage />} />
+              <Route path="/super-admin/tenant-monitor" element={<TenantMonitorPage />} />
               <Route path="/super-admin/database" element={<DatabaseManagement />} />
               <Route path="/super-admin/security" element={<SecurityCenter />} />
               <Route path="/super-admin/audit" element={<AuditCenter />} />
@@ -954,7 +956,7 @@ export default function App() {
 
               {/* REPORTS */}
               <Route path="/student-profile" element={<StudentProfilePage />} />
-              <Route path="/certificates" element={<CertificateGenerator />} />
+              <Route path="/certificates" element={<Navigate to="/students/certificates" replace />} />
               <Route path="/reports" element={<ReportsPage />} />
 
               {/* LIBRARY */}
@@ -1111,9 +1113,9 @@ export default function App() {
               <Route path="/communication/circular" element={<CircularCreate />} />
 
               {/* CERTIFICATES MODULE */}
-              <Route path="/certificates/tc" element={<TCGenerate />} />
-              <Route path="/certificates/character" element={<CharacterCert />} />
-              <Route path="/certificates/migration" element={<MigrationCert />} />
+              <Route path="/certificates/tc" element={<Navigate to="/students/certificates" replace />} />
+              <Route path="/certificates/character" element={<Navigate to="/students/certificates" replace />} />
+              <Route path="/certificates/migration" element={<Navigate to="/students/certificates" replace />} />
 
               {/* INVENTORY MODULE (Finance-Integrated) */}
               <Route path="/inventory" element={<InventoryDashboard />} />

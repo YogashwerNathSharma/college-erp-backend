@@ -24,6 +24,7 @@ import compression from "compression";
 import cors from "cors";
 import { autoCacheMiddleware } from "./middleware/autoCache.middleware";
 import { timingMiddleware } from "./middleware/timing.middleware";
+import { apiMetricsMiddleware } from "./middleware/apiMetrics.middleware";
 import swaggerUi from "swagger-ui-express";
 import path from "path";
 import settingsRoutes from "./modules/settings/settings.routes";
@@ -111,6 +112,7 @@ import superadminreportsRoutes from "./modules/super-admin/reports.routes";
 import securityRoutes from "./modules/super-admin/security.routes";
 import databaseRoutes from "./modules/super-admin/database.routes";
 import monitoringRoutes from "./modules/super-admin/monitoring.routes";
+import tenantMonitorRoutes from "./modules/tenant-monitor/tenant-monitor.routes";
 import moduleManagementRoutes from "./modules/super-admin/module-management.routes";
 import pluginManagementRoutes from "./modules/super-admin/plugin-management.routes";
 import themeManagementRoutes from "./modules/super-admin/theme-management.routes";
@@ -212,9 +214,13 @@ app.use(uploadLimiter);
 // REQUEST LOGGER
 //////////////////////////////////////////////////////
 app.use(requestLogger);
+//////////////////////////////////////////////////////
+// REAL API METRICS (for System Monitoring dashboard) — additive, isolated
+//////////////////////////////////////////////////////
+app.use(apiMetricsMiddleware);
 
 //////////////////////////////////////////////////////
-// STATIC FILES
+
 //////////////////////////////////////////////////////
 // NOTE: /uploads MUST be publicly readable (no authMiddleware). These are
 // static display assets — student photos, tenant logos, etc. — loaded via
@@ -244,6 +250,15 @@ app.use("/api/super-admin/system-settings", authMiddleware, allowRoles("SUPER_AD
 app.use("/api/security", authMiddleware, allowRoles("SUPER_ADMIN"), verifySuperAdmin, superAdminIpAllowlist, superAdminAudit, securityRoutes);
 app.use("/api/database", authMiddleware, allowRoles("SUPER_ADMIN"), verifySuperAdmin, superAdminIpAllowlist, superAdminAudit, databaseRoutes);
 app.use("/api/monitoring", authMiddleware, allowRoles("SUPER_ADMIN"), verifySuperAdmin, superAdminIpAllowlist, superAdminAudit, monitoringRoutes);
+// YNCMS — Central Management & Control System: tenant-wise problem dashboard.
+// Additive mount only; every other line above/below is untouched. If this
+// router ever throws during setup, it would only affect this one path —
+// Express mounts are isolated per sub-router.
+try {
+  app.use("/api/tenant-monitor", authMiddleware, allowRoles("SUPER_ADMIN"), verifySuperAdmin, superAdminIpAllowlist, superAdminAudit, tenantMonitorRoutes);
+} catch (mountError) {
+  console.error("[YNCMS] tenant-monitor route failed to mount (ERP continues normally):", mountError);
+}
 app.use("/api/super-admin/modules", authMiddleware, allowRoles("SUPER_ADMIN"), verifySuperAdmin, superAdminIpAllowlist, superAdminAudit, moduleManagementRoutes);
 app.use("/api/super-admin/plugins", authMiddleware, allowRoles("SUPER_ADMIN"), verifySuperAdmin, superAdminIpAllowlist, superAdminAudit, pluginManagementRoutes);
 app.use("/api/super-admin/themes", authMiddleware, allowRoles("SUPER_ADMIN"), verifySuperAdmin, superAdminIpAllowlist, superAdminAudit, themeManagementRoutes);

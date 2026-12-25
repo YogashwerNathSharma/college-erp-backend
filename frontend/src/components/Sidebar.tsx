@@ -60,6 +60,7 @@ import {
   HelpCircle,
   FileArchive,
   ShieldCheck,
+  ShieldAlert,
   Activity,
   Monitor,
   Puzzle,
@@ -310,16 +311,9 @@ const tenantMenu: SectionGroup[] = [
   {
     section: "CERTIFICATES & DOCS",
     items: [
-      {
-        name: "Certificates",
-        icon: <Award size={20} />,
-        moduleSlug: "certificates",
-        children: [
-          { name: "Transfer Certificate", icon: <FileText size={16} />, path: "/certificates/tc" },
-          { name: "Character Cert", icon: <Award size={16} />, path: "/certificates/character" },
-          { name: "Migration Cert", icon: <FileText size={16} />, path: "/certificates/migration" },
-        ],
-      },
+      // The old standalone Transfer/Character/Migration certificate pages
+      // were removed in favor of Students > Certificates, which has all
+      // the same certificate types plus logo/signature/design support.
       { name: "File Manager", icon: <FileArchive size={20} />, path: "/file-manager", moduleSlug: "file-manager" },
       { name: "ID Cards", icon: <IdCard size={20} />, path: "/qr-barcode", moduleSlug: "id-cards" },
     ],
@@ -394,6 +388,7 @@ const superAdminMenu: SectionGroup[] = [
     section: "OPERATIONS",
     items: [
       { name: "Monitoring", icon: <Monitor size={20} />, path: "/super-admin/monitoring" },
+      { name: "Tenant Monitor (YNCMS)", icon: <ShieldAlert size={20} />, path: "/super-admin/tenant-monitor" },
       { name: "Database", icon: <Database size={20} />, path: "/super-admin/database" },
       { name: "Security Center", icon: <Lock size={20} />, path: "/super-admin/security" },
     ],

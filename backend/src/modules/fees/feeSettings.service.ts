@@ -18,6 +18,11 @@ const DEFAULT_SETTINGS = {
     receiptNote: "This is a computer generated receipt.",
     receiptDesign: "classic", // "classic" | "modern"
     receiptBgLevel: 40, // Modern receipt background: 0 (white) - 100 (full colour)
+    // Optional: a YN-UDP custom-designed receipt. Only used when
+    // receiptDesign === "custom" — otherwise completely ignored, so
+    // existing schools keep getting the exact same classic/modern receipt
+    // they always have, unless they explicitly opt into a custom design.
+    customTemplateId: null as string | null,
   },
   paymentModes: {
     CASH: true,
@@ -69,7 +74,12 @@ export const updateFeeSettings = async (tenantId: string, settings: any) => {
     paymentModes: { ...DEFAULT_SETTINGS.paymentModes, ...(settings.paymentModes || {}) },
   };
 
-  if (!["classic", "modern"].includes(merged.receipt.receiptDesign)) merged.receipt.receiptDesign = "classic";
+  if (!["classic", "modern", "custom"].includes(merged.receipt.receiptDesign)) merged.receipt.receiptDesign = "classic";
+  // "custom" with no template actually picked yet is meaningless — fall
+  // back to classic rather than silently breaking receipt generation.
+  if (merged.receipt.receiptDesign === "custom" && !merged.receipt.customTemplateId) {
+    merged.receipt.receiptDesign = "classic";
+  }
   const bg = Number(merged.receipt.receiptBgLevel);
   merged.receipt.receiptBgLevel = Number.isFinite(bg) ? Math.min(100, Math.max(0, Math.round(bg))) : 40;
 

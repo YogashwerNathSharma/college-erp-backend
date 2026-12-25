@@ -585,6 +585,7 @@ model Tenant {
   exams                  Exam[]
   examSubjects           ExamSubject[]
   marksEntries           MarksEntry[]
+  tenantErrorLogs        TenantErrorLog[]
   reportCardLifeSkills   ReportCardLifeSkill[]
   reportCardHealths      ReportCardHealth[]
   reportCardSkillMasters ReportCardSkillMaster[]
@@ -6760,4 +6761,68 @@ model AssignmentSubmission {
   @@index([tenantId, studentId])
   @@index([tenantId, assignmentId])
   @@map("assignment_submissions")
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// YNCMS — Central Management & Control System
+// Tenant-wise error/problem log. Populated ONLY by the fire-and-forget
+// capture hook in errorCapture.util.ts, which never throws — so a failure
+// writing THIS table can never break the ERP request it is logging.
+// ════════════════════════════════════════════════════════════════════════
+model TenantErrorLog {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+
+  // Nullable: capture must still work for requests where tenant/user
+  // resolution itself failed (e.g. before auth middleware ran).
+  tenantId       String?  @db.ObjectId
+  tenant         Tenant?  @relation(fields: [tenantId], references: [id])
+  academicYearId String?  @db.ObjectId
+
+  userId         String?  @db.ObjectId
+  userRole       String?
+
+  method         String?
+  pageUrl        String
+  fileName       String?
+  lineNumber     Int?
+  errorName      String?
+  errorMessage   String
+  stackTrace     String?
+  statusCode     Int?
+  severity       String   @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  status         String   @default("OPEN")   // OPEN | ACKNOWLEDGED | RESOLVED | IGNORED
+  suggestedFix   String?
+  resolvedBy     String?  @db.ObjectId
+  resolvedAt     DateTime?
+  resolutionNote String?
+
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, status, createdAt])
+  @@index([status, severity, createdAt])
+  @@map("tenant_error_logs")
+}
+
+// One-click apply + rollback record for a code fix applied from the
+// YNCMS dashboard. Only ever covers the EXACT line range of ONE file —
+// never a whole-file or multi-file rewrite. `beforeContent` is always
+// saved before any write, so every applied fix is instantly revertable
+// even without git.
+model TenantErrorFix {
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  errorLogId     String    @db.ObjectId
+
+  filePath       String    // relative to the backend project root
+  lineStart      Int
+  lineEnd        Int
+  beforeContent  String    // exact original text of lineStart..lineEnd
+  afterContent   String    // exact new text that was written
+
+  appliedBy      String?   @db.ObjectId
+  appliedAt      DateTime  @default(now())
+  revertedAt     DateTime?
+  revertedBy     String?   @db.ObjectId
+
+  @@index([errorLogId])
+  @@map("tenant_error_fixes")
 }

@@ -5,6 +5,9 @@ import { AuthRequest } from "../middleware/auth";
 const prisma = new PrismaClient();
 
 // GET /api/templates?type=yyy (tenantId comes strictly from verified JWT)
+// Every tenant sees: (a) their own templates, and (b) the shared pre-built
+// design library (isDefault: true) — regardless of which tenant it was
+// seeded under. This works for ALL tenants automatically, not just one.
 export const getTemplates = async (req: AuthRequest, res: Response) => {
   try {
     const tenantId = req.tenantId;
@@ -15,8 +18,8 @@ export const getTemplates = async (req: AuthRequest, res: Response) => {
     }
 
     const where: any = {
-      tenantId,
       isDeleted: false,
+      OR: [{ tenantId }, { isDefault: true }],
     };
 
     if (type && type !== "all") {
@@ -25,7 +28,7 @@ export const getTemplates = async (req: AuthRequest, res: Response) => {
 
     const templates = await prisma.designTemplate.findMany({
       where,
-      orderBy: { updatedAt: "desc" },
+      orderBy: [{ isDefault: "desc" }, { updatedAt: "desc" }],
       select: {
         id: true,
         name: true,
@@ -36,6 +39,10 @@ export const getTemplates = async (req: AuthRequest, res: Response) => {
         orientation: true,
         thumbnail: true,
         isDefault: true,
+        // Included (designs are small, 10-30 shapes) so the certificate
+        // page and any other caller can render a live mini-preview tile
+        // without needing a separately-generated thumbnail image.
+        canvasJSON: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -58,7 +65,7 @@ export const getTemplate = async (req: AuthRequest, res: Response) => {
     }
 
     const template = await prisma.designTemplate.findFirst({
-      where: { id, tenantId, isDeleted: false },
+      where: { id, isDeleted: false, OR: [{ tenantId }, { isDefault: true }] },
     });
 
     if (!template) {
@@ -108,6 +115,10 @@ export const createTemplate = async (req: AuthRequest, res: Response) => {
 };
 
 // PUT /api/templates/:id
+// If the template being saved is a shared default (isDefault: true) that
+// this tenant does not own, we fork it into a new template owned by this
+// tenant instead of mutating the shared copy — so every tenant can safely
+// drag-and-drop customize the pre-built library without affecting others.
 export const updateTemplate = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
@@ -119,11 +130,30 @@ export const updateTemplate = async (req: AuthRequest, res: Response) => {
     }
 
     const existing = await prisma.designTemplate.findFirst({
-      where: { id, tenantId, isDeleted: false },
+      where: { id, isDeleted: false, OR: [{ tenantId }, { isDefault: true }] },
     });
 
     if (!existing) {
       return res.status(404).json({ success: false, message: "Template not found" });
+    }
+
+    if (existing.tenantId !== tenantId) {
+      // Shared default template, not owned by this tenant: fork a personal copy.
+      const forked = await prisma.designTemplate.create({
+        data: {
+          name: name || existing.name,
+          type: type || existing.type,
+          category: category !== undefined ? category : existing.category,
+          canvasJSON: canvasJSON || existing.canvasJSON,
+          pageWidth: pageWidth || existing.pageWidth,
+          pageHeight: pageHeight || existing.pageHeight,
+          orientation: orientation || existing.orientation,
+          tenantId,
+          thumbnail: thumbnail !== undefined ? thumbnail : existing.thumbnail,
+          isDefault: false,
+        },
+      });
+      return res.json({ success: true, data: forked, forked: true });
     }
 
     const template = await prisma.designTemplate.update({
@@ -177,6 +207,9 @@ export const deleteTemplate = async (req: AuthRequest, res: Response) => {
 };
 
 // POST /api/templates/:id/duplicate
+// Works for a tenant's own template OR the shared default library — the
+// duplicate always becomes a normal, fully-owned template for the
+// requesting tenant (isDefault: false), editable by them forever after.
 export const duplicateTemplate = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
@@ -186,7 +219,7 @@ export const duplicateTemplate = async (req: AuthRequest, res: Response) => {
     }
 
     const existing = await prisma.designTemplate.findFirst({
-      where: { id, tenantId, isDeleted: false },
+      where: { id, isDeleted: false, OR: [{ tenantId }, { isDefault: true }] },
     });
 
     if (!existing) {
@@ -202,8 +235,9 @@ export const duplicateTemplate = async (req: AuthRequest, res: Response) => {
         pageWidth: existing.pageWidth,
         pageHeight: existing.pageHeight,
         orientation: existing.orientation,
-        tenantId: existing.tenantId,
+        tenantId,
         thumbnail: existing.thumbnail,
+        isDefault: false,
       },
     });
 
@@ -226,7 +260,7 @@ export const renderTemplate = async (req: AuthRequest, res: Response) => {
     }
 
     const template = await prisma.designTemplate.findFirst({
-      where: { id, tenantId, isDeleted: false },
+      where: { id, isDeleted: false, OR: [{ tenantId }, { isDefault: true }] },
     });
 
     if (!template) {

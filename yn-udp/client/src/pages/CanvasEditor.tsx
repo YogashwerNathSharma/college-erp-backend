@@ -94,6 +94,12 @@ const THEMES = [
   { name: "Clean White", bg: "#ffffff", accent: "#374151" },
 ];
 
+// These specific fields hold an IMAGE (a photo, a logo, a signature, a
+// generated QR/barcode) — clicking them in the DB Fields panel must insert
+// an actual image box, not a text field, or the certificate renderer has
+// nothing sensible to draw (see custom-certificate.service.ts).
+const IMAGE_DB_FIELDS = new Set(["photo", "school_logo", "principal_signature", "qr_code", "barcode"]);
+
 const DB_FIELDS: Record<string, string[]> = {
   "Student": ["student_name","first_name","last_name","father_name","mother_name","dob","gender","class_name","section_name","roll_number","admission_no","sr_no","address","city","state","pincode","phone","email","photo","blood_group","category","religion","caste","nationality","aadhar_no","emergency_contact"],
   "Parent": ["father_name","mother_name","guardian_name","father_occupation","mother_occupation","father_phone","mother_phone","father_email","mother_email","parent_address","annual_income"],
@@ -586,6 +592,17 @@ export default function CanvasEditor() {
           ctx.fillText(line, textX, el.y + (el.fontSize || 18) + idx * lineHeight);
         });
         if (el.textDecoration === "underline") { const tw = ctx.measureText(el.text || "").width; ctx.beginPath(); ctx.moveTo(el.x, el.y + (el.fontSize || 18) + 2); ctx.lineTo(el.x + tw, el.y + (el.fontSize || 18) + 2); ctx.strokeStyle = el.color || "#000"; ctx.lineWidth = 1; ctx.stroke(); }
+      } else if (el.type === "image" && el.imageSrc && el.imageSrc.startsWith("{{")) {
+        // Unresolved placeholder (e.g. {{photo}}) — there is no real image
+        // to load yet (that only exists at certificate-generation time), so
+        // show a labeled dashed box instead of silently drawing nothing.
+        ctx.save();
+        ctx.setLineDash([4, 3]); ctx.strokeStyle = "#a5b4fc"; ctx.lineWidth = 1.5; ctx.strokeRect(el.x, el.y, el.width, el.height);
+        ctx.fillStyle = "#eef2ff"; ctx.fillRect(el.x, el.y, el.width, el.height);
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#6366f1"; ctx.font = "11px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("🖼️ " + el.imageSrc, el.x + el.width / 2, el.y + el.height / 2);
+        ctx.restore();
       } else if (el.type === "image" && el.imageSrc) { const img = new window.Image(); img.src = el.imageSrc; try { ctx.drawImage(img, el.x, el.y, el.width, el.height); } catch {} }
       ctx.restore();
       if (el.id === selected) {
@@ -742,13 +759,22 @@ export default function CanvasEditor() {
   };
 
   // ═══ SAVE ═══
-  const saveTemplate = async () => { setSaving(true); try { const p = { name: templateName, canvasJSON: { elements, pageBg }, pageWidth, pageHeight, tenantId: import.meta.env.VITE_TENANT_ID || "000000000000000000000000" }; if (id) { await axios.put(`${API}/api/templates/${id}`, { ...p, type: templateType }); } else { await axios.post(`${API}/api/templates`, { ...p, type: templateType }); } toast.success("Saved!"); } catch(err: any) { console.error("Save error:", err?.response?.data || err); toast.error(err?.response?.data?.message || "Save failed"); } finally { setSaving(false); } };
+  const saveTemplate = async () => { setSaving(true); try { const p = { name: templateName, canvasJSON: { elements, pageBg }, pageWidth, pageHeight, tenantId: import.meta.env.VITE_TENANT_ID || "000000000000000000000000" }; if (id) { const res = await axios.put(`${API}/api/templates/${id}`, { ...p, type: templateType }); if (res.data?.forked && res.data?.data?.id && res.data.data.id !== id) { toast.success("Saved as your own copy!"); navigate(`/editor/${res.data.data.id}`, { replace: true }); return; } } else { const res = await axios.post(`${API}/api/templates`, { ...p, type: templateType }); if (res.data?.data?.id) { navigate(`/editor/${res.data.data.id}`, { replace: true }); } } toast.success("Saved!"); } catch(err: any) { console.error("Save error:", err?.response?.data || err); toast.error(err?.response?.data?.message || "Save failed"); } finally { setSaving(false); } };
 
 
   // ═══ KEYBOARD ═══
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (editingText) return;
+      // Typing inside ANY input/textarea/contenteditable (e.g. the
+      // Properties panel's Text box) must never trigger "delete selected
+      // element" on Backspace/Delete — only the canvas-level inline edit
+      // flag (editingText) was checked before, so editing via the
+      // Properties panel still deleted the whole element on Backspace.
+      const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
+      const isTypingInField =
+        activeTag === "INPUT" || activeTag === "TEXTAREA" || (document.activeElement as HTMLElement | null)?.isContentEditable;
+      if (isTypingInField) return;
       if (e.key === "Delete" || e.key === "Backspace") { if (selected) deleteSelected(); }
       if (e.ctrlKey && e.key === "z") { e.preventDefault(); undo(); }
       if (e.ctrlKey && e.key === "y") { e.preventDefault(); redo(); }
@@ -850,6 +876,8 @@ export default function CanvasEditor() {
           <div className="flex flex-col items-center gap-0.5 px-2">
             <div className="flex gap-0.5">
               <button onClick={() => addElement({ type: "text", text: "WATERMARK", width: 400, height: 60, fontSize: 56, color: "#00000012", rotation: -30, fontWeight: "bold", textAlign: "center" })} className="p-1 hover:bg-blue-50 rounded" title="Watermark"><Droplets size={14}/></button>
+              {/* Faded school logo behind the content — a real image watermark, not a text one */}
+              <button onClick={() => addElement({ type: "image", imageSrc: "{{school_logo}}", width: 350, height: 350, x: (pageWidth - 350) / 2, y: (pageHeight - 350) / 2, rotation: 0, opacity: 0.08 })} className="p-1 hover:bg-blue-50 rounded" title="Logo Watermark (tenant logo, faded, centered)"><ImageIcon size={14}/></button>
               <button onClick={() => setShowBordersPanel(!showBordersPanel)} className={`p-1 rounded ${showBordersPanel ? "bg-blue-100" : "hover:bg-blue-50"}`} title="Borders (50+ styles)"><Frame size={14}/></button>
               <button onClick={() => addElement({ type: "line", x: 50, y: 200, width: pageWidth - 100, height: 2, stroke: "#ccc", strokeWidth: 1 })} className="p-1 hover:bg-blue-50 rounded" title="Divider"><SeparatorHorizontal size={14}/></button>
             </div>
@@ -962,7 +990,7 @@ export default function CanvasEditor() {
     <div className="h-screen flex flex-col bg-gray-100 overflow-hidden select-none">
       {/* TITLE BAR */}
       <div className="h-10 bg-[#1e3a5f] flex items-center justify-between px-3">
-        <div className="flex items-center gap-2"><button onClick={() => navigate("/")} className="p-1 hover:bg-white/10 rounded text-white"><ArrowLeft size={16}/></button><input value={templateName} onChange={e => setTemplateName(e.target.value)} className="text-sm font-medium text-white bg-transparent border-none outline-none w-60"/></div>
+        <div className="flex items-center gap-2"><button onClick={() => navigate(-1)} className="p-1 hover:bg-white/10 rounded text-white" title="Back"><ArrowLeft size={16}/></button><input value={templateName} onChange={e => setTemplateName(e.target.value)} className="text-sm font-medium text-white bg-transparent border-none outline-none w-60"/></div>
         <div className="flex items-center gap-2">
           <button onClick={() => setShowShortcutsHelp(true)} className="p-1 hover:bg-white/10 rounded text-white/70 text-xs font-bold" title="Keyboard Shortcuts (F1)">?</button>
           <button onClick={() => setShowPreview(true)} className="p-1 hover:bg-white/10 rounded text-white/70" title="Preview"><Eye size={14}/></button>
@@ -996,7 +1024,7 @@ export default function CanvasEditor() {
         {/* RIGHT PANEL */}
         <div className="w-52 bg-white border-l overflow-y-auto">
           {selectedEl && (<div className="p-3 border-b"><h3 className="text-[10px] font-bold text-gray-500 uppercase mb-2">Properties</h3><div className="grid grid-cols-2 gap-1"><div><label className="text-[9px] text-gray-400">X</label><input type="number" value={Math.round(selectedEl.x)} onChange={e => updateEl(selected!, { x: +e.target.value })} onBlur={commitUpdate} className="w-full text-xs border rounded px-1 py-0.5"/></div><div><label className="text-[9px] text-gray-400">Y</label><input type="number" value={Math.round(selectedEl.y)} onChange={e => updateEl(selected!, { y: +e.target.value })} onBlur={commitUpdate} className="w-full text-xs border rounded px-1 py-0.5"/></div><div><label className="text-[9px] text-gray-400">W</label><input type="number" value={Math.round(selectedEl.width)} onChange={e => updateEl(selected!, { width: +e.target.value })} onBlur={commitUpdate} className="w-full text-xs border rounded px-1 py-0.5"/></div><div><label className="text-[9px] text-gray-400">H</label><input type="number" value={Math.round(selectedEl.height)} onChange={e => updateEl(selected!, { height: +e.target.value })} onBlur={commitUpdate} className="w-full text-xs border rounded px-1 py-0.5"/></div></div>{(selectedEl.type === "text" || selectedEl.type === "field") && (<div className="mt-2"><label className="text-[9px] text-gray-400">Text</label><textarea value={selectedEl.text || ""} onChange={e => updateEl(selected!, { text: e.target.value })} onBlur={commitUpdate} className="w-full text-xs border rounded px-1 py-0.5 min-h-[40px] resize-y"/></div>)}</div>)}
-          <div className="p-3"><h3 className="text-[10px] font-bold text-gray-500 uppercase mb-1 flex items-center gap-1"><Tag size={10}/> DB Fields</h3><p className="text-[10px] text-gray-400 mb-2">Click to insert</p>{Object.entries(DB_FIELDS).map(([cat, fields]) => (<div key={cat} className="mb-2"><p className="text-[9px] font-semibold text-gray-500 uppercase mb-0.5">{cat}</p><div className="space-y-0.5">{fields.map(f => (<button key={f} onClick={() => addElement({ type: "field", text: `{{${f}}}`, width: 180, height: 22, fontSize: 14, color: "#6366f1" })} className="w-full text-left px-1.5 py-0.5 text-[10px] bg-indigo-50 text-indigo-700 rounded hover:bg-indigo-100 font-mono truncate">{`{{${f}}}`}</button>))}</div></div>))}</div>
+          <div className="p-3"><h3 className="text-[10px] font-bold text-gray-500 uppercase mb-1 flex items-center gap-1"><Tag size={10}/> DB Fields</h3><p className="text-[10px] text-gray-400 mb-2">Click to insert</p>{Object.entries(DB_FIELDS).map(([cat, fields]) => (<div key={cat} className="mb-2"><p className="text-[9px] font-semibold text-gray-500 uppercase mb-0.5">{cat}</p><div className="space-y-0.5">{fields.map(f => (<button key={f} onClick={() => IMAGE_DB_FIELDS.has(f) ? addElement({ type: "image", imageSrc: `{{${f}}}`, width: 100, height: 100 }) : addElement({ type: "field", text: `{{${f}}}`, width: 180, height: 22, fontSize: 14, color: "#6366f1" })} className="w-full text-left px-1.5 py-0.5 text-[10px] bg-indigo-50 text-indigo-700 rounded hover:bg-indigo-100 font-mono truncate">{IMAGE_DB_FIELDS.has(f) ? "🖼️ " : ""}{`{{${f}}}`}</button>))}</div></div>))}</div>
         </div>
       </div>
       {/* STATUS BAR */}
@@ -1418,7 +1446,7 @@ export default function CanvasEditor() {
                 { name: "Report Card", desc: "Full marks table with header", apply: () => { setPageWidth(794); setPageHeight(1123); addElement({ type: "rect", x: 0, y: 0, width: 794, height: 90, fill: "#1e3a5f", stroke: "transparent" }); addElement({ type: "field", x: 20, y: 15, width: 754, height: 28, text: "{{school_name}}", fontSize: 22, fontWeight: "bold", color: "#ffffff", textAlign: "center" }); addElement({ type: "text", x: 20, y: 60, width: 754, height: 18, text: "PROGRESS REPORT CARD", fontSize: 12, fontWeight: "bold", color: "#ffffff", textAlign: "center" }); } },
                 { name: "Certificate", desc: "Elegant certificate with borders", apply: () => { setPageWidth(794); setPageHeight(1123); addElement({ type: "rect", x: 20, y: 20, width: 754, height: 1083, stroke: "#b45309", strokeWidth: 4, fill: "transparent" }); addElement({ type: "rect", x: 35, y: 35, width: 724, height: 1053, stroke: "#b45309", strokeWidth: 1, fill: "transparent" }); addElement({ type: "text", x: 150, y: 150, width: 494, height: 50, text: "CERTIFICATE", fontSize: 42, fontWeight: "bold", color: "#b45309", textAlign: "center" }); } },
               ].map((tmpl, i) => (
-                <button key={i} onClick={() => { tmpl.apply(); setShowDesignTemplates(false); toast.success("Template applied!"); }} className="p-3 border rounded-lg hover:bg-blue-50 hover:border-blue-300 text-left transition-all">
+                <button key={i} onClick={() => { if (elements.length > 0 && !window.confirm("This replaces everything on the current page with the \"" + tmpl.name + "\" layout. Continue?")) return; setElements([]); setSelected(null); tmpl.apply(); setShowDesignTemplates(false); toast.success("Template applied!"); }} className="p-3 border rounded-lg hover:bg-blue-50 hover:border-blue-300 text-left transition-all">
                   <p className="text-xs font-semibold text-gray-800">{tmpl.name}</p>
                   <p className="text-[10px] text-gray-500 mt-0.5">{tmpl.desc}</p>
                 </button>

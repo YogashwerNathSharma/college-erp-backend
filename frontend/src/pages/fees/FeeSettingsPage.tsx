@@ -22,8 +22,9 @@ interface FeeSettings {
     showSchoolLogo: boolean;
     showStudentPhoto: boolean;
     receiptNote: string;
-    receiptDesign: "classic" | "modern";
+    receiptDesign: "classic" | "modern" | "custom";
     receiptBgLevel: number;
+    customTemplateId: string | null;
   };
   paymentModes: Record<string, boolean>;
 }
@@ -44,6 +45,7 @@ const DEFAULT_SETTINGS: FeeSettings = {
     receiptNote: "This is a computer generated receipt.",
     receiptDesign: "classic",
     receiptBgLevel: 40,
+    customTemplateId: null,
   },
   paymentModes: {
     CASH: true,
@@ -137,6 +139,29 @@ const FeeSettingsPage: React.FC = () => {
       ...prev,
       receipt: { ...prev.receipt, [key]: value },
     }));
+  };
+
+  // ─── Custom (YN-UDP) receipt designs ───
+  const [customReceiptTemplates, setCustomReceiptTemplates] = useState<
+    { id: string; name: string; canvasJSON?: { elements?: any[]; pageBg?: string } | null; pageWidth?: number; pageHeight?: number }[]
+  >([]);
+  const [customReceiptAvailable, setCustomReceiptAvailable] = useState(true);
+
+  useEffect(() => {
+    axios
+      .get(`${API}/fees/design-templates?type=receipt`)
+      .then((res) => setCustomReceiptTemplates(res.data?.data || []))
+      .catch(() => setCustomReceiptAvailable(false));
+  }, []);
+
+  const openReceiptDesigner = async () => {
+    try {
+      const res = await axios.get(`${API}/fees/designer-session-token`);
+      const token = res.data?.data?.token;
+      window.open(token ? `http://localhost:5173?token=${encodeURIComponent(token)}` : "http://localhost:5173", "_blank");
+    } catch {
+      toast.error("Could not reach the Template Designer. Is it running (yn-udp)?");
+    }
   };
 
   const togglePaymentMode = (mode: string) => {
@@ -267,6 +292,7 @@ const FeeSettingsPage: React.FC = () => {
                   {([
                     { key: "classic", title: "Classic", desc: "Simple black & white receipt (current design)" },
                     { key: "modern", title: "Modern Design", desc: "Coloured receipt with student photo, QR code & thank-you note" },
+                    { key: "custom", title: "Custom (YN-UDP)", desc: "Pick a design you created yourself in the Template Designer" },
                   ] as const).map((d) => {
                     const on = (settings.receipt.receiptDesign || "classic") === d.key;
                     return (
@@ -276,14 +302,85 @@ const FeeSettingsPage: React.FC = () => {
                           <span className={`w-4 h-4 rounded-full border-2 ${on ? "border-primary-600 bg-primary-600" : "border-gray-300"}`}></span>
                         </div>
                         <p className="text-xs text-gray-500 mt-1">{d.desc}</p>
-                        <button type="button" onClick={(e) => { e.stopPropagation(); previewReceipt(d.key); }} className="mt-2 px-3 py-1 text-xs font-medium rounded border border-gray-300 text-gray-700 hover:bg-white">
-                          Preview
-                        </button>
+                        {d.key !== "custom" && (
+                          <button type="button" onClick={(e) => { e.stopPropagation(); if (d.key === "classic" || d.key === "modern") previewReceipt(d.key); }} className="mt-2 px-3 py-1 text-xs font-medium rounded border border-gray-300 text-gray-700 hover:bg-white">
+                            Preview
+                          </button>
+                        )}
                       </div>
                     );
                   })}
                 </div>
               </div>
+
+              {(settings.receipt.receiptDesign || "classic") === "custom" && customReceiptAvailable && (
+                <div className="max-w-2xl p-3 bg-gray-50 rounded-lg border">
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="text-sm font-medium text-gray-700">Your Custom Receipt Designs</label>
+                    <button type="button" onClick={openReceiptDesigner} className="text-xs font-medium text-primary-600 hover:underline">
+                      Open Template Designer ↗
+                    </button>
+                  </div>
+                  {customReceiptTemplates.length === 0 ? (
+                    <p className="text-xs text-gray-400">
+                      No saved receipt designs yet. Open the Template Designer, create a "Fee Receipt" design and save it — it'll show up here.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
+                      {customReceiptTemplates.map((tpl) => {
+                        const selected = settings.receipt.customTemplateId === tpl.id;
+                        const elements = tpl.canvasJSON?.elements || [];
+                        const w = tpl.pageWidth || 595, h = tpl.pageHeight || 420;
+                        return (
+                          <div
+                            key={tpl.id}
+                            onClick={() => updateReceipt("customTemplateId", tpl.id)}
+                            className={`cursor-pointer rounded-lg border-2 p-1.5 ${selected ? "border-primary-600" : "border-gray-200 hover:border-gray-300"}`}
+                          >
+                            <div className="w-full h-16 bg-white rounded-md overflow-hidden flex items-center justify-center">
+                              {elements.length > 0 ? (
+                                <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+                                  <rect x={0} y={0} width={w} height={h} fill={tpl.canvasJSON?.pageBg || "#ffffff"} />
+                                  {elements.map((el: any) => {
+                                    const key = el.id || Math.random();
+                                    if (el.type === "rect") return (
+                                      <rect key={key} x={el.x} y={el.y} width={el.width} height={el.height}
+                                        fill={el.fill === "transparent" ? "none" : el.fill || "none"}
+                                        stroke={el.stroke === "transparent" ? "none" : el.stroke}
+                                        strokeWidth={el.strokeWidth || 0} rx={el.borderRadius || 0} opacity={el.opacity ?? 1} />
+                                    );
+                                    if (el.type === "line") return (
+                                      <line key={key} x1={el.x} y1={el.y} x2={(el.x || 0) + (el.width || 0)} y2={el.y}
+                                        stroke={el.stroke || "#333"} strokeWidth={el.strokeWidth || 1} opacity={el.opacity ?? 1} />
+                                    );
+                                    if (el.type === "text" || el.type === "field") return (
+                                      <text key={key} x={el.x} y={(el.y || 0) + (el.fontSize || 12)}
+                                        fontSize={el.fontSize || 12} fontWeight={el.fontWeight || "normal"}
+                                        fill={el.color || "#333"} textAnchor={el.textAlign === "center" ? "middle" : el.textAlign === "right" ? "end" : "start"}
+                                        opacity={el.opacity ?? 1}>
+                                        {String(el.text || "").slice(0, 60)}
+                                      </text>
+                                    );
+                                    return null;
+                                  })}
+                                </svg>
+                              ) : (
+                                <span className="text-[10px] text-gray-300">No preview</span>
+                              )}
+                            </div>
+                            <p className="text-[10px] font-medium text-gray-700 text-center line-clamp-1 mt-1">{tpl.name}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {!settings.receipt.customTemplateId && (
+                    <p className="text-xs text-amber-600 mt-2">
+                      Pick a design above, then click "Save Settings" — until then, receipts keep printing with the Classic design.
+                    </p>
+                  )}
+                </div>
+              )}
 
               {(settings.receipt.receiptDesign || "classic") === "modern" && (
                 <div className="max-w-2xl p-3 bg-gray-50 rounded-lg border">

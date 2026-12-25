@@ -402,3 +402,65 @@ export const getRoles = async (req: any, res: Response) => {
   }
 };
 
+
+
+// ============================================================
+// 🎨 CERTIFICATE TEMPLATE STYLE (Settings > Certificates)
+// Stored in the generic system_settings table (module: "certificates",
+// key: "template") — same list of 10 style ids used by
+// student-certificate.controller.ts's CERT_STYLES.
+// ============================================================
+
+const CERT_STYLE_OPTIONS = [
+  { id: "classic", label: "Classic Indigo" },
+  { id: "modern-blue", label: "Modern Blue" },
+  { id: "ornate-gold", label: "Ornate Gold" },
+  { id: "minimalist", label: "Minimalist" },
+  { id: "elegant-green", label: "Elegant Green" },
+  { id: "royal-purple", label: "Royal Purple" },
+  { id: "corporate-navy", label: "Corporate Navy" },
+  { id: "vintage-sepia", label: "Vintage Sepia" },
+  { id: "bordered-maroon", label: "Bordered Maroon" },
+  { id: "festive-red", label: "Festive Red/Gold" },
+];
+
+export const getCertificateTemplate = async (req: any, res: Response) => {
+  try {
+    const tenantId = req.tenantId;
+    const row = await (prisma as any).systemSetting.findFirst({
+      where: { tenantId, module: "certificates", key: "template" },
+    });
+    res.json({
+      success: true,
+      data: { selected: row?.value || "classic", options: CERT_STYLE_OPTIONS },
+    });
+  } catch (error: any) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+};
+
+export const updateCertificateTemplate = async (req: any, res: Response) => {
+  try {
+    const tenantId = req.tenantId;
+    const { template } = req.body;
+    if (!CERT_STYLE_OPTIONS.some((o) => o.id === template)) {
+      return res.status(400).json({ success: false, message: "Invalid template id" });
+    }
+    const existing = await (prisma as any).systemSetting.findFirst({
+      where: { tenantId, module: "certificates", key: "template" },
+    });
+    if (existing) {
+      await (prisma as any).systemSetting.update({
+        where: { id: existing.id },
+        data: { value: template },
+      });
+    } else {
+      await (prisma as any).systemSetting.create({
+        data: { tenantId, module: "certificates", key: "template", value: template, type: "STRING" },
+      });
+    }
+    res.json({ success: true, data: { selected: template }, message: "Certificate template updated" });
+  } catch (error: any) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+};

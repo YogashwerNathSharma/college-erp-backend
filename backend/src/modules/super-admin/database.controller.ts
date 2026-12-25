@@ -69,7 +69,7 @@ export const getOptimizations = async (req: Request, res: Response) => {
 
 export const getBackups = async (req: Request, res: Response) => {
   try {
-    const data = getBackupsService();
+    const data = await getBackupsService();
     return res.status(200).json({ success: true, data });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: error.message });
@@ -79,7 +79,7 @@ export const getBackups = async (req: Request, res: Response) => {
 export const createBackup = async (req: Request, res: Response) => {
   try {
     const { type, name } = req.body;
-    const backup = createBackupService(type || "full", name);
+    const backup = await createBackupService(type || "full", name);
     return res.status(201).json({ success: true, data: backup });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: error.message });
@@ -92,7 +92,7 @@ export const createBackup = async (req: Request, res: Response) => {
 
 export const getMigrations = async (req: Request, res: Response) => {
   try {
-    const data = getMigrationHistoryService();
+    const data = await getMigrationHistoryService();
     return res.status(200).json({ success: true, data });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: error.message });
@@ -105,7 +105,7 @@ export const getMigrations = async (req: Request, res: Response) => {
 
 export const getQueryStats = async (req: Request, res: Response) => {
   try {
-    const data = getQueryStatsService();
+    const data = await getQueryStatsService();
     return res.status(200).json({ success: true, data });
   } catch (error: any) {
     return res.status(500).json({ success: false, message: error.message });

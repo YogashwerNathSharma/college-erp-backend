@@ -14,9 +14,82 @@ import {
   X,
   Calendar,
   User,
+  GraduationCap,
+  Star,
+  RefreshCw,
+  BookOpen,
+  PenSquare,
+  Palette,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
+import { getFullUrl } from "../../utils/url";
 import { PageHeader, LoadingSkeleton, EmptyState } from "../../components/enterprise";
+
+// ─────────────────────────────────────────────────────────────────────────
+// MiniDesignPreview — renders a small, automatic live preview of a saved
+// design tile straight from its canvasJSON (no separately-generated
+// thumbnail image needed). Falls back to a plain icon if there's nothing
+// to draw yet.
+// ─────────────────────────────────────────────────────────────────────────
+function MiniDesignPreview({
+  canvasJSON,
+  pageWidth,
+  pageHeight,
+}: {
+  canvasJSON?: { elements?: any[]; pageBg?: string } | null;
+  pageWidth?: number;
+  pageHeight?: number;
+}) {
+  const elements = canvasJSON?.elements;
+  if (!elements || elements.length === 0) return <FileText className="w-5 h-5 text-slate-300" />;
+  const w = pageWidth || 794;
+  const h = pageHeight || 1123;
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+      <rect x={0} y={0} width={w} height={h} fill={canvasJSON?.pageBg || "#ffffff"} />
+      {elements.map((el: any) => {
+        const key = el.id || Math.random();
+        if (el.type === "rect") {
+          return (
+            <rect key={key} x={el.x} y={el.y} width={el.width} height={el.height}
+              fill={el.fill === "transparent" ? "none" : el.fill || "none"}
+              stroke={el.stroke === "transparent" ? "none" : el.stroke}
+              strokeWidth={el.strokeWidth || 0} rx={el.borderRadius || 0} opacity={el.opacity ?? 1} />
+          );
+        }
+        if (el.type === "circle") {
+          const r = (el.width || 0) / 2;
+          return (
+            <circle key={key} cx={(el.x || 0) + r} cy={(el.y || 0) + r} r={r}
+              fill={el.fill === "transparent" ? "none" : el.fill || "none"}
+              stroke={el.stroke === "transparent" ? "none" : el.stroke}
+              strokeWidth={el.strokeWidth || 0} opacity={el.opacity ?? 1} />
+          );
+        }
+        if (el.type === "line") {
+          return (
+            <line key={key} x1={el.x} y1={el.y} x2={(el.x || 0) + (el.width || 0)} y2={el.y}
+              stroke={el.stroke || "#333"} strokeWidth={el.strokeWidth || 1} opacity={el.opacity ?? 1} />
+          );
+        }
+        if (el.type === "text" || el.type === "field") {
+          return (
+            <text key={key} x={el.x} y={(el.y || 0) + (el.fontSize || 12)}
+              fontSize={el.fontSize || 12} fontWeight={el.fontWeight || "normal"}
+              fill={el.color || "#333"} textAnchor={el.textAlign === "center" ? "middle" : el.textAlign === "right" ? "end" : "start"}
+              opacity={el.opacity ?? 1}>
+              {String(el.text || "").slice(0, 60)}
+            </text>
+          );
+        }
+        return null;
+      })}
+    </svg>
+  );
+}
 
 // ═══════════════════════════════════════════════════════════════
 // TYPES
@@ -38,17 +111,24 @@ interface CertificateHistory {
   generatedAt: string;
   generatedBy: string;
   purpose: string;
+  metadata?: { fileUrl?: string | null } | null;
 }
 
 type CertificateType = "bonafide" | "character" | "leaving" | "migration" | "study" | "custom";
 
-const CERTIFICATE_TYPES: { value: CertificateType; label: string; description: string; icon: string }[] = [
-  { value: "bonafide", label: "Bonafide Certificate", description: "Proof of enrollment in institution", icon: "🎓" },
-  { value: "character", label: "Character Certificate", description: "Conduct and character reference", icon: "⭐" },
-  { value: "leaving", label: "Leaving Certificate", description: "Certificate issued on leaving school", icon: "📋" },
-  { value: "migration", label: "Migration Certificate", description: "For board/university transfer", icon: "🔄" },
-  { value: "study", label: "Study Certificate", description: "Proof of study period", icon: "📖" },
-  { value: "custom", label: "Custom Certificate", description: "Generate from custom template", icon: "✏️" },
+const CERTIFICATE_TYPES: {
+  value: CertificateType;
+  label: string;
+  description: string;
+  icon: typeof GraduationCap;
+  color: string;
+}[] = [
+  { value: "bonafide", label: "Bonafide Certificate", description: "Proof of enrollment in institution", icon: GraduationCap, color: "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400" },
+  { value: "character", label: "Character Certificate", description: "Conduct and character reference", icon: Star, color: "bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400" },
+  { value: "leaving", label: "Leaving Certificate", description: "Certificate issued on leaving school", icon: FileText, color: "bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400" },
+  { value: "migration", label: "Migration Certificate", description: "For board/university transfer", icon: RefreshCw, color: "bg-cyan-50 text-cyan-600 dark:bg-cyan-900/30 dark:text-cyan-400" },
+  { value: "study", label: "Study Certificate", description: "Proof of study period", icon: BookOpen, color: "bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400" },
+  { value: "custom", label: "Custom Certificate", description: "Generate from custom template", icon: PenSquare, color: "bg-purple-50 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400" },
 ];
 
 // ═══════════════════════════════════════════════════════════════
@@ -74,6 +154,118 @@ export default function StudentCertificates() {
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+
+  // ─── Certificate design/style (Settings > Certificates — Admin only) ───
+  const [templateOptions, setTemplateOptions] = useState<{ id: string; label: string }[]>([]);
+  const [selectedTemplate, setSelectedTemplate] = useState("classic");
+  const [savingTemplate, setSavingTemplate] = useState(false);
+
+  useEffect(() => {
+    axios
+      .get(`${API_BASE_URL}/api/settings/certificate-template`, authHeaders())
+      .then((res) => {
+        setTemplateOptions(res.data?.data?.options || []);
+        setSelectedTemplate(res.data?.data?.selected || "classic");
+      })
+      .catch(() => {
+        // Non-admin users (or an older backend) get a 403/404 here — the
+        // picker below is hidden for them anyway, so just stay on defaults.
+      });
+  }, []);
+
+  // ─── YN-UDP custom design templates (Template Designer) ───
+  const [customTemplates, setCustomTemplates] = useState<
+    {
+      id: string;
+      name: string;
+      thumbnail?: string | null;
+      canvasJSON?: { elements?: any[]; pageBg?: string } | null;
+      pageWidth?: number;
+      pageHeight?: number;
+    }[]
+  >([]);
+  const [customTemplatesAvailable, setCustomTemplatesAvailable] = useState(true);
+  const [generatingCustomId, setGeneratingCustomId] = useState<string | null>(null);
+  const [designerMinimized, setDesignerMinimized] = useState(true);
+
+  useEffect(() => {
+    axios
+      .get(`${API_BASE_URL}/api/students/certificates/design-templates?type=certificate`, authHeaders())
+      .then((res) => setCustomTemplates(res.data?.data || []))
+      .catch(() => {
+        // Template Designer service (yn-udp) isn't running — hide this
+        // section instead of showing a broken list.
+        setCustomTemplatesAvailable(false);
+      });
+  }, []);
+
+  // Optional — only matters for a custom design that includes exam-result
+  // fields ({{marks_obtained}}, {{grade}}, ...). Several exams can exist for
+  // a class, so (unlike the fee data, which just uses the latest payment)
+  // this needs the user to say which one.
+  const [examOptions, setExamOptions] = useState<{ id: string; name: string }[]>([]);
+  const [selectedExamId, setSelectedExamId] = useState("");
+
+  useEffect(() => {
+    axios
+      .get(`${API_BASE_URL}/api/exam`, authHeaders())
+      .then((res) => {
+        const list = res.data?.data || res.data?.exams || [];
+        setExamOptions(Array.isArray(list) ? list.map((e: any) => ({ id: e.id, name: e.name })) : []);
+      })
+      .catch(() => setExamOptions([]));
+  }, []);
+
+  const handleGenerateFromCustomTemplate = async (templateId: string) => {
+    if (!selectedStudent) {
+      toast.error("Please select a student first");
+      return;
+    }
+    setGeneratingCustomId(templateId);
+    try {
+      const res = await axios.post(
+        `${API_BASE_URL}/api/students/certificates/${selectedStudent.id}/design-template/${templateId}`,
+        { purpose: options.purpose, examId: selectedExamId || undefined },
+        { ...authHeaders(), responseType: "blob" }
+      );
+      const blob = new Blob([res.data], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      setPreviewUrl(url);
+      setPreviewOpen(true);
+      toast.success("Certificate generated from your custom design!");
+
+      // Refresh the Certificate History panel so this generation shows up
+      // immediately, without needing to reselect the student.
+      try {
+        const histRes = await axios.get(
+          `${API_BASE_URL}/api/students/certificates/${selectedStudent.id}/certificate-history`,
+          authHeaders()
+        );
+        setHistory(histRes.data.data || []);
+      } catch {
+        /* non-fatal — history panel just won't refresh this time */
+      }
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to generate certificate from this design");
+    } finally {
+      setGeneratingCustomId(null);
+    }
+  };
+
+  const handleTemplateChange = async (templateId: string) => {
+    const previous = selectedTemplate;
+    setSelectedTemplate(templateId);
+    setSavingTemplate(true);
+    try {
+      await axios.put(`${API_BASE_URL}/api/settings/certificate-template`, { template: templateId }, authHeaders());
+      toast.success("Certificate design updated");
+    } catch (err: any) {
+      setSelectedTemplate(previous);
+      toast.error(err.response?.data?.message || "Failed to update certificate design");
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
 
   // Certificate options
   const [options, setOptions] = useState({
@@ -196,7 +388,19 @@ export default function StudentCertificates() {
     if (!previewUrl) return;
     const printWindow = window.open(previewUrl, "_blank");
     if (printWindow) {
-      printWindow.onload = () => printWindow.print();
+      // The new tab's "load" event fires as soon as the browser's PDF
+      // viewer shell appears — not once the PDF itself has finished
+      // rendering. Calling print() right away can capture a blank page.
+      // A short delay gives the PDF content time to paint first.
+      printWindow.onload = () => {
+        setTimeout(() => {
+          try {
+            printWindow.print();
+          } catch {
+            /* tab may have been closed already */
+          }
+        }, 700);
+      };
     }
   };
 
@@ -207,15 +411,144 @@ export default function StudentCertificates() {
         title="Certificate Generation"
         subtitle="Generate official certificates for students"
         icon={<Award className="w-6 h-6" />}
+        breadcrumbs={[{ label: "Students", path: "/students" }, { label: "Certificates" }]}
       />
+
+      {/* Certificate design picker — only shown when the backend lets this
+          user manage it (ADMIN role); the fetch above silently fails and
+          leaves templateOptions empty for everyone else. */}
+      {templateOptions.length > 0 && (
+        <div className="mt-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+              <Palette className="w-4 h-4" />
+            </div>
+            <label htmlFor="cert-template-select" className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              Certificate Design
+            </label>
+          </div>
+          <select
+            id="cert-template-select"
+            value={selectedTemplate}
+            disabled={savingTemplate}
+            onChange={(e) => handleTemplateChange(e.target.value)}
+            className="input sm:max-w-xs"
+          >
+            {templateOptions.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-slate-400 sm:ml-auto">Applies to every certificate type for your school</span>
+        </div>
+      )}
+
+      {/* YN-UDP: user's own custom-designed certificates */}
+      {customTemplatesAvailable && (
+        <div className="mt-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-purple-50 dark:bg-purple-900/30 flex items-center justify-center text-purple-600 dark:text-purple-400">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Your Custom Designs</h4>
+              {customTemplates.length > 0 && (
+                <span className="text-[11px] text-slate-400">({customTemplates.length})</span>
+              )}
+              <button
+                type="button"
+                onClick={() => setDesignerMinimized((v) => !v)}
+                className="ml-1 p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400"
+                title={designerMinimized ? "Expand" : "Minimize"}
+              >
+                {designerMinimized ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await axios.get(
+                    `${API_BASE_URL}/api/students/certificates/designer-session-token`,
+                    authHeaders()
+                  );
+                  const token = res.data?.data?.token;
+                  window.open(
+                    token ? `http://localhost:5173?token=${encodeURIComponent(token)}` : "http://localhost:5173",
+                    "_blank"
+                  );
+                } catch {
+                  toast.error("Could not reach the Template Designer. Is it running (yn-udp)?");
+                }
+              }}
+              className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+            >
+              Open Template Designer ↗
+            </button>
+          </div>
+          {!designerMinimized && examOptions.length > 0 && (
+            <div className="mt-2 flex items-center gap-2">
+              <label className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                Link an exam (fills marks/grade/rank fields, if your design has them):
+              </label>
+              <select
+                value={selectedExamId}
+                onChange={(e) => setSelectedExamId(e.target.value)}
+                className="input text-xs py-1 max-w-[220px]"
+              >
+                <option value="">None</option>
+                {examOptions.map((ex) => (
+                  <option key={ex.id} value={ex.id}>{ex.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          {designerMinimized ? null : customTemplates.length === 0 ? (
+            <p className="text-xs text-slate-400 mt-2">
+              No saved designs yet. Open the Template Designer to create one — it'll show up here.
+            </p>
+          ) : (
+            <div className="mt-3 grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2">
+              {customTemplates.map((tpl) => (
+                <div
+                  key={tpl.id}
+                  className="border border-slate-200 dark:border-slate-700 rounded-lg p-1.5 flex flex-col items-center gap-1 hover:shadow-sm transition-shadow"
+                >
+                  <div className="w-full h-20 bg-slate-50 dark:bg-slate-900 rounded-md overflow-hidden flex items-center justify-center">
+                    {tpl.thumbnail ? (
+                      <img src={tpl.thumbnail} alt={tpl.name} className="w-full h-full object-contain" />
+                    ) : (
+                      <MiniDesignPreview canvasJSON={tpl.canvasJSON} pageWidth={tpl.pageWidth} pageHeight={tpl.pageHeight} />
+                    )}
+                  </div>
+                  <span className="text-[10px] font-medium text-slate-700 dark:text-slate-200 text-center line-clamp-1 w-full">
+                    {tpl.name}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={generatingCustomId === tpl.id}
+                    onClick={() => handleGenerateFromCustomTemplate(tpl.id)}
+                    className="w-full text-[10px] font-medium bg-indigo-600 text-white rounded-md py-1 disabled:opacity-50"
+                  >
+                    {generatingCustomId === tpl.id ? "Generating..." : "Generate"}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Form */}
         <div className="lg:col-span-2 space-y-6">
           {/* Student Selection */}
-          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-6">
-            <h3 className="font-semibold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-              <User className="w-4 h-4 text-indigo-500" />
+          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6">
+            <h3 className="font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                <User className="w-4 h-4" />
+              </div>
               Select Student
             </h3>
 
@@ -262,37 +595,47 @@ export default function StudentCertificates() {
           </div>
 
           {/* Certificate Type Selection */}
-          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-6">
-            <h3 className="font-semibold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-              <FileText className="w-4 h-4 text-indigo-500" />
+          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6">
+            <h3 className="font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                <FileText className="w-4 h-4" />
+              </div>
               Certificate Type
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {CERTIFICATE_TYPES.map((type) => (
+              {CERTIFICATE_TYPES.map((type) => {
+                const Icon = type.icon;
+                const isSelected = selectedType === type.value;
+                return (
                 <button
                   key={type.value}
                   onClick={() => setSelectedType(type.value)}
-                  className={`flex items-start gap-3 p-3 rounded-xl border-2 transition-all text-left ${
-                    selectedType === type.value
-                      ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20"
-                      : "border-slate-200 dark:border-slate-600 hover:border-slate-300 dark:hover:border-slate-500"
+                  className={`flex items-start gap-3 p-3.5 rounded-xl border-2 transition-all text-left ${
+                    isSelected
+                      ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20 shadow-sm"
+                      : "border-slate-200 dark:border-slate-600 hover:border-indigo-300 dark:hover:border-slate-500 hover:shadow-sm"
                   }`}
                 >
-                  <span className="text-2xl">{type.icon}</span>
-                  <div>
-                    <p className="text-sm font-medium text-slate-900 dark:text-white">{type.label}</p>
+                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${type.color}`}>
+                    <Icon className="w-4.5 h-4.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">{type.label}</p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">{type.description}</p>
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </div>
 
           {/* Certificate Options */}
           {selectedType && (
-            <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-6">
-              <h3 className="font-semibold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-indigo-500" />
+            <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6">
+              <h3 className="font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                  <Calendar className="w-4 h-4" />
+                </div>
                 Options
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -366,9 +709,11 @@ export default function StudentCertificates() {
 
         {/* Right Column: History */}
         <div className="space-y-6">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-6">
-            <h3 className="font-semibold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-indigo-500" />
+          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6 lg:sticky lg:top-4">
+            <h3 className="font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                <Clock className="w-4 h-4" />
+              </div>
               Certificate History
             </h3>
 
@@ -383,7 +728,7 @@ export default function StudentCertificates() {
                 {history.map((cert) => (
                   <div
                     key={cert.id}
-                    className="p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl border border-slate-100 dark:border-slate-600"
+                    className="p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl border border-slate-100 dark:border-slate-600 border-l-[3px] border-l-indigo-400 dark:border-l-indigo-500"
                   >
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-sm font-medium text-slate-900 dark:text-white capitalize">{cert.type}</span>
@@ -391,6 +736,16 @@ export default function StudentCertificates() {
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400">No: {cert.certificateNo}</p>
                     {cert.purpose && <p className="text-xs text-slate-400 mt-0.5">Purpose: {cert.purpose}</p>}
+                    {cert.metadata?.fileUrl && (
+                      <a
+                        href={getFullUrl(cert.metadata.fileUrl)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline mt-1.5"
+                      >
+                        View this certificate (as issued on {new Date(cert.generatedAt).toLocaleDateString("en-IN")}) ↗
+                      </a>
+                    )}
                   </div>
                 ))}
               </div>

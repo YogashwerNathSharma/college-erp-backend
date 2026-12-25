@@ -21,6 +21,8 @@ import {
   getRoles,
   getLoginCandidatesHandler,
   bulkCreateLoginsHandler,
+  getCertificateTemplate,
+  updateCertificateTemplate,
 } from "./settings.controller";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { resolveTenant } from "../../middleware/tenant.middleware";
@@ -83,6 +85,10 @@ router.get("/", getSettings);
 
 // Update theme (both SUPER_ADMIN + TENANT ADMIN)
 router.put("/theme", updateTheme);
+
+// Certificate visual style (Settings > Certificates) — Tenant ADMIN
+router.get("/certificate-template", allowRoles("ADMIN"), getCertificateTemplate);
+router.put("/certificate-template", allowRoles("ADMIN"), updateCertificateTemplate);
 
 // ============================================================
 // DESIGNER SETTINGS ROUTES

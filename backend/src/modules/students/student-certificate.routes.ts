@@ -12,6 +12,10 @@ import {
   generateCustomCertificateHandler,
   getCertificateHistoryHandler,
   bulkCertificateHandler,
+  listDesignTemplatesHandler,
+  generateFromDesignTemplateHandler,
+  getDesignerSessionTokenHandler,
+  getDesignTemplateFieldsHandler,
 } from "./student-certificate.controller";
 
 const router = Router();
@@ -45,6 +49,19 @@ router.post("/:id/certificate/custom", generateCustomCertificateHandler);
 
 // GET /api/students/certificates/:id/certificate-history
 router.get("/:id/certificate-history", getCertificateHistoryHandler);
+
+// ── YN-UDP custom design templates ──────────────────────────────────
+// GET /api/students/certificates/designer-session-token
+router.get("/designer-session-token", getDesignerSessionTokenHandler);
+
+// GET /api/students/certificates/design-templates?type=certificate
+router.get("/design-templates", listDesignTemplatesHandler);
+
+// GET /api/students/certificates/:id/design-template/:templateId/fields?examId=
+router.get("/:id/design-template/:templateId/fields", getDesignTemplateFieldsHandler);
+
+// POST /api/students/certificates/:id/design-template/:templateId
+router.post("/:id/design-template/:templateId", generateFromDesignTemplateHandler);
 
 // POST /api/students/certificates/bulk-certificate
 router.post("/bulk-certificate", allowRoles("ADMIN"), bulkCertificateHandler);

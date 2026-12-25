@@ -1,7 +1,20 @@
 import { Request, Response, NextFunction } from "express";
+import { captureTenantErrorAsync } from "../utils/errorCapture.util";
 
 export const errorHandler = (err: any, req: Request, res: Response, next: NextFunction) => {
   console.error("Global Error:", err);
+
+  // YNCMS tenant problem capture — fire-and-forget, never awaited.
+  // Wrapped in its own try/catch so that even a synchronous throw here
+  // (should the capture code ever change) cannot stop this handler from
+  // sending the real response below. The ERP's own error response is
+  // ALWAYS decided and sent independently of whether capture succeeds.
+  try {
+    const statusCodeForCapture = err.statusCode || (err.code === "P2002" ? 409 : err.code === "P2025" ? 404 : 500);
+    captureTenantErrorAsync(err, req, statusCodeForCapture);
+  } catch {
+    // Capture dispatch itself must never affect the ERP response.
+  }
 
   // Prisma errors
   if (err.code === "P2002") {

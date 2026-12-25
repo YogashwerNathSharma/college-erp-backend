@@ -366,7 +366,7 @@ function drawRow(
 // Number to words (Indian format)
 // ─────────────────────────────────────────────────────
 
-function numberToWords(num: number): string {
+export function numberToWords(num: number): string {
   if (num === 0) return "Zero";
 
   const ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",

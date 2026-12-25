@@ -16,8 +16,67 @@ import {
   MoreVertical,
   ClipboardList,
   Bell,
+  Receipt,
 } from "lucide-react";
 import { DesignTemplate, TEMPLATE_TYPES, TemplateType } from "../utils/templateTypes";
+
+// ─── Live mini-preview, drawn straight from canvasJSON.elements (no
+// separately-generated thumbnail needed) ───
+function MiniDesignPreview({ template }: { template: DesignTemplate }) {
+  const elements = template.canvasJSON?.elements;
+  if (!elements || elements.length === 0) {
+    return (
+      <div className="text-gray-300 text-center">
+        <Layers size={40} className="mx-auto mb-2" />
+        <span className="text-xs">No preview</span>
+      </div>
+    );
+  }
+  const w = template.pageWidth || 794;
+  const h = template.pageHeight || 1123;
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-full" preserveAspectRatio="xMidYMid meet">
+      <rect x={0} y={0} width={w} height={h} fill={template.canvasJSON?.pageBg || "#ffffff"} />
+      {elements.map((el: any, idx: number) => {
+        const key = el.id ?? idx;
+        if (el.type === "rect") {
+          return (
+            <rect key={key} x={el.x} y={el.y} width={el.width} height={el.height}
+              fill={el.fill === "transparent" ? "none" : el.fill || "none"}
+              stroke={el.stroke === "transparent" ? "none" : el.stroke}
+              strokeWidth={el.strokeWidth || 0} rx={el.borderRadius || 0} opacity={el.opacity ?? 1} />
+          );
+        }
+        if (el.type === "circle") {
+          const r = (el.width || 0) / 2;
+          return (
+            <circle key={key} cx={(el.x || 0) + r} cy={(el.y || 0) + r} r={r}
+              fill={el.fill === "transparent" ? "none" : el.fill || "none"}
+              stroke={el.stroke === "transparent" ? "none" : el.stroke}
+              strokeWidth={el.strokeWidth || 0} opacity={el.opacity ?? 1} />
+          );
+        }
+        if (el.type === "line") {
+          return (
+            <line key={key} x1={el.x} y1={el.y} x2={(el.x || 0) + (el.width || 0)} y2={el.y}
+              stroke={el.stroke || "#333"} strokeWidth={el.strokeWidth || 1} opacity={el.opacity ?? 1} />
+          );
+        }
+        if (el.type === "text" || el.type === "field") {
+          return (
+            <text key={key} x={el.x} y={(el.y || 0) + (el.fontSize || 12)}
+              fontSize={el.fontSize || 12} fontWeight={el.fontWeight || "normal"}
+              fill={el.color || "#333"} textAnchor={el.textAlign === "center" ? "middle" : el.textAlign === "right" ? "end" : "start"}
+              opacity={el.opacity ?? 1}>
+              {String(el.text || "").slice(0, 60)}
+            </text>
+          );
+        }
+        return null;
+      })}
+    </svg>
+  );
+}
 
 const API = import.meta.env.VITE_API_URL || "";
 
@@ -28,12 +87,20 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [templates, setTemplates] = useState<DesignTemplate[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filterType, setFilterType] = useState<string>("all");
-  const [search, setSearch] = useState("");
+  // Remember the last filter/search the user had open, so coming back from
+  // the editor (or a browser refresh) restores the same view instead of
+  // always resetting to "All templates".
+  const [filterType, setFilterType] = useState<string>(
+    () => sessionStorage.getItem("yn-udp:dashboard:filterType") || "all"
+  );
+  const [search, setSearch] = useState(() => sessionStorage.getItem("yn-udp:dashboard:search") || "");
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newName, setNewName] = useState("");
   const [newType, setNewType] = useState<TemplateType>("certificate");
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
+
+  useEffect(() => { sessionStorage.setItem("yn-udp:dashboard:filterType", filterType); }, [filterType]);
+  useEffect(() => { sessionStorage.setItem("yn-udp:dashboard:search", search); }, [search]);
 
   const fetchTemplates = async () => {
     try {
@@ -109,6 +176,7 @@ export default function Dashboard() {
       case "report-card": return <BookOpen size={18} className="text-green-500" />;
       case "admit-card": return <ClipboardList size={18} className="text-pink-500" />;
       case "notification": return <Bell size={18} className="text-orange-500" />;
+      case "receipt": return <Receipt size={18} className="text-cyan-500" />;
       default: return <Layers size={18} className="text-purple-500" />;
     }
   };
@@ -199,20 +267,18 @@ export default function Dashboard() {
             {filteredTemplates.map((template) => (
               <div
                 key={template.id}
-                className="bg-white rounded-xl border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow group relative"
+                className="bg-white rounded-xl border border-gray-200 hover:shadow-lg transition-shadow group relative"
               >
-                {/* Thumbnail */}
+                {/* Thumbnail — overflow-hidden lives HERE (not on the card)
+                    so the "..." dropdown menu below isn't clipped by it. */}
                 <div
-                  className="h-44 bg-gray-100 flex items-center justify-center cursor-pointer"
+                  className="h-44 bg-gray-100 rounded-t-xl overflow-hidden flex items-center justify-center cursor-pointer"
                   onClick={() => navigate(`/editor/${template.id}`)}
                 >
                   {template.thumbnail ? (
                     <img src={template.thumbnail} alt={template.name} className="h-full w-full object-contain" />
                   ) : (
-                    <div className="text-gray-300 text-center">
-                      <Layers size={40} className="mx-auto mb-2" />
-                      <span className="text-xs">No preview</span>
-                    </div>
+                    <MiniDesignPreview template={template} />
                   )}
                 </div>
 

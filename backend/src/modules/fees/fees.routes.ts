@@ -219,4 +219,15 @@ import { getFeeReceiptPDF } from "./fee-receipt-pdf.controller";
 
 router.get("/receipt/:paymentId/pdf", requirePermission("fees.view"), getFeeReceiptPDF);
 
+// ═══════════════════════════════════════════════════════════════════════════
+// CUSTOM (YN-UDP) RECEIPT DESIGNS
+// ═══════════════════════════════════════════════════════════════════════════
+import { listReceiptDesignTemplatesHandler } from "./fee-custom-receipt.controller";
+import { getDesignerSessionTokenHandler } from "../students/student-certificate.controller";
+
+// GET /api/fees/design-templates?type=receipt — this tenant's saved + shared YN-UDP receipt designs.
+router.get("/design-templates", requirePermission("fees.view"), listReceiptDesignTemplatesHandler);
+// GET /api/fees/designer-session-token — same designer-session token minting certificates already use.
+router.get("/designer-session-token", requirePermission("fees.view"), getDesignerSessionTokenHandler);
+
 export default router;

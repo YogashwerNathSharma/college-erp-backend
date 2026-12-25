@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import { useModules } from "../../context/ModuleContext";
 
 import { getFullUrl } from "../../utils/url";
 
@@ -11,6 +12,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const { refreshModules } = useModules();
 
   useEffect(() => {
     const handleWheel = (e: WheelEvent) => { if (e.ctrlKey) e.preventDefault(); };
@@ -58,6 +60,9 @@ export default function LoginPage() {
         localStorage.setItem("user", JSON.stringify(res.data?.data || {}));
         localStorage.setItem("tenant", JSON.stringify(res.data?.tenant || {}));
         localStorage.setItem("subscriptionExpired", "true");
+        // Force an immediate re-fetch — same-tab localStorage writes don't fire "storage",
+        // so without this the sidebar would wait for the 1s background poll (or a refresh).
+        refreshModules();
         navigate("/subscription-expired");
         return;
       }
@@ -73,6 +78,7 @@ export default function LoginPage() {
         localStorage.setItem("portalConfig", JSON.stringify(res.data.portal));
       }
       localStorage.removeItem("subscriptionExpired");
+      refreshModules();
       if (res.data?.forcePasswordChange) {
         navigate("/change-password");
       } else {

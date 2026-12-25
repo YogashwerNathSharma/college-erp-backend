@@ -128,13 +128,13 @@ html.dark hr {
    touching dark sidebars, portals, dark cards, or print sheets.
    ================================================================ */
 html:not(.dark) :is(main, [role="dialog"], .fixed.inset-0, .top-navbar) :is(.text-gray-300, .text-slate-300):not(#report-card-print *):not(#print-area *):not(.sidebar-desktop *):not(.sidebar-mobile *):not(aside *):not(.teacher-portal-root *):not(.student-portal-root *):not(.bg-slate-800 *):not(.bg-slate-900 *):not(.bg-gray-800 *):not(.bg-gray-900 *):not(.bg-black *):not([class*="bg-gradient-"] *) {
-  color: #64748b !important; /* slate-500 */
+  color: #4b5563 !important; /* gray-600 (darker than before) */
 }
 html:not(.dark) :is(main, [role="dialog"], .fixed.inset-0, .top-navbar) :is(.text-gray-400, .text-slate-400):not(#report-card-print *):not(#print-area *):not(.sidebar-desktop *):not(.sidebar-mobile *):not(aside *):not(.teacher-portal-root *):not(.student-portal-root *):not(.bg-slate-800 *):not(.bg-slate-900 *):not(.bg-gray-800 *):not(.bg-gray-900 *):not(.bg-black *):not([class*="bg-gradient-"] *) {
-  color: #4b5563 !important; /* gray-600 */
+  color: #374151 !important; /* gray-700 (darker than before) */
 }
 html:not(.dark) :is(main, [role="dialog"], .fixed.inset-0, .top-navbar) :is(.text-gray-500, .text-slate-500):not(#report-card-print *):not(#print-area *):not(.sidebar-desktop *):not(.sidebar-mobile *):not(aside *):not(.teacher-portal-root *):not(.student-portal-root *):not(.bg-slate-800 *):not(.bg-slate-900 *):not(.bg-gray-800 *):not(.bg-gray-900 *):not(.bg-black *):not([class*="bg-gradient-"] *) {
-  color: #374151 !important; /* gray-700 */
+  color: #1f2937 !important; /* gray-800 (darker than before) */
 }
 html:not(.dark) :is(main, [role="dialog"], .fixed.inset-0, .top-navbar) :is(.text-gray-600, .text-slate-600):not(#report-card-print *):not(#print-area *):not(.sidebar-desktop *):not(.sidebar-mobile *):not(aside *):not(.teacher-portal-root *):not(.student-portal-root *):not(.bg-slate-800 *):not(.bg-slate-900 *):not(.bg-gray-800 *):not(.bg-gray-900 *):not(.bg-black *):not([class*="bg-gradient-"] *) {
   color: #1f2937 !important; /* gray-800 */
@@ -142,6 +142,14 @@ html:not(.dark) :is(main, [role="dialog"], .fixed.inset-0, .top-navbar) :is(.tex
 html:not(.dark) :is(input, textarea)::placeholder {
   color: #6b7280 !important; /* gray-500 */
   opacity: 1;
+}
+/* text-gray-200 / text-slate-200 were missing from the light-mode
+   readability pass above — on a white/light card these are almost
+   invisible. Same safe exclusions as the rules above (dark sidebars,
+   portals, print sheets, hover-only/dark: variants are untouched
+   since those live under the .dark selector or hover: pseudo-class). */
+html:not(.dark) :is(main, [role="dialog"], .fixed.inset-0, .top-navbar) :is(.text-gray-200, .text-slate-200):not(#report-card-print *):not(#print-area *):not(.sidebar-desktop *):not(.sidebar-mobile *):not(aside *):not(.teacher-portal-root *):not(.student-portal-root *):not(.bg-slate-800 *):not(.bg-slate-900 *):not(.bg-gray-800 *):not(.bg-gray-900 *):not(.bg-black *):not([class*="bg-gradient-"] *) {
+  color: #475569 !important; /* slate-600 */
 }
 
 /* ================================================================

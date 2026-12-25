@@ -225,11 +225,35 @@ function drawElement(doc: PDFKit.PDFDocument, el: any) {
           doc.fontSize(fontSize);
         }
 
-        doc.text(text, x, y, {
-          width: w || undefined,
-          align: (el.textAlign as any) || "left",
-          lineBreak: false,
-        });
+        if (el.curve) {
+          // Same arc-text approach as the designer's canvas preview, so
+          // the printed certificate matches what was designed.
+          const centerX = x + w / 2;
+          const radius = Math.max(40, 20000 / Math.abs(el.curve));
+          const sign = el.curve > 0 ? -1 : 1;
+          const centerY = y + fontSize + sign * radius;
+          const totalWidth = doc.widthOfString(text);
+          const totalAngle = totalWidth / radius;
+          let angle = -totalAngle / 2;
+          for (const ch of text) {
+            const chWidth = doc.widthOfString(ch);
+            const chAngle = chWidth / radius;
+            const theta = angle + chAngle / 2;
+            const px = centerX + radius * Math.sin(theta);
+            const py = centerY - sign * radius * Math.cos(theta);
+            doc.save();
+            doc.rotate((sign * theta * 180) / Math.PI, { origin: [px, py] });
+            doc.text(ch, px - chWidth / 2, py - fontSize / 2, { lineBreak: false });
+            doc.restore();
+            angle += chAngle;
+          }
+        } else {
+          doc.text(text, x, y, {
+            width: w || undefined,
+            align: (el.textAlign as any) || "left",
+            lineBreak: false,
+          });
+        }
         break;
       }
       case "image": {

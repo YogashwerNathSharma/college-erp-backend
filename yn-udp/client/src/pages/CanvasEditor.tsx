@@ -39,6 +39,10 @@ interface CanvasElement {
   strokeWidth?: number;
   borderRadius?: number;
   imageSrc?: string;
+  // Bends the text along an arc instead of a straight line. 0 = straight.
+  // Positive bows upward (like a smile/semi-circle), negative bows downward.
+  // Roughly -100..100; magnitude controls how tight the curve is.
+  curve?: number;
 }
 
 type RibbonTab = "home" | "insert" | "design" | "format" | "page" | "ai";
@@ -585,13 +589,42 @@ export default function CanvasEditor() {
         if (el.textAlign === "center") textX = el.x + el.width / 2;
         else if (el.textAlign === "right") textX = el.x + el.width;
         if (el.type === "field") { const tw = ctx.measureText(el.text || "").width; ctx.fillStyle = "#eef2ff"; ctx.fillRect(el.x - 2, el.y - 1, Math.max(tw + 4, el.width), (el.fontSize || 18) + 4); ctx.fillStyle = "#6366f1"; }
-        // Multiline text support
-        const lines = (el.text || "").split("\n");
-        const lineHeight = (el.fontSize || 18) * 1.3;
-        lines.forEach((line, idx) => {
-          ctx.fillText(line, textX, el.y + (el.fontSize || 18) + idx * lineHeight);
-        });
-        if (el.textDecoration === "underline") { const tw = ctx.measureText(el.text || "").width; ctx.beginPath(); ctx.moveTo(el.x, el.y + (el.fontSize || 18) + 2); ctx.lineTo(el.x + tw, el.y + (el.fontSize || 18) + 2); ctx.strokeStyle = el.color || "#000"; ctx.lineWidth = 1; ctx.stroke(); }
+        if (el.curve) {
+          // Curved text: place each character along an arc whose radius is
+          // derived from the curve amount (smaller magnitude = tighter
+          // curve). Positive curve bows the text upward (like a smile /
+          // semi-circle "cup"); negative bows it downward ("frown").
+          const text = (el.text || "").split("\n")[0]; // curved text is single-line
+          const centerX = el.x + el.width / 2;
+          const radius = Math.max(40, 20000 / Math.abs(el.curve));
+          const sign = el.curve > 0 ? -1 : 1;
+          const centerY = el.y + (el.fontSize || 18) + sign * radius;
+          const totalWidth = ctx.measureText(text).width;
+          const totalAngle = totalWidth / radius;
+          let angle = -totalAngle / 2;
+          ctx.textAlign = "center";
+          for (const ch of text) {
+            const chWidth = ctx.measureText(ch).width;
+            const chAngle = chWidth / radius;
+            const theta = angle + chAngle / 2;
+            const px = centerX + radius * Math.sin(theta);
+            const py = centerY - sign * radius * Math.cos(theta);
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(sign * theta);
+            ctx.fillText(ch, 0, 0);
+            ctx.restore();
+            angle += chAngle;
+          }
+        } else {
+          // Multiline text support
+          const lines = (el.text || "").split("\n");
+          const lineHeight = (el.fontSize || 18) * 1.3;
+          lines.forEach((line, idx) => {
+            ctx.fillText(line, textX, el.y + (el.fontSize || 18) + idx * lineHeight);
+          });
+          if (el.textDecoration === "underline") { const tw = ctx.measureText(el.text || "").width; ctx.beginPath(); ctx.moveTo(el.x, el.y + (el.fontSize || 18) + 2); ctx.lineTo(el.x + tw, el.y + (el.fontSize || 18) + 2); ctx.strokeStyle = el.color || "#000"; ctx.lineWidth = 1; ctx.stroke(); }
+        }
       } else if (el.type === "image" && el.imageSrc && el.imageSrc.startsWith("{{")) {
         // Unresolved placeholder (e.g. {{photo}}) — there is no real image
         // to load yet (that only exists at certificate-generation time), so
@@ -820,6 +853,24 @@ export default function CanvasEditor() {
               <button onClick={() => { if (selected) { updateEl(selected, { textDecoration: selectedEl?.textDecoration === "underline" ? "none" : "underline" }); commitUpdate(); }}} className={`p-1 rounded ${selectedEl?.textDecoration === "underline" ? "bg-blue-100" : "hover:bg-gray-100"}`}><Underline size={13}/></button>
               <AdvancedColorPicker value={selectedEl?.color || "#000000"} onChange={c => { if (selected) { updateEl(selected, { color: c }); commitUpdate(); }}} label="Color" />
             </div>
+          </div>
+          <div className="flex flex-col items-center gap-0.5 px-3 border-r border-gray-200">
+            <div className="flex items-center gap-1">
+              <button onClick={() => { if (selected) { updateEl(selected, { curve: 0 }); commitUpdate(); }}} className={`px-1.5 py-0.5 text-[10px] rounded border ${!selectedEl?.curve ? "bg-blue-100 border-blue-300" : "hover:bg-gray-100 border-transparent"}`} title="Straight text">Straight</button>
+              <button onClick={() => { if (selected) { updateEl(selected, { curve: 40 }); commitUpdate(); }}} className={`px-1.5 py-0.5 text-[10px] rounded border ${(selectedEl?.curve || 0) > 0 ? "bg-blue-100 border-blue-300" : "hover:bg-gray-100 border-transparent"}`} title="Curve upward, like a smile / semi-circle">⌣ Up</button>
+              <button onClick={() => { if (selected) { updateEl(selected, { curve: -40 }); commitUpdate(); }}} className={`px-1.5 py-0.5 text-[10px] rounded border ${(selectedEl?.curve || 0) < 0 ? "bg-blue-100 border-blue-300" : "hover:bg-gray-100 border-transparent"}`} title="Curve downward">⌢ Down</button>
+            </div>
+            {!!selectedEl?.curve && (
+              <input
+                type="range" min={5} max={100}
+                value={Math.abs(selectedEl.curve)}
+                onChange={e => { if (selected) { const mag = +e.target.value; updateEl(selected, { curve: selectedEl.curve! > 0 ? mag : -mag }); }}}
+                onMouseUp={commitUpdate}
+                className="w-24 h-3"
+                title="Curve tightness"
+              />
+            )}
+            <span className="text-[9px] text-gray-400">Text Curve</span>
           </div>
           <div className="flex flex-col items-center gap-0.5 px-3 border-r border-gray-200">
             <div className="flex gap-0.5">

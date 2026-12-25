@@ -5,6 +5,7 @@ import axios from "axios";
 import { getFullUrl } from "../../utils/url";
 import toast from "react-hot-toast";
 import { printDocument } from "../../utils/print";
+import { openYnUdpDesigner, listYnUdpTemplates } from "../../utils/ynudp";
 
 const API = `${API_BASE_URL}/api`;
 
@@ -148,22 +149,13 @@ const FeeSettingsPage: React.FC = () => {
   const [customReceiptAvailable, setCustomReceiptAvailable] = useState(true);
 
   useEffect(() => {
-    axios
-      .get(`${API}/fees/design-templates?type=receipt`)
-      .then((res) => setCustomReceiptTemplates(res.data?.data || []))
+    listYnUdpTemplates("receipt")
+      .then(setCustomReceiptTemplates)
       .catch(() => setCustomReceiptAvailable(false));
   }, []);
 
   const openReceiptDesigner = async () => {
-    try {
-      const res = await axios.get(`${API}/fees/designer-session-token`);
-      const token = res.data?.data?.token;
-      // Dev mode -> local yn-udp dev server; a real build (Render) -> the deployed yn-udp service.
-      const designerUrl = import.meta.env.VITE_YN_UDP_URL || (import.meta.env.DEV ? "http://localhost:5173" : "https://yn-udp.onrender.com");
-      window.open(token ? `${designerUrl}?token=${encodeURIComponent(token)}` : designerUrl, "_blank");
-    } catch {
-      toast.error("Could not reach the Template Designer. Is it running (yn-udp)?");
-    }
+    await openYnUdpDesigner();
   };
 
   const togglePaymentMode = (mode: string) => {

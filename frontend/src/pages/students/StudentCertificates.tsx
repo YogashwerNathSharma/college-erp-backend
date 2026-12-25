@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
 import { getFullUrl } from "../../utils/url";
+import { openYnUdpDesigner, listYnUdpTemplates } from "../../utils/ynudp";
 import { PageHeader, LoadingSkeleton, EmptyState } from "../../components/enterprise";
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -189,9 +190,8 @@ export default function StudentCertificates() {
   const [designerMinimized, setDesignerMinimized] = useState(true);
 
   useEffect(() => {
-    axios
-      .get(`${API_BASE_URL}/api/students/certificates/design-templates?type=certificate`, authHeaders())
-      .then((res) => setCustomTemplates(res.data?.data || []))
+    listYnUdpTemplates("certificate")
+      .then(setCustomTemplates)
       .catch(() => {
         // Template Designer service (yn-udp) isn't running — hide this
         // section instead of showing a broken list.
@@ -468,21 +468,7 @@ export default function StudentCertificates() {
             <button
               type="button"
               onClick={async () => {
-                try {
-                  const res = await axios.get(
-                    `${API_BASE_URL}/api/students/certificates/designer-session-token`,
-                    authHeaders()
-                  );
-                  const token = res.data?.data?.token;
-                  // Dev mode -> local yn-udp dev server; a real build (Render) -> the deployed yn-udp service.
-                  const designerUrl = import.meta.env.VITE_YN_UDP_URL || (import.meta.env.DEV ? "http://localhost:5173" : "https://yn-udp.onrender.com");
-                  window.open(
-                    token ? `${designerUrl}?token=${encodeURIComponent(token)}` : designerUrl,
-                    "_blank"
-                  );
-                } catch {
-                  toast.error("Could not reach the Template Designer. Is it running (yn-udp)?");
-                }
+                await openYnUdpDesigner();
               }}
               className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
             >

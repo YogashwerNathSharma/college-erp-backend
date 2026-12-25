@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { FileSpreadsheet, Layers, Loader2, ArrowLeft } from "lucide-react";
+import { openYnUdpDesigner, listYnUdpTemplates } from "../../utils/ynudp";
 
 interface ExamOption {
   id: string;
@@ -45,10 +46,6 @@ const templateIcons: Record<string, string> = {
 };
 
 export default function ReportCardSelect() {
-  const YN_UDP_API = window.location.hostname !== "localhost"
-  ? "https://yn-udp.onrender.com/api"
-  : "http://localhost:5001/api";
-
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const template = searchParams.get("template") || "annual-grade";
@@ -76,13 +73,7 @@ export default function ReportCardSelect() {
 
   // Fetch custom report card templates from YN-UDP
   useEffect(() => {
-    const tenantId = localStorage.getItem("tenantId") || "000000000000000000000000";
-    axios.get(`${YN_UDP_API}/templates?tenantId=${tenantId}&type=report-card`).catch(() => null)
-      .then((res: any) => {
-        if (res?.data?.data?.length) { setCustomTemplates(res.data.data); return; }
-        return axios.get(`${YN_UDP_API}/templates?tenantId=000000000000000000000000`).catch(() => null);
-      })
-      .then((res: any) => { if (res?.data?.data?.length) setCustomTemplates(res.data.data); });
+    listYnUdpTemplates("report-card").then(setCustomTemplates).catch(() => null);
   }, []);
 
   // Fetch exams
@@ -231,7 +222,7 @@ export default function ReportCardSelect() {
           <div className="flex gap-1">
             <button onClick={() => setUseCustomTemplate(false)} className={`px-3 py-1 text-xs font-medium rounded ${!useCustomTemplate ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>Built-in Templates</button>
             <button onClick={() => setUseCustomTemplate(true)} className={`px-3 py-1 text-xs font-medium rounded ${useCustomTemplate ? "bg-purple-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>✨ Custom (YN-UDP)</button>
-            <a href="https://yn-udp.onrender.com" target="_blank" rel="noopener noreferrer" className="px-3 py-1 text-xs font-medium rounded bg-gray-100 text-blue-600 hover:bg-blue-50 border border-blue-200">+ Create New</a>
+            <button type="button" onClick={() => openYnUdpDesigner()} className="px-3 py-1 text-xs font-medium rounded bg-gray-100 text-blue-600 hover:bg-blue-50 border border-blue-200">+ Create New</button>
           </div>
         </div>
         {useCustomTemplate && (
@@ -248,7 +239,7 @@ export default function ReportCardSelect() {
             ) : (
               <div className="text-center py-4">
                 <p className="text-gray-500 text-sm mb-2">No custom report card templates</p>
-                <a href="https://yn-udp.onrender.com" target="_blank" className="inline-flex items-center gap-1 px-3 py-1.5 bg-purple-600 text-white text-xs rounded-lg hover:bg-purple-700">✨ Open Designer</a>
+                <button type="button" onClick={() => openYnUdpDesigner()} className="inline-flex items-center gap-1 px-3 py-1.5 bg-purple-600 text-white text-xs rounded-lg hover:bg-purple-700">✨ Open Designer</button>
               </div>
             )}
           </div>

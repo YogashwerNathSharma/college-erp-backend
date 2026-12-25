@@ -13,6 +13,7 @@ import ScaleToFit from "../../components/ScaleToFit";
 import StudentNavBar, { NavStudent } from "../../components/common/StudentNavBar";
 import { useSmartBack } from "../../hooks/useUrlFilters";
 import { useLogoSize, usePhotoSize, useWatermarkOpacity, useNameOffset, useLogoOffset, usePhotoOffset, useSaved, stickyParam, ReportCardAppearanceControls, ToolboxPanel, ToolGroup, ToolRow, PHOTO_BOX_H } from "./LogoSizeControl";
+import { getYnUdpTemplate } from "../../utils/ynudp";
 
 interface SubjectResult {
   subjectName: string;
@@ -67,10 +68,6 @@ interface ReportCardData {
 }
 
 const ReportCard: React.FC = () => {
-  const YN_UDP_API = window.location.hostname !== "localhost"
-  ? "https://yn-udp.onrender.com/api"
-  : "http://localhost:5001/api";
-
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const template = stickyParam(searchParams, "template", "regular") || "annual-grade";
@@ -149,11 +146,8 @@ const ReportCard: React.FC = () => {
     
     if (customTemplateId) {
       promises.push(
-      axios.get(`${YN_UDP_API}/templates/${customTemplateId}`, { headers })
-        .then((res) => {
-          const tmpl = res.data?.data || res.data;
-          setCustomTemplate(tmpl);
-        })
+      getYnUdpTemplate(customTemplateId)
+        .then((tmpl) => setCustomTemplate(tmpl))
         .catch((err) => console.error("Failed to load custom template:", err))
       );
     }

@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
-import axios from "axios";
 import toast from "react-hot-toast";
-import { API_BASE_URL } from "../../config/api";
+import { openYnUdpDesigner, listYnUdpTemplates, duplicateYnUdpTemplate, deleteYnUdpTemplate } from "../../utils/ynudp";
 import {
   Palette,
   ExternalLink,
@@ -18,19 +17,6 @@ import {
   ClipboardList,
   Bell,
 } from "lucide-react";
-
-function authHeaders() {
-  return { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } };
-}
-
-// Opening the YN-UDP designer directly needs its own short-lived session
-// token (yn-udp has no login of its own — see designer-session-token on
-// the main backend). Listing/duplicating/deleting templates goes through
-// this ERP's own backend instead, which already holds that token
-// server-side — so this page never needs to call yn-udp directly or know
-// its URL for API calls (only for the "open in a new tab" link below).
-const getDesignerClientUrl = () =>
-  import.meta.env.VITE_YN_UDP_URL || (import.meta.env.DEV ? "http://localhost:5173" : "https://yn-udp.onrender.com");
 
 interface Template {
   id: string;
@@ -65,11 +51,7 @@ export default function YnUdpPage() {
   const fetchTemplates = async () => {
     try {
       setLoading(true);
-      const res = await axios.get(
-        `${API_BASE_URL}/api/students/certificates/design-templates?type=${encodeURIComponent(activeTab)}`,
-        authHeaders()
-      );
-      const data = res.data.data || [];
+      const data = await listYnUdpTemplates(activeTab);
       setTemplates(data);
       setServerOnline(true);
     } catch (err: any) {
@@ -89,27 +71,12 @@ export default function YnUdpPage() {
   }, [activeTab]);
 
   const openEditor = async (templateId?: string) => {
-    try {
-      const res = await axios.get(
-        `${API_BASE_URL}/api/students/certificates/designer-session-token`,
-        authHeaders()
-      );
-      const token = res.data?.data?.token;
-      const clientUrl = getDesignerClientUrl();
-      const path = templateId ? `${clientUrl}/editor/${templateId}` : clientUrl;
-      window.open(token ? `${path}?token=${encodeURIComponent(token)}` : path, "_blank");
-    } catch {
-      toast.error("Could not reach the Template Designer. Is it running (yn-udp)?");
-    }
+    await openYnUdpDesigner(templateId);
   };
 
   const duplicateTemplate = async (id: string) => {
     try {
-      await axios.post(
-        `${API_BASE_URL}/api/students/certificates/design-templates/${id}/duplicate`,
-        {},
-        authHeaders()
-      );
+      await duplicateYnUdpTemplate(id);
       toast.success("Template duplicated!");
       fetchTemplates();
     } catch (err) {
@@ -121,10 +88,7 @@ export default function YnUdpPage() {
   const deleteTemplate = async (id: string) => {
     if (!confirm("Delete this template?")) return;
     try {
-      await axios.delete(
-        `${API_BASE_URL}/api/students/certificates/design-templates/${id}`,
-        authHeaders()
-      );
+      await deleteYnUdpTemplate(id);
       toast.success("Template deleted");
       fetchTemplates();
     } catch (err) {

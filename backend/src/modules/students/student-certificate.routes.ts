@@ -18,6 +18,7 @@ import {
   getDesignTemplateFieldsHandler,
   duplicateDesignTemplateHandler,
   deleteDesignTemplateHandler,
+  getDesignTemplateHandler,
 } from "./student-certificate.controller";
 
 const router = Router();
@@ -58,6 +59,9 @@ router.get("/designer-session-token", getDesignerSessionTokenHandler);
 
 // GET /api/students/certificates/design-templates?type=certificate
 router.get("/design-templates", listDesignTemplatesHandler);
+
+// GET /api/students/certificates/design-templates/:templateId
+router.get("/design-templates/:templateId", getDesignTemplateHandler);
 
 // POST /api/students/certificates/design-templates/:templateId/duplicate
 router.post("/design-templates/:templateId/duplicate", duplicateDesignTemplateHandler);

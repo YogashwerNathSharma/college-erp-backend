@@ -1210,6 +1210,23 @@ export const listDesignTemplatesHandler = async (req: any, res: Response) => {
 };
 
 /**
+ * GET /api/students/certificates/design-templates/:templateId
+ * Fetches one full saved design (including canvasJSON) — used by pages
+ * (ID cards, report cards, etc.) that render a preview of the selected
+ * custom design before generating/printing.
+ */
+export const getDesignTemplateHandler = async (req: any, res: Response) => {
+  try {
+    const tenantId = req.tenantId;
+    const { templateId } = req.params;
+    const template = await getDesignTemplate(tenantId, templateId);
+    res.json({ success: true, data: template });
+  } catch (err: any) {
+    res.status(404).json({ success: false, message: err.message });
+  }
+};
+
+/**
  * POST /api/students/certificates/design-templates/:templateId/duplicate
  */
 export const duplicateDesignTemplateHandler = async (req: any, res: Response) => {

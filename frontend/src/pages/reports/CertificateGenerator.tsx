@@ -11,6 +11,7 @@ import axios from 'axios';
 import PrintSignature from '../../components/PrintSignature';
 
 import { getFullUrl } from "../../utils/url";
+import { openYnUdpDesigner, listYnUdpTemplates } from "../../utils/ynudp";
 
 interface AcademicYear {
   id: string;
@@ -70,10 +71,6 @@ interface CertificateData {
 }
 
 const CertificateGenerator: React.FC = () => {
-  const YN_UDP_API = window.location.hostname !== "localhost"
-  ? "https://yn-udp.onrender.com/api"
-  : "http://localhost:5001/api";
-
   // State Management
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
   const [classes, setClasses] = useState<Class[]>([]);
@@ -112,14 +109,8 @@ const CertificateGenerator: React.FC = () => {
     const fetchCustomTemplates = async () => {
       try {
         setLoadingTemplates(true);
-        const tenantId = localStorage.getItem("tenantId") || "000000000000000000000000";
-        let res = await axios.get(`${YN_UDP_API}/templates?tenantId=${tenantId}&type=certificate`).catch(() => null);
-        if (!res?.data?.data?.length) {
-          res = await axios.get(`${YN_UDP_API}/templates?tenantId=000000000000000000000000`).catch(() => null);
-        }
-        if (res?.data?.success) {
-          setCustomTemplates(res.data.data || []);
-        }
+        const data = await listYnUdpTemplates("certificate");
+        setCustomTemplates(data);
       } catch (err) {
         console.log("YN-UDP templates not available:", err);
       } finally {
@@ -466,7 +457,7 @@ const fetchAcademicYears = async () => {
                 <div className="flex items-center gap-2 mb-3">
                   <button onClick={() => setUseCustomTemplate(false)} className={`px-3 py-1 text-xs font-medium rounded ${!useCustomTemplate ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>Built-in Templates</button>
                   <button onClick={() => setUseCustomTemplate(true)} className={`px-3 py-1 text-xs font-medium rounded ${useCustomTemplate ? "bg-purple-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>✨ Custom (YN-UDP Designer)</button>
-                  <a href="https://yn-udp.onrender.com" target="_blank" rel="noopener noreferrer" className="px-3 py-1 text-xs font-medium rounded bg-gray-100 text-blue-600 hover:bg-blue-50 border border-blue-200">+ Create New</a>
+                  <button type="button" onClick={() => openYnUdpDesigner()} className="px-3 py-1 text-xs font-medium rounded bg-gray-100 text-blue-600 hover:bg-blue-50 border border-blue-200">+ Create New</button>
                 </div>
                 {useCustomTemplate && (
                   <div>
@@ -484,7 +475,7 @@ const fetchAcademicYears = async () => {
                     ) : (
                       <div className="text-center py-6">
                         <p className="text-gray-500 text-sm mb-2">No custom certificate templates</p>
-                        <a href="https://yn-udp.onrender.com" target="_blank" className="inline-flex items-center gap-1 px-4 py-2 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700">✨ Open Designer</a>
+                        <button type="button" onClick={() => openYnUdpDesigner()} className="inline-flex items-center gap-1 px-4 py-2 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700">✨ Open Designer</button>
                       </div>
                     )}
                   </div>

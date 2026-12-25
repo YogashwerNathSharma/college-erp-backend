@@ -9,6 +9,7 @@ import { Printer, Loader2, Download } from "lucide-react";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import { useLogoSize, usePhotoSize, useWatermarkOpacity, useNameOffset, useLogoOffset, usePhotoOffset, useSaved, stickyParam, ReportCardAppearanceControls, ToolboxPanel, ToolGroup, ToolRow, PHOTO_BOX_H } from "./LogoSizeControl";
+import { getYnUdpTemplate } from "../../utils/ynudp";
 
 interface SubjectResult {
   subjectName: string;
@@ -29,10 +30,6 @@ interface StudentReportData {
 }
 
 const BulkReportCard: React.FC = () => {
-  const YN_UDP_API = window.location.hostname !== "localhost"
-  ? "https://yn-udp.onrender.com/api"
-  : "http://localhost:5001/api";
-
   const { examId } = useParams<{ examId: string }>();
   const [searchParams] = useSearchParams();
   const studentIds = searchParams.get("students")?.split(",") || [];
@@ -75,8 +72,8 @@ const BulkReportCard: React.FC = () => {
     try {
       // Fetch custom template if specified
       if (customTemplateId) {
-        const tmplRes = await axios.get(`${YN_UDP_API}/templates/${customTemplateId}`, { headers });
-        setCustomTemplate(tmplRes.data?.data || tmplRes.data);
+        const tmpl = await getYnUdpTemplate(customTemplateId);
+        setCustomTemplate(tmpl);
       }
 
       // Fetch all students' report cards in ONE request.

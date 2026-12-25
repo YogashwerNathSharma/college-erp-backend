@@ -3,6 +3,7 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import { useNavigate, useParams } from "react-router-dom";
 import { getFullUrl } from "../../utils/url";
+import { openYnUdpDesigner, listYnUdpTemplates } from "../../utils/ynudp";
 import { useUrlFilters, useDropInvalidFilter, useSmartBack } from "../../hooks/useUrlFilters";
 import {
   ArrowLeft,
@@ -46,10 +47,6 @@ interface Exam {
 }
 
 const Results: React.FC = () => {
-  const YN_UDP_API = window.location.hostname !== "localhost"
-  ? "https://yn-udp.onrender.com/api"
-  : "http://localhost:5001/api";
-
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const token = localStorage.getItem("token");
@@ -81,20 +78,8 @@ const Results: React.FC = () => {
   useEffect(() => {
     const tenantId = localStorage.getItem("tenantId") || "000000000000000000000000";
     console.log("[ReportCard] Fetching templates from /api/designer/templates?tenantId=" + tenantId + "");
-    axios.get(`${YN_UDP_API}/templates?tenantId=${tenantId}`)
-      .then((res) => {
-        console.log("[ReportCard] Templates response:", res.data);
-        const list = res.data?.data || [];
-        if (list.length) { setCustomTemplates(list); return; }
-        // Fallback to default tenant
-        return axios.get(`${YN_UDP_API}/templates?tenantId=000000000000000000000000`);
-      })
-      .then((res: any) => {
-        if (res?.data?.data?.length) {
-          console.log("[ReportCard] Fallback templates:", res.data.data.length);
-          setCustomTemplates(res.data.data);
-        }
-      })
+    listYnUdpTemplates("report-card")
+      .then((list) => setCustomTemplates(list))
       .catch((err) => {
         console.error("[ReportCard] Template fetch failed:", err?.message || err);
         // YN-UDP server might not be running
@@ -277,14 +262,13 @@ const fetchResults = async () => {
                 >
                   ✨ Custom Designer Templates
                 </button>
-                <a
-                  href="https://yn-udp.onrender.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => openYnUdpDesigner()}
                   className="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 text-blue-600 hover:bg-blue-50 border border-blue-200"
                 >
                   + Create New
-                </a>
+                </button>
                 <div className="relative">
                   <button
                     onClick={() => setShowPrintMenu(!showPrintMenu)}
@@ -388,13 +372,13 @@ const fetchResults = async () => {
                 ) : (
                   <div className="text-center py-4">
                     <p className="text-gray-500 text-sm mb-2">No custom templates found. Create one in YN-UDP Designer!</p>
-                    <a
-                      href="https://yn-udp.onrender.com"
-                      target="_blank"
+                    <button
+                      type="button"
+                      onClick={() => openYnUdpDesigner()}
                       className="inline-flex items-center gap-1 px-3 py-1.5 bg-purple-600 text-white text-xs rounded-lg hover:bg-purple-700"
                     >
                       ✨ Open YN-UDP Designer
-                    </a>
+                    </button>
                   </div>
                 )}
               </div>

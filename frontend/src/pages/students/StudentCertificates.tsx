@@ -474,8 +474,10 @@ export default function StudentCertificates() {
                     authHeaders()
                   );
                   const token = res.data?.data?.token;
+                  // Dev mode -> local yn-udp dev server; a real build (Render) -> the deployed yn-udp service.
+                  const designerUrl = import.meta.env.VITE_YN_UDP_URL || (import.meta.env.DEV ? "http://localhost:5173" : "https://yn-udp.onrender.com");
                   window.open(
-                    token ? `http://localhost:5173?token=${encodeURIComponent(token)}` : "http://localhost:5173",
+                    token ? `${designerUrl}?token=${encodeURIComponent(token)}` : designerUrl,
                     "_blank"
                   );
                 } catch {

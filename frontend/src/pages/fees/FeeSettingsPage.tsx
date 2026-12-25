@@ -158,7 +158,9 @@ const FeeSettingsPage: React.FC = () => {
     try {
       const res = await axios.get(`${API}/fees/designer-session-token`);
       const token = res.data?.data?.token;
-      window.open(token ? `http://localhost:5173?token=${encodeURIComponent(token)}` : "http://localhost:5173", "_blank");
+      // Dev mode -> local yn-udp dev server; a real build (Render) -> the deployed yn-udp service.
+      const designerUrl = import.meta.env.VITE_YN_UDP_URL || (import.meta.env.DEV ? "http://localhost:5173" : "https://yn-udp.onrender.com");
+      window.open(token ? `${designerUrl}?token=${encodeURIComponent(token)}` : designerUrl, "_blank");
     } catch {
       toast.error("Could not reach the Template Designer. Is it running (yn-udp)?");
     }

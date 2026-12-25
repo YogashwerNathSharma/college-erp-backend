@@ -117,6 +117,32 @@ interface CertificateHistory {
 
 type CertificateType = "bonafide" | "character" | "leaving" | "migration" | "study" | "custom";
 
+// Matches the exact default wording each backend handler uses when no
+// customText is sent — loaded into the textarea as a starting point so
+// the user edits from real text instead of a blank box.
+const DEFAULT_CERT_TEXT: Record<string, string> = {
+  bonafide:
+    "This is to certify that {{student_name}}, Son/Daughter of {{father_name}}, " +
+    "Date of Birth: {{dob}}, is a bonafide student of this institution. " +
+    "He/She is presently studying in Class {{class_name}} Section {{section_name}} " +
+    "for the Academic Session {{academic_year}}.",
+  character:
+    "This is to certify that {{student_name}}, Son/Daughter of {{father_name}}, " +
+    "has been a student of this institution. During {{possessive}} stay in the institution, " +
+    "{{pronoun_lc}} bore a {{conduct_rating}} moral character. {{pronoun}} was regular and punctual in attendance. " +
+    "{{pronoun}} has not been involved in any kind of ragging or anti-social activities.",
+  migration:
+    "This is to certify that {{student_name}}, Son/Daughter of {{father_name}}, " +
+    "bearing Admission No. {{admission_no}}, was a student of Class {{class_name}} " +
+    "Section {{section_name}} of this institution during the Academic Year {{academic_year}}.",
+  study:
+    "This is to certify that {{student_name}}, Son/Daughter of {{father_name}}, " +
+    "has been studying in this institution from {{from_date}} to {{to_date}}. " +
+    "The student is currently enrolled in Class {{class_name}}, Section {{section_name}} " +
+    "for the Academic Year {{academic_year}}.",
+  leaving: "This certificate is issued on the request of the parent/guardian. No fee dues are pending.",
+};
+
 const CERTIFICATE_TYPES: {
   value: CertificateType;
   label: string;
@@ -273,6 +299,7 @@ export default function StudentCertificates() {
     issueDate: new Date().toISOString().split("T")[0],
     conduct: "good",
     remarks: "",
+    customText: "",
   });
 
   // ─── Pre-select student from URL params ────────────────────
@@ -350,6 +377,8 @@ export default function StudentCertificates() {
           issueDate: options.issueDate,
           conduct: options.conduct,
           remarks: options.remarks,
+          date: options.issueDate,
+          customText: options.customText,
         },
         { ...authHeaders(), responseType: "blob" }
       );
@@ -646,6 +675,29 @@ export default function StudentCertificates() {
                     className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-4 py-2.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
+                {selectedType !== "custom" && (
+                  <div className="sm:col-span-2">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                        Certificate Text <span className="text-slate-400 font-normal">(optional — apni marzi ka text/language likhein{selectedType === "leaving" ? "; yeh sirf closing declaration line par lagu hoga" : ""})</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setOptions((prev) => ({ ...prev, customText: DEFAULT_CERT_TEXT[selectedType] || "" }))}
+                        className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+                      >
+                        Load default text to edit
+                      </button>
+                    </div>
+                    <textarea
+                      value={options.customText}
+                      onChange={(e) => setOptions((prev) => ({ ...prev, customText: e.target.value }))}
+                      rows={4}
+                      placeholder="Khaali chhodein toh default (English) text use hoga. Yahan apna text likhein — {{student_name}}, {{father_name}}, {{class_name}}, {{section_name}}, {{academic_year}}, {{admission_no}} jaise fields apne aap bhar jaayenge."
+                      className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-4 py-2.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                )}
                 {(selectedType === "character" || selectedType === "leaving") && (
                   <div>
                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Conduct</label>

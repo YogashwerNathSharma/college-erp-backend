@@ -9,6 +9,14 @@ import { listDesignTemplates, generateCustomCertificatePDF, getDesignTemplate, e
 import { generateToken } from "../../utils/jwt";
 import { saveAsset } from "../../config/cloudinary";
 
+function fillCertPlaceholders(template: string, data: Record<string, any>): string {
+  let out = template;
+  for (const key of Object.keys(data)) {
+    out = out.replace(new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, "g"), String(data[key] ?? ""));
+  }
+  return out;
+}
+
 // ══════════════════════════════════════════════════════════════════
 // CERTIFICATE VISUAL STYLES — 10 selectable looks (Settings > Certificates)
 // Pure PDFKit primitives (colors + border/corner drawing) — no external
@@ -579,7 +587,7 @@ export const generateBonafideHandler = async (req: any, res: Response) => {
   try {
     const tenantId = req.tenantId;
     const studentId = req.params.id;
-    const { purpose, date } = req.body;
+    const { purpose, date, customText } = req.body;
 
     const student = await getStudentForCertificate(studentId, tenantId);
     const tenant = await getTenantInfo(tenantId);
@@ -618,11 +626,18 @@ export const generateBonafideHandler = async (req: any, res: Response) => {
     const dob = new Date(student.dob).toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" });
 
     doc.fontSize(12).font("Helvetica");
+    const bonafideDefaultText =
+      `This is to certify that {{student_name}}, Son/Daughter of {{father_name}}, ` +
+      `Date of Birth: {{dob}}, is a bonafide student of this institution. ` +
+      `He/She is presently studying in Class {{class_name}} Section {{section_name}} ` +
+      `for the Academic Session {{academic_year}}.`;
     doc.text(
-      `This is to certify that ${studentName}, Son/Daughter of ${fatherName}, ` +
-      `Date of Birth: ${dob}, is a bonafide student of this institution. ` +
-      `He/She is presently studying in Class ${student.className} Section ${student.sectionName} ` +
-      `for the Academic Session ${student.academicYearName}.`,
+      fillCertPlaceholders(customText && customText.trim() ? customText : bonafideDefaultText, {
+        student_name: studentName, father_name: fatherName, dob,
+        class_name: student.className, section_name: student.sectionName,
+        academic_year: student.academicYearName, admission_no: student.admissionNo,
+        roll_number: student.rollNumber || "",
+      }),
       { align: "justify", lineGap: 5 }
     );
 
@@ -677,7 +692,7 @@ export const generateCharacterHandler = async (req: any, res: Response) => {
   try {
     const tenantId = req.tenantId;
     const studentId = req.params.id;
-    const { conductRating, date } = req.body;
+    const { conductRating, date, customText } = req.body;
 
     const student = await getStudentForCertificate(studentId, tenantId);
     const tenant = await getTenantInfo(tenantId);
@@ -714,11 +729,18 @@ export const generateCharacterHandler = async (req: any, res: Response) => {
     const rating = conductRating || "Good";
 
     doc.fontSize(12).font("Helvetica");
+    const possessive = gender.toLowerCase() === "he" ? "his" : "her";
+    const characterDefaultText =
+      `This is to certify that {{student_name}}, Son/Daughter of {{father_name}}, ` +
+      `has been a student of this institution. During {{possessive}} stay in the institution, ` +
+      `{{pronoun_lc}} bore a {{conduct_rating}} moral character. {{pronoun}} was regular and punctual in attendance. ` +
+      `{{pronoun}} has not been involved in any kind of ragging or anti-social activities.`;
     doc.text(
-      `This is to certify that ${studentName}, Son/Daughter of ${student.fatherName}, ` +
-      `has been a student of this institution. During ${gender.toLowerCase() === "he" ? "his" : "her"} stay in the institution, ` +
-      `${gender.toLowerCase()} bore a ${rating} moral character. ${gender} was regular and punctual in attendance. ` +
-      `${gender} has not been involved in any kind of ragging or anti-social activities.`,
+      fillCertPlaceholders(customText && customText.trim() ? customText : characterDefaultText, {
+        student_name: studentName, father_name: student.fatherName, possessive,
+        pronoun: gender, pronoun_lc: gender.toLowerCase(), conduct_rating: rating,
+        class_name: student.className, section_name: student.sectionName,
+      }),
       { align: "justify", lineGap: 5 }
     );
 
@@ -766,7 +788,7 @@ export const generateLeavingHandler = async (req: any, res: Response) => {
   try {
     const tenantId = req.tenantId;
     const studentId = req.params.id;
-    const { reason, date, conductRating } = req.body;
+    const { reason, date, conductRating, customText } = req.body;
 
     const student = await getStudentForCertificate(studentId, tenantId);
     const tenant = await getTenantInfo(tenantId);
@@ -841,8 +863,13 @@ export const generateLeavingHandler = async (req: any, res: Response) => {
     });
 
     doc.y = y + 14;
+    const leavingDefaultText = "This certificate is issued on the request of the parent/guardian. No fee dues are pending.";
     doc.font("Helvetica").text(
-      "This certificate is issued on the request of the parent/guardian. No fee dues are pending.",
+      fillCertPlaceholders(customText && customText.trim() ? customText : leavingDefaultText, {
+        student_name: studentName, father_name: student.fatherName, admission_no: student.admissionNo,
+        class_name: student.className, academic_year: student.academicYearName,
+        reason: reason || "As per parents' request", date_of_leaving: issueDate.toLocaleDateString("en-IN"),
+      }),
       { align: "justify" }
     );
     doc.moveDown(2);
@@ -906,7 +933,7 @@ export const generateMigrationHandler = async (req: any, res: Response) => {
   try {
     const tenantId = req.tenantId;
     const studentId = req.params.id;
-    const { destinationBoard, date } = req.body;
+    const { destinationBoard, date, customText } = req.body;
 
     const student = await getStudentForCertificate(studentId, tenantId);
     const tenant = await getTenantInfo(tenantId);
@@ -937,10 +964,15 @@ export const generateMigrationHandler = async (req: any, res: Response) => {
 
     const studentName = student.fullName || `${student.firstName} ${student.lastName}`;
     doc.fontSize(12).font("Helvetica");
+    const migrationDefaultText =
+      `This is to certify that {{student_name}}, Son/Daughter of {{father_name}}, ` +
+      `bearing Admission No. {{admission_no}}, was a student of Class {{class_name}} ` +
+      `Section {{section_name}} of this institution during the Academic Year {{academic_year}}.`;
     doc.text(
-      `This is to certify that ${studentName}, Son/Daughter of ${student.fatherName}, ` +
-      `bearing Admission No. ${student.admissionNo}, was a student of Class ${student.className} ` +
-      `Section ${student.sectionName} of this institution during the Academic Year ${student.academicYearName}.`,
+      fillCertPlaceholders(customText && customText.trim() ? customText : migrationDefaultText, {
+        student_name: studentName, father_name: student.fatherName, admission_no: student.admissionNo,
+        class_name: student.className, section_name: student.sectionName, academic_year: student.academicYearName,
+      }),
       { align: "justify", lineGap: 5 }
     );
     doc.moveDown(1);
@@ -993,7 +1025,7 @@ export const generateStudyHandler = async (req: any, res: Response) => {
   try {
     const tenantId = req.tenantId;
     const studentId = req.params.id;
-    const { purpose, fromDate, toDate } = req.body;
+    const { purpose, fromDate, toDate, customText } = req.body;
 
     const student = await getStudentForCertificate(studentId, tenantId);
     const tenant = await getTenantInfo(tenantId);
@@ -1027,11 +1059,17 @@ export const generateStudyHandler = async (req: any, res: Response) => {
     const to = toDate ? new Date(toDate).toLocaleDateString("en-IN") : issueDate.toLocaleDateString("en-IN");
 
     doc.fontSize(12).font("Helvetica");
+    const studyDefaultText =
+      `This is to certify that {{student_name}}, Son/Daughter of {{father_name}}, ` +
+      `has been studying in this institution from {{from_date}} to {{to_date}}. ` +
+      `The student is currently enrolled in Class {{class_name}}, Section {{section_name}} ` +
+      `for the Academic Year {{academic_year}}.`;
     doc.text(
-      `This is to certify that ${studentName}, Son/Daughter of ${student.fatherName}, ` +
-      `has been studying in this institution from ${from} to ${to}. ` +
-      `The student is currently enrolled in Class ${student.className}, Section ${student.sectionName} ` +
-      `for the Academic Year ${student.academicYearName}.`,
+      fillCertPlaceholders(customText && customText.trim() ? customText : studyDefaultText, {
+        student_name: studentName, father_name: student.fatherName, from_date: from, to_date: to,
+        class_name: student.className, section_name: student.sectionName, academic_year: student.academicYearName,
+        admission_no: student.admissionNo, roll_number: student.rollNumber || "",
+      }),
       { align: "justify", lineGap: 5 }
     );
     doc.moveDown(1);

@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Palette, Check, RotateCcw, Sun, Moon, Sparkles } from "lucide-react";
 import toast from "react-hot-toast";
 import { useThemeContext, themePresets, ThemePreset } from "../../../context/ThemeContext";
+import { applyUnifiedThemeFromSidebar, persistDashStyleToServer, SIDEBAR_THEME_TO_DASH_STYLE } from "../../../utils/unifiedAdminTheme";
+import { API_BASE_URL } from "../../../config/api";
 
 // ============================================================
 // THEME PAGE COMPONENT - Full ERP Theme System
@@ -14,7 +16,13 @@ export default function ThemePage() {
   // APPLY THEME
   // ============================================================
   const applyTheme = (preset: ThemePreset) => {
-    setTheme(preset.id);
+    // Picking a sidebar theme now ALSO applies the matching dashboard card
+    // style (previously only the other direction — Desktop Style → Theme —
+    // was synced). Same shared mapping as the navbar palette icon and
+    // Settings → Desktop Style use, so all three stay exactly consistent.
+    applyUnifiedThemeFromSidebar(preset.id, setTheme);
+    const dashStyleId = SIDEBAR_THEME_TO_DASH_STYLE[preset.id];
+    if (dashStyleId) persistDashStyleToServer(dashStyleId, API_BASE_URL).catch(() => {});
     toast.success(`Theme changed to "${preset.name}" 🎨`);
   };
 

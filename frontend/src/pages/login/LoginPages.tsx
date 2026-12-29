@@ -11,6 +11,11 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
+  const [googleReady, setGoogleReady] = useState(false);
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaError, setMfaError] = useState("");
   const navigate = useNavigate();
   const { refreshModules } = useModules();
 
@@ -51,10 +56,15 @@ export default function LoginPage() {
     return "FP-" + Math.abs(hash).toString(36);
   };
 
-  const handleLogin = async () => {
-    try {
-      setLoading(true);
-      const res = await axios.post(getFullUrl("/api/auth/login"), { email: email.toLowerCase().trim(), password }, { headers: { "X-Device-Fingerprint": getDeviceFingerprint() } });
+  // Shared response handler — used by BOTH password login and Google
+  // Sign-In, since the backend returns the exact same shape for either.
+  const handleAuthResponse = (res: any) => {
+      // Real TOTP MFA — account has completed setup, needs the 6-digit
+      // code from the authenticator app before any tokens are issued.
+      if (res.data?.mfaRequired) {
+        setMfaToken(res.data.mfaToken);
+        return;
+      }
       if (res.data?.subscriptionExpired) {
         localStorage.setItem("token", res.data?.token || "");
         localStorage.setItem("user", JSON.stringify(res.data?.data || {}));
@@ -85,6 +95,16 @@ export default function LoginPage() {
         // Role-based redirect
         const userData = res.data?.data || {};
         const role = userData.role;
+        const tenantData = res.data?.tenant;
+        // 🧭 Multi-Tenant Multi-SaaS Phase T2 — ADMIN of a non-school tenant
+        // whose module setup isn't done yet lands on a type-aware setup
+        // page instead of a half-empty dashboard. School ADMINs (and every
+        // other role/tenant) are untouched — this condition is simply false
+        // for them, so they fall through to the exact same logic as before.
+        if (role === "ADMIN" && tenantData?.type && String(tenantData.type).toLowerCase() !== "school" && tenantData?.setupComplete === false) {
+          navigate(`/setup/${String(tenantData.type).toLowerCase()}`);
+          return;
+        }
         // Use portal config homeRoute if available, else fallback
         const portal = res.data?.portal;
         if (portal?.homeRoute) {
@@ -96,12 +116,107 @@ export default function LoginPage() {
           else navigate("/dashboard");
         }
       }
+  };
+
+  const handleLogin = async () => {
+    try {
+      setLoading(true);
+      const res = await axios.post(getFullUrl("/api/auth/login"), { email: email.toLowerCase().trim(), password, rememberMe }, { headers: { "X-Device-Fingerprint": getDeviceFingerprint() } });
+      handleAuthResponse(res);
     } catch (err: any) {
       alert(err?.response?.data?.message || err?.message || "Login Failed ❌");
     } finally {
       setLoading(false);
     }
   };
+
+  // Google Sign-In — the Identity Services script (loaded below) calls this
+  // with a credential containing a verified Google ID token. Backend
+  // verifies it and signs in an EXISTING user with that email.
+  const handleGoogleCredential = async (credentialResponse: any) => {
+    try {
+      setLoading(true);
+      const res = await axios.post(getFullUrl("/api/auth/google"), { idToken: credentialResponse?.credential, rememberMe }, { headers: { "X-Device-Fingerprint": getDeviceFingerprint() } });
+      handleAuthResponse(res);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || err?.message || "Google sign-in failed ❌");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleMfaVerify = async () => {
+    if (!mfaCode.trim()) { setMfaError("Enter the 6-digit code."); return; }
+    setMfaError("");
+    try {
+      setLoading(true);
+      const res = await axios.post(getFullUrl("/api/auth/mfa/verify"), { mfaToken, totpCode: mfaCode.trim(), rememberMe }, { headers: { "X-Device-Fingerprint": getDeviceFingerprint() } });
+      setMfaToken(null);
+      setMfaCode("");
+      handleAuthResponse(res);
+    } catch (err: any) {
+      setMfaError(err?.response?.data?.message || "Invalid code. Please try again.");
+    } finally { setLoading(false); }
+  };
+
+  // Load the Google Identity Services script once and render its button
+  // into #google-signin-btn. Skips entirely (no button shown, no error)
+  // when VITE_GOOGLE_CLIENT_ID isn't configured for this build — "Login
+  // with Google" is additive, never required.
+  useEffect(() => {
+    const clientId = (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID;
+    if (!clientId) return;
+    const existing = document.getElementById("google-identity-script");
+    const renderButton = () => {
+      const google = (window as any).google;
+      if (!google?.accounts?.id) return;
+      google.accounts.id.initialize({ client_id: clientId, callback: handleGoogleCredential });
+      const container = document.getElementById("google-signin-btn");
+      if (container) {
+        container.innerHTML = "";
+        google.accounts.id.renderButton(container, { theme: "outline", size: "large", width: 352, text: "continue_with" });
+      }
+      setGoogleReady(true);
+    };
+    if (existing) { renderButton(); return; }
+    const script = document.createElement("script");
+    script.id = "google-identity-script";
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.onload = renderButton;
+    document.body.appendChild(script);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rememberMe]);
+
+  // Real TOTP MFA step — a separate, minimal screen shown instead of the
+  // full login page once the backend says the account needs a code from
+  // the authenticator app. Kept as an early return so the large existing
+  // login JSX below is never touched/restructured.
+  if (mfaToken) {
+    return (
+      <div style={{ height: "100vh", width: "100vw", display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(135deg, #1e293b, #312e81)" }}>
+        <div style={{ width: 380, background: "#fff", borderRadius: 20, padding: "32px 34px", boxShadow: "0 25px 60px rgba(0,0,0,0.3)", textAlign: "center" }}>
+          <div style={{ fontSize: 32, marginBottom: 8 }}>🔐</div>
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: "#1e293b", marginBottom: 6 }}>Two-Factor Authentication</h2>
+          <p style={{ fontSize: 13, color: "#64748b", marginBottom: 18 }}>Enter the 6-digit code from your authenticator app.</p>
+          <input
+            value={mfaCode}
+            onChange={(e) => setMfaCode(e.target.value.replace(/\\D/g, "").slice(0, 6))}
+            onKeyDown={(e) => e.key === "Enter" && handleMfaVerify()}
+            placeholder="000000"
+            maxLength={6}
+            style={{ width: "100%", textAlign: "center", letterSpacing: 6, fontSize: 22, padding: "12px 0", border: "1.5px solid #e2e8f0", borderRadius: 10, marginBottom: 12, background: "#f8fafc", color: "#0f172a" }}
+            autoFocus
+          />
+          {mfaError && <p style={{ color: "#dc2626", fontSize: 12, marginBottom: 10 }}>{mfaError}</p>}
+          <button onClick={handleMfaVerify} disabled={loading} style={{ width: "100%", padding: 13, borderRadius: 10, background: loading ? "#999" : "linear-gradient(135deg, #6366f1, #8b5cf6)", color: "#fff", fontSize: 15, fontWeight: 600, border: "none", cursor: loading ? "not-allowed" : "pointer", marginBottom: 10 }}>
+            {loading ? "Verifying…" : "Verify"}
+          </button>
+          <span onClick={() => { setMfaToken(null); setMfaCode(""); setMfaError(""); }} style={{ fontSize: 12, color: "#6366f1", cursor: "pointer", fontWeight: 600 }}>Back to login</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -323,7 +438,7 @@ export default function LoginPage() {
           {/* Remember + Forgot */}
           <div style={{ display: "flex", justifyContent: "space-between", width: "100%", marginBottom: 18, fontSize: 12 }}>
             <label style={{ display: "flex", alignItems: "center", gap: 5, color: "#475569", cursor: "pointer" }}>
-              <input type="checkbox" /> Remember Me
+              <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} /> Remember Me
             </label>
             <span onClick={() => navigate("/forgot-password")} style={{ color: "#6366f1", cursor: "pointer", fontWeight: 600 }}>Forgot Password?</span>
           </div>
@@ -332,6 +447,10 @@ export default function LoginPage() {
           <button onClick={handleLogin} disabled={loading} style={{ width: "100%", padding: 13, borderRadius: 10, background: loading ? "#999" : "linear-gradient(135deg, #6366f1, #8b5cf6)", color: "#fff", fontSize: 15, fontWeight: 600, border: "none", cursor: loading ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
             📥 {loading ? "Logging in..." : "Login"}
           </button>
+
+          {/* Google Sign-In — populated by the Identity Services script when
+              VITE_GOOGLE_CLIENT_ID is configured; otherwise stays empty. */}
+          <div id="google-signin-btn" style={{ width: "100%", marginTop: 10, display: "flex", justifyContent: "center" }} />
 
           {/* OR */}
           <div style={{ display: "flex", alignItems: "center", width: "100%", margin: "16px 0" }}>

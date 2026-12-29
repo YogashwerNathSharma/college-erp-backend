@@ -414,7 +414,7 @@ export const getAgeConfigHandler = async (req: any, res: any) => {
 export const seedAgeConfigHandler = async (req: any, res: any) => {
   try {
     console.log(">>> req.tenantId:", req.tenantId);
-    console.log(">>> req.body:", JSON.stringify(req.body));
+    console.log(">>> req.body keys:", Object.keys(req.body || {}));
 
     if (!req.tenantId) {
       return res.status(400).json({ success: false, message: "tenantId is missing from request" });

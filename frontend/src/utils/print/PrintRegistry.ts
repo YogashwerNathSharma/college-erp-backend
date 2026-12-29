@@ -149,6 +149,10 @@ const monthRange = (ml: any[]) => ml.length > 2 ? `${ml[0].month} to ${ml[ml.len
 // ═══════════════════════════════════════════════════════════════
 const feeReceiptTemplate = (data: any): string => {
   const school = getSchoolInfo();
+  // School/student/parent fields are tenant/user-entered data destined for
+  // document.write — escape before interpolating (the "modern" template
+  // below already did this; the classic dual-copy one didn't).
+  const esc = (s: any) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" } as any)[c]);
   const period = data.feePeriod || getFeePeriod(data.installmentNo || 1, data.dueDate, data.session);
   // Installment total = sum of fee items (particulars) for this installment
   const totalItemsAmount = data.feeItems?.length > 0 
@@ -203,10 +207,10 @@ const feeReceiptTemplate = (data: any): string => {
   const singleCopy = (copyType: string) => `
     <div class="rc-classic" style="width:49%;min-width:0;max-width:49%;border:1px solid #000;padding:8px;font-size:11px;font-family:'Courier New',monospace;box-sizing:border-box;overflow:hidden;overflow-wrap:anywhere;word-break:break-word;">
       <div style="text-align:center;border-bottom:1px solid #000;padding-bottom:5px;margin-bottom:5px;">
-        ${school.logoUrl ? `<img src="${school.logoUrl}" style="width:40px;height:40px;float:left;" />` : ""}
-        <h2 style="margin:0;font-size:14px;letter-spacing:1px;">${school.name}</h2>
-        <p style="margin:0;font-size:9px;">${school.address}</p>
-        <p style="margin:0;font-size:9px;">${school.phone}${school.email ? " | " + school.email : ""}</p>
+        ${school.logoUrl ? `<img src="${esc(school.logoUrl)}" style="width:40px;height:40px;float:left;" />` : ""}
+        <h2 style="margin:0;font-size:14px;letter-spacing:1px;">${esc(school.name)}</h2>
+        <p style="margin:0;font-size:9px;">${esc(school.address)}</p>
+        <p style="margin:0;font-size:9px;">${esc(school.phone)}${school.email ? " | " + esc(school.email) : ""}</p>
       </div>
       <div style="text-align:center;background:#000;color:#fff;padding:2px;font-size:10px;margin-bottom:5px;">
         FEE RECEIPT (${copyType})
@@ -215,9 +219,9 @@ const feeReceiptTemplate = (data: any): string => {
       <table style="width:100%;table-layout:fixed;font-size:10px;margin-bottom:5px;border-collapse:collapse;" cellpadding="2">
         <colgroup><col style="width:62%" /><col style="width:38%" /></colgroup>
         <tr><td style="padding:1px 0;white-space:normal;overflow-wrap:anywhere;"><strong>Receipt No.</strong> ${data.receiptNo || "—"}</td><td style="padding:1px 0;text-align:right;white-space:normal;"><strong>Date.</strong> ${payDate}</td></tr>
-        <tr><td style="padding:1px 0;white-space:normal;overflow-wrap:anywhere;"><strong>Student.</strong> ${data.studentName || "—"}</td><td style="padding:1px 0;text-align:right;white-space:normal;overflow-wrap:anywhere;"><strong>Adm.No.</strong> ${data.admissionNo || "—"}</td></tr>
-        <tr><td style="padding:1px 0;white-space:normal;overflow-wrap:anywhere;"><strong>Father.</strong> ${data.fatherName || "—"}</td><td style="padding:1px 0;text-align:right;white-space:normal;overflow-wrap:anywhere;"><strong>Mode.</strong> ${data.method || "CASH"}</td></tr>
-        <tr><td style="padding:1px 0;white-space:normal;overflow-wrap:anywhere;" colspan="2"><strong>Class.</strong> ${data.className || "—"} ${data.section || ""}  &nbsp; <strong>Roll.</strong> ${data.rollNumber || "—"}</td></tr>
+        <tr><td style="padding:1px 0;white-space:normal;overflow-wrap:anywhere;"><strong>Student.</strong> ${esc(data.studentName || "—")}</td><td style="padding:1px 0;text-align:right;white-space:normal;overflow-wrap:anywhere;"><strong>Adm.No.</strong> ${esc(data.admissionNo || "—")}</td></tr>
+        <tr><td style="padding:1px 0;white-space:normal;overflow-wrap:anywhere;"><strong>Father.</strong> ${esc(data.fatherName || "—")}</td><td style="padding:1px 0;text-align:right;white-space:normal;overflow-wrap:anywhere;"><strong>Mode.</strong> ${esc(data.method || "CASH")}</td></tr>
+        <tr><td style="padding:1px 0;white-space:normal;overflow-wrap:anywhere;" colspan="2"><strong>Class.</strong> ${esc(data.className || "—")} ${esc(data.section || "")}  &nbsp; <strong>Roll.</strong> ${esc(data.rollNumber || "—")}</td></tr>
         <tr><td style="padding:1px 0;overflow-wrap:anywhere;" colspan="2"><strong>Month.</strong> ${useMl ? mlMonth : period}</td></tr>
       </table>
       <table style="width:100%;border-collapse:collapse;border:1px solid #000;margin-bottom:5px;">
@@ -226,9 +230,9 @@ const feeReceiptTemplate = (data: any): string => {
           ${useMl ? mlUpper : `
           ${data.feeItems && data.feeItems.length > 0
             ? data.feeItems.map((item: any, idx: number) =>
-                `<tr><td style="border:1px solid #000;padding:2px;font-size:10px;">${idx + 1}</td><td style="border:1px solid #000;padding:2px;font-size:10px;">${item.name || "Fee"}</td><td style="border:1px solid #000;padding:2px;text-align:right;font-size:10px;">${(item.amount || 0).toLocaleString("en-IN")}</td></tr>`
+                `<tr><td style="border:1px solid #000;padding:2px;font-size:10px;">${idx + 1}</td><td style="border:1px solid #000;padding:2px;font-size:10px;">${esc(item.name || "Fee")}</td><td style="border:1px solid #000;padding:2px;text-align:right;font-size:10px;">${(item.amount || 0).toLocaleString("en-IN")}</td></tr>`
               ).join("")
-            : `<tr><td style="border:1px solid #000;padding:2px;">1</td><td style="border:1px solid #000;padding:2px;">${data.feeHead || "Fee"}</td><td style="border:1px solid #000;padding:2px;text-align:right;">${totalItemsAmount.toLocaleString("en-IN")}</td></tr>`
+            : `<tr><td style="border:1px solid #000;padding:2px;">1</td><td style="border:1px solid #000;padding:2px;">${esc(data.feeHead || "Fee")}</td><td style="border:1px solid #000;padding:2px;text-align:right;">${totalItemsAmount.toLocaleString("en-IN")}</td></tr>`
           }
           <tr style="background:#f0f0f0;"><td style="border:1px solid #000;padding:2px;"></td><td style="border:1px solid #000;padding:2px;font-weight:bold;font-size:10px;">Total Amount</td><td style="border:1px solid #000;padding:2px;text-align:right;font-weight:bold;font-size:10px;">${totalItemsAmount.toLocaleString("en-IN")}</td></tr>
           ${discountAmount > 0 ? `<tr style="background:#fef3c7;"><td style="border:1px solid #000;padding:2px;"></td><td style="border:1px solid #000;padding:2px;font-weight:bold;color:#92400e;font-size:10px;">Discount${data.discountName ? " (" + data.discountName + ")" : ""}</td><td style="border:1px solid #000;padding:2px;text-align:right;font-weight:bold;color:#92400e;font-size:10px;">- ${discountAmount.toLocaleString("en-IN")}</td></tr>` : ""}

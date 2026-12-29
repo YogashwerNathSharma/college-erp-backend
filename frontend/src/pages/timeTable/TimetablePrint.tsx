@@ -2,6 +2,7 @@
 import { useState, useRef } from "react";
 import { FiX, FiPrinter } from "react-icons/fi";
 import PrintSignature, { getPrintSignatureHTML } from "../../components/PrintSignature";
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 
 const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
 
@@ -41,6 +42,7 @@ interface Props {
 }
 
 const TimetablePrint = ({ timetable, className, sectionName, onClose }: Props) => {
+  const term = useInstitutionTerminology();
   const printRef = useRef<HTMLDivElement>(null);
 
   // Tenant info from localStorage (same pattern as PrintStudents)
@@ -138,7 +140,7 @@ const TimetablePrint = ({ timetable, className, sectionName, onClose }: Props) =
 
       // FOOTER
       '<div style="margin-top:30px;display:flex;justify-content:space-between;">',
-      '<div style="border-top:1px solid #333;padding-top:5px;min-width:150px;text-align:center;font-size:11px;">Class Teacher</div>',
+      `<div style="border-top:1px solid #333;padding-top:5px;min-width:150px;text-align:center;font-size:11px;">${term.classTeacher}</div>`,
       '<div style="min-width:150px;text-align:center;">' + signatureHTML + '</div>',
       '</div>',
 
@@ -247,7 +249,7 @@ const TimetablePrint = ({ timetable, className, sectionName, onClose }: Props) =
 
           {/* Footer */}
           <div className="flex justify-between mt-8">
-            <div className="border-t border-gray-800 pt-2 w-40 text-center text-sm">Class Teacher</div>
+            <div className="border-t border-gray-800 pt-2 w-40 text-center text-sm">{term.classTeacher}</div>
             <div className="text-center"><PrintSignature inline={false} printOnly={false} /></div>
           </div>
         </div>

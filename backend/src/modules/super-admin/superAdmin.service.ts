@@ -5,6 +5,7 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { generateSecurePassword } from "../../utils/password";
 import { resetPasswordService } from "./user-management.service";
+import { autoAssignDefaultModulesForNewTenant } from "../modules/tenant-modules.service";
 import { RAZORPAY_KEY_ID } from "../../utils/razorpay";
 
 //////////////////////////////////////////////////////
@@ -174,38 +175,62 @@ export const createTenantService = async (data: any) => {
     // Random per-tenant temp password (Critical fix NC2 — was a hardcoded
     // "123456" shared across every tenant). isFirstLogin forces a change.
     const defaultPassword = generateSecurePassword();
-    const hashedPassword = await bcrypt.hash(defaultPassword, 10);
+    const hashedPassword = await bcrypt.hash(defaultPassword, 12);
 
-    // Check if email already exists
+    // Check if email already exists — ignore soft-deleted users so an
+    // admin email freed up by a deleted tenant (see deleteTenantService,
+    // which now cascades isDeleted onto its users) can be reused safely.
     const existingUser = await tx.user.findFirst({
-      where: { email: adminEmail },
+      where: { email: adminEmail, isDeleted: false },
     });
 
-    let adminUser = null;
-
-    if (!existingUser) {
-      adminUser = await tx.user.create({
-        data: {
-          name: `${data.name} Admin`,
-          email: adminEmail,
-          password: hashedPassword,
-          role: "ADMIN",
-          tenantId: tenant.id,
-          isFirstLogin: true,
-        },
-      });
+    if (existingUser) {
+      // Fail the WHOLE transaction (tenant creation included) instead of
+      // silently creating a tenant with no working admin login — that
+      // previously showed a fresh temp password that was never saved
+      // anywhere, while the real (different, unknown) password stayed on
+      // the pre-existing account.
+      throw new Error(
+        `An active admin account already uses the email "${adminEmail}". Use a different admin email for this tenant.`
+      );
     }
+
+    const adminUser = await tx.user.create({
+      data: {
+        name: `${data.name} Admin`,
+        email: adminEmail,
+        password: hashedPassword,
+        role: "ADMIN",
+        tenantId: tenant.id,
+        isFirstLogin: true,
+      },
+    });
 
     return { tenant, adminUser, adminEmail, defaultPassword };
   });
+
+  // 🧭 Multi-Tenant Multi-SaaS — assign THIS institution type's own default
+  // module set (see institution-type.config.ts: coaching/school/college/
+  // university each get a different list). Without this call the tenant
+  // had zero TenantModule rows, which getTenantPermittedModules() treats
+  // as "core modules only" — identical and generic for every type.
+  await autoAssignDefaultModulesForNewTenant(result.tenant.id, result.tenant.type);
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   // 🔥 AUTO ASSIGN FREE PLAN — NO FRAUD CHECK (Super Admin is GOD)
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   let freeTrialAssigned = false;
 
+  // 🔒 Only ever auto-assign the PUBLIC 14-day trial here — never a free
+  // "gift" plan (e.g. the seeded Enterprise plan, which is also price:0
+  // but isTrial:false/undefined, meant to be hand-assigned by a Super
+  // Admin to one specific tenant). Without the isTrial filter, findFirst()
+  // could return ANY price:0 plan — including Enterprise — and silently
+  // hand every brand-new tenant a free 5-year Enterprise subscription.
+  // Same isTrial convention already enforced in tenant.service.ts
+  // (self-subscribe) and subscription.service.ts (plan visibility).
   const freePlan = await prisma.subscriptionPlan.findFirst({
-    where: { price: 0, isActive: true },
+    where: { price: 0, isActive: true, isTrial: true },
   });
 
   if (freePlan) {
@@ -300,9 +325,20 @@ export const deleteTenantService = async (id: string) => {
     throw new Error("Tenant not found");
   }
 
-  return prisma.tenant.update({
-    where: { id },
-    data: { isDeleted: true, isActive: false },
+  return prisma.$transaction(async (tx) => {
+    // Cascade: a deleted tenant's own users must stop being "active" too,
+    // otherwise their email stays permanently reserved (blocks re-creating
+    // an admin with the same email later — see createTenantService) and,
+    // worse, they could still log in to a tenant that no longer exists.
+    await tx.user.updateMany({
+      where: { tenantId: id, isDeleted: false },
+      data: { isDeleted: true, isActive: false, deletedAt: new Date() },
+    });
+
+    return tx.tenant.update({
+      where: { id },
+      data: { isDeleted: true, isActive: false },
+    });
   });
 };
 
@@ -499,7 +535,7 @@ export const cloneTenantService = async (id: string, newName: string) => {
     // Random per-clone temp password (Critical fix NC2 — was a hardcoded
     // "Admin@123" shared across every cloned tenant).
     const defaultPassword = generateSecurePassword();
-    const hashedPassword = await bcrypt.hash(defaultPassword, 10);
+    const hashedPassword = await bcrypt.hash(defaultPassword, 12);
 
     await tx.user.create({
       data: {

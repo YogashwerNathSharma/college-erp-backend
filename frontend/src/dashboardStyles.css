@@ -1,4 +1,120 @@
-/* Dashboard card styles (Settings → Desktop Style). 'basic' = no overrides. Scoped by [data-dash-style]. */
+/* ═══════ Added 26 Dec 2026 — "Aurora Glow" (vibrant, soft colour glow) ═══════ */
+/* Panels (not tone-coloured) can safely get a flat background. Tiles/KPI cards
+   keep their existing tone-coloured gradient (from Tailwind classes) — we only
+   ADD a glow shadow + rounded corners on top, never override `background`,
+   so switching to this style never turns colourful cards plain/white. */
+[data-dash-style="glow"] .dash-panel{background:#ffffff !important;border:1px solid #e0e7ff;box-shadow:0 8px 24px rgba(99,102,241,.18), 0 2px 8px rgba(99,102,241,.12) !important;border-radius:16px !important;transition:transform .2s,box-shadow .2s;}
+.dark [data-dash-style="glow"] .dash-panel{background:#1e1b3a !important;border:1px solid #4338ca;box-shadow:0 8px 28px rgba(129,140,248,.25) !important;}
+[data-dash-style="glow"] .dash-kpi{border:1px solid rgba(99,102,241,.35) !important;box-shadow:0 6px 18px rgba(99,102,241,.22), 0 0 0 1px rgba(99,102,241,.06) !important;border-radius:16px !important;transform:translateY(-1px);transition:transform .2s,box-shadow .2s;}
+[data-dash-style="glow"] .dash-kpi:hover{box-shadow:0 10px 26px rgba(99,102,241,.32) !important;transform:translateY(-3px);}
+.dark [data-dash-style="glow"] .dash-kpi{border:1px solid rgba(129,140,248,.4) !important;box-shadow:0 6px 20px rgba(129,140,248,.3) !important;}
+[data-dash-style="glow"] .dash-tile{border:1px solid rgba(99,102,241,.3) !important;box-shadow:0 6px 18px rgba(99,102,241,.22) !important;border-radius:16px !important;transition:transform .2s,box-shadow .2s;}
+[data-dash-style="glow"] .dash-tile:hover{box-shadow:0 12px 28px rgba(99,102,241,.38) !important;transform:translateY(-3px) scale(1.02);}
+.dark [data-dash-style="glow"] .dash-tile{border:1px solid rgba(129,140,248,.4) !important;box-shadow:0 6px 20px rgba(129,140,248,.3) !important;}
+
+/* ═══════ Added 26 Dec 2026 — "Analytics Pro" (clean white cards, bold icon chips) ═══════ */
+/* Same rule: panels get a flat clean background; tiles/KPI cards keep their
+   tone colour and only gain a crisper shadow + bigger icon-chip shadow. */
+[data-dash-style="neo-icons"] .dash-panel{background:#ffffff !important;border:1px solid #f1f5f9;box-shadow:0 1px 3px rgba(15,23,42,.06), 0 1px 2px rgba(15,23,42,.08) !important;border-radius:18px !important;}
+.dark [data-dash-style="neo-icons"] .dash-panel{background:#1e293b !important;border:1px solid #334155;}
+[data-dash-style="neo-icons"] .dash-kpi{border:1px solid rgba(15,23,42,.08) !important;box-shadow:0 1px 3px rgba(15,23,42,.08) !important;border-radius:18px !important;transition:transform .15s,box-shadow .15s;}
+[data-dash-style="neo-icons"] .dash-kpi:hover{box-shadow:0 8px 20px rgba(15,23,42,.12) !important;transform:translateY(-2px);}
+[data-dash-style="neo-icons"] .dash-tile{border:1px solid rgba(15,23,42,.08) !important;box-shadow:0 1px 3px rgba(15,23,42,.08) !important;border-radius:18px !important;transition:transform .15s,box-shadow .15s;}
+[data-dash-style="neo-icons"] .dash-tile:hover{box-shadow:0 8px 20px rgba(15,23,42,.14) !important;transform:translateY(-2px);}
+/* Bigger, bolder icon chip — the "colourful rounded icon square" look from the reference screenshot */
+[data-dash-style="neo-icons"] .dash-tile span[class*="rounded-lg"],
+[data-dash-style="neo-icons"] .dash-kpi span[class*="rounded-lg"],
+[data-dash-style="glow"] .dash-tile span[class*="rounded-lg"],
+[data-dash-style="glow"] .dash-kpi span[class*="rounded-lg"]{box-shadow:0 4px 10px rgba(0,0,0,.22) !important;}
+
+/* ═══════ Added 26 Dec 2026 — "Teacher Aurora" (copies the Teacher Portal's
+   default indigo→violet accent: THEMES "aurora" = #6366f1 → #8b5cf6, see
+   TeacherLayout.tsx/StaffWorkspaceLayout.tsx). The Teacher Portal file itself
+   is untouched — this only reads its colours to build a matching Admin style.
+   Same rule as "glow"/"neo-icons": never override tile/kpi `background`
+   (keeps every tone's existing colour), only add the indigo-violet accent
+   via border + glow + a gradient border-bottom. ═══════ */
+[data-dash-style="teacher-aurora"] .dash-panel{background:#ffffff !important;border:1px solid #e0e7ff;border-top:3px solid #6366f1 !important;box-shadow:0 6px 18px rgba(99,102,241,.18) !important;border-radius:14px !important;}
+.dark [data-dash-style="teacher-aurora"] .dash-panel{background:#1e1b3a !important;border:1px solid #4338ca;border-top:3px solid #8b5cf6 !important;}
+[data-dash-style="teacher-aurora"] .dash-kpi{border:1px solid rgba(99,102,241,.3) !important;border-bottom:3px solid #6366f1 !important;border-image:linear-gradient(90deg,#6366f1,#8b5cf6) 1 !important;box-shadow:0 6px 16px rgba(99,102,241,.22) !important;border-radius:14px !important;transition:transform .2s,box-shadow .2s;}
+[data-dash-style="teacher-aurora"] .dash-kpi:hover{box-shadow:0 10px 24px rgba(139,92,246,.32) !important;transform:translateY(-2px);}
+[data-dash-style="teacher-aurora"] .dash-tile{border:1px solid rgba(99,102,241,.3) !important;border-bottom:3px solid #8b5cf6 !important;border-image:linear-gradient(90deg,#6366f1,#8b5cf6) 1 !important;box-shadow:0 6px 16px rgba(99,102,241,.22) !important;border-radius:14px !important;transition:transform .2s,box-shadow .2s;}
+[data-dash-style="teacher-aurora"] .dash-tile:hover{box-shadow:0 10px 24px rgba(139,92,246,.32) !important;transform:translateY(-2px) scale(1.02);}
+/* Active/primary accents (links, "link" text on KPI cards) pick up the same indigo, like the Teacher Portal's active-nav-item */
+[data-dash-style="teacher-aurora"] .dash-kpi .text-blue-600,
+[data-dash-style="teacher-aurora"] .dash-kpi .text-blue-700,
+[data-dash-style="teacher-aurora"] .dash-kpi .text-indigo-600,
+[data-dash-style="teacher-aurora"] .dash-kpi .text-indigo-700{color:#6366f1 !important;}
+.dark [data-dash-style="teacher-aurora"] .dash-kpi,
+.dark [data-dash-style="teacher-aurora"] .dash-tile{border-color:rgba(139,92,246,.4) !important;}
+
+/* ═══════ Added 26 Dec 2026 — "Teacher Icon Grid": full copy of the Teacher
+   Portal mobile dashboard's icon menu (TeacherDashboardPage.tsx — MENU_ICONS /
+   .tp-icon: w-16 h-16 rounded-2xl gradient badge, ring-1 ring-white/30, no
+   card border, label centered below, hover lift+scale). Teacher Portal file
+   itself is NOT touched — this only reproduces its look for Admin tiles. ═══════ */
+[data-dash-style="teacher-icons"] .dash-tile{background:transparent !important;border:none !important;box-shadow:none !important;padding:6px 2px !important;}
+[data-dash-style="teacher-icons"] .dash-tile > div{flex-direction:column !important;align-items:center !important;justify-content:center !important;text-align:center !important;gap:8px !important;}
+[data-dash-style="teacher-icons"] .dash-tile span[class*="rounded-xl"]{width:56px !important;height:56px !important;border-radius:1rem !important;box-shadow:0 0 0 2px rgba(255,255,255,.35) inset, 0 8px 16px rgba(0,0,0,.28) !important;}
+[data-dash-style="teacher-icons"] .dash-tile svg{width:26px !important;height:26px !important;}
+[data-dash-style="teacher-icons"] .dash-tile:hover{transform:translateY(-3px) scale(1.06) !important;}
+[data-dash-style="teacher-icons"] .dash-tile p:first-of-type{font-size:13px !important;font-weight:700 !important;}
+/* Hide the small hint line under each tile — Teacher Portal's icon grid shows only the label */
+[data-dash-style="teacher-icons"] .dash-tile > div > div > p:nth-of-type(2){display:none !important;}
+/* KPI cards & panels: same soft rounded-2xl treatment as the rest of the Teacher Portal, tone colours untouched */
+[data-dash-style="teacher-icons"] .dash-panel{border-radius:1.25rem !important;box-shadow:0 2px 8px rgba(15,23,42,.08) !important;}
+[data-dash-style="teacher-icons"] .dash-kpi{border-radius:1.25rem !important;box-shadow:0 2px 10px rgba(15,23,42,.1) !important;transition:transform .2s,box-shadow .2s;}
+[data-dash-style="teacher-icons"] .dash-kpi:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(15,23,42,.14) !important;}
+
+/* ═══════ Added 26 Dec 2026 — "Teacher Soft Cards": the Teacher Portal's
+   other recurring look (StatTile / class-teacher banner: rounded-2xl,
+   bg-{tone}-50, border-{tone}-100/200, shadow-sm) — softer, rounder, pastel.
+   Tone colours still come from the existing Tailwind classes; we only round
+   corners more and soften the shadow/border to match. ═══════ */
+[data-dash-style="teacher-cards"] .dash-panel{border-radius:1.25rem !important;border-width:1px !important;box-shadow:0 1px 3px rgba(15,23,42,.06) !important;}
+.dark [data-dash-style="teacher-cards"] .dash-panel{box-shadow:0 1px 3px rgba(0,0,0,.3) !important;}
+[data-dash-style="teacher-cards"] .dash-kpi{border-radius:1.25rem !important;border-width:1.5px !important;box-shadow:0 1px 3px rgba(15,23,42,.06) !important;transition:transform .2s,box-shadow .2s;}
+[data-dash-style="teacher-cards"] .dash-kpi:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(15,23,42,.12) !important;}
+[data-dash-style="teacher-cards"] .dash-tile{border-radius:1.25rem !important;border-width:1.5px !important;box-shadow:0 1px 3px rgba(15,23,42,.06) !important;transition:transform .2s,box-shadow .2s;}
+[data-dash-style="teacher-cards"] .dash-tile:hover{transform:translateY(-2px) scale(1.01);box-shadow:0 6px 16px rgba(15,23,42,.12) !important;}
+[data-dash-style="teacher-cards"] .dash-tile span[class*="rounded-xl"],
+[data-dash-style="teacher-cards"] .dash-kpi span[class*="rounded-lg"]{border-radius:0.85rem !important;box-shadow:0 0 0 2px rgba(255,255,255,.4) inset, 0 4px 10px rgba(0,0,0,.2) !important;}
+
+/* ═══════ Added 26 Dec 2026 — "Sidebar Header Cards": the KPI card's own
+   top row (icon + label + link) becomes a header band painted with the
+   sidebar's ACTIVE-ITEM accent (`--sidebar-active-bg` — the same bright
+   gradient the sidebar uses for its highlighted menu item, lighter than the
+   sidebar's own dark body gradient) — so cards visually match whichever
+   theme the admin picked, but lighter, not the dark navy body colour.
+   Updated 26 Dec 2026, 11:19 PM — switched from `--sidebar-gradient` (too
+   dark per user feedback) to `--sidebar-active-bg` (lighter accent), and
+   extended the same header-band treatment to .dash-tile quick-action
+   buttons too, not just KPI cards. ═══════ */
+[data-dash-style="sidebar-header"] .dash-kpi{padding-top:0 !important;overflow:hidden;border-radius:14px !important;}
+[data-dash-style="sidebar-header"] .dash-kpi > span:first-child{display:none !important;} /* old thin left accent bar — replaced by the header band */
+[data-dash-style="sidebar-header"] .dash-kpi > div:first-of-type{
+  background:var(--sidebar-active-bg, linear-gradient(to right, #f59e0b, #d97706)) !important;
+  margin:-10px -12px 10px -12px !important;
+  padding:10px 12px !important;
+  border-radius:14px 14px 0 0 !important;
+}
+[data-dash-style="sidebar-header"] .dash-kpi > div:first-of-type p,
+[data-dash-style="sidebar-header"] .dash-kpi > div:first-of-type span:not(.dash-kpi-icon){color:#fff !important;}
+[data-dash-style="sidebar-header"] .dash-kpi:hover{box-shadow:0 8px 18px rgba(15,23,42,.18) !important;transform:translateY(-2px);transition:transform .2s,box-shadow .2s;}
+/* Icon chip gets a white ring so it stands out on the coloured band */
+[data-dash-style="sidebar-header"] .dash-kpi span[class*="rounded-lg"]{box-shadow:0 0 0 2px rgba(255,255,255,.5) !important;}
+/* Panels get the same header-band treatment on their own header row (PanelHead: the first bordered flex row) */
+[data-dash-style="sidebar-header"] .dash-panel > div:first-child{background:var(--sidebar-active-bg, linear-gradient(to right, #f59e0b, #d97706)) !important;border-radius:14px 14px 0 0 !important;border-bottom:none !important;}
+[data-dash-style="sidebar-header"] .dash-panel > div:first-child *{color:#fff !important;}
+[data-dash-style="sidebar-header"] .dash-panel{border-radius:14px !important;overflow:hidden;}
+/* Quick-action tiles get the same lighter header band on their icon+label row */
+[data-dash-style="sidebar-header"] .dash-tile{padding:0 !important;overflow:hidden;border-radius:14px !important;}
+[data-dash-style="sidebar-header"] .dash-tile > div{background:var(--sidebar-active-bg, linear-gradient(to right, #f59e0b, #d97706)) !important;margin:0 !important;padding:10px !important;border-radius:14px !important;}
+[data-dash-style="sidebar-header"] .dash-tile > div p,
+[data-dash-style="sidebar-header"] .dash-tile > div span:not([class*="rounded-xl"]){color:#fff !important;}
+[data-dash-style="sidebar-header"] .dash-tile span[class*="rounded-xl"]{box-shadow:0 0 0 2px rgba(255,255,255,.5) !important;}
+
+
 /* HOW TO ADD A STYLE
    1) Add { id, name, hint } in src/utils/dashboardStyleList.ts
    2) Copy any block below, change the id in [data-dash-style="..."] and the colours/shadow.

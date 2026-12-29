@@ -1,19 +1,47 @@
 import { Router } from "express";
 import multer from "multer";
-import { login, logout, register, registerTenant, registerSuperAdmin, changePassword, forgotPassword, resetPassword } from "./auth.controller";
+import { login, logout, register, registerTenant, registerSuperAdmin, changePassword, forgotPassword, resetPassword, googleLogin, mfaSetup, mfaVerifySetup, mfaDisable, mfaLoginVerify } from "./auth.controller";
 import { acceptTenantAgreement, getTenantAgreementStatus } from "./tenantAgreement.controller";
 import { requireTenantAgreementAcceptance } from "./tenantAgreementRegistration.middleware";
 import { authMiddleware } from "../../middleware/auth.middleware";
 import { allowInitialSuperAdminSetup } from "./super-admin-bootstrap.middleware";
 import { refreshTokenHandler } from "./auth.refresh";
 import { getPortalConfig, getAllPortalTypes } from "./portal.service";
-import prisma from "../../config/prisma";
+// Use the canonical path directly (config/prisma.ts is just a re-export of
+// this same singleton) so every module imports from one consistent path.
+import prisma from "../../utils/prisma";
 
 const router = Router();
-const upload = multer({ storage: multer.memoryStorage() });
+
+// This upload handler is reachable WITHOUT authentication (public tenant
+// signup), so it must defend itself: cap file size and only accept images
+// for the logo/background fields — otherwise anyone on the internet could
+// POST arbitrarily large / arbitrary-type files with no limit.
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 2 }, // 5MB per file, max 2 files
+  fileFilter: (_req, file, cb) => {
+    if (/^image\/(png|jpe?g|webp|svg\+xml|gif)$/i.test(file.mimetype)) {
+      return cb(null, true);
+    }
+    cb(new Error("Only image files (png, jpg, webp, svg, gif) are allowed for logo/background."));
+  },
+});
 
 router.post("/login", login);
 router.post("/logout", authMiddleware, logout);
+
+// Real TOTP MFA (RFC 6238). /mfa/verify is public (login step 2 — the
+// user has no session yet, only the short-lived mfaToken). Setup/disable
+// require an existing session.
+router.post("/mfa/setup", authMiddleware, mfaSetup);
+router.post("/mfa/verify-setup", authMiddleware, mfaVerifySetup);
+router.post("/mfa/disable", authMiddleware, mfaDisable);
+router.post("/mfa/verify", mfaLoginVerify);
+
+// Google Sign-In — works for every tenant type, matches an EXISTING user
+// by Google-verified email (no auto-registration). Public, like /login.
+router.post("/google", googleLogin);
 
 // Refresh token endpoint
 router.post("/refresh-token", refreshTokenHandler);

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { getFullUrl } from "../../utils/url";
 import { useAcademicYear } from "../../context/AcademicYearContext";
+import { DashRoot } from "../../components/dashboard-kit/DashboardKit";
 import { getMenuIndex } from "../../utils/menuIndex";
 
 //////////////////////////////////////////////////////
@@ -53,7 +54,7 @@ const tileStyle: Record<Tone, { card: string; chip: string }> = {
   cyan: { card: "bg-gradient-to-br from-cyan-100 via-cyan-50 to-sky-50 border-cyan-200 hover:border-cyan-400 dark:from-cyan-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-cyan-500/40", chip: "bg-gradient-to-br from-cyan-500 to-sky-600 shadow-cyan-500/40" },
 };
 
-const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0";
+const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0 dash-panel";
 const num = (n: any) => Number(n || 0).toLocaleString("en-IN");
 const waLink = (phone: string, text: string) => {
   const d = (phone || "").replace(/\D/g, "");
@@ -157,7 +158,7 @@ export default function AdminStudentDashboard() {
   const sk = <span className="inline-block w-20 h-6 rounded bg-gray-200 dark:bg-slate-700 animate-pulse" />;
   const v = (x: any) => (loading && !data ? sk : x);
 
-  const tiles: { label: string; hint: string; icon: any; t: Tone; to: string; alert?: boolean }[] = [
+  /*const tiles: { label: string; hint: string; icon: any; t: Tone; to: string; alert?: boolean }[] = [
     { label: "New Admission", hint: "Full form", icon: UserPlus, t: "blue", to: "/students/new-admission" },
     { label: "Quick Admission", hint: "Fast entry", icon: Zap, t: "indigo", to: "/students/quick-admission" },
     { label: "All Students", hint: "Search & edit", icon: Users, t: "green", to: "/students" },
@@ -167,15 +168,27 @@ export default function AdminStudentDashboard() {
     { label: "Certificates", hint: "TC & others", icon: Award, t: "purple", to: "/students/certificates" },
     { label: "Print List", hint: "Class-wise list", icon: Printer, t: "amber", to: "/students/print" },
     { label: "Reports", hint: "Student reports", icon: BarChart3, t: "pink", to: "/students/reports" },
-  ].filter((x) => canOpen(x.to));
+  ].filter((x) => canOpen(x.to));*/
+  const tiles = ([
+  { label: "New Admission", hint: "Full form", icon: UserPlus, t: "blue", to: "/students/new-admission" },
+  { label: "Quick Admission", hint: "Fast entry", icon: Zap, t: "indigo", to: "/students/quick-admission" },
+  { label: "All Students", hint: "Search & edit", icon: Users, t: "green", to: "/students" },
+  { label: "Approval", hint: c.pendingApproval ? `${c.pendingApproval} pending` : "None pending", icon: UserCheck, t: "orange", to: "/students/admission-approval", alert: (c.pendingApproval || 0) > 0 },
+  { label: "Promotion", hint: "Next class", icon: GraduationCap, t: "teal", to: "/students/promotion" },
+  { label: "ID Card", hint: "Print ID cards", icon: IdCard, t: "cyan", to: "/students/id-card" },
+  { label: "Certificates", hint: "TC & others", icon: Award, t: "purple", to: "/students/certificates" },
+  { label: "Print List", hint: "Class-wise list", icon: Printer, t: "amber", to: "/students/print" },
+  { label: "Reports", hint: "Student reports", icon: BarChart3, t: "pink", to: "/students/reports" },
+] satisfies { label: string; hint: string; icon: any; t: Tone; to: string; alert?: boolean }[])
+  .filter((x) => canOpen(x.to));
 
-  const kpis: { label: string; value: any; sub: string; t: Tone; link: string; to: string }[] = [
-    { label: "Active students", value: v(num(c.active)), sub: `${num(c.boys)} boys • ${num(c.girls)} girls${c.other ? ` • ${c.other} other` : ""}`, t: "blue", link: "All", to: "/students" },
-    { label: "New admissions", value: v(num(c.newThisMonth)), sub: "this month (this session)", t: "green", link: "Add", to: "/students/new-admission" },
-    { label: "Approval pending", value: v(num(c.pendingApproval)), sub: c.pendingApproval ? "Admissions waiting for approval" : "All approved", t: c.pendingApproval ? "red" : "teal", link: "Review", to: "/students/admission-approval" },
-    { label: "Classes / sections", value: v(`${c.classes ?? 0} / ${c.sections ?? 0}`), sub: c.sectionsWithoutTeacher ? `${c.sectionsWithoutTeacher} sections without a class teacher` : "All sections have a class teacher", t: "indigo", link: "Sections", to: "/Sections" },
-    { label: "Transport", value: v(num(c.transport)), sub: `students on bus • ${num(c.hostel)} in hostel`, t: "amber", link: "View", to: "/transport" },
-    { label: "Inactive / left", value: v(num(c.inactive)), sub: "TC / left / inactive this session", t: "purple", link: "View", to: "/students?status=inactive" },
+  const kpis: { label: string; value: any; sub: string; t: Tone; link: string; to: string; icon: any }[] = [
+    { label: "Active students", value: v(num(c.active)), sub: `${num(c.boys)} boys • ${num(c.girls)} girls${c.other ? ` • ${c.other} other` : ""}`, t: "blue", link: "All", to: "/students", icon: Users },
+    { label: "New admissions", value: v(num(c.newThisMonth)), sub: "this month (this session)", t: "green", link: "Add", to: "/students/new-admission", icon: UserPlus },
+    { label: "Approval pending", value: v(num(c.pendingApproval)), sub: c.pendingApproval ? "Admissions waiting for approval" : "All approved", t: c.pendingApproval ? "red" : "teal", link: "Review", to: "/students/admission-approval", icon: AlertCircle },
+    { label: "Classes / sections", value: v(`${c.classes ?? 0} / ${c.sections ?? 0}`), sub: c.sectionsWithoutTeacher ? `${c.sectionsWithoutTeacher} sections without a class teacher` : "All sections have a class teacher", t: "indigo", link: "Sections", to: "/Sections", icon: School },
+    { label: "Transport", value: v(num(c.transport)), sub: `students on bus • ${num(c.hostel)} in hostel`, t: "amber", link: "View", to: "/transport", icon: Bus },
+    { label: "Inactive / left", value: v(num(c.inactive)), sub: "TC / left / inactive this session", t: "purple", link: "View", to: "/students?status=inactive", icon: History },
   ];
 
   const bar = (
@@ -201,7 +214,7 @@ export default function AdminStudentDashboard() {
   );
 
   return (
-    <div className="flex flex-col gap-3 text-gray-900 dark:text-gray-100 lg:h-[calc(100dvh-7.5rem)] lg:overflow-hidden">
+    <DashRoot className="flex flex-col gap-3 text-gray-900 dark:text-gray-100 lg:h-[calc(100dvh-7.5rem)] lg:overflow-hidden">
       {/* Session + refresh: navbar on desktop, inline on mobile */}
       {navSlot && createPortal(bar, navSlot)}
       <div className={`${navSlot ? "md:hidden" : ""} flex items-center justify-between gap-2 flex-wrap`}>
@@ -213,7 +226,7 @@ export default function AdminStudentDashboard() {
       <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9 gap-2 flex-none">
         {tiles.map((a) => (
           <button key={a.label} onClick={() => navigate(a.to)} title={`${a.label} — ${a.hint}`}
-            className={`group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${tileStyle[a.t].card}`}>
+            className={`dash-tile group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${tileStyle[a.t].card}`}>
             <div className="flex items-center gap-2 xl:flex-col xl:gap-1 xl:text-center">
               <span className={`w-9 h-9 flex-none rounded-xl flex items-center justify-center shadow-md group-hover:scale-110 transition-transform ${tileStyle[a.t].chip}`}><a.icon className="w-5 h-5 text-white" strokeWidth={2.3} /></span>
               <div className="min-w-0 xl:w-full">
@@ -237,11 +250,18 @@ export default function AdminStudentDashboard() {
       {/* ═════ KPIs ═════ */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2 flex-none">
         {kpis.map((k) => (
-          <button key={k.label} onClick={() => navigate(k.to)} className={`relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
+          <button key={k.label} onClick={() => navigate(k.to)} className={`dash-kpi relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
             <span className={`absolute left-0 top-0 bottom-0 w-1 ${tone[k.t].bar}`} />
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate">{k.label}</p>
-              <span className={`text-[13px] font-bold flex items-center whitespace-nowrap ${tone[k.t].text}`}>{k.link}<ChevronRight className="w-3.5 h-3.5" /></span>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="flex items-center gap-2 min-w-0">
+                {k.icon && (
+                  <span className={`w-8 h-8 flex-none rounded-lg flex items-center justify-center shadow-sm ${tileStyle[k.t].chip}`}>
+                    <k.icon className="w-4 h-4 text-white" strokeWidth={2.3} />
+                  </span>
+                )}
+                <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate">{k.label}</p>
+              </div>
+              <span className={`text-[13px] font-bold flex items-center whitespace-nowrap flex-none ${tone[k.t].text}`}>{k.link}<ChevronRight className="w-3.5 h-3.5" /></span>
             </div>
             <p className={`text-2xl font-bold leading-tight ${k.t === "red" ? tone.red.text : "text-gray-900 dark:text-white"}`}>{k.value}</p>
             <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate" title={k.sub}>{k.sub || "\u00A0"}</p>
@@ -387,6 +407,6 @@ export default function AdminStudentDashboard() {
           )}
         </div>
       </section>
-    </div>
+    </DashRoot>
   );
 }

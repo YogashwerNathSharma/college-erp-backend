@@ -1,5 +1,6 @@
 import prisma from "../../utils/prisma";
 import { SubscriptionStatus } from "@prisma/client";
+import { getDefaultModuleSlugsForType, normalizeInstitutionType } from "../tenant/institution-type.config";
 
 /**
  * 🔒 Tenant Module Access Service
@@ -257,9 +258,79 @@ export const getModulesWithTenantStatus = async (tenantId: string) => {
   const enabledModuleIds = new Set(tenantModules.map((tm) => tm.moduleId));
   const hasAnyAssignment = tenantModules.length > 0;
 
+  // Additive: which slugs the tenant's institution type (school/coaching/
+  // college/university) is recommended to have — display-only, read-only.
+  const recommendedSlugs = new Set(await getRecommendedModulesForTenant(tenantId));
+
   return allModules.map((mod) => ({
     ...mod,
     isCore: CORE_MODULE_SLUGS.includes(mod.slug),
     isAssigned: enabledModuleIds.has(mod.id) || CORE_MODULE_SLUGS.includes(mod.slug),
+    recommended: recommendedSlugs.has(mod.slug),
   }));
+};
+
+/**
+ * Resolve the recommended module slugs for an institution type — checks the
+ * Super-Admin-editable `InstitutionTypeModuleTemplate` row first, falls back
+ * to the in-code snapshot (`institution-type.config.ts`) if that row is
+ * missing/inactive/empty. Never throws.
+ */
+const resolveRecommendedModuleSlugs = async (institutionType?: string | null): Promise<string[]> => {
+  const normalizedType = normalizeInstitutionType(institutionType);
+  try {
+    const templateRow = await (prisma as any).institutionTypeModuleTemplate?.findUnique?.({
+      where: { type: normalizedType },
+    });
+    if (templateRow?.isActive && Array.isArray(templateRow.moduleSlugs) && templateRow.moduleSlugs.length > 0) {
+      return templateRow.moduleSlugs;
+    }
+  } catch {
+    // DB lookup failed (e.g. client not regenerated yet) — fall back silently.
+  }
+  return getDefaultModuleSlugsForType(normalizedType);
+};
+
+/**
+ * 🌱 Auto-assign the default module set for a BRAND NEW tenant, based on its
+ * `type` (school | coaching | college | university).
+ *
+ * Safety contract (Multi-Tenant Multi-SaaS Phase T1):
+ *  - Only acts when the tenant has ZERO TenantModule rows yet (i.e. nobody
+ *    has assigned anything manually). An existing tenant — School included —
+ *    is NEVER touched: this function is a no-op for them.
+ *  - Looks up `InstitutionTypeModuleTemplate` first (Super-Admin-editable);
+ *    falls back to the in-code DEFAULT_MODULE_TEMPLATES snapshot so a
+ *    missing/un-seeded template row never blocks tenant creation.
+ *  - Never throws — any failure is logged and swallowed, so it can never
+ *    break tenant creation (which must always succeed even if this fails).
+ */
+export const autoAssignDefaultModulesForNewTenant = async (
+  tenantId: string,
+  institutionType?: string | null
+): Promise<{ applied: boolean; slugs: string[]; reason?: string }> => {
+  try {
+    const existingCount = await prisma.tenantModule.count({ where: { tenantId } });
+    if (existingCount > 0) {
+      return { applied: false, slugs: [], reason: "tenant already has module assignments" };
+    }
+
+    const slugs = await resolveRecommendedModuleSlugs(institutionType);
+    await assignModulesToTenant(tenantId, slugs);
+    return { applied: true, slugs };
+  } catch (err: any) {
+    console.error(`[InstitutionTypeAutoAssign] tenant=${tenantId} type=${institutionType} failed:`, err?.message || err);
+    return { applied: false, slugs: [], reason: err?.message || "unknown error" };
+  }
+};
+
+/**
+ * 🧭 Recommended module slugs for a tenant's CURRENT institution type —
+ * read-only, does not write anything. Used by the Super Admin "Module
+ * Assignment" screen to show a "Recommended" badge and let the admin
+ * pre-select them before clicking Save (admin still has full control).
+ */
+export const getRecommendedModulesForTenant = async (tenantId: string): Promise<string[]> => {
+  const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { type: true } });
+  return resolveRecommendedModuleSlugs(tenant?.type);
 };

@@ -3,6 +3,7 @@
 import { Request, Response } from "express";
 import prisma from "../../utils/prisma";
 import { uploadToCloudinary } from "../../config/cloudinary";
+import { getInstitutionTerminology } from "./institution-type.config";
 import {
   getTenants,
   getTenantById,
@@ -11,6 +12,7 @@ import {
   getAllPlansService,
   tenantSelfSubscribeService,
 } from "./tenant.service";
+import { autoAssignDefaultModulesForNewTenant } from "../modules/tenant-modules.service";
 import bcrypt from "bcrypt";
 import { generateSecurePassword } from "../../utils/password";
 
@@ -54,7 +56,14 @@ export const getTenantProfile = async (req: any, res: Response) => {
       });
     }
 
-    return res.json({ success: true, data: tenant });
+    // Additive field — existing consumers that only read `data.name`/`data.type`
+    // etc. are unaffected; new frontend code can read `data.terminology`.
+    const terminology = getInstitutionTerminology(tenant.type);
+
+    return res.json({
+      success: true,
+      data: { ...tenant, terminology },
+    });
   } catch (error: any) {
     console.error("GET TENANT PROFILE ERROR:", error);
     return res.status(500).json({ success: false, message: error.message });
@@ -68,7 +77,7 @@ export const getTenantProfile = async (req: any, res: Response) => {
 
 export const create = async (req: any, res: Response) => {
   try {
-    console.log("🚀🚀🚀 CREATE FUNCTION CALLED! Body:", req.body);  // 🔥 ADD THIS
+    console.log("🚀🚀🚀 CREATE FUNCTION CALLED! Body keys:", Object.keys(req.body || {}));
     const { name, type, phone, address, city } = req.body;
 
     if (!name || !type) {
@@ -100,7 +109,7 @@ export const create = async (req: any, res: Response) => {
     // Random per-tenant temp password (Critical fix NC2 — was a hardcoded
     // "Admin@123" shared across every tenant).
     const rawPwd = generateSecurePassword();
-    const hashedPwd = await bcrypt.hash(rawPwd, 10);
+    const hashedPwd = await bcrypt.hash(rawPwd, 12);
 
     // 4. CREATE ADMIN USER
     const adminUser = await prisma.user.create({
@@ -160,6 +169,14 @@ export const create = async (req: any, res: Response) => {
     } else {
       console.log("⚠️ No free plan found in SubscriptionPlan table!");
     }
+
+    // 5b. 🌱 Auto-assign default modules for this institution type
+    // (Multi-Tenant Multi-SaaS Phase T1). Never blocks tenant creation —
+    // autoAssignDefaultModulesForNewTenant() swallows its own errors and is
+    // a no-op for any tenant that already has module assignments.
+    const moduleAutoAssign = await autoAssignDefaultModulesForNewTenant(tenant.id, type);
+    console.log(`[TenantCreate] module auto-assign for ${tenant.id} (${type}):`, moduleAutoAssign);
+
     // 6. RESPONSE WITH CREDENTIALS
     return res.status(201).json({
       success: true,

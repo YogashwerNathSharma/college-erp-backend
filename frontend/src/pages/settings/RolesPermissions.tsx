@@ -3,6 +3,7 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import { ShieldCheck, Loader2, Save, Printer, KeyRound, X, Download } from "lucide-react";
 import { getFullUrl } from "../../utils/url";
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 
 //////////////////////////////////////////////////////
 // Roles & Permissions page
@@ -386,6 +387,7 @@ function UserRow({
 // Page
 //////////////////////////////////////////////////////
 export default function RolesPermissions() {
+  const term = useInstitutionTerminology();
   const [users, setUsers] = useState<TenantUser[]>([]);
   const [teachers, setTeachers] = useState<TeacherRow[]>([]);
   const [sections, setSections] = useState<SectionRow[]>([]);
@@ -481,7 +483,7 @@ export default function RolesPermissions() {
     const today = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 
     const html = `<!DOCTYPE html>
-<html><head><meta charset="utf-8" /><title>Class Teacher List - ${esc(schoolName)}</title>
+<html><head><meta charset="utf-8" /><title>${term.classTeacher} List - ${esc(schoolName)}</title>
 <style>
   @page { size: A4; margin: 14mm; }
   * { box-sizing: border-box; }
@@ -504,13 +506,13 @@ export default function RolesPermissions() {
     ${logoUrl ? `<img src="${esc(logoUrl)}" alt="Logo" />` : ""}
     <div class="txt">
       <h1>${esc(schoolName)}</h1>
-      <h2>Class Teacher List</h2>
+      <h2>${term.classTeacher} List</h2>
     </div>
     ${logoUrl ? `<div style="width:70px"></div>` : ""}
   </div>
   <div class="meta"><span>Total: ${rows.length}</span><span>Date: ${esc(today)}</span></div>
   <table>
-    <thead><tr><th class="c">S.No.</th><th>Class Teacher Name</th><th>Class</th><th>Section</th></tr></thead>
+    <thead><tr><th class="c">S.No.</th><th>${term.classTeacher} Name</th><th>Class</th><th>Section</th></tr></thead>
     <tbody>
       ${rows
         .map(
@@ -619,7 +621,7 @@ export default function RolesPermissions() {
     if (!resetResults?.length) return;
     const q = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lines = [
-      ["S.No.", "Name", "Login (Email)", "New Password", "Phone", "Role", "Class Teacher Of", "Status"].map(q).join(","),
+      ["S.No.", "Name", "Login (Email)", "New Password", "Phone", "Role", `${term.classTeacher} Of`, "Status"].map(q).join(","),
       ...resetResults.map((r, i) => [String(i + 1), r.name, r.email, r.password || `ERROR: ${r.error}`, r.phone || "-", r.role, r.classTeacherOf || "-", r.status || "-"].map(q).join(",")),
     ];
     const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
@@ -650,7 +652,7 @@ export default function RolesPermissions() {
 </style></head><body>
   <div class="head">${logoUrl ? `<img src="${esc(logoUrl)}" />` : ""}<div class="txt"><h1>${esc(schoolName)}</h1><h2>Login Credentials (Password Reset)</h2></div>${logoUrl ? `<div style="width:70px"></div>` : ""}</div>
   <div class="meta"><span>Total: ${resetResults.length}</span><span>Date: ${esc(today)}</span></div>
-  <table><thead><tr><th>S.No.</th><th>Name</th><th>Login (Email)</th><th>New Password</th><th>Phone</th><th>Role</th><th>Class Teacher Of</th><th>Status</th></tr></thead><tbody>
+  <table><thead><tr><th>S.No.</th><th>Name</th><th>Login (Email)</th><th>New Password</th><th>Phone</th><th>Role</th><th>${term.classTeacher} Of</th><th>Status</th></tr></thead><tbody>
   ${resetResults.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(r.email)}</td><td class="pw">${esc(r.password || "ERROR")}</td><td>${esc(r.phone)}</td><td>${esc(r.role)}</td><td>${esc(r.classTeacherOf)}</td><td>${esc(r.status)}</td></tr>`).join("")}
   </tbody></table>
   <p class="note">Users must change this password on first login. This list is confidential.</p>
@@ -686,7 +688,7 @@ export default function RolesPermissions() {
             className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
           >
             <Printer className="w-4 h-4" />
-            Print Class Teachers
+            Print {term.classTeacher}s
           </button>
           <button
             type="button"
@@ -744,7 +746,7 @@ export default function RolesPermissions() {
                       <th rowSpan={2} className="px-2 py-2">#</th>
                       <th rowSpan={2} className="px-3 py-2 sticky left-0 z-10 bg-gray-50 dark:bg-slate-900">User</th>
                       <th rowSpan={2} className="px-3 py-2">Status</th>
-                      {showClassTeacher && <th rowSpan={2} className="px-3 py-2">Class Teacher of</th>}
+                      {showClassTeacher && <th rowSpan={2} className="px-3 py-2">{term.classTeacher} of</th>}
                       {PERMISSION_MODULES.map((m) => (
                         <th key={m.id} colSpan={m.permissions.length} className="px-2 pt-2 pb-0 text-center border-l border-gray-200 dark:border-slate-700 text-gray-700 dark:text-gray-200">
                           {m.label}
@@ -831,7 +833,7 @@ export default function RolesPermissions() {
                     <th className="px-3 py-2">New Password</th>
                     <th className="px-3 py-2">Phone</th>
                     <th className="px-3 py-2">Role</th>
-                    <th className="px-3 py-2">Class Teacher Of</th>
+                    <th className="px-3 py-2">{term.classTeacher} Of</th>
                     <th className="px-3 py-2">Status</th>
                   </tr>
                 </thead>

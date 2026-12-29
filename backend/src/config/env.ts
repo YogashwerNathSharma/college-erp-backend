@@ -35,6 +35,12 @@ const envSchema = z.object({
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
 
+  // Google Sign-In (optional — Google login is disabled until this is set)
+  GOOGLE_CLIENT_ID: z.string().optional(),
+
+  // Real TOTP MFA (optional — MFA setup is disabled until this is set)
+  MFA_ENCRYPTION_KEY: z.string().optional(),
+
   // SMTP / Email
   SMTP_HOST: z.string().default("smtp.gmail.com"),
   SMTP_PORT: z.string().default("587"),

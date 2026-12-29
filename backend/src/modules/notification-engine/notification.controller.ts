@@ -796,6 +796,27 @@ async function sendViaProvider(
   }
 }
 
+// SSRF guard for the admin-configurable "generic HTTP" provider baseUrl.
+// Even a trusted tenant admin's input shouldn't be able to make this server
+// fetch an internal/private address (cloud metadata endpoint, localhost
+// services, RFC1918 ranges, etc.) carrying a live API key as a bearer token.
+function assertSafeExternalUrl(raw: string): void {
+  let u: URL;
+  try { u = new URL(raw); } catch { throw new Error("Invalid provider URL"); }
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("Provider URL must be http(s)");
+  const host = u.hostname.toLowerCase();
+  const blocked =
+    host === "localhost" ||
+    host === "169.254.169.254" || // cloud metadata
+    /^127\./.test(host) ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    host === "::1" ||
+    host.endsWith(".local");
+  if (blocked) throw new Error("Provider URL points to a private/internal address — not allowed");
+}
+
 async function sendSMS(config: any, to: string, body: string) {
   // Provider-specific SMS sending
   // Supports: MSG91, Twilio, TextLocal, etc.
@@ -829,6 +850,7 @@ async function sendSMS(config: any, to: string, body: string) {
     default:
       // Generic HTTP API
       if (config.baseUrl) {
+        assertSafeExternalUrl(config.baseUrl);
         const response = await fetch(config.baseUrl, {
           method: "POST",
           headers: { "Authorization": `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
@@ -862,6 +884,7 @@ async function sendEmail(config: any, to: string, subject: string, body: string)
 
     default:
       if (config.baseUrl) {
+        assertSafeExternalUrl(config.baseUrl);
         const response = await fetch(config.baseUrl, {
           method: "POST",
           headers: { "Authorization": `Bearer ${config.apiKey}`, "Content-Type": "application/json" },

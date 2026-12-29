@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
 import { useAcademicYear } from "../../context/AcademicYearContext";
+import { DashRoot } from "../../components/dashboard-kit/DashboardKit";
 
 //////////////////////////////////////////////////////
 // TRANSPORT OVERVIEW — same look as Student / Teacher dashboard
@@ -55,7 +56,7 @@ const tileStyle: Record<Tone, { card: string; chip: string }> = {
   cyan: { card: "bg-gradient-to-br from-cyan-100 via-cyan-50 to-sky-50 border-cyan-200 hover:border-cyan-400 dark:from-cyan-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-cyan-500/40", chip: "bg-gradient-to-br from-cyan-500 to-sky-600" },
 };
 
-const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0";
+const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0 dash-panel";
 const num = (n: any) => Number(n || 0).toLocaleString("en-IN");
 const inr = (n: any) => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
 const dShort = (d: any) => {
@@ -192,12 +193,12 @@ export default function TransportOverview(p: TransportOverviewProps) {
   if (c.overfull) todo.push({ text: `${c.overfull} vehicle${c.overfull > 1 ? "s are" : " is"} overfull`, go: () => p.onTab("vehicles") });
 
   return (
-    <div className="flex flex-col gap-3 text-gray-900 dark:text-gray-100">
+    <DashRoot className="flex flex-col gap-3 text-gray-900 dark:text-gray-100">
       {/* ═════ Quick actions ═════ */}
       <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
         {tiles.map((a) => (
           <button key={a.label} onClick={a.go} title={`${a.label} — ${a.hint}`}
-            className={`group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${tileStyle[a.t].card}`}>
+            className={`dash-tile group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${tileStyle[a.t].card}`}>
             <div className="flex items-center gap-2 lg:flex-col lg:gap-1 lg:text-center">
               <span className={`w-9 h-9 flex-none rounded-xl flex items-center justify-center shadow-md group-hover:scale-110 transition-transform ${tileStyle[a.t].chip}`}><a.icon className="w-5 h-5 text-white" strokeWidth={2.3} /></span>
               <div className="min-w-0 lg:w-full">
@@ -237,7 +238,7 @@ export default function TransportOverview(p: TransportOverviewProps) {
       {/* ═════ KPIs ═════ */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2">
         {kpis.map((k) => (
-          <button key={k.label} onClick={k.go} className={`relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
+          <button key={k.label} onClick={k.go} className={`dash-kpi relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
             <span className={`absolute left-0 top-0 bottom-0 w-1 ${tone[k.t].bar}`} />
             <div className="flex items-center justify-between gap-2">
               <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate" title={k.label}>{k.label}</p>
@@ -368,6 +369,6 @@ export default function TransportOverview(p: TransportOverviewProps) {
           </p>
         </div>
       </section>
-    </div>
+    </DashRoot>
   );
 }

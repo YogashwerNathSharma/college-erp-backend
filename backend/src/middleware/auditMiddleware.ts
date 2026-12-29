@@ -1,6 +1,15 @@
 import { Request, Response, NextFunction } from "express";
 import prisma from "../utils/prisma";
 
+// ─── Short-TTL cache for the userName/userEmail lookup below ───
+// The JWT carries only {userId, tenantId, role} (no name/email), so this
+// middleware used to run an extra prisma.user.findUnique() on EVERY single
+// write request (POST/PUT/PATCH/DELETE) just to label the audit log with a
+// human name. A name rarely changes within a few minutes, so cache it
+// instead of hitting the DB every time.
+const USER_LABEL_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const userLabelCache = new Map<string, { name: string; email?: string; expires: number }>();
+
 // ══════════════════════════════════════════════════════════
 // AUDIT MIDDLEWARE
 // Auto-captures all write operations (POST, PUT, PATCH, DELETE)
@@ -26,12 +35,12 @@ function parseUserAgent(userAgent?: string) {
 
 /**
  * Get client IP address (handles proxy headers)
+ * app.ts sets `app.set("trust proxy", 1)`, so req.ip already resolves the
+ * real client IP correctly from X-Forwarded-For (one trusted hop only).
+ * Reading the header directly (leftmost entry) is attacker-controlled —
+ * an attacker can set any IP they want there. Always use req.ip instead.
  */
 function getClientIP(req: Request): string {
-  const forwarded = req.headers["x-forwarded-for"];
-  if (forwarded) {
-    return (typeof forwarded === "string" ? forwarded : forwarded[0]).split(",")[0].trim();
-  }
   return req.ip || req.socket.remoteAddress || "Unknown";
 }
 
@@ -197,13 +206,22 @@ export const auditMiddleware = (req: Request, res: Response, next: NextFunction)
         (async () => {
           try {
             if (!auditData.userName && auditUserId) {
-              const u = await prisma.user.findUnique({
-                where: { id: auditUserId },
-                select: { name: true, email: true },
-              });
-              auditData.userName = u?.name || u?.email || "Unknown";
+              let label = userLabelCache.get(auditUserId);
+              if (!label || label.expires < Date.now()) {
+                const u = await prisma.user.findUnique({
+                  where: { id: auditUserId },
+                  select: { name: true, email: true },
+                });
+                label = {
+                  name: u?.name || u?.email || "Unknown",
+                  email: u?.email,
+                  expires: Date.now() + USER_LABEL_TTL_MS,
+                };
+                userLabelCache.set(auditUserId, label);
+              }
+              auditData.userName = label.name;
               // email stored inside metadata (AuditLog has no userEmail column)
-              if (u?.email) auditData.metadata = { ...(auditData.metadata || {}), userEmail: u.email };
+              if (label.email) auditData.metadata = { ...(auditData.metadata || {}), userEmail: label.email };
             }
             if (!auditData.userName) auditData.userName = "Unknown";
             await prisma.auditLog.create({ data: auditData });
@@ -231,7 +249,22 @@ export const captureForAudit = (modelName: string) => {
       if (entityId) {
         const model = (prisma as any)[modelName.charAt(0).toLowerCase() + modelName.slice(1)];
         if (model) {
-          const existing = await model.findUnique({ where: { id: entityId } });
+          const tenantId = (req as any).user?.tenantId || req.params.tenantId;
+          let existing: any = null;
+          if (tenantId) {
+            try {
+              // Scope to the caller's tenant so this can never read (and leak
+              // into the audit log) another tenant's record by guessing/
+              // iterating ids.
+              existing = await model.findFirst({ where: { id: entityId, tenantId } });
+            } catch {
+              // Model has no tenantId field (a few global/platform models) —
+              // fall back to a plain id lookup for those only.
+              existing = await model.findUnique({ where: { id: entityId } });
+            }
+          } else {
+            existing = await model.findUnique({ where: { id: entityId } });
+          }
           if (existing) {
             (req as any)._auditPreviousData = sanitizeData(existing);
           }

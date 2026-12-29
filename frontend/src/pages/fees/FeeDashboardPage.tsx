@@ -10,6 +10,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { API_BASE_URL } from "../../config/api";
 import { getMenuIndex } from "../../utils/menuIndex";
 import { useAcademicYear } from "../../context/AcademicYearContext";
+import { DashRoot } from "../../components/dashboard-kit/DashboardKit";
 
 //////////////////////////////////////////////////////
 // FEE DASHBOARD — same look as Student / Teacher Dashboard
@@ -56,7 +57,9 @@ const tileStyle: Record<Tone, { card: string; chip: string }> = {
   cyan: { card: "bg-gradient-to-br from-cyan-100 via-cyan-50 to-sky-50 border-cyan-200 hover:border-cyan-400 dark:from-cyan-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-cyan-500/40", chip: "bg-gradient-to-br from-cyan-500 to-sky-600 shadow-cyan-500/40" },
 };
 
-const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0";
+// "dash-panel" is the only addition here — makes this follow the Admin's
+// chosen Desktop Style (Settings → Desktop Style), same as Main Dashboard.
+const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0 dash-panel";
 const num = (n: any) => Number(n || 0).toLocaleString("en-IN");
 const inr = (n: any) => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
 const dShort = (d: any) => {
@@ -187,13 +190,13 @@ export default function FeeDashboardPage() {
     { label: "Settings", hint: "Receipt & rules", icon: Settings, t: "indigo", to: "/fees/settings" },
   ].filter((x) => canOpen(x.to));
 
-  const kpis: { label: string; value: any; sub: string; t: Tone; link: string; to: string }[] = [
-    { label: "Total collection", value: v(inr(paid)), sub: total ? `${Math.round(paidPct)}% of ${inr(total)}` : "Nothing receivable yet", t: "green", link: "Receipts", to: "/fees/receipts" },
-    { label: "Pending fees", value: v(inr(outstanding)), sub: outstanding ? "Still to collect" : (total > 0 ? "All fees collected" : "No fees assigned yet"), t: outstanding ? "amber" : "teal", link: "Collect", to: "/fees/collection" },
-    { label: "Overdue", value: v(inr(overdue)), sub: overdue ? "Past due date — send reminder" : "Nothing overdue", t: overdue ? "red" : "teal", link: "Remind", to: "/fees/reminders" },
-    { label: "Today's collection", value: v(inr(todayCollection)), sub: "Received today", t: "blue", link: "Today", to: `/fees/receipts?date=${localISO()}&view=day` },
-    { label: "Discounts given", value: v(inr(sm.totalDiscount)), sub: "Concessions this session", t: "purple", link: "Discounts", to: "/fees/discounts" },
-    { label: "Fine collected", value: v(inr(sm.totalFine)), sub: "Late fees", t: "indigo", link: "Fine rules", to: "/fees/fine-rules" },
+  const kpis: { label: string; value: any; sub: string; t: Tone; link: string; to: string; icon: any }[] = [
+    { label: "Total collection", value: v(inr(paid)), sub: total ? `${Math.round(paidPct)}% of ${inr(total)}` : "Nothing receivable yet", t: "green", link: "Receipts", to: "/fees/receipts", icon: IndianRupee },
+    { label: "Pending fees", value: v(inr(outstanding)), sub: outstanding ? "Still to collect" : (total > 0 ? "All fees collected" : "No fees assigned yet"), t: outstanding ? "amber" : "teal", link: "Collect", to: "/fees/collection", icon: Wallet },
+    { label: "Overdue", value: v(inr(overdue)), sub: overdue ? "Past due date — send reminder" : "Nothing overdue", t: overdue ? "red" : "teal", link: "Remind", to: "/fees/reminders", icon: AlertTriangle },
+    { label: "Today's collection", value: v(inr(todayCollection)), sub: "Received today", t: "blue", link: "Today", to: `/fees/receipts?date=${localISO()}&view=day`, icon: Clock },
+    { label: "Discounts given", value: v(inr(sm.totalDiscount)), sub: "Concessions this session", t: "purple", link: "Discounts", to: "/fees/discounts", icon: Gift },
+    { label: "Fine collected", value: v(inr(sm.totalFine)), sub: "Late fees", t: "indigo", link: "Fine rules", to: "/fees/fine-rules", icon: Gavel },
   ];
 
   const todo: { text: string; to: string }[] = [];
@@ -217,7 +220,7 @@ export default function FeeDashboardPage() {
   );
 
   return (
-    <div className="flex flex-col gap-3 text-gray-900 dark:text-gray-100 lg:h-[calc(100dvh-7.5rem)] lg:overflow-hidden">
+    <DashRoot className="flex flex-col gap-3 text-gray-900 dark:text-gray-100 lg:h-[calc(100dvh-7.5rem)] lg:overflow-hidden">
       {navSlot && createPortal(bar, navSlot)}
       <div className={`${navSlot ? "md:hidden" : ""} flex items-center justify-between gap-2 flex-wrap`}>
         <h1 className="text-lg font-bold">Fee Dashboard</h1>
@@ -228,7 +231,7 @@ export default function FeeDashboardPage() {
       <section className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-11 gap-2 flex-none">
         {tiles.map((a) => (
           <button key={a.label} onClick={() => navigate(a.to)} title={`${a.label} — ${a.hint}`}
-            className={`group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${tileStyle[a.t].card}`}>
+            className={`dash-tile group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${tileStyle[a.t].card}`}>
             <div className="flex items-center gap-2 xl:flex-col xl:gap-1 xl:text-center">
               <span className={`w-9 h-9 flex-none rounded-xl flex items-center justify-center shadow-md group-hover:scale-110 transition-transform ${tileStyle[a.t].chip}`}><a.icon className="w-5 h-5 text-white" strokeWidth={2.3} /></span>
               <div className="min-w-0 xl:w-full">
@@ -265,11 +268,18 @@ export default function FeeDashboardPage() {
       {/* ═════ KPIs ═════ */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2 flex-none">
         {kpis.map((k) => (
-          <button key={k.label} onClick={() => navigate(k.to)} className={`relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
+          <button key={k.label} onClick={() => navigate(k.to)} className={`dash-kpi relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
             <span className={`absolute left-0 top-0 bottom-0 w-1 ${tone[k.t].bar}`} />
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate" title={k.label}>{k.label}</p>
-              <span className={`text-[13px] font-bold flex items-center whitespace-nowrap ${tone[k.t].text}`}>{k.link}<ChevronRight className="w-3.5 h-3.5" /></span>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="flex items-center gap-2 min-w-0">
+                {k.icon && (
+                  <span className={`w-8 h-8 flex-none rounded-lg flex items-center justify-center shadow-sm ${tileStyle[k.t].chip}`}>
+                    <k.icon className="w-4 h-4 text-white" strokeWidth={2.3} />
+                  </span>
+                )}
+                <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate" title={k.label}>{k.label}</p>
+              </div>
+              <span className={`text-[13px] font-bold flex items-center whitespace-nowrap flex-none ${tone[k.t].text}`}>{k.link}<ChevronRight className="w-3.5 h-3.5" /></span>
             </div>
             <p className={`text-2xl font-bold leading-tight truncate ${k.t === "red" ? tone.red.text : "text-gray-900 dark:text-white"}`}>{k.value}</p>
             <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate" title={k.sub}>{k.sub || "\u00A0"}</p>
@@ -390,6 +400,6 @@ export default function FeeDashboardPage() {
           </div>
         </div>
       </section>
-    </div>
+    </DashRoot>
   );
 }

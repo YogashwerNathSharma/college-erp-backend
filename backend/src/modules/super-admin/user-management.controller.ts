@@ -193,7 +193,7 @@ export const resetPassword = async (req: Request, res: Response) => {
 export const toggle2FA = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { enabled } = req.body;
+    const enabled = req.body?.enabled;
     const result = await toggle2FAService(id, enabled);
     res.json({ success: true, ...result });
   } catch (error: any) {
@@ -207,9 +207,9 @@ export const toggle2FA = async (req: Request, res: Response) => {
 
 export const getLoginHistory = async (req: Request, res: Response) => {
   try {
-    const { userId } = req.query;
+    const userId = (req.params.id || req.query.userId) as string | undefined;
     const limit = req.query.limit ? parseInt(req.query.limit as string) : 50;
-    const history = await getLoginHistoryService(userId as string, limit);
+    const history = await getLoginHistoryService(userId, limit);
     res.json({ success: true, data: history });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
@@ -222,8 +222,8 @@ export const getLoginHistory = async (req: Request, res: Response) => {
 
 export const getActiveSessions = async (req: Request, res: Response) => {
   try {
-    const { userId } = req.query;
-    const sessions = await getActiveSessionsService(userId as string);
+    const userId = (req.params.id || req.query.userId) as string | undefined;
+    const sessions = await getActiveSessionsService(userId);
     res.json({ success: true, data: sessions });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
@@ -264,7 +264,7 @@ export const revokeAllUserSessions = async (req: Request, res: Response) => {
 
 export const getUserActivity = async (req: Request, res: Response) => {
   try {
-    const { userId } = req.params;
+    const userId = (req.params.id || req.params.userId) as string;
     const limit = req.query.limit ? parseInt(req.query.limit as string) : 50;
     const activities = await getUserActivityService(userId, limit);
     res.json({ success: true, data: activities });

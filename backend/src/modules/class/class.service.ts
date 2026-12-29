@@ -10,6 +10,8 @@ export const createClassService = async (data: any, tenantId: string) => {
       level: data.level || null,
       tenantId,
       academicYearId: data.academicYearId,
+      // Optional (College/University only) — ignored entirely for School/Coaching.
+      ...(data.departmentId && { departmentId: data.departmentId }),
       isActive: true,
     },
   });

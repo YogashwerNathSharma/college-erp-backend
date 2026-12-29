@@ -3,6 +3,7 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 
 import { getFullUrl } from "../../utils/url";
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 
 //////////////////////////////////////////////////////
 // 📝 NEW ADMISSION PAGE
@@ -10,6 +11,7 @@ import { getFullUrl } from "../../utils/url";
 
 export default function NewAdmission() {
   const navigate = useNavigate();
+  const term = useInstitutionTerminology();
   const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
   const [classes, setClasses] = useState<any[]>([]);
@@ -67,7 +69,7 @@ export default function NewAdmission() {
       return;
     }
     if (!form.classId || !form.sectionId) {
-      alert("Please select Class and Section");
+      alert(`Please select ${term.class} and ${term.section}`);
       return;
     }
     if (!form.academicYearId) {
@@ -117,7 +119,7 @@ export default function NewAdmission() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-gray-800">New Admission</h1>
+        <h1 className="text-2xl font-bold text-gray-800">New {term.admission}</h1>
         <button onClick={() => navigate("/admissions")} className="text-gray-600 hover:text-gray-800 text-sm">
           ← Back to list
         </button>
@@ -188,18 +190,18 @@ export default function NewAdmission() {
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Class *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{term.class} *</label>
                 <select value={form.classId} onChange={(e) => updateForm("classId", e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg" required>
-                  <option value="">Select Class</option>
+                  <option value="">Select {term.class}</option>
                   {classes.map((c: any) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Section *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{term.section} *</label>
                 <select value={form.sectionId} onChange={(e) => updateForm("sectionId", e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg" required>
-                  <option value="">Select Section</option>
+                  <option value="">Select {term.section}</option>
                   {sections
                     .filter((s: any) => !form.classId || s.classId === form.classId)
                     .map((s: any) => (
@@ -208,7 +210,7 @@ export default function NewAdmission() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Academic Year *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{term.academicYear} *</label>
                 <select value={form.academicYearId} onChange={(e) => updateForm("academicYearId", e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg" required>
                   <option value="">Select Year</option>
                   {academicYears.map((y: any) => (
@@ -262,7 +264,7 @@ export default function NewAdmission() {
             </button>
           ) : (
             <button onClick={handleSubmit} disabled={saving} className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50">
-              {saving ? "Submitting..." : "Submit Admission"}
+              {saving ? "Submitting..." : `Submit ${term.admission}`}
             </button>
           )}
         </div>

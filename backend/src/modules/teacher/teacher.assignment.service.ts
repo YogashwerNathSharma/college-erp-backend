@@ -74,8 +74,11 @@ export const saveTeacherAssignments = async (
 
   for (const rel of current) {
     if (rel.subject?.academicYearId === academicYearId && !desiredSubjectIds.has(rel.subjectId)) {
-      await prisma.teacherSubject.update({
-        where: { id: rel.id },
+      // TeacherSubject has no tenantId of its own — tie this to `teacherId`
+      // (the already-scoped id this function was called with) instead of
+      // trusting bare `id`, for defense-in-depth.
+      await prisma.teacherSubject.updateMany({
+        where: { id: rel.id, teacherId },
         data: { isDeleted: true, deletedAt: new Date() },
       });
     }
@@ -86,8 +89,8 @@ export const saveTeacherAssignments = async (
       where: { teacherId, subjectId: assignment.subjectId },
     });
     if (existing) {
-      await prisma.teacherSubject.update({
-        where: { id: existing.id },
+      await prisma.teacherSubject.updateMany({
+        where: { id: existing.id, teacherId },
         data: {
           classId: assignment.classId,
           isDeleted: false,
@@ -113,8 +116,9 @@ export const saveTeacherAssignments = async (
 
   for (const rel of currentClasses) {
     if (rel.class?.academicYearId === academicYearId && !desiredClassIds.has(rel.classId)) {
-      await prisma.teacherClass.update({
-        where: { id: rel.id },
+      // Same defense-in-depth as above: TeacherClass has no tenantId.
+      await prisma.teacherClass.updateMany({
+        where: { id: rel.id, teacherId },
         data: { isDeleted: true, deletedAt: new Date() },
       });
     }
@@ -138,8 +142,8 @@ export const saveTeacherAssignments = async (
     const sectionIds = sectionsFor(classId);
     const existing = await prisma.teacherClass.findFirst({ where: { teacherId, classId } });
     if (existing) {
-      await prisma.teacherClass.update({
-        where: { id: existing.id },
+      await prisma.teacherClass.updateMany({
+        where: { id: existing.id, teacherId },
         data: { isDeleted: false, deletedAt: null, sectionIds },
       });
     } else {

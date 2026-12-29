@@ -1,5 +1,6 @@
 import PrintLayout from './PrintLayout';
 import { formatIndianDate, formatIndianDateLong, dateToWords } from '../../utils/printHelper';
+import { useInstitutionTerminology } from '../../hooks/useInstitutionTerminology';
 
 //////////////////////////////////////////////////////
 // 📜 TRANSFER CERTIFICATE PRINT
@@ -85,6 +86,7 @@ export default function TCPrint({
   affiliationNo,
   boardName = 'CBSE',
 }: TCPrintProps) {
+  const term = useInstitutionTerminology();
   const dobWords = data.dobInWords || dateToWords(data.dob);
 
   const templateData = {
@@ -225,7 +227,7 @@ export default function TCPrint({
         }}>
           <div style={{ textAlign: 'center' }}>
             <div style={{ borderTop: '1pt solid #333', width: '40mm', margin: '0 auto 3pt' }}></div>
-            <div style={{ fontSize: '9.5pt', fontWeight: 600 }}>Class Teacher</div>
+            <div style={{ fontSize: '9.5pt', fontWeight: 600 }}>{term.classTeacher}</div>
           </div>
           <div style={{ textAlign: 'center' }}>
             <div style={{

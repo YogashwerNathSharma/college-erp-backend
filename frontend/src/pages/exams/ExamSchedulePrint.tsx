@@ -4,6 +4,7 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getFullUrl } from "../../utils/url";
+import { escapeHtml as esc } from "../../utils/printHelper";
 import { ArrowLeft, Printer, Loader2 } from "lucide-react";
 
 interface ScheduleItem {
@@ -103,7 +104,7 @@ const ExamSchedulePrint: React.FC = () => {
     printWindow.document.write(`
       <html>
         <head>
-          <title>Exam Schedule - ${examName || "All"}</title>
+          <title>Exam Schedule - ${esc(examName || "All")}</title>
           <style>
             body { font-family: Arial, sans-serif; padding: 20px; color: #333; }
             .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid #333; padding-bottom: 15px; }
@@ -127,7 +128,7 @@ const ExamSchedulePrint: React.FC = () => {
         <body>
           ${printContents}
           <div class="footer">
-            Generated on ${new Date().toLocaleDateString("en-IN")} | ${schoolInfo.schoolName}
+            Generated on ${new Date().toLocaleDateString("en-IN")} | ${esc(schoolInfo.schoolName)}
           </div>
         </body>
       </html>

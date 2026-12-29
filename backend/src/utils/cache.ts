@@ -1,5 +1,6 @@
 import { cacheGetJSON, cacheSetJSON, cacheDel, cacheDelPattern } from "../config/redis";
 import logger from "../config/logger";
+import { requestContext } from "./requestContext";
 
 /**
  * ⚡ P2: Tiered Cache TTL constants (seconds)
@@ -29,11 +30,30 @@ export const CACHE_TTL = {
 // (prevents 40 teachers opening the dashboard together = 40x heavy queries).
 const inflight = new Map<string, Promise<any>>();
 
+// Phase 4 Hardening, Implementation Blueprint v1.0 §9 — Redis tenant-key
+// safety net. ALL of `CacheKeys` below already embeds `tenantId` in every
+// key it builds, and every existing cacheAside()/cached() call site in
+// this codebase already passes a tenantId-embedding key. This is a
+// DETECTION-ONLY guard (never blocks, never changes the key or the
+// response) for the risk this doesn't structurally prevent: a future
+// call site that hand-writes a key string and forgets to embed the
+// tenantId, which would make two different tenants share one cache
+// entry (e.g. Tenant A's cached dashboard numbers served to Tenant B
+// until the TTL expires). Logged as a warning only, since caching is
+// best-effort and must never fail a request over this.
+const warnIfKeyMissingTenant = (key: string) => {
+  const tenantId = requestContext.getStore()?.tenantId;
+  if (tenantId && !key.includes(tenantId)) {
+    logger.warn("Cache key may not be tenant-scoped — possible cross-tenant cache leak risk", { key, tenantId });
+  }
+};
+
 export const cacheAside = async <T>(
   key: string,
   fetcher: () => Promise<T>,
   ttlSeconds: number = 300
 ): Promise<T> => {
+  warnIfKeyMissingTenant(key);
   // Try cache first
   const cached = await cacheGetJSON<T>(key);
   if (cached !== null) {

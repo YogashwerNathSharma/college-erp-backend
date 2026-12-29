@@ -6,6 +6,8 @@ import { getFullUrl } from "../utils/url";
 import { performLogout } from "../utils/logout";
 import { useModules } from "../context/ModuleContext";
 import { usePortal } from "../context/PortalContext";
+import { useInstitutionTerminology } from "../hooks/useInstitutionTerminology";
+import type { InstitutionTerminology } from "../hooks/useInstitutionTerminology";
 
 
 import { useThemeContext } from "../context/ThemeContext";
@@ -70,6 +72,20 @@ import {
   Cpu,
   Lock,
   ScrollText,
+  Briefcase,
+  Target,
+  Layers3,
+  MonitorPlay,
+  FileCheck2,
+  Wallet2,
+  PackageCheck,
+  CalendarRange,
+  BookMarked,
+  Globe2,
+  FileSpreadsheet,
+  UserX,
+  Landmark,
+  FlaskConical,
 } from "lucide-react";
 
 //////////////////////////////////////////////////
@@ -103,6 +119,22 @@ const tenantMenu: SectionGroup[] = [
     section: "",
     items: [
       { name: "Dashboard", icon: <LayoutDashboard size={20} />, path: "/dashboard" },
+    ],
+  },
+  // Multi-Tenant Multi-SaaS Phase 1 — Coaching Suite (Implementation
+  // Blueprint v1.0, §5.1/§6). moduleGate hides this entire section for
+  // every tenant that doesn't have "lead-crm" enabled (default-ON for
+  // Coaching only — see institution-type.config.ts).
+  {
+    section: "LEADS",
+    items: [
+      { name: "Lead CRM", icon: <Target size={20} />, moduleSlug: "lead-crm", path: "/leads" },
+      { name: "Batch Ops", icon: <Layers3 size={20} />, moduleSlug: "batches", path: "/batch-ops" },
+      { name: "LMS (Live/VOD)", icon: <MonitorPlay size={20} />, moduleSlug: "lms", path: "/lms" },
+      { name: "CBT / OMR Tests", icon: <FileCheck2 size={20} />, moduleSlug: "cbt-omr", path: "/cbt-omr" },
+      { name: "Faculty Payouts", icon: <Wallet2 size={20} />, moduleSlug: "faculty-payouts", path: "/faculty-payouts" },
+      { name: "Study Materials", icon: <PackageCheck size={20} />, moduleSlug: "study-materials", path: "/study-materials" },
+      { name: "EMI / PDC Plans", icon: <CalendarRange size={20} />, moduleSlug: "fee-emi", path: "/fee-emi" },
     ],
   },
   {
@@ -282,6 +314,21 @@ const tenantMenu: SectionGroup[] = [
       },
     ],
   },
+  // Multi-Tenant Multi-SaaS Phase T4 (28 Dec 2026) — College/University
+  // advanced features. Every item has a moduleSlug, so the existing
+  // module-gating filter below hides this ENTIRE section for School and
+  // Coaching tenants (whose template never includes these slugs) without
+  // any extra code here.
+  {
+    section: "HIGHER EDUCATION",
+    items: [
+      { name: "Alumni", icon: <Users size={20} />, moduleSlug: "alumni", path: "/alumni" },
+      { name: "Research & Publications", icon: <BookOpen size={20} />, moduleSlug: "research-publications", path: "/research-publications" },
+      { name: "Placements", icon: <Briefcase size={20} />, moduleSlug: "placement", path: "/placements" },
+      { name: "Course Registration", icon: <ClipboardEdit size={20} />, moduleSlug: "course-registration", path: "/course-registrations" },
+      { name: "Scholarships", icon: <Award size={20} />, moduleSlug: "scholarship", path: "/scholarships" },
+    ],
+  },
   {
     section: "COMMUNICATION",
     items: [
@@ -366,6 +413,96 @@ const tenantMenu: SectionGroup[] = [
   },
 ];
 
+// ─── Institution-type relabeling (Multi-Tenant Multi-SaaS Phase T2.2) ───
+// Purely cosmetic post-processing of the already-built menu: renames a
+// handful of School-worded items to the current tenant's vocabulary and
+// hides "Promotion" for types that don't promote (Coaching). Falls back to
+// the exact School wording whenever `term` is the School default, so
+// School's sidebar is byte-identical to before this change.
+function relabelMenuForInstitutionType(groups: SectionGroup[], term: InstitutionTerminology): SectionGroup[] {
+  const RENAME: Record<string, string> = {
+    "Admission Enquiry": `${term.admission} Enquiry`,
+    "New Admission": `New ${term.admission}`,
+    "Quick Admission": `Quick ${term.admission}`,
+    "Admission Approval": `${term.admission} Approval`,
+  };
+  // "Academic Setup" intentionally NOT renamed to "{academicYear} Setup" —
+  // for School that would turn into "Academic Year Setup" which is not the
+  // original "Academic Setup" label, breaking the byte-identical-for-School
+  // guarantee. Leave that one page title alone everywhere for now.
+  return groups.map((group) => ({
+    ...group,
+    items: [
+      ...group.items.map((item) => {
+        const renamed = RENAME[item.name] || item.name;
+        if (!item.children) return { ...item, name: renamed };
+        return {
+          ...item,
+          name: renamed,
+          children: item.children
+            .filter((c) => term.hasPromotion || c.name !== "Promotion")
+            .map((c) => ({ ...c, name: RENAME[c.name] || c.name })),
+        };
+      }),
+      // Department/Faculty grouping — only College/University tenants see this
+      // (term.hasDepartmentLevel). School/Coaching menu stays untouched.
+      ...(group.section === "MASTER DATA" && term.hasDepartmentLevel
+        ? [{ name: "Departments", icon: <Layers size={20} />, path: "/departments" }]
+        : []),
+      // Phase 2 — College Suite Merit Admissions, College/University only.
+      ...(group.section === "MASTER DATA" && term.hasPlacement
+        ? [{ name: "Merit Admissions", icon: <GraduationCap size={20} />, moduleSlug: "merit-admissions", path: "/merit-admissions" }]
+        : []),
+      // Phase 2 — College Suite CBCS Curriculum, College/University only.
+      ...(group.section === "MASTER DATA" && term.hasCredits
+        ? [{ name: "CBCS Curriculum", icon: <BookMarked size={20} />, moduleSlug: "cbcs-curriculum", path: "/cbcs-curriculum" }]
+        : []),
+      // Phase 2 — College Suite Semester Exams, College/University only.
+      ...(group.section === "MASTER DATA" && term.hasCredits
+        ? [{ name: "Semester Exams", icon: <FileSpreadsheet size={20} />, moduleSlug: "semester-exams", path: "/semester-exams" }]
+        : []),
+      // Phase 2 — College Suite Accreditation, College/University only.
+      ...(group.section === "MASTER DATA" && term.hasCredits
+        ? [{ name: "Accreditation", icon: <ShieldCheck size={20} />, moduleSlug: "accreditation", path: "/accreditation" }]
+        : []),
+      // Phase 2 — College Suite Attendance Eligibility Gate. College/
+      // University ONLY — confirmed by user: School must never see this.
+      ...(group.section === "MASTER DATA" && term.hasBacklogs
+        ? [{ name: "Attendance Eligibility", icon: <UserX size={20} />, moduleSlug: "attendance-eligibility", path: "/attendance-eligibility" }]
+        : []),
+      // Phase 3 — University Suite Governance. University only
+      // (hasFacultyLevel is true ONLY for university).
+      ...(group.section === "MASTER DATA" && term.hasFacultyLevel
+        ? [{ name: "Governance", icon: <Landmark size={20} />, moduleSlug: "governance", path: "/governance" }]
+        : []),
+      // Phase 3 — University Suite CoE Confidential Suite. University only.
+      ...(group.section === "MASTER DATA" && term.hasFacultyLevel
+        ? [{ name: "CoE Suite", icon: <Lock size={20} />, moduleSlug: "coe-suite", path: "/coe-suite" }]
+        : []),
+      // Phase 3 — University Suite Research & PhD. University only.
+      ...(group.section === "MASTER DATA" && term.hasResearch
+        ? [{ name: "Research & PhD", icon: <FlaskConical size={20} />, moduleSlug: "research-phd", path: "/research-phd" }]
+        : []),
+      // Phase 3 — University Suite Affiliation. University only.
+      ...(group.section === "MASTER DATA" && term.hasAffiliation
+        ? [{ name: "Affiliated Colleges", icon: <Building2 size={20} />, moduleSlug: "affiliation", path: "/affiliation" }]
+        : []),
+      // Phase 3 — University Suite Fund Accounting. University only.
+      ...(group.section === "MASTER DATA" && term.hasFundAccounting
+        ? [{ name: "Fund Accounting", icon: <Wallet size={20} />, moduleSlug: "fund-accounting", path: "/fund-accounting" }]
+        : []),
+      // Phase 3 — University Suite Digital Repository. University only.
+      ...(group.section === "MASTER DATA" && term.hasDigitalRepository
+        ? [{ name: "Digital Repository", icon: <BookMarked size={20} />, moduleSlug: "digital-repository", path: "/digital-repository" }]
+        : []),
+      // Phase 3 — University Suite International Office. University only.
+      ...(group.section === "MASTER DATA" && term.hasInternationalOffice
+        ? [{ name: "International Office", icon: <Globe2 size={20} />, moduleSlug: "international-office", path: "/international-office" }]
+        : []),
+    ],
+  }));
+}
+
 const superAdminMenu: SectionGroup[] = [
   {
     section: "PLATFORM",
@@ -437,6 +574,17 @@ export default function Sidebar({ tenant, sidebarOpen = false, onClose }: Sideba
 
   const sidebarTitle = isSuperAdmin ? "Super Admin" : safeTenant?.name || "School Name";
   const sidebarLogo = isSuperAdmin ? "/super-admin-logo.png" : getFullUrl(safeTenant?.logoUrl);
+  // Institution-type subtitle under the tenant name — was hardcoded
+  // "Institution ERP" for every tenant type; now reflects the tenant's
+  // actual type (Coaching/School/College/University).
+  const INSTITUTION_TYPE_LABELS: Record<string, string> = {
+    school: "School ERP",
+    coaching: "Coaching ERP",
+    college: "College ERP",
+    university: "University ERP",
+  };
+  const sidebarSubtitle =
+    INSTITUTION_TYPE_LABELS[String(safeTenant?.type || "").toLowerCase()] || "Institution ERP";
 
   // 🔒 Build menu based on role + portal config
   // For non-admin roles with portal sidebar → use portal sidebar directly
@@ -465,8 +613,10 @@ export default function Sidebar({ tenant, sidebarOpen = false, onClose }: Sideba
   const restrictedRole = !!user?.role && !LEADERSHIP.includes(user.role);
   const rawMenu = hasPortalSidebar ? portalMenu : (isSuperAdmin ? superAdminMenu : restrictedRole ? [] : tenantMenu);
 
+  const terminology = useInstitutionTerminology();
+
   // 🔒 Filter menu based on tenant's permitted modules (only for admin/super)
-  const menu = isSuperAdmin || hasPortalSidebar
+  const filteredMenu = isSuperAdmin || hasPortalSidebar
     ? rawMenu
     : rawMenu
         .map((group) => ({
@@ -478,6 +628,8 @@ export default function Sidebar({ tenant, sidebarOpen = false, onClose }: Sideba
           }),
         }))
         .filter((group) => group.items.length > 0); // Remove empty sections
+
+  const menu = (isSuperAdmin || hasPortalSidebar) ? filteredMenu : relabelMenuForInstitutionType(filteredMenu, terminology);
 
   // Publish the visible menu for the global search bar (modules search)
   useEffect(() => {
@@ -588,7 +740,7 @@ export default function Sidebar({ tenant, sidebarOpen = false, onClose }: Sideba
                 {sidebarTitle}
               </h1>
               <p style={{ color: "var(--sidebar-accent-text, #fbbf24)" }} className="text-[10px] font-medium mt-0.5 truncate opacity-80">
-                {isSuperAdmin ? "System Control" : "Institution ERP"}
+                {isSuperAdmin ? "System Control" : sidebarSubtitle}
               </p>
             </div>
           </div>

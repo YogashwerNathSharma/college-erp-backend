@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import jwt from "jsonwebtoken";
 
 /**
  * Tenant Isolation Middleware
@@ -6,13 +7,44 @@ import { Request, Response, NextFunction } from "express";
  * and prevents cross-tenant data access.
  * 
  * Usage: Place AFTER authMiddleware on tenant-scoped routes.
+ *
+ * Phase 4 Hardening, Implementation Blueprint v1.0 §9 — this is registered
+ * GLOBALLY in app.ts (`app.use(enforceTenantIsolation)`) at a point BEFORE
+ * almost every route's own per-route `authMiddleware` (those are registered
+ * further down, attached to their specific path). Express runs middleware in
+ * registration order, so for nearly every request this used to execute with
+ * `req.user` still unset — it always hit the early-return below and did
+ * NOTHING. (`subscriptionCheckMiddleware` hit and documented this exact same
+ * ordering issue; this fix mirrors its already-proven self-decode pattern.)
+ * Self-decoding the JWT here makes this middleware correct regardless of
+ * where it sits in the stack — zero change to app.ts needed.
  */
 export const enforceTenantIsolation = (
   req: Request,
   res: Response,
   next: NextFunction
 ) => {
-  // If no user attached yet (auth middleware hasn't run), skip
+  // Self-decode if a prior middleware hasn't attached req.user yet (see note
+  // above — this is the normal case for most routes today). Invalid/expired/
+  // missing tokens are NOT this middleware's concern: swallow and fall
+  // through to the "no user attached" skip below, exactly like a public or
+  // not-yet-authenticated request — the route's own authMiddleware (if any)
+  // still makes the real auth decision.
+  if (!req.user) {
+    const authHeader = req.headers.authorization;
+    if (authHeader) {
+      const parts = authHeader.split(" ");
+      if (parts.length === 2 && parts[0] === "Bearer") {
+        try {
+          req.user = jwt.verify(parts[1], process.env.JWT_SECRET!) as any;
+        } catch {
+          // Invalid/expired token — leave req.user unset, skip below.
+        }
+      }
+    }
+  }
+
+  // If still no user attached (no token, or invalid/expired), skip
   if (!req.user) {
     return next();
   }

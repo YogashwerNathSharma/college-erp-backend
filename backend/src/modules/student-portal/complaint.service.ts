@@ -160,10 +160,21 @@ export const raiseTeacherComplaintService = async (
 export const updateComplaintService = async (
   id: string,
   tenantId: string,
-  data: { status?: string; response?: string }
+  data: { status?: string; response?: string },
+  requestingUserId?: string,
+  academicYearId?: string
 ) => {
   const complaint = await prisma.complaint.findFirst({ where: { id, tenantId, isDeleted: false } });
   if (!complaint) throw new Error("Complaint not found");
+
+  // IDOR guard: only the complaint's OWN assigned class teacher may
+  // resolve/respond to it — not just any teacher in the tenant.
+  if (requestingUserId) {
+    const teacher = await findTeacherByUserId(requestingUserId, tenantId, academicYearId || "");
+    if (!teacher || teacher.id !== complaint.classTeacherId) {
+      throw new Error("You are not the assigned class teacher for this complaint");
+    }
+  }
 
   return prisma.complaint.update({
     where: { id },

@@ -45,6 +45,9 @@ router.get(
 router.post(
   "/self-subscribe",
   authMiddleware,
+  // Any authenticated user in the tenant could change the school's
+  // subscription/plan without this — restrict to admin-level roles.
+  allowRoles("ADMIN", "TENANT_ADMIN", "FOUNDER", "PRINCIPAL", "SUPER_ADMIN"),
   selfSubscribe
 );
 

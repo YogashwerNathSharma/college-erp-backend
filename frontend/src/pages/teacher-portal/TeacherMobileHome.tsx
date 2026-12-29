@@ -34,8 +34,10 @@ const CARDS: Card[] = [
   { label: "Salary", path: "/teacher/salary", emoji: "💵", anyOf: ["canViewSalary"] },
   { label: "Reports", path: "/teacher/reports", emoji: "📊", anyOf: ["canViewReports"] },
 ];
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 
 export default function TeacherMobileHome() {
+  const term = useInstitutionTerminology();
   const [perms, setPerms] = useState<Record<string, any> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +108,7 @@ export default function TeacherMobileHome() {
         <div className="mx-4 -mt-4 rounded-2xl bg-white shadow-md border border-indigo-100 px-4 py-3 flex items-center gap-3">
           <span className="text-2xl" aria-hidden="true">🏫</span>
           <div>
-            <p className="text-xs text-gray-500">Class Teacher of</p>
+            <p className="text-xs text-gray-500">{term.classTeacher} of</p>
             <p className="text-base font-bold text-indigo-700">{classInfo.label}</p>
           </div>
         </div>

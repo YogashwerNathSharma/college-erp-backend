@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { FiPlus, FiEdit2, FiTrash2, FiSearch, FiRefreshCw, FiUserX, FiUserCheck } from "react-icons/fi";
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 
 const API = `${API_BASE_URL}/api`;
 const PAGE_SIZE = 50;
@@ -40,6 +41,7 @@ interface Meta {
 
 const Teachers = () => {
   const navigate = useNavigate();
+  const term = useInstitutionTerminology();
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [loading, setLoading] = useState(false);
@@ -239,7 +241,7 @@ const Teachers = () => {
                   Phone
                 </th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-gray-600">
-                  Class Teacher
+                  {term.classTeacher}
                 </th>
                 <th className="px-4 py-3 text-left text-sm font-semibold text-gray-600">
                   Subject + Assigned Class

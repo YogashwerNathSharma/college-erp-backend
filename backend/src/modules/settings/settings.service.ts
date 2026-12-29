@@ -149,7 +149,7 @@ export const updateProfileService = async (userId: string, data: any) => {
     const isValid = await bcrypt.compare(data.currentPassword, user.password);
     if (!isValid) throw new Error("Current password is incorrect");
 
-    updateData.password = await bcrypt.hash(data.newPassword, 10);
+    updateData.password = await bcrypt.hash(data.newPassword, 12);
   }
 
   return prisma.user.update({
@@ -184,7 +184,7 @@ export const updateSuperAdminProfileService = async (
     const isValid = await bcrypt.compare(data.currentPassword, user.password);
     if (!isValid) throw new Error("Current password is incorrect");
 
-    updateData.password = await bcrypt.hash(data.newPassword, 10);
+    updateData.password = await bcrypt.hash(data.newPassword, 12);
   }
 
   return prisma.user.update({
@@ -214,7 +214,7 @@ export const changePasswordService = async (
   if (isSame)
     throw new Error("New password must be different from current password");
 
-  const hashed = await bcrypt.hash(newPassword, 10);
+  const hashed = await bcrypt.hash(newPassword, 12);
   await prisma.user.update({
     where: { id: userId },
     data: { password:hashed },
@@ -320,7 +320,7 @@ export const createUserService = async (tenantId: string, data: any) => {
 
   // Password — auto-generate ya use provided
   const plainPassword = data.password || generateRandomPassword();
-const hashedPassword = await bcrypt.hash(plainPassword, 10);
+const hashedPassword = await bcrypt.hash(plainPassword, 12);
 
   const newUser = await prisma.user.create({
     data: {
@@ -434,7 +434,7 @@ export const resetUserPasswordService = async (tenantId: string, userId: string)
   if (!user) throw new Error("User not found");
 
   const newPassword = generateRandomPassword();
-  const hashedPassword = await bcrypt.hash(newPassword, 10);
+  const hashedPassword = await bcrypt.hash(newPassword, 12);
 
   await prisma.user.update({
     where: { id: userId },

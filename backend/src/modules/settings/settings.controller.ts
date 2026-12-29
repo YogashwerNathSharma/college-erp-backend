@@ -269,7 +269,7 @@ export const createUser = async (req: any, res: Response) => {
     const { name, email, phone, role, password, staffId } = req.body;
     console.log("=== CREATE USER ===");
     console.log("tenantId:", req.tenantId);
-    console.log("body:", JSON.stringify(req.body));
+    console.log("body (redacted):", { name, email, phone, role, staffId, hasPassword: !!password });
     // Validation
     if (!name || !email || !role) {
       return res.status(400).json({

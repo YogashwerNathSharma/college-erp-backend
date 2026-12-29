@@ -1,4 +1,5 @@
 import PrintLayout from './PrintLayout';
+import { useInstitutionTerminology } from '../../hooks/useInstitutionTerminology';
 
 //////////////////////////////////////////////////////
 // 📋 ATTENDANCE SHEET PRINT — Monthly Attendance Register
@@ -45,6 +46,7 @@ export default function AttendanceSheetPrint({
   mode = 'preview',
   templateId,
 }: AttendanceSheetPrintProps) {
+  const term = useInstitutionTerminology();
   const templateData = {
     class_name: data.class,
     section: data.section,
@@ -258,7 +260,7 @@ export default function AttendanceSheetPrint({
         }}>
           <div style={{ textAlign: 'center' }}>
             <div style={{ borderTop: '1pt solid #333', width: '30mm', margin: '0 auto 2pt' }}></div>
-            <div style={{ fontSize: '8pt', fontWeight: 500 }}>Class Teacher</div>
+            <div style={{ fontSize: '8pt', fontWeight: 500 }}>{term.classTeacher}</div>
           </div>
           <div style={{ textAlign: 'center' }}>
             <div style={{ borderTop: '1pt solid #333', width: '30mm', margin: '0 auto 2pt' }}></div>

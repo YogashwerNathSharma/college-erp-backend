@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { getPrintSignatureHTML } from "../../components/PrintSignature";
 import { wrapWithPrintHeader } from "../../utils/printHeader";
+import { escapeHtml as esc } from "../../utils/printHelper";
 import { getFullUrl } from "../../utils/url";
 import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
@@ -1263,13 +1264,13 @@ export default function StudentReportsPage() {
           const fields = PROFILE_FIELDS
             .map(([key, label]) => `
               <div style="width:50%;box-sizing:border-box;padding:3px 10px;font-size:11px;">
-                <span style="color:#666;">${label}:</span> <strong>${r[key] ?? "-"}</strong>
+                <span style="color:#666;">${label}:</span> <strong>${esc(r[key] ?? "-")}</strong>
               </div>`)
             .join("");
           return `
             <div style="border:1px solid #333;border-radius:6px;padding:10px 4px;margin-bottom:10px;page-break-inside:avoid;">
               <div style="font-size:14px;font-weight:bold;border-bottom:1px solid #ccc;padding:0 10px 6px;margin-bottom:6px;">
-                ${r.sno}. ${r.name}
+                ${r.sno}. ${esc(r.name)}
               </div>
               <div style="display:flex;flex-wrap:wrap;">${fields}</div>
             </div>`;
@@ -1279,7 +1280,7 @@ export default function StudentReportsPage() {
       const data = reportData as { rows: any[]; sections: string[] };
       let headerCells = '<th style="border:1px solid #333;padding:6px 10px;background:#f0f0f0;font-weight:bold;">Class</th>';
       for (const sec of data.sections) {
-        headerCells += `<th style="border:1px solid #333;padding:6px 10px;background:#f0f0f0;font-weight:bold;">${sec}</th>`;
+        headerCells += `<th style="border:1px solid #333;padding:6px 10px;background:#f0f0f0;font-weight:bold;">${esc(sec)}</th>`;
       }
       headerCells += '<th style="border:1px solid #333;padding:6px 10px;background:#f0f0f0;font-weight:bold;">Total</th>';
 
@@ -1287,7 +1288,7 @@ export default function StudentReportsPage() {
       let grandTotal = 0;
       const sectionTotals: Record<string, number> = {};
       for (const row of data.rows) {
-        let cells = `<td style="border:1px solid #333;padding:5px 10px;font-weight:600;">${row.class}</td>`;
+        let cells = `<td style="border:1px solid #333;padding:5px 10px;font-weight:600;">${esc(row.class)}</td>`;
         for (const sec of data.sections) {
           const val = row[sec] || 0;
           sectionTotals[sec] = (sectionTotals[sec] || 0) + val;
@@ -1309,13 +1310,13 @@ export default function StudentReportsPage() {
       const data = reportData as { rows: any[]; sections: string[] };
       let headerCells = '<th style="border:1px solid #333;padding:6px 8px;background:#f0f0f0;font-weight:bold;">Class</th>';
       for (const sec of data.sections) {
-        headerCells += `<th style="border:1px solid #333;padding:6px 8px;background:#f0f0f0;font-weight:bold;" colspan="2">${sec}</th>`;
+        headerCells += `<th style="border:1px solid #333;padding:6px 8px;background:#f0f0f0;font-weight:bold;" colspan="2">${esc(sec)}</th>`;
       }
       headerCells += '<th style="border:1px solid #333;padding:6px 8px;background:#f0f0f0;font-weight:bold;">Total</th>';
 
       let bodyRows = "";
       for (const row of data.rows) {
-        let cells = `<td style="border:1px solid #333;padding:5px 8px;font-weight:600;">${row.class}</td>`;
+        let cells = `<td style="border:1px solid #333;padding:5px 8px;font-weight:600;">${esc(row.class)}</td>`;
         for (const sec of data.sections) {
           cells += `<td style="border:1px solid #333;padding:5px 8px;text-align:center;">${row[`${sec}_B`] || 0}B</td>`;
           cells += `<td style="border:1px solid #333;padding:5px 8px;text-align:center;">${row[`${sec}_G`] || 0}G</td>`;
@@ -1347,7 +1348,7 @@ export default function StudentReportsPage() {
 
       let headerCells = "";
       for (const h of headers) {
-        headerCells += `<th style="border:1px solid #333;padding:5px 8px;background:#f0f0f0;font-weight:bold;text-align:left;font-size:11px;">${labelMap[h] || h}</th>`;
+        headerCells += `<th style="border:1px solid #333;padding:5px 8px;background:#f0f0f0;font-weight:bold;text-align:left;font-size:11px;">${esc(labelMap[h] || h)}</th>`;
       }
 
       let bodyRows = "";
@@ -1355,7 +1356,7 @@ export default function StudentReportsPage() {
         const bg = idx % 2 === 0 ? "#fff" : "#f9f9f9";
         let cells = "";
         for (const h of headers) {
-          cells += `<td style="border:1px solid #333;padding:4px 8px;font-size:11px;">${row[h] ?? "-"}</td>`;
+          cells += `<td style="border:1px solid #333;padding:4px 8px;font-size:11px;">${esc(row[h] ?? "-")}</td>`;
         }
         bodyRows += `<tr style="background:${bg};">${cells}</tr>`;
       });

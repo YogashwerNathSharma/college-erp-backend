@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { generateReceiptNo } from "../fees/feeCollection.service";
 import prisma from "../../utils/prisma";
 import crypto from "crypto";
+import { resolveStudentIdFromUser } from "../../utils/resolveStudentFromUser";
 
 // ══════════════════════════════════════════════════
 // PAYMENT GATEWAY CONTROLLER
@@ -12,7 +13,9 @@ function generateOrderId(): string {
   const date = new Date();
   const prefix = "ORD";
   const year = date.getFullYear();
-  const random = Math.random().toString(36).substring(2, 8).toUpperCase();
+  // crypto.randomBytes, not Math.random() — this is a payment order
+  // reference, and Math.random() is not cryptographically unpredictable.
+  const random = crypto.randomBytes(4).toString("hex").toUpperCase();
   return `${prefix}-${year}-${random}`;
 }
 
@@ -174,6 +177,23 @@ export const createOrder = async (req: Request, res: Response) => {
     }
     if (!(Number(amount) > 0)) {
       return res.status(400).json({ success: false, message: "amount must be greater than zero" });
+    }
+
+    // A STUDENT/PARENT may only create a payment order for their OWN
+    // child's fee — never pass an arbitrary studentId belonging to someone
+    // else in the tenant.
+    const role = (req as any).user?.role;
+    if (role === "STUDENT" || role === "PARENT") {
+      if (!studentId) {
+        return res.status(400).json({ success: false, message: "studentId is required" });
+      }
+      const userId = (req as any).user?.userId || (req as any).user?.id;
+      const allowedStudentIds = role === "STUDENT"
+        ? [await resolveStudentIdFromUser(userId, tenantId)]
+        : (await prisma.parentStudent.findMany({ where: { parentId: userId, tenantId }, select: { studentId: true } })).map((l) => l.studentId);
+      if (!allowedStudentIds.includes(studentId)) {
+        return res.status(403).json({ success: false, message: "You can only pay fees for your own linked student(s)." });
+      }
     }
 
     // A fee payment must be for a fee of THIS school and not exceed what is due

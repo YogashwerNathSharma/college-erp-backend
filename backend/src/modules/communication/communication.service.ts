@@ -1,7 +1,35 @@
 import prisma from "../../config/prisma";
+import crypto from "crypto";
 import { sendSms } from "./helpers/sms.helper";
 import { sendWhatsApp } from "./helpers/whatsapp.helper";
 import { sendEmail } from "./helpers/email.helper";
+
+// ─── Idempotency guard for bulk blasts ───
+// A bulk SMS/WhatsApp/Email send had no dedupe at all: if the admin's
+// request timed out (hundreds of provider HTTP calls can take a while) and
+// they clicked "Send" again, or the frontend auto-retried, every recipient
+// got the exact same blast TWICE with no record of the duplication. This
+// fingerprints (tenant + channel + message + sorted recipient list) and
+// rejects an identical resubmission within a short window.
+// NOTE: in-memory only — won't dedupe across multiple server instances or
+// past a restart. That's a known, separately-tracked limitation shared by
+// every other in-memory cache in this codebase; a durable fix needs a
+// requestId column on CommunicationLog (schema migration).
+const DEDUPE_WINDOW_MS = 2 * 60 * 1000; // 2 minutes
+const recentBlastFingerprints = new Map<string, number>();
+
+function assertNotDuplicateBlast(tenantId: string, channel: string, message: string, recipientKeys: string[]): void {
+  const fingerprint = crypto
+    .createHash("sha256")
+    .update(`${tenantId}:${channel}:${message}:${[...recipientKeys].sort().join(",")}`)
+    .digest("hex");
+  const prevExpiry = recentBlastFingerprints.get(fingerprint);
+  const now = Date.now();
+  if (prevExpiry && prevExpiry > now) {
+    throw new Error("This exact message was already sent to this recipient list moments ago — refusing to send it twice. Wait a couple of minutes if you really need to resend.");
+  }
+  recentBlastFingerprints.set(fingerprint, now + DEDUPE_WINDOW_MS);
+}
 
 // ============================================
 // NOTICE CRUD
@@ -113,6 +141,7 @@ export const deleteNotice = async (id: string, tenantId: string) => {
 
 export const sendBulkSms = async (data: any, tenantId: string) => {
   const { recipients, message, templateId } = data;
+  assertNotDuplicateBlast(tenantId, "SMS", message, recipients.map((r: any) => r.phone));
   const results = [];
 
   for (const recipient of recipients) {
@@ -145,6 +174,7 @@ export const sendBulkSms = async (data: any, tenantId: string) => {
 
 export const sendBulkWhatsApp = async (data: any, tenantId: string) => {
   const { recipients, message, templateName, mediaUrl } = data;
+  assertNotDuplicateBlast(tenantId, "WHATSAPP", message, recipients.map((r: any) => r.phone));
   const results = [];
 
   for (const recipient of recipients) {
@@ -176,6 +206,7 @@ export const sendBulkWhatsApp = async (data: any, tenantId: string) => {
 
 export const sendBulkEmail = async (data: any, tenantId: string) => {
   const { recipients, subject, body, isHtml, attachments } = data;
+  assertNotDuplicateBlast(tenantId, "EMAIL", `${subject}|${body}`, recipients.map((r: any) => r.email));
   const results = [];
 
   for (const recipient of recipients) {

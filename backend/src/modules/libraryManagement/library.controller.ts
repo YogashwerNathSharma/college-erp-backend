@@ -61,7 +61,7 @@ export const getBookById = async (req: any, res: Response) => {
 // Nayi book create karo
 export const createBook = async (req: any, res: Response) => {
   try {
-    console.log("📖 [Controller] New book create request:", req.body.title);
+    console.log("📖 [Controller] New book create request");
     const book = await libraryService.createBook(req.tenantId!, req.body);
     res.status(201).json({ success: true, data: book, message: "Book added successfully!" });
   } catch (error: any) {
@@ -125,7 +125,7 @@ export const getAllCategories = async (req: any, res: Response) => {
 // Nayi category create karo
 export const createCategory = async (req: any, res: Response) => {
   try {
-    console.log("📂 [Controller] New category create request:", req.body.name);
+    console.log("📂 [Controller] New category create request");
     const category = await libraryService.createCategory(req.tenantId!, req.body);
     res.status(201).json({ success: true, data: category, message: "Category created!" });
   } catch (error: any) {
@@ -173,7 +173,7 @@ export const getAllMembers = async (req: any, res: Response) => {
 // Naya member create karo
 export const createMember = async (req: any, res: Response) => {
   try {
-    console.log("👤 [Controller] New member create request:", req.body.name);
+    console.log("👤 [Controller] New member create request");
     const member = await libraryService.createMember(req.tenantId!, req.body);
     res.status(201).json({ success: true, data: member, message: "Member registered successfully!" });
   } catch (error: any) {
@@ -372,7 +372,7 @@ export const getSettings = async (req: any, res: Response) => {
 // Settings update karo
 export const updateSettings = async (req: any, res: Response) => {
   try {
-    console.log("⚙️ [Controller] Settings update request:", req.body);
+    console.log("⚙️ [Controller] Settings update request, keys:", Object.keys(req.body || {}));
     const settings = await libraryService.updateLibrarySettings(req.tenantId!, req.body);
     res.json({ success: true, data: settings, message: "Settings updated successfully!" });
   } catch (error: any) {

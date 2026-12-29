@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { getFullUrl } from "../../utils/url";
 import { useAcademicYear } from "../../context/AcademicYearContext";
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 
 //////////////////////////////////////////////////////
 // ACADEMIC SETUP — one page for everything academic:
@@ -43,6 +44,7 @@ const listOf = (r: any): any[] => {
 
 export default function AcademicSetupPage() {
   const navigate = useNavigate();
+  const term = useInstitutionTerminology();
   const { selectedAcademicYear } = useAcademicYear() as any;
   const [counts, setCounts] = useState<Record<string, number | null>>({ years: null, classes: null, sections: null, subjects: null });
   const [cats, setCats] = useState<any[]>([]);
@@ -70,9 +72,9 @@ export default function AcademicSetupPage() {
   // Step-by-step checklist (in the order a new school should do it)
   const steps = [
     { n: 1, label: "Academic Year", hint: selectedAcademicYear ? `Current: ${selectedAcademicYear.name}` : "Create the session (e.g. 2026-27)", icon: Calendar, to: "/academic-years", count: counts.years },
-    { n: 2, label: "Classes", hint: "Nursery, I, II … XII", icon: School, to: "/classes", count: counts.classes },
-    { n: 3, label: "Sections", hint: "A, B, C for each class + class teacher", icon: Layers, to: "/Sections", count: counts.sections },
-    { n: 4, label: "Subjects", hint: "Subjects taught in each class", icon: BookOpen, to: "/subjects", count: counts.subjects },
+    { n: 2, label: term.class + "es", hint: term.class === "Class" ? "Nursery, I, II … XII" : `Your first few ${term.class.toLowerCase()}s`, icon: School, to: "/classes", count: counts.classes },
+    { n: 3, label: term.section + "s", hint: `A, B, C for each ${term.class.toLowerCase()} + ${term.classTeacher.toLowerCase()}`, icon: Layers, to: "/Sections", count: counts.sections },
+    { n: 4, label: term.subject + "s", hint: `${term.subject}s taught in each ${term.class.toLowerCase()}`, icon: BookOpen, to: "/subjects", count: counts.subjects },
   ];
   const doneSteps = steps.filter((s) => (s.count || 0) > 0).length;
   const nextStep = steps.find((s) => s.count === 0);
@@ -86,11 +88,11 @@ export default function AcademicSetupPage() {
         .filter((m: any) => !keys || keys.includes(m.key))
         .map((m: any) => ({ key: m.key, label: m.label.replace(/ Master$/, ""), desc: m.description || "", icon: Database, to: `/masters/${cat.id}/${m.key}` }));
     return [
-      { id: "core", title: "Classes & Subjects", t: "blue", icon: School, items: [
+      { id: "core", title: `${term.class}es & ${term.subject}s`, t: "blue", icon: School, items: [
         { key: "years", label: "Academic Year", desc: "Create / switch the session", icon: Calendar, to: "/academic-years" },
-        { key: "classes", label: "Classes", desc: "Add classes and their level", icon: School, to: "/classes" },
-        { key: "sections", label: "Sections", desc: "Sections, capacity and class teacher", icon: Layers, to: "/Sections" },
-        { key: "subjects", label: "Subjects", desc: "Subjects and class mapping", icon: BookOpen, to: "/subjects" },
+        { key: "classes", label: term.class + "es", desc: `Add ${term.class.toLowerCase()}s and their level`, icon: School, to: "/classes" },
+        { key: "sections", label: term.section + "s", desc: `${term.section}s, capacity and ${term.classTeacher.toLowerCase()}`, icon: Layers, to: "/Sections" },
+        { key: "subjects", label: term.subject + "s", desc: `${term.subject}s and ${term.class.toLowerCase()} mapping`, icon: BookOpen, to: "/subjects" },
       ] as Item[] },
       { id: "academic-masters", title: "Academic Masters", t: "violet", icon: GraduationCap, items: fromMasters(academic) },
       { id: "calendar", title: "Calendar & Timing", t: "emerald", icon: CalendarDays, items: [
@@ -105,9 +107,9 @@ export default function AcademicSetupPage() {
     ];
   }, [cats]);
 
-  const term = q.trim().toLowerCase();
+  const searchTerm = q.trim().toLowerCase();
   const shown = groups
-    .map((g) => ({ ...g, items: !term ? g.items : g.items.filter((i) => `${i.label} ${i.desc}`.toLowerCase().includes(term)) }))
+    .map((g) => ({ ...g, items: !searchTerm ? g.items : g.items.filter((i) => `${i.label} ${i.desc}`.toLowerCase().includes(searchTerm)) }))
     .filter((g) => g.items.length > 0);
 
   return (
@@ -131,7 +133,7 @@ export default function AcademicSetupPage() {
       </div>
 
       {/* Setup checklist with live counts */}
-      {!term && (
+      {!searchTerm && (
         <div className="rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-gradient-to-br from-indigo-50 to-white dark:from-indigo-500/10 dark:to-slate-900 p-3">
           <div className="flex items-center justify-between gap-2 mb-2">
             <p className="text-[14px] font-bold">Setup progress: {doneSteps}/{steps.length} done</p>
@@ -164,9 +166,9 @@ export default function AcademicSetupPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 items-start">
           {shown.map((g) => {
             const th = TH[g.t];
-            const wide = g.id === "academic-masters" && g.items.length > 5 && !term;
+            const wide = g.id === "academic-masters" && g.items.length > 5 && !searchTerm;
             return (
-              <div key={g.id} className={`rounded-xl border ${th.border} ${th.body} shadow-sm overflow-hidden ${term ? "" : PLACE[g.id] || ""}`}>
+              <div key={g.id} className={`rounded-xl border ${th.border} ${th.body} shadow-sm overflow-hidden ${searchTerm ? "" : PLACE[g.id] || ""}`}>
                 <div className={`flex items-center justify-between gap-2 px-3 py-2.5 border-b ${th.border} ${th.head}`}>
                   <div className="flex items-center gap-2 min-w-0"><g.icon size={18} className={th.icon} /><h2 className="text-[15px] font-bold truncate">{g.title}</h2></div>
                   <span className={`flex-none text-[12px] font-bold min-w-[22px] h-[22px] px-1.5 rounded-full inline-flex items-center justify-center ${th.badge}`}>{g.items.length}</span>

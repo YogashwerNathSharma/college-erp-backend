@@ -933,7 +933,11 @@ export default function CanvasEditor() {
     const dataUrl = canvas.toDataURL("image/png");
     const win = window.open("", "_blank");
     if (!win) return;
-    win.document.write(`<!DOCTYPE html><html><head><title>Print Preview - ${templateName}</title><style>@media print { body { margin: 0; } img { width: 100%; height: auto; max-width: ${pageWidth}px; } } body { display: flex; justify-content: center; align-items: flex-start; padding: 20px; background: #f0f0f0; } .container { background: white; box-shadow: 0 4px 20px rgba(0,0,0,0.15); } img { display: block; }</style></head><body><div class="container"><img src="${dataUrl}" /></div><script>setTimeout(() => window.print(), 500);</script></body></html>`);
+    // templateName is user-editable (designer saves it), so it must be
+    // HTML-escaped before going into document.write — otherwise a template
+    // named e.g. `<img src=x onerror=...>` runs as script in the print tab.
+    const safeTitle = String(templateName ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    win.document.write(`<!DOCTYPE html><html><head><title>Print Preview - ${safeTitle}</title><style>@media print { body { margin: 0; } img { width: 100%; height: auto; max-width: ${pageWidth}px; } } body { display: flex; justify-content: center; align-items: flex-start; padding: 20px; background: #f0f0f0; } .container { background: white; box-shadow: 0 4px 20px rgba(0,0,0,0.15); } img { display: block; }</style></head><body><div class="container"><img src="${dataUrl}" /></div><script>setTimeout(() => window.print(), 500);</script></body></html>`);
     win.document.close();
   };
 

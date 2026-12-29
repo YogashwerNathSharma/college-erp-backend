@@ -21,4 +21,14 @@ export const DASH_STYLES: { id: string; name: string; hint: string }[] = [
   { id: "lava", name: "Lava Block", hint: "Orange hot edge" },
   { id: "mint", name: "Mint Tilt", hint: "Fresh tilted panel" },
   { id: "royal", name: "Royal Purple", hint: "Deep purple slab" },
+  // Added 26 Dec 2026 — richer, icon-forward looks (colorful glow / clean analytics-card feel)
+  { id: "glow", name: "Aurora Glow", hint: "Vibrant cards with a soft colour glow" },
+  { id: "neo-icons", name: "Analytics Pro", hint: "Crisp white cards, bold icon chips" },
+  // Added 26 Dec 2026 — matches the Teacher Portal's default "Aurora" accent (indigo → violet)
+  { id: "teacher-aurora", name: "Teacher Aurora", hint: "Same indigo-violet accent as the Teacher Portal" },
+  // Added 26 Dec 2026 — full visual copy of the Teacher Portal's mobile dashboard (read from TeacherDashboardPage.tsx, file itself untouched)
+  { id: "teacher-icons", name: "Teacher Icon Grid", hint: "Big floating gradient icons, no card border — exact Teacher Portal look" },
+  { id: "teacher-cards", name: "Teacher Soft Cards", hint: "Rounded pastel cards like the Teacher Portal's stat tiles" },
+  // Added 26 Dec 2026 — card header band coloured with the sidebar's own gradient
+  { id: "sidebar-header", name: "Sidebar Header Cards", hint: "Card header band in your sidebar's colour" },
 ];

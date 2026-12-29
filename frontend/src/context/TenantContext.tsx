@@ -11,12 +11,29 @@ interface Tenant {
   id: string;
   name: string;
   code: string;
+  type?: string; // school | coaching | college | university
+  // Only present right after login, for ADMIN of a non-school tenant (Phase T2).
+  setupComplete?: boolean;
   logo?: string;
   logoUrl?: string;
   primaryColor?: string;
   address: any;
   contact: any;
   settings?: any;
+  // Additive — sent by /api/tenant/profile since Phase T1 of the Multi-Tenant
+  // Multi-SaaS plan. Optional so older cached `tenant` localStorage blobs
+  // (saved before this field existed) don't break anything on load.
+  terminology?: {
+    class: string;
+    section: string;
+    subject: string;
+    student: string;
+    admission: string;
+    academicYear: string;
+    classTeacher: string;
+    hasPromotion: boolean;
+    hasDepartmentLevel: boolean;
+  };
 }
 
 interface TenantContextType {
@@ -31,7 +48,15 @@ const TenantContext = createContext<TenantContextType | null>(null);
 export function TenantProvider({ children }: { children: ReactNode }) {
   const [tenant, setTenantState] = useState<Tenant | null>(() => {
     const stored = localStorage.getItem("tenant");
-    return stored ? JSON.parse(stored) : null;
+    if (!stored) return null;
+    try {
+      return JSON.parse(stored);
+    } catch {
+      // Corrupted/partial localStorage value would otherwise crash the
+      // whole app on boot (this runs in useState's initializer). Drop it.
+      localStorage.removeItem("tenant");
+      return null;
+    }
   });
   const [loading, setLoading] = useState(false);
 
@@ -61,7 +86,9 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    if (!tenant) {
+    // Only fetch the tenant profile when the user is actually logged in —
+    // otherwise this fires a doomed-to-401 request on every logged-out page.
+    if (!tenant && localStorage.getItem("token")) {
       refreshTenant();
     }
   }, []);

@@ -172,6 +172,7 @@ const FeeReceiptPDFPage = lazyWithRetry(() => import("./pages/reports/FeeReceipt
 const SubscriptionsPage = lazyWithRetry(() => import("./pages/subscriptions/SubscriptionsPage"));
 const SubscriptionSettings = lazyWithRetry(() => import("./pages/subscriptions/SubscriptionSettings"));
 const SubscriptionExpired = lazyWithRetry(() => import("./pages/subscriptions/SubscriptionExpired"));
+const InstitutionSetupLanding = lazyWithRetry(() => import("./pages/setup/InstitutionSetupLanding"));
 const PlanComparison = lazyWithRetry(() => import("./pages/subscriptions/PlanComparison"));
 
 // Settings
@@ -411,6 +412,37 @@ const AIAssistant = lazyWithRetry(() => import("./pages/ai-assistant/AIAssistant
 // Master Module
 const MasterModule = lazyWithRetry(() => import("./pages/masters/MasterModule"));
 const AcademicSetupPage = lazyWithRetry(() => import("./pages/academic-setup/AcademicSetupPage"));
+const DepartmentsPage = lazyWithRetry(() => import("./pages/departments/DepartmentsPage"));
+// Multi-Tenant Multi-SaaS Phase T4 — College/University advanced modules (28 Dec 2026).
+const AlumniPage = lazyWithRetry(() => import("./pages/alumni/AlumniPage"));
+const ResearchPublicationsPage = lazyWithRetry(() => import("./pages/research-publications/ResearchPublicationsPage"));
+const PlacementsPage = lazyWithRetry(() => import("./pages/placements/PlacementsPage"));
+const CourseRegistrationsPage = lazyWithRetry(() => import("./pages/course-registrations/CourseRegistrationsPage"));
+const ScholarshipsPage = lazyWithRetry(() => import("./pages/scholarships/ScholarshipsPage"));
+// Multi-Tenant Multi-SaaS Phase 1 — Coaching Suite (Implementation Blueprint v1.0).
+const LeadsPage = lazyWithRetry(() => import("./pages/leads/LeadsPage"));
+const BatchOpsPage = lazyWithRetry(() => import("./pages/batch-ops/BatchOpsPage"));
+const LmsPage = lazyWithRetry(() => import("./pages/lms/LmsPage"));
+const CbtOmrPage = lazyWithRetry(() => import("./pages/cbt-omr/CbtOmrPage"));
+const StudentExamPage = lazyWithRetry(() => import("./pages/cbt-omr/StudentExamPage"));
+const FacultyPayoutsPage = lazyWithRetry(() => import("./pages/faculty-payouts/FacultyPayoutsPage"));
+const StudyMaterialsPage = lazyWithRetry(() => import("./pages/study-materials/StudyMaterialsPage"));
+const FeeEmiPage = lazyWithRetry(() => import("./pages/fee-emi/FeeEmiPage"));
+// Phase 2 — College Suite.
+const MeritAdmissionsPage = lazyWithRetry(() => import("./pages/merit-admissions/MeritAdmissionsPage"));
+const CbcsCurriculumPage = lazyWithRetry(() => import("./pages/cbcs-curriculum/CbcsCurriculumPage"));
+const SemesterExamsPage = lazyWithRetry(() => import("./pages/semester-exams/SemesterExamsPage"));
+const AccreditationPage = lazyWithRetry(() => import("./pages/accreditation/AccreditationPage"));
+const AttendanceEligibilityPage = lazyWithRetry(() => import("./pages/attendance-eligibility/AttendanceEligibilityPage"));
+// Phase 3 — University Suite.
+const GovernancePage = lazyWithRetry(() => import("./pages/governance/GovernancePage"));
+const CoeSuitePage = lazyWithRetry(() => import("./pages/coe-suite/CoeSuitePage"));
+const ResearchPhdPage = lazyWithRetry(() => import("./pages/research-phd/ResearchPhdPage"));
+const AffiliationPage = lazyWithRetry(() => import("./pages/affiliation/AffiliationPage"));
+const FundAccountingPage = lazyWithRetry(() => import("./pages/fund-accounting/FundAccountingPage"));
+const DigitalRepositoryPage = lazyWithRetry(() => import("./pages/digital-repository/DigitalRepositoryPage"));
+const InternationalOfficePage = lazyWithRetry(() => import("./pages/international-office/InternationalOfficePage"));
+const MfaSettingsPage = lazyWithRetry(() => import("./pages/settings/MfaSettingsPage"));
 
 //////////////////////////////////////////////////////
 // AXIOS GLOBAL CONFIG
@@ -542,7 +574,7 @@ function ProtectedRoute() {
     }
     const checkSubscription = async () => {
       // Skip check for subscription-related pages
-      const skipPaths = ["/subscription-expired", "/subscriptions", "/print/", "/report-card", "/consolidated", "/exams/"];
+      const skipPaths = ["/subscription-expired", "/subscriptions", "/print/", "/report-card", "/consolidated", "/exams/", "/setup/"];
       if (skipPaths.some((p) => location.pathname === p || location.pathname.includes(p))) {
         setChecking(false);
         return;
@@ -620,7 +652,7 @@ function ProtectedRoute() {
   // Subscription expired — redirect
   const isExpired = expired || localStorage.getItem("subscriptionExpired") === "true";
   // Skip subscription redirect for print/report/exam pages
-  const skipRedirectPaths = ["/subscription-expired", "/subscriptions", "/print", "/report-card", "/consolidated", "/exams/"];
+  const skipRedirectPaths = ["/subscription-expired", "/subscriptions", "/print", "/report-card", "/consolidated", "/exams/", "/setup/"];
   const shouldSkipRedirect = skipRedirectPaths.some((p) => location.pathname.includes(p));
   if (isExpired && !shouldSkipRedirect) {
     return <Navigate to="/subscription-expired" replace />;
@@ -849,6 +881,9 @@ export default function App() {
           <Route element={<ProtectedRoute />}>
             {/* 🔥 SUBSCRIPTION EXPIRED PAGE (No Sidebar/Navbar) */}
             <Route path="/subscription-expired" element={<SubscriptionExpired />} />
+
+            {/* 🧭 Institution setup landing (Coaching/College/University only — School never routes here) */}
+            <Route path="/setup/:type" element={<InstitutionSetupLanding />} />
 
             {/* ━━━ PRINT ROUTES — No Sidebar, No Navbar ━━━ */}
             <Route path="/print/report-card/:examId/bulk" element={<BulkReportCard />} />
@@ -1194,6 +1229,33 @@ export default function App() {
 
               {/* MASTER MODULE */}
               <Route path="/academic-setup" element={<AcademicSetupPage />} />
+              <Route path="/departments" element={<DepartmentsPage />} />
+              <Route path="/alumni" element={<AlumniPage />} />
+              <Route path="/research-publications" element={<ResearchPublicationsPage />} />
+              <Route path="/placements" element={<PlacementsPage />} />
+              <Route path="/course-registrations" element={<CourseRegistrationsPage />} />
+              <Route path="/scholarships" element={<ScholarshipsPage />} />
+              <Route path="/leads" element={<LeadsPage />} />
+              <Route path="/batch-ops" element={<BatchOpsPage />} />
+              <Route path="/lms" element={<LmsPage />} />
+              <Route path="/cbt-omr" element={<CbtOmrPage />} />
+              <Route path="/cbt-omr/take/:examId" element={<StudentExamPage />} />
+              <Route path="/faculty-payouts" element={<FacultyPayoutsPage />} />
+              <Route path="/study-materials" element={<StudyMaterialsPage />} />
+              <Route path="/fee-emi" element={<FeeEmiPage />} />
+              <Route path="/merit-admissions" element={<MeritAdmissionsPage />} />
+              <Route path="/cbcs-curriculum" element={<CbcsCurriculumPage />} />
+              <Route path="/semester-exams" element={<SemesterExamsPage />} />
+              <Route path="/accreditation" element={<AccreditationPage />} />
+              <Route path="/attendance-eligibility" element={<AttendanceEligibilityPage />} />
+              <Route path="/governance" element={<GovernancePage />} />
+              <Route path="/coe-suite" element={<CoeSuitePage />} />
+              <Route path="/research-phd" element={<ResearchPhdPage />} />
+              <Route path="/affiliation" element={<AffiliationPage />} />
+              <Route path="/fund-accounting" element={<FundAccountingPage />} />
+              <Route path="/digital-repository" element={<DigitalRepositoryPage />} />
+              <Route path="/international-office" element={<InternationalOfficePage />} />
+              <Route path="/settings/mfa" element={<MfaSettingsPage />} />
               <Route path="/masters" element={<MasterModule />} />
               <Route path="/masters/:category" element={<MasterModule />} />
               <Route path="/masters/:category/:model" element={<MasterModule />} />

@@ -225,7 +225,7 @@ export const generateLoginHandler = async (req: any, res: Response) => {
     // Generate credentials
     const username = student.admissionNo.toLowerCase().replace(/[^a-z0-9]/g, "");
     const tempPassword = `${student.firstName.substring(0, 3)}${student.admissionNo.slice(-4)}@${new Date().getFullYear()}`;
-    const passwordHash = await bcrypt.hash(tempPassword, 10);
+    const passwordHash = await bcrypt.hash(tempPassword, 12);
 
     const credential = await prisma.studentCredential.create({
       data: {
@@ -280,7 +280,7 @@ export const resetPasswordHandler = async (req: any, res: Response) => {
     }
 
     const newPassword = `Reset${student.admissionNo.slice(-4)}@${Date.now().toString().slice(-4)}`;
-    const passwordHash = await bcrypt.hash(newPassword, 10);
+    const passwordHash = await bcrypt.hash(newPassword, 12);
 
     await prisma.studentCredential.update({
       where: { studentId, tenantId },

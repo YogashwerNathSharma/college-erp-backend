@@ -80,6 +80,8 @@ import {
 
 import { getFullUrl } from "../../utils/url";
 import { wrapWithPrintHeader } from "../../utils/printHeader";
+import { escapeHtml as esc } from "../../utils/printHelper";
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 import { useUrlFilters, useDropInvalidFilter } from "../../hooks/useUrlFilters";
 
 
@@ -437,6 +439,7 @@ function RowActionsDropdown({
 export default function StudentsPage() {
 
   const navigate = useNavigate();
+  const term = useInstitutionTerminology();
 
 
 
@@ -539,33 +542,49 @@ export default function StudentsPage() {
 
       setLoading(true);
 
-      
       // Fetch active academic year first
-      let url = "/api/students?limit=2000";
+      let academicYearId = "";
       try {
         const yearRes = await axios.get(getFullUrl("/api/academic"), authHeaders());
         const active = (yearRes.data?.data || []).find((y: any) => y.isActive || y.isCurrent);
-        if (active) {
-          url = `/api/students?limit=2000&academicYearId=${active.id}`;
-        }
+        if (active) academicYearId = active.id;
       } catch {}
-      
-      const res = await axios.get(getFullUrl(url), authHeaders());
 
-      const payload = res.data?.data;
+      // Was: a single hardcoded `?limit=2000` request — any tenant with MORE
+      // than 2000 students silently lost the rest (never shown, searchable,
+      // or exportable, with zero error or warning).
+      // Fix: page through the backend's existing pagination (already
+      // optimized server-side) until every student is fetched, so this now
+      // scales past 2000 instead of silently truncating. Each page is a
+      // normal, bounded request — not one giant query.
+      const FETCH_PAGE_SIZE = 500;
+      const HARD_PAGE_CAP = 100; // safety valve: ~50,000 students max
+      let page = 1;
+      let totalPages = 1;
+      let all: Student[] = [];
 
-      // API returns: { success, data: { data: [...students], total, page } }
-      // or old format: { success, data: { students: [...] } }
-      // or flat: { success, data: [...students] }
-      const data = payload?.data || payload?.students || (Array.isArray(payload) ? payload : []);
-      console.log("📋 Students fetched:", data.length, "from payload keys:", payload ? Object.keys(payload) : "null");
+      do {
+        const params = new URLSearchParams({ limit: String(FETCH_PAGE_SIZE), page: String(page) });
+        if (academicYearId) params.set("academicYearId", academicYearId);
+        const res = await axios.get(getFullUrl(`/api/students?${params.toString()}`), authHeaders());
+        const payload = res.data?.data;
 
-      setStudents(Array.isArray(data) ? data : []);
-      console.log("✅ setStudents called with", Array.isArray(data) ? data.length : 0, "students");
+        // API returns: { success, data: { students: [...], total, page, totalPages } }
+        // or old format: { success, data: { data: [...students] } } or flat: { success, data: [...students] }
+        const pageData = payload?.students || payload?.data || (Array.isArray(payload) ? payload : []);
+        all = all.concat(Array.isArray(pageData) ? pageData : []);
+        totalPages = Number(payload?.totalPages) || 1;
+        page += 1;
+      } while (page <= totalPages && page <= HARD_PAGE_CAP);
+
+      console.log("Students fetched:", all.length, "across", page - 1, "page(s)");
+
+      setStudents(all);
+      console.log("setStudents called with", all.length, "students");
 
     } catch (err: any) {
 
-      console.error("❌ fetchStudents CAUGHT ERROR:", err.message, err.response?.status, err.response?.data);
+      console.error("fetchStudents CAUGHT ERROR:", err.message, err.response?.status, err.response?.data);
       toast.error(err.response?.data?.message || "Failed to load students");
 
       setStudents([]);
@@ -580,7 +599,7 @@ export default function StudentsPage() {
 
 
 
-  const fetchClasses = useCallback(async () => {
+    const fetchClasses = useCallback(async () => {
 
     try {
 
@@ -1103,7 +1122,7 @@ export default function StudentsPage() {
 
     const exportData = data || sortedStudents;
 
-    const headers = ["Name", "Admission No", "Class", "Section", "Father Name", "Phone", "Gender", "Status"];
+    const headers = ["Name", "Admission No", term.class, term.section, "Father Name", "Phone", "Gender", "Status"];
 
     const rows = exportData.map((s) => [
 
@@ -1155,7 +1174,7 @@ export default function StudentsPage() {
 
     const exportData = sortedStudents;
 
-    const headers = ["Name", "Admission No", "Class", "Section", "Father Name", "Phone", "Gender", "Status"];
+    const headers = ["Name", "Admission No", term.class, term.section, "Father Name", "Phone", "Gender", "Status"];
 
     const rows = exportData.map((s) => [
 
@@ -1241,19 +1260,19 @@ export default function StudentsPage() {
 
         <td>${i + 1}</td>
 
-        <td>${s.fullName || `${s.firstName} ${s.lastName}`}</td>
+        <td>${esc(s.fullName || `${s.firstName} ${s.lastName}`)}</td>
 
-        <td>${s.admissionNo || "-"}</td>
+        <td>${esc(s.admissionNo || "-")}</td>
 
-        <td>${s.enrollments?.[0]?.class?.name || "-"} - ${s.enrollments?.[0]?.section?.name || "-"}</td>
+        <td>${esc(s.enrollments?.[0]?.class?.name || "-")} - ${esc(s.enrollments?.[0]?.section?.name || "-")}</td>
 
-        <td>${s.fatherName || "-"}</td>
+        <td>${esc(s.fatherName || "-")}</td>
 
-        <td>${s.phone || s.fatherPhone || "-"}</td>
+        <td>${esc(s.phone || s.fatherPhone || "-")}</td>
 
-        <td>${s.gender || "-"}</td>
+        <td>${esc(s.gender || "-")}</td>
 
-        <td>${s.status || "-"}</td>
+        <td>${esc(s.status || "-")}</td>
 
       </tr>`
 
@@ -1269,7 +1288,7 @@ export default function StudentsPage() {
 
           <tr>
 
-            <th>#</th><th>Student Name</th><th>Admission No</th><th>Class / Section</th>
+            <th>#</th><th>Student Name</th><th>Admission No</th><th>${term.class} / ${term.section}</th>
 
             <th>Father Name</th><th>Contact</th><th>Gender</th><th>Status</th>
 
@@ -1391,7 +1410,7 @@ export default function StudentsPage() {
 
     { key: "fullName", label: "Student" },
 
-    { key: "class", label: "Class / Section" },
+    { key: "class", label: `${term.class} / ${term.section}` },
 
     { key: "fatherName", label: "Father Name" },
 

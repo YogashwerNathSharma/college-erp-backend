@@ -28,11 +28,13 @@ const checkEnv = () => {
   const js = process.env.JWT_SECRET || "";
   const weakSecrets = ["supersecret", "secret", "changeme", "your-secret-key", "your-super-secret-jwt-key-change-in-production"];
   if (js) {
-    // Short-but-unique is a WARNING, not a crash: it's weaker than ideal but
-    // not trivially guessable like a known-default value. Killing a live
-    // deploy over secret *length* alone is worse than the risk it prevents —
-    // rotate it on your own schedule instead.
-    if (js.length < 32) warn("JWT_SECRET is shorter than 32 characters - rotate it to a long random value when convenient (C3)");
+    // A short secret is brute-forceable. Warn in dev (so local setup isn't
+    // blocked), but refuse to boot a PRODUCTION deploy with one — same
+    // fail-closed treatment as a missing/well-known-weak secret.
+    if (js.length < 32) {
+      if (isProd) criticalFailures.push("JWT_SECRET is shorter than 32 characters - too weak/brute-forceable for production");
+      else warn("JWT_SECRET is shorter than 32 characters - rotate it to a long random value when convenient (C3)");
+    }
     if (weakSecrets.includes(js.toLowerCase())) {
       if (isProd) criticalFailures.push("JWT_SECRET is a well-known default/weak value");
       else warn("JWT_SECRET is a well-known weak value - change it now");

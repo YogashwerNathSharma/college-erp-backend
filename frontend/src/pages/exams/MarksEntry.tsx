@@ -7,8 +7,9 @@ import { ArrowLeft, Save, Loader2, ClipboardList, Printer, ChevronLeft, ChevronR
 
 import { getFullUrl } from "../../utils/url";
 import { getPrintSignatureHTML } from "../../components/PrintSignature";
-import { getCopyrightFooterHTML } from "../../utils/printHelper";
+import { getCopyrightFooterHTML, escapeHtml as esc } from "../../utils/printHelper";
 import { useAcademicYear } from "../../context/AcademicYearContext";
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 import {
   useUrlFilters,
   useDropInvalidFilter,
@@ -633,7 +634,7 @@ const MarksEntry: React.FC = () => {
       const subjTop = visibleSubjects
         .map(
           (sub) =>
-            `<th class="sub" colspan="2">${sub.subjectName}<br/><span class="muted">Max ${sub.maxMarks}</span></th>`
+            `<th class="sub" colspan="2">${esc(sub.subjectName)}<br/><span class="muted">Max ${sub.maxMarks}</span></th>`
         )
         .join("");
       const subjBottom = visibleSubjects
@@ -653,7 +654,7 @@ const MarksEntry: React.FC = () => {
       const subjTop = visibleSubjects
         .map(
           (sub) =>
-            `<th class="sub">${sub.subjectName}<br/><span class="muted">${label}${showMarks ? ` • Max ${sub.maxMarks}` : ""}</span></th>`
+            `<th class="sub">${esc(sub.subjectName)}<br/><span class="muted">${label}${showMarks ? ` • Max ${sub.maxMarks}` : ""}</span></th>`
         )
         .join("");
       theadHtml = `
@@ -687,7 +688,7 @@ const MarksEntry: React.FC = () => {
           .join("");
         return `<tr>
           <td class="num">${idx + 1}</td>
-          <td class="name">${student.name}<br/><span class="muted">${student.admissionNo}</span></td>
+          <td class="name">${esc(student.name)}<br/><span class="muted">${esc(student.admissionNo)}</span></td>
           ${cells}
           ${showMarks ? `<td class="num tot">${summary.total}<span class="muted">/${summary.maxTotal}</span></td><td class="num">${summary.percentage.toFixed(1)}%</td>` : ""}
           ${showGrade ? `<td class="num"><span class="gr">${summary.grade || "-"}</span></td>` : ""}
@@ -697,8 +698,8 @@ const MarksEntry: React.FC = () => {
 
     // Logo tag (falls back to a colored initial badge when no logo is set)
     const logoHtml = logoUrl
-      ? `<img src="${logoUrl}" alt="Logo" class="logo" crossorigin="anonymous" />`
-      : `<div class="logo logo-fallback">${schoolName.charAt(0).toUpperCase()}</div>`;
+      ? `<img src="${esc(logoUrl)}" alt="Logo" class="logo" crossorigin="anonymous" />`
+      : `<div class="logo logo-fallback">${esc(schoolName.charAt(0).toUpperCase())}</div>`;
 
     // Title shown under the school name, e.g. "SA-1 TERM EXAMINATION (2026-2027)".
     // Uppercased for a clean exam-register look; session shown in parentheses
@@ -717,7 +718,7 @@ const MarksEntry: React.FC = () => {
 <html>
 <head>
 <meta charset="utf-8" />
-<title>Marks Register - ${className} ${sectionName}</title>
+<title>Marks Register - ${esc(className)} ${esc(sectionName)}</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: 24px; padding-bottom: 20mm; }
@@ -762,13 +763,13 @@ const MarksEntry: React.FC = () => {
   <div class="ph">
     <div style="flex-shrink:0;width:150px;">${logoHtml}</div>
     <div class="center">
-      <h1>${schoolName}</h1>
-      ${schoolAddress ? `<div class="addr">${schoolAddress}</div>` : ""}
-      <div class="exam">${titleLine}</div>
-      <div class="meta">Class: ${className || "—"} &nbsp;|&nbsp; Section: ${sectionName} &nbsp;|&nbsp; Students: ${visibleStudents.length}</div>
+      <h1>${esc(schoolName)}</h1>
+      ${schoolAddress ? `<div class="addr">${esc(schoolAddress)}</div>` : ""}
+      <div class="exam">${esc(titleLine)}</div>
+      <div class="meta">Class: ${esc(className || "—")} &nbsp;|&nbsp; Section: ${esc(sectionName)} &nbsp;|&nbsp; Students: ${visibleStudents.length}</div>
     </div>
     <div class="right">
-      <p><strong>Printed by:</strong> ${printedByName}${printedByRole ? ` (${printedByRole})` : ""}</p>
+      <p><strong>Printed by:</strong> ${esc(printedByName)}${printedByRole ? ` (${esc(printedByRole)})` : ""}</p>
       <p><strong>Date:</strong> ${printedDate}</p>
       <p><strong>Time:</strong> ${printedTime}</p>
     </div>

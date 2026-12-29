@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import crypto from "crypto";
 import prisma from "../../utils/prisma";
 
 // ══════════════════════════════════════════════════════════════
@@ -11,7 +12,8 @@ import prisma from "../../utils/prisma";
 function generateTicketNumber(): string {
   const date = new Date();
   const dateStr = date.toISOString().split("T")[0].replace(/-/g, "");
-  const random = Math.floor(1000 + Math.random() * 9000);
+  // crypto.randomInt instead of Math.random() — ticket numbers shouldn't be guessable/predictable.
+  const random = crypto.randomInt(1000, 10000);
   return `TKT-${dateStr}-${random}`;
 }
 

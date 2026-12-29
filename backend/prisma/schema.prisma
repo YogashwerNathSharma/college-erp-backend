@@ -513,9 +513,147 @@ model Tenant {
   academicYears AcademicYear[]
   classes       Class[]
   sections      Section[]
+  // Multi-Tenant Multi-SaaS Phase T3 — optional grouping for College/
+  // University (tenant.type-driven; School/Coaching simply never create
+  // one, this relation is then always empty for them).
+  departmentGroups DepartmentGroup[]
   subjects      Subject[]
   teachers      Teacher[]
   timetables    Timetable[]
+
+  // Multi-Tenant Multi-SaaS Phase T4 — College/University advanced modules
+  // (28 Dec 2026). Purely ADDITIVE/OPTIONAL: nothing here is created unless
+  // a tenant actively uses the feature, so School/Coaching tenants simply
+  // have empty arrays and are completely unaffected.
+  alumni               Alumni[]
+  researchPublications ResearchPublication[]
+  placementDrives      PlacementDrive[]
+  placementRecords     PlacementRecord[]
+  placementRounds       PlacementRound[]
+  placementRoundResults PlacementRoundResult[]
+  placementOffers       PlacementOffer[]
+  placementResumes      PlacementResume[]
+  internshipRecords     InternshipRecord[]
+  cautionDepositRefunds CautionDepositRefund[]
+  bonafideLetterRequests BonafideLetterRequest[]
+  departmentBudgets      DepartmentBudget[]
+  courseRegistrations  CourseRegistration[]
+  // NOTE: Scholarship[] back-ref already exists further down in this same
+  // model (pre-existing model, reused — see ScholarshipAward below).
+  scholarshipAwards    ScholarshipAward[]
+  // Multi-Tenant Multi-SaaS Phase 1 (Coaching Suite, per Implementation
+  // Blueprint v1.0 §5.1) — Lead CRM. Coaching-only; ON for Coaching,
+  // optional elsewhere (gated by moduleGate("lead-crm")).
+  leads                Lead[]
+  // Phase 1 — "batches" adapter (wraps Class). Secondary/additional batch
+  // memberships only — a student's PRIMARY batch stays the existing
+  // Enrollment row (untouched, School's @@unique([studentId, academicYearId])
+  // stays exactly as-is). This is purely additive for multi-batch cases.
+  batchEnrollments     BatchEnrollment[]
+  // Phase 1 — LMS (Live + VOD + DPP + doubt-solving), Implementation
+  // Blueprint v1.0 §5.1. Coaching-only by default template.
+  lmsCourses           LmsCourse[]
+  lmsLectures          LmsLecture[]
+  lmsDoubts            LmsDoubt[]
+  lmsWatchProgress     LmsWatchProgress[]
+  // Phase 1 — CBT & OMR Test Engine, Implementation Blueprint v1.0 §5.1.
+  cbtExams             CbtExam[]
+  questionBankItems    QuestionBankItem[]
+  cbtExamQuestions     CbtExamQuestion[]
+  cbtAttempts          CbtAttempt[]
+  cbtAnswers           CbtAnswer[]
+  omrScanResults       OmrScanResult[]
+  // Phase 1 — Faculty Payouts, Implementation Blueprint v1.0 §5.1.
+  facultyPayoutRules      FacultyPayoutRule[]
+  facultyPayoutStatements FacultyPayoutStatement[]
+  // Phase 1 — Study Materials & Kits, Implementation Blueprint v1.0 §5.1.
+  studyKits               StudyKit[]
+  studyKitIssues          StudyKitIssue[]
+  // Phase 1 — EMI/PDC Fee Engine, Implementation Blueprint v1.0 §2.2.
+  // CRITICAL: purely additive — references the EXISTING StudentFee by its
+  // id only (plain scalar, no relation added to StudentFee itself), so
+  // this NEVER touches the Fees module School already depends on. School
+  // never creates a FeeEmiPlan, so these collections stay empty for them.
+  feeEmiPlans             FeeEmiPlan[]
+  feeEmiInstallments      FeeEmiInstallment[]
+  // Phase 2 — College Suite Merit Admissions, Implementation Blueprint
+  // v1.0 §2.3/§5.2. College/University-only by default template.
+  meritApplications       MeritApplication[]
+  seatMatrixEntries        SeatMatrixEntry[]
+  counselingRounds        CounselingRound[]
+  // Phase 2 — College Suite CBCS Curriculum, Implementation Blueprint
+  // v1.0 §2.3/§5.2. College/University-only by default template.
+  programs                 Program[]
+  curriculumCourses        CurriculumCourse[]
+  studentCourseRegistrations StudentCourseRegistration[]
+  coPoMappings              CoPoMapping[]
+  // Phase 2 — College Suite Semester Exams, Implementation Blueprint
+  // v1.0 §2.3/§6. Separate from the existing School Exam/AdmitCard/
+  // ExamResult models — zero shared tables, zero shared code path.
+  semesterExamSessions      SemesterExamSession[]
+  semesterMarksEntries      SemesterMarksEntry[]
+  revaluationRequests       RevaluationRequest[]
+  // Phase 2 — College Suite Accreditation (NAAC/NBA/NIRF), Implementation
+  // Blueprint v1.0 §2.3/§6. College/University-only by default template.
+  evidenceDocuments         EvidenceDocument[]
+  statutoryCommittees       StatutoryCommittee[]
+  // Phase 2 — College Suite Attendance Eligibility Gate, Implementation
+  // Blueprint v1.0 §2.3. College/University-only — confirmed by user
+  // (28 Dec 2026): this auto-debar behavior must NEVER apply to School.
+  // Reads the EXISTING Attendance model (read-only, never written here)
+  // and records its own eligibility decision separately.
+  attendanceEligibilityRules AttendanceEligibilityRule[]
+  examEligibilityRecords     ExamEligibilityRecord[]
+  // Phase 3 — University Suite Governance, Implementation Blueprint
+  // v1.0 §2.4/§5.3/§6. University-only by default template. `Campus`
+  // is a PRE-EXISTING model (unused by any backend code until now) —
+  // reused here instead of duplicating it.
+  universityFaculties        UniversityFaculty[]
+  governanceResolutions      GovernanceResolution[]
+  // Phase 3 — University Suite CoE Confidential Suite, Implementation
+  // Blueprint v1.0 §2.4/§5.3/§6/§8. University-only by default template.
+  // Every model here is prefixed `Coe` — a PRE-EXISTING `QuestionPaper`
+  // model already exists (School's exam system, tied to the existing
+  // `Exam`/`Subject` models) and was deliberately NOT reused, to avoid
+  // entangling the highly confidential CoE flow with School's exam path.
+  coeExamCenters             CoeExamCenter[]
+  coeQuestionPapers          CoeQuestionPaper[]
+  coeExamPaperBundles        CoeExamPaperBundle[]
+  coeBundleStudentMaps       CoeBundleStudentMap[]
+  coeDegrees                 CoeDegree[]
+  // Phase 3 — University Suite Research & PhD, Implementation Blueprint
+  // v1.0 §2.4/§5.3/§6. University-only by default template.
+  phdScholars                PhdScholar[]
+  researchGrants             ResearchGrant[]
+  // Phase 3 — University Suite Affiliation, Implementation Blueprint
+  // v1.0 §2.4/§5.3/§6. University-ONLY (per blueprint §3 matrix: OFF for
+  // College too — affiliation is inherently a university function over
+  // OTHER colleges, not something a College tenant does to itself).
+  affiliatedColleges         AffiliatedCollege[]
+  affiliationInspections     AffiliationInspection[]
+  affiliationExamFormBatches AffiliationExamFormBatch[]
+  // Phase 3 — University Suite Fund Accounting, Implementation Blueprint
+  // v1.0 §2.4/§5.3/§6. University-only by default template. Builds on
+  // the EXISTING `ResearchGrant`/`PhdScholar` models (plain scalar
+  // references) rather than duplicating grant/scholar concepts.
+  fundLedgerEntries          FundLedgerEntry[]
+  utilizationCertificates    UtilizationCertificate[]
+  tenders                    Tender[]
+  purchaseOrders             PurchaseOrder[]
+  stipendPayments            StipendPayment[]
+  // Phase 3 — University Suite Digital Repository, Implementation
+  // Blueprint v1.0 §2.4/§5.3/§6. University-only by default template.
+  // Deliberately named distinctly from the existing `library` module
+  // (physical books/issue-return) — this is a digital/thesis union
+  // catalog spanning multiple campuses, a different concept entirely.
+  digitalRepositoryItems     DigitalRepositoryItem[]
+  interLibraryLoans          InterLibraryLoan[]
+  // Phase 3 — University Suite International Office, Implementation
+  // Blueprint v1.0 §2.4/§5.3/§6. University-only by default template.
+  // FINAL module of the University Suite (blueprint §9 Phase 3).
+  internationalStudents      InternationalStudent[]
+  exchangePrograms           ExchangeProgram[]
+  exchangeApplications       ExchangeApplication[]
 
   // ─── Master Tables Relations ───
   departments      Department[]
@@ -816,12 +954,17 @@ model User {
   tenantId String? @db.ObjectId
   tenant   Tenant? @relation(fields: [tenantId], references: [id])
 
+  createdAt      DateTime? @default(now())
   isFirstLogin   Boolean   @default(true)
   menuTheme      String?
   isActive       Boolean   @default(true)
   isDeleted      Boolean   @default(false)
   deletedAt    DateTime?
   twoFactorEnabled Boolean @default(false)
+  // Real TOTP MFA (RFC 6238) — AES-256-GCM encrypted at rest via
+  // utils/mfaEncryption.ts. Null until the user completes setup; only
+  // set once `twoFactorEnabled` is flipped true by a VERIFIED setup.
+  totpSecretEncrypted String?
   passwordHash   String?
   resetOtp       String?
   resetOtpExpiry DateTime?
@@ -1353,6 +1496,10 @@ model Class {
   level          String?
   tenantId       String       @db.ObjectId
   academicYearId String       @db.ObjectId
+  // Optional (College/University only) — Semester/Course grouping under a
+  // Department/Faculty. Nullable, additive: School/Coaching never set it.
+  departmentId   String?      @db.ObjectId
+  department     DepartmentGroup?  @relation(fields: [departmentId], references: [id])
   tenant         Tenant       @relation(fields: [tenantId], references: [id])
   academicYear   AcademicYear @relation(fields: [academicYearId], references: [id])
 
@@ -1372,9 +1519,1841 @@ model Class {
   isDeleted Boolean   @default(false)
   deletedAt DateTime?
   createdAt DateTime  @default(now())
+
+  // Multi-Tenant Multi-SaaS Phase 1 — Coaching Suite "batches" adapter
+  // (Implementation Blueprint v1.0 §2.2/§3: "batches wraps Class").
+  // Both nullable/optional — School/College/University never set these,
+  // so this is a complete no-op for every existing tenant and query.
+  maxCapacity Int?    // null = unlimited (School/College/University default)
+  batchType   String? // e.g. FOUNDATION | CRASH | REGULAR — Coaching-only tag
+
   @@index([tenantId, academicYearId])
   @@index([tenantId, isDeleted])
   @@map("classes")
+}
+
+// Multi-Tenant Multi-SaaS Phase T3 — Department/Faculty grouping.
+// Purely ADDITIVE and OPTIONAL: only College/University tenants are
+// expected to create these (via the terminology-gated UI,
+// term.hasDepartmentLevel); School/Coaching tenants simply never create
+// any, so `tenant.departmentGroups` stays an empty array for them and nothing
+// about their existing Class/Section behavior changes.
+model DepartmentGroup {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId  String    @db.ObjectId
+  tenant    Tenant    @relation(fields: [tenantId], references: [id])
+  name      String
+  code      String?
+  hodName   String?
+  classes   Class[]
+  // Phase 3 — University governance hierarchy (Campus -> Faculty ->
+  // Department). Plain scalar, optional — University-only in practice
+  // (hasFacultyLevel); College/School/Coaching tenants never set it.
+  facultyId String?   @db.ObjectId
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([tenantId, isDeleted])
+  @@map("department_groups")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Multi-Tenant Multi-SaaS Phase T4 — College/University advanced modules
+// (28 Dec 2026). Each is purely ADDITIVE and tenant-isolated the same way
+// as every other model here (tenantId + @@index). None of these are in
+// School's or Coaching's default module template — see
+// institution-type.config.ts — so creating them changes nothing for those
+// tenant types; the collections simply stay empty for them.
+// ═══════════════════════════════════════════════════════════════════════
+
+model Alumni {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId String @db.ObjectId
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  name               String
+  graduationYear     Int
+  program            String?
+  degree             String?
+  email              String?
+  phone              String?
+  currentEmployer    String?
+  currentDesignation String?
+  linkedinUrl        String?
+  notes              String?
+
+  isActive  Boolean   @default(true)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([tenantId, isDeleted])
+  @@map("alumni")
+}
+
+model ResearchPublication {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId String @db.ObjectId
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  title           String
+  authors         String
+  // Plain scalar reference (no formal Prisma relation) to keep this
+  // additive change from having to touch the Teacher model at all.
+  teacherId       String?   @db.ObjectId
+  journalName     String?
+  publicationDate DateTime?
+  doiOrUrl        String?
+  abstractText    String?
+
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([tenantId, isDeleted])
+  @@map("research_publications")
+}
+
+model PlacementDrive {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId String @db.ObjectId
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  companyName         String
+  jobRole             String?
+  driveDate           DateTime?
+  eligibilityCriteria String?
+  packageOffered      String?
+  status              String  @default("UPCOMING") // UPCOMING | ONGOING | COMPLETED | CANCELLED
+  notes               String?
+
+  // Blueprint v1.0 §2.3 structured eligibility filters (CGPA/branch/backlog),
+  // additive and nullable — the free-text eligibilityCriteria above still
+  // works exactly as before for any drive that doesn't set these.
+  minCgpa          Float?
+  maxBacklogs      Int?
+  eligibleBranches String[] @default([])
+
+  records       PlacementRecord[]
+  rounds        PlacementRound[]
+  offers        PlacementOffer[]
+
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([tenantId, isDeleted])
+  @@map("placement_drives")
+}
+
+model PlacementRecord {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId String @db.ObjectId
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  driveId String         @db.ObjectId
+  drive   PlacementDrive @relation(fields: [driveId], references: [id])
+
+  // Plain scalar reference to Student — no formal relation, same reasoning
+  // as ResearchPublication.teacherId above.
+  studentId      String  @db.ObjectId
+  status         String  @default("APPLIED") // APPLIED | SHORTLISTED | SELECTED | REJECTED
+  packageOffered String?
+  notes          String?
+
+  roundResults PlacementRoundResult[]
+  offers       PlacementOffer[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, driveId])
+  @@map("placement_records")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Placement additions — Implementation Blueprint v1.0 §2.3 "Training &
+// Placement (TPO)" exact spec: round tracking, offer vault, resume
+// builder, internship logs. Additive to the existing `placement` module
+// — same ErpModule slug, no new module registration needed.
+// ═══════════════════════════════════════════════════════════════════════
+
+model PlacementRound {
+  id          String         @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId    String         @db.ObjectId
+  tenant      Tenant         @relation(fields: [tenantId], references: [id])
+
+  driveId     String         @db.ObjectId
+  drive       PlacementDrive @relation(fields: [driveId], references: [id])
+
+  roundNumber Int
+  roundName   String // e.g. "Online Test", "Technical Interview", "HR Round"
+  roundDate   DateTime?
+
+  results PlacementRoundResult[]
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, driveId, roundNumber])
+  @@map("placement_rounds")
+}
+
+model PlacementRoundResult {
+  id       String           @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId String           @db.ObjectId
+  tenant   Tenant           @relation(fields: [tenantId], references: [id])
+
+  recordId String           @db.ObjectId
+  record   PlacementRecord  @relation(fields: [recordId], references: [id])
+
+  roundId  String           @db.ObjectId
+  round    PlacementRound   @relation(fields: [roundId], references: [id])
+
+  status   String  @default("PENDING") // PENDING | CLEARED | REJECTED
+  remarks  String?
+
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, recordId, roundId])
+  @@map("placement_round_results")
+}
+
+// Offer vault — a selected student's formal offer, tracked separately
+// from PlacementRecord.status (one drive application can carry multiple
+// offer revisions, e.g. an upgraded CTC after negotiation).
+model PlacementOffer {
+  id             String          @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String          @db.ObjectId
+  tenant         Tenant          @relation(fields: [tenantId], references: [id])
+
+  recordId       String          @db.ObjectId
+  record         PlacementRecord @relation(fields: [recordId], references: [id])
+
+  driveId        String          @db.ObjectId
+  drive          PlacementDrive  @relation(fields: [driveId], references: [id])
+
+  // Plain scalar reference to Student.
+  studentId      String          @db.ObjectId
+  designation    String?
+  ctc            Float?
+  offerLetterUrl String?
+  offerDate      DateTime        @default(now())
+  status         String          @default("ISSUED") // ISSUED | ACCEPTED | DECLINED | WITHDRAWN
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, studentId, status])
+  @@map("placement_offers")
+}
+
+// Resume builder — one living resume profile per student, reused across
+// every drive they apply to; `cgpaSnapshot`/`branchSnapshot`/
+// `backlogsSnapshot` feed the structured eligibility filter on
+// PlacementDrive (minCgpa/maxBacklogs/eligibleBranches above).
+model PlacementResume {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId         String   @db.ObjectId
+  tenant           Tenant   @relation(fields: [tenantId], references: [id])
+
+  studentId        String   @db.ObjectId
+  resumeUrl        String?
+  skills           String[] @default([])
+  cgpaSnapshot     Float?
+  branchSnapshot   String?
+  backlogsSnapshot Int?     @default(0)
+
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, studentId])
+  @@map("placement_resumes")
+}
+
+// Internship logs — distinct from a placement drive (an internship can
+// happen independent of any campus drive, e.g. a student's own search).
+model InternshipRecord {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId        String    @db.ObjectId
+  tenant          Tenant    @relation(fields: [tenantId], references: [id])
+
+  studentId       String    @db.ObjectId
+  companyName     String
+  role            String?
+  startDate       DateTime
+  endDate         DateTime?
+  stipend         Float?
+  certificateUrl  String?
+  status          String    @default("ONGOING") // ONGOING | COMPLETED | TERMINATED
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, studentId, status])
+  @@map("internship_records")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Scholarship additions — Implementation Blueprint v1.0 §2.3
+// "Scholarships & Finance" exact spec: caution deposit refund, education
+// loan bonafide letters, departmental budgets. Additive to the existing
+// `scholarship` module.
+// ═══════════════════════════════════════════════════════════════════════
+
+model CautionDepositRefund {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId        String    @db.ObjectId
+  tenant          Tenant    @relation(fields: [tenantId], references: [id])
+
+  studentId       String    @db.ObjectId
+  amount          Float
+  status          String    @default("REQUESTED") // REQUESTED | APPROVED | PAID | REJECTED
+  bankAccountRef  String?
+  requestedAt     DateTime  @default(now())
+  processedAt     DateTime?
+  processedBy     String?   @db.ObjectId
+
+  @@index([tenantId, studentId, status])
+  @@map("caution_deposit_refunds")
+}
+
+model BonafideLetterRequest {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId    String    @db.ObjectId
+  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+
+  studentId   String    @db.ObjectId
+  purpose     String    @default("EDUCATION_LOAN") // EDUCATION_LOAN | OTHER
+  bankName    String?
+  loanAmount  Float?
+  status      String    @default("REQUESTED") // REQUESTED | ISSUED | REJECTED
+  issuedUrl   String?
+  issuedAt    DateTime?
+  issuedBy    String?   @db.ObjectId
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, studentId, status])
+  @@map("bonafide_letter_requests")
+}
+
+// Departmental budgets — plain scalar reference to the existing
+// `DepartmentGroup` model (College/University additive department
+// concept), per academic year. Zero impact on School/Coaching, which
+// never have a DepartmentGroup to reference.
+model DepartmentBudget {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId         String   @db.ObjectId
+  tenant           Tenant   @relation(fields: [tenantId], references: [id])
+
+  departmentId     String   @db.ObjectId
+  academicYearId   String   @db.ObjectId
+  category         String   @default("GENERAL")
+  allocatedAmount  Float
+  utilizedAmount   Float    @default(0)
+  notes            String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, departmentId, academicYearId])
+  @@map("department_budgets")
+}
+
+model CourseRegistration {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId String @db.ObjectId
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  // Plain scalar references — no formal relation to Student/Subject/
+  // AcademicYear, so this stays additive without touching those models.
+  studentId      String  @db.ObjectId
+  subjectId      String  @db.ObjectId
+  academicYearId String  @db.ObjectId
+  semester       String?
+  creditHours    Int     @default(0)
+  status         String  @default("REGISTERED") // REGISTERED | DROPPED | COMPLETED
+  grade          String?
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, studentId, subjectId, academicYearId])
+  @@index([tenantId, studentId])
+  @@map("course_registrations")
+}
+
+model ScholarshipAward {
+  id       String @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId String @db.ObjectId
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+
+  scholarshipId String      @db.ObjectId
+  scholarship   Scholarship @relation(fields: [scholarshipId], references: [id])
+
+  // Plain scalar reference to Student — no formal relation (same
+  // reasoning as elsewhere in this block).
+  studentId     String  @db.ObjectId
+  amountAwarded Float
+  status        String  @default("PENDING") // PENDING | APPROVED | REJECTED | DISBURSED
+  approvedBy    String? @db.ObjectId
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, studentId])
+  @@map("scholarship_awards")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Multi-Tenant Multi-SaaS Phase 1 — Coaching Suite (Implementation
+// Blueprint v1.0, §5.1). Coaching-only by default template; additive,
+// tenantId-isolated, same conventions as every other model here.
+// ═══════════════════════════════════════════════════════════════════════
+
+model Lead {
+  id                 String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId           String    @db.ObjectId
+  tenant             Tenant    @relation(fields: [tenantId], references: [id])
+
+  fullName           String
+  phone              String
+  email              String?
+  source             String    // WALK_IN | WEBSITE | META_AD | GOOGLE_AD | REFERRAL | IVR
+  targetCourse       String?
+  // Plain scalar reference to User (counselor/staff) — no formal relation,
+  // verified tenant-owned in the service layer before being stored.
+  counselorId        String?   @db.ObjectId
+  stage              String    @default("NEW") // NEW | CONTACTED | DEMO | HOT | CONVERTED | LOST
+  nextFollowUp       DateTime?
+  notes              String?
+  // Plain scalar reference to Student — set only by the /convert endpoint,
+  // after verifying the student belongs to this same tenant.
+  convertedStudentId String?   @db.ObjectId
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, stage, counselorId])
+  @@index([tenantId, phone])
+  @@map("leads")
+}
+
+// Phase 1 — Coaching Suite "batches" adapter (Implementation Blueprint
+// v1.0 §2.2/§3). Tracks ADDITIONAL batch memberships beyond a student's
+// primary Enrollment (which stays single-batch-per-year, exactly as
+// today, for School/College/University compatibility). A Coaching
+// student simultaneously in "Physics Batch A" (primary Enrollment) and
+// "Chemistry Batch B" (BatchEnrollment row) is the intended use.
+model BatchEnrollment {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String   @db.ObjectId
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+
+  // Plain scalar references — no formal relation to Student/Class/
+  // AcademicYear, verified tenant-owned in the service layer.
+  studentId      String   @db.ObjectId
+  classId        String   @db.ObjectId
+  academicYearId String   @db.ObjectId
+  status         String   @default("ACTIVE") // ACTIVE | DROPPED
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, studentId, classId, academicYearId])
+  @@index([tenantId, studentId, academicYearId])
+  @@map("batch_enrollments")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 1 — Coaching Suite LMS (Implementation Blueprint v1.0 §5.1/§6).
+// Live + VOD + DPP + doubt-solving + watch-time tracking. Additive,
+// tenant-isolated, Coaching-only by default template.
+// ═══════════════════════════════════════════════════════════════════════
+
+model LmsCourse {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId    String   @db.ObjectId
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+
+  title       String
+  // Linked Class/Batch IDs — plain scalar array, no formal relation (the
+  // "batches" adapter already wraps Class; this just references it).
+  batchIds    String[] @db.ObjectId
+  accessMode  String   @default("HYBRID") // LIVE | RECORDED | HYBRID
+  isPublished Boolean  @default(false)
+
+  lectures LmsLecture[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, isPublished])
+  @@map("lms_courses")
+}
+
+model LmsLecture {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId    String    @db.ObjectId
+  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+
+  courseId    String    @db.ObjectId
+  course      LmsCourse @relation(fields: [courseId], references: [id])
+
+  title       String
+  type        String    // LIVE | VOD | DPP | PDF_NOTE
+  mediaUrl    String?
+  durationSec Int?
+  scheduledAt DateTime?
+  drmEnabled  Boolean   @default(true)
+  sortOrder   Int       @default(0)
+
+  doubts   LmsDoubt[]
+  progress LmsWatchProgress[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, courseId, sortOrder])
+  @@map("lms_lectures")
+}
+
+model LmsDoubt {
+  id        String     @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId  String     @db.ObjectId
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+
+  lectureId String     @db.ObjectId
+  lecture   LmsLecture @relation(fields: [lectureId], references: [id])
+
+  // Plain scalar reference to Student — verified tenant-owned in service.
+  studentId String  @db.ObjectId
+  question  String
+  answer    String?
+  // Plain scalar reference to the teacher/faculty who answered.
+  answeredBy String? @db.ObjectId
+  status    String  @default("OPEN") // OPEN | ANSWERED | CLOSED
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, lectureId, status])
+  @@index([tenantId, studentId])
+  @@map("lms_doubts")
+}
+
+model LmsWatchProgress {
+  id         String     @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId   String     @db.ObjectId
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+
+  lectureId  String     @db.ObjectId
+  lecture    LmsLecture @relation(fields: [lectureId], references: [id])
+
+  // Plain scalar reference to Student — verified tenant-owned in service.
+  studentId  String   @db.ObjectId
+  watchedSec Int      @default(0)
+  completed  Boolean  @default(false)
+
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, lectureId, studentId])
+  @@index([tenantId, studentId])
+  @@map("lms_watch_progress")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 1 — Coaching Suite CBT & OMR Test Engine (Implementation
+// Blueprint v1.0 §5.1/§6). NTA-style CBT UI + offline OMR scan
+// evaluation + negative marking + AIR/percentile + weak-topic heatmap.
+// Additive, tenant-isolated, Coaching-only by default template.
+// ═══════════════════════════════════════════════════════════════════════
+
+model CbtExam {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId      String    @db.ObjectId
+  tenant        Tenant    @relation(fields: [tenantId], references: [id])
+
+  title         String
+  mode          String    // CBT_ONLINE | OMR_OFFLINE
+  // Linked Class/Batch IDs — plain scalar array, no formal relation
+  // (same convention as LmsCourse.batchIds).
+  batchIds      String[]  @db.ObjectId
+  durationMin   Int
+  totalMarks    Float
+  negativeMarks Float     @default(0)
+  startsAt      DateTime?
+  endsAt        DateTime?
+  isPublished   Boolean   @default(false)
+
+  examQuestions CbtExamQuestion[]
+  attempts      CbtAttempt[]
+  omrResults    OmrScanResult[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, mode, startsAt])
+  @@map("cbt_exams")
+}
+
+model QuestionBankItem {
+  id            String  @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId      String  @db.ObjectId
+  tenant        Tenant  @relation(fields: [tenantId], references: [id])
+
+  subject       String
+  chapter       String
+  topic         String?
+  difficulty    String  // EASY | MEDIUM | HARD
+  questionType  String  // MCQ_SINGLE | MCQ_MULTI | NUMERICAL
+  stemLatex     String
+  optionsJson   Json?
+  correctAnswer String
+  marks         Float   @default(4)
+  negMarks      Float   @default(1)
+
+  examLinks CbtExamQuestion[]
+  answers   CbtAnswer[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, subject, chapter, difficulty])
+  @@map("question_bank_items")
+}
+
+// Join table: which questions belong to which exam, and in what order.
+model CbtExamQuestion {
+  id            String           @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId      String           @db.ObjectId
+  tenant        Tenant           @relation(fields: [tenantId], references: [id])
+
+  examId        String           @db.ObjectId
+  exam          CbtExam          @relation(fields: [examId], references: [id])
+
+  questionId    String           @db.ObjectId
+  question      QuestionBankItem @relation(fields: [questionId], references: [id])
+
+  sortOrder     Int              @default(0)
+
+  @@unique([tenantId, examId, questionId])
+  @@index([tenantId, examId, sortOrder])
+  @@map("cbt_exam_questions")
+}
+
+// A student's attempt at a CBT_ONLINE exam.
+model CbtAttempt {
+  id                 String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId           String    @db.ObjectId
+  tenant             Tenant    @relation(fields: [tenantId], references: [id])
+
+  examId             String    @db.ObjectId
+  exam               CbtExam   @relation(fields: [examId], references: [id])
+
+  // Plain scalar reference to Student — verified tenant-owned in service.
+  studentId          String    @db.ObjectId
+  status             String    @default("IN_PROGRESS") // IN_PROGRESS | SUBMITTED
+  startedAt          DateTime  @default(now())
+  submittedAt        DateTime?
+  totalScore         Float?
+  correctCount       Int       @default(0)
+  wrongCount         Int       @default(0)
+  unattemptedCount   Int       @default(0)
+
+  answers CbtAnswer[]
+
+  @@unique([tenantId, examId, studentId])
+  @@index([tenantId, examId, totalScore])
+  @@map("cbt_attempts")
+}
+
+model CbtAnswer {
+  id              String           @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId        String           @db.ObjectId
+  tenant          Tenant           @relation(fields: [tenantId], references: [id])
+
+  attemptId       String           @db.ObjectId
+  attempt         CbtAttempt       @relation(fields: [attemptId], references: [id])
+
+  questionId      String           @db.ObjectId
+  question        QuestionBankItem @relation(fields: [questionId], references: [id])
+
+  selectedAnswer  String?
+  isCorrect       Boolean?
+  marksAwarded    Float            @default(0)
+
+  @@unique([tenantId, attemptId, questionId])
+  @@index([tenantId, attemptId])
+  @@map("cbt_answers")
+}
+
+// Offline OMR_OFFLINE exams: one digitized answer sheet per student,
+// scored the same way (no physical scanner integration here — this
+// records the already-scanned/keyed-in answers and computes the score).
+model OmrScanResult {
+  id              String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId        String   @db.ObjectId
+  tenant          Tenant   @relation(fields: [tenantId], references: [id])
+
+  examId          String   @db.ObjectId
+  exam            CbtExam  @relation(fields: [examId], references: [id])
+
+  // Plain scalar reference to Student — verified tenant-owned in service.
+  studentId       String   @db.ObjectId
+  rollNumber      String?
+  // { "<questionId>": "<selectedAnswer>" }
+  scannedAnswers  Json
+  totalScore      Float?
+  correctCount    Int      @default(0)
+  wrongCount      Int      @default(0)
+
+  scannedAt DateTime @default(now())
+
+  @@unique([tenantId, examId, studentId])
+  @@index([tenantId, examId, totalScore])
+  @@map("omr_scan_results")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 1 — Coaching Suite Faculty Payouts (Implementation Blueprint
+// v1.0 §5.1/§6). Salaried, per-lecture, or hourly pay models; monthly
+// payout calculation + approval. Additive, tenant-isolated, Coaching-
+// only by default template.
+// ═══════════════════════════════════════════════════════════════════════
+
+model FacultyPayoutRule {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId      String   @db.ObjectId
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+
+  // Plain scalar reference to Teacher — verified tenant-owned in service.
+  teacherId     String   @db.ObjectId
+  model         String   // SALARIED | PER_LECTURE | HOURLY
+  rateAmount    Float
+  effectiveFrom DateTime
+  isActive      Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, teacherId, isActive])
+  @@map("faculty_payout_rules")
+}
+
+// One computed payout per teacher per month.
+model FacultyPayoutStatement {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String   @db.ObjectId
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+
+  teacherId      String   @db.ObjectId
+  month          String   // "YYYY-MM"
+  model          String   // SALARIED | PER_LECTURE | HOURLY (snapshot of the rule used)
+  rateAmount     Float    // snapshot of the rule's rate at calculation time
+  unitsWorked    Float    @default(0) // lectures or hours; 0/ignored for SALARIED
+  computedAmount Float
+  status         String   @default("DRAFT") // DRAFT | APPROVED | PAID
+  // Plain scalar reference to the approving User.
+  approvedBy     String?  @db.ObjectId
+  approvedAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, teacherId, month])
+  @@index([tenantId, month, status])
+  @@map("faculty_payout_statements")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 1 — Coaching Suite Study Materials & Kits (Implementation
+// Blueprint v1.0 §5.1/§6). Printed module/book/bag kit BOM per course,
+// barcode issuance per learner, courier/dispatch tracking for distance
+// learning. Additive, tenant-isolated, Coaching-only by default template.
+// ═══════════════════════════════════════════════════════════════════════
+
+model StudyKit {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId      String   @db.ObjectId
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+
+  name          String
+  // Free-text course/batch tag — kept as a plain string instead of a
+  // formal relation to Class/LmsCourse so this module doesn't need to
+  // know which one a tenant is using as "the course" for this kit.
+  courseTag     String?
+  // Bill of materials — [{ itemName: string, quantity: number }]
+  items         Json
+  stockQuantity Int      @default(0)
+  isActive      Boolean  @default(true)
+
+  issues StudyKitIssue[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, isActive])
+  @@map("study_kits")
+}
+
+model StudyKitIssue {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String   @db.ObjectId
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+
+  kitId          String   @db.ObjectId
+  kit            StudyKit @relation(fields: [kitId], references: [id])
+
+  // Plain scalar reference to Student — verified tenant-owned in service.
+  studentId      String   @db.ObjectId
+  barcodeCode    String   // server-generated, unique per tenant
+  issuedAt       DateTime @default(now())
+  dispatchStatus String   @default("PENDING") // PENDING | DISPATCHED | DELIVERED
+  courierName    String?
+  trackingNumber String?
+  dispatchedAt   DateTime?
+  deliveredAt    DateTime?
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, barcodeCode])
+  @@index([tenantId, kitId])
+  @@index([tenantId, studentId])
+  @@map("study_kit_issues")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 1 — Coaching Suite EMI/PDC Fee Engine (Implementation Blueprint
+// v1.0 §2.2). DOES NOT MODIFY StudentFee, FeeStructure, FeeHead, Payment
+// or any other model the existing Fees module (School included) depends
+// on — not one field, not one line of fees.service.ts/.controller.ts/
+// .routes.ts was touched. This sits entirely ALONGSIDE the existing fee
+// system: `studentFeeId` below is a plain scalar reference (no formal
+// Prisma relation, so StudentFee needed zero schema change) to the
+// EXISTING installment being EMI'd — that installment keeps being
+// tracked by the existing fees code exactly as before; this just layers
+// a payment-plan + PDC cheque tracker on top for Coaching tenants.
+// ═══════════════════════════════════════════════════════════════════════
+
+model FeeEmiPlan {
+  id                   String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId             String   @db.ObjectId
+  tenant               Tenant   @relation(fields: [tenantId], references: [id])
+
+  // Plain scalar references — verified tenant-owned in the service layer.
+  // studentFeeId points at an EXISTING StudentFee row (untouched).
+  studentId            String   @db.ObjectId
+  studentFeeId         String   @db.ObjectId
+  totalAmount          Float
+  numberOfInstallments Int
+  startDate            DateTime
+  status               String   @default("ACTIVE") // ACTIVE | COMPLETED | DEFAULTED | CANCELLED
+
+  installments FeeEmiInstallment[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, studentId, status])
+  @@map("fee_emi_plans")
+}
+
+model FeeEmiInstallment {
+  id              String     @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId        String     @db.ObjectId
+  tenant          Tenant     @relation(fields: [tenantId], references: [id])
+
+  planId          String     @db.ObjectId
+  plan            FeeEmiPlan @relation(fields: [planId], references: [id])
+
+  installmentNo   Int
+  dueDate         DateTime
+  amount          Float
+  status          String     @default("PENDING") // PENDING | PAID | OVERDUE
+  paidAt          DateTime?
+
+  // PDC (post-dated cheque) tracking.
+  pdcChequeNumber String?
+  pdcBankName     String?
+  pdcStatus       String     @default("NA") // NA | DEPOSITED | CLEARED | BOUNCED
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, planId, installmentNo])
+  @@index([tenantId, dueDate, status])
+  @@map("fee_emi_installments")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 2 — College Suite Merit Admissions (Implementation Blueprint
+// v1.0 §2.3/§5.2/§6). Online application → merit/cut-off list →
+// category-wise seat matrix → multi-round counseling → allotment.
+// Additive, tenant-isolated, College/University-only by default
+// template. Uses `programCode` (plain string) rather than a formal
+// Program relation — the full Program/Department model from §5.2's
+// cbcs-curriculum spec hasn't been built yet; this stays decoupled so it
+// doesn't preempt that module's own design, and can be upgraded to a
+// real relation once cbcs-curriculum exists.
+// ═══════════════════════════════════════════════════════════════════════
+
+model MeritApplication {
+  id                 String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId           String    @db.ObjectId
+  tenant             Tenant    @relation(fields: [tenantId], references: [id])
+
+  applicantName      String
+  email              String?
+  phone              String
+  programCode        String
+  category           String    @default("GENERAL") // GENERAL | OBC | SC | ST | EWS | OTHER
+  entranceScore      Float
+  meritRank          Int?
+  status             String    @default("APPLIED") // APPLIED | MERIT_LISTED | ALLOTTED | REJECTED | WITHDRAWN
+  allottedAt         DateTime?
+  // Plain scalar reference, set only once an allotted applicant is
+  // actually admitted through the EXISTING students/admission module.
+  convertedStudentId String?   @db.ObjectId
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, programCode, category, status])
+  @@map("merit_applications")
+}
+
+model SeatMatrixEntry {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String   @db.ObjectId
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+
+  programCode    String
+  academicYearId String   @db.ObjectId
+  category       String   @default("GENERAL")
+  totalSeats     Int
+  filledSeats    Int      @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, programCode, academicYearId, category])
+  @@map("seat_matrix_entries")
+}
+
+model CounselingRound {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId    String    @db.ObjectId
+  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+
+  programCode String
+  roundNo     Int
+  status      String    @default("OPEN") // OPEN | CLOSED
+  openedAt    DateTime  @default(now())
+  closedAt    DateTime?
+
+  @@unique([tenantId, programCode, roundNo])
+  @@map("counseling_rounds")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 2 — College Suite CBCS Curriculum (Implementation Blueprint v1.0
+// §2.3/§5.2/§6). Programs/Departments, credit caps, Major/Minor/Open
+// Electives, prerequisites, multi-entry/exit, course registration with
+// grading. Additive, tenant-isolated, College/University-only by default
+// template.
+//
+// `Program.departmentId` references the EXISTING `DepartmentGroup` model
+// (built earlier today) as a plain scalar — no formal relation added, so
+// DepartmentGroup needed zero schema change.
+//
+// NOTE on overlap: an earlier, simpler `CourseRegistration` model exists
+// from earlier in this session (basic register/drop/grade, no
+// attemptType or credit-earned tracking). `StudentCourseRegistration`
+// below is the FULL blueprint-spec version (REGULAR/BACKLOG/IMPROVEMENT,
+// SGPA-ready gradePoint/creditsEarned). Both can coexist for now; migrate
+// off the simpler one once this one's UI is live, don't run both in
+// production for the same tenant.
+// ═══════════════════════════════════════════════════════════════════════
+
+model Program {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String   @db.ObjectId
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+
+  // Plain scalar reference to DepartmentGroup — verified tenant-owned in
+  // the service layer; no formal relation (keeps DepartmentGroup untouched).
+  departmentId   String?  @db.ObjectId
+  code           String   // e.g. "BTECH-CSE", "MBA"
+  name           String
+  degreeLevel    String   // UG | PG | DIPLOMA | CERT
+  totalSemesters Int
+  totalCredits   Float
+
+  courses CurriculumCourse[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, code])
+  @@index([tenantId, departmentId])
+  @@map("programs")
+}
+
+model CurriculumCourse {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId      String   @db.ObjectId
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+
+  programId     String   @db.ObjectId
+  program       Program  @relation(fields: [programId], references: [id])
+
+  semesterNo    Int
+  courseCode    String   // e.g. "CS301"
+  title         String
+  category      String   // CORE | MAJOR | MINOR | OPEN_ELECTIVE | LAB
+  credits       Float
+  lectureHrs    Int      @default(3)
+  tutorialHrs   Int      @default(0)
+  practicalHrs  Int      @default(0)
+  prerequisites String[] @default([])
+
+  registrations StudentCourseRegistration[]
+  coPoMappings  CoPoMapping[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, programId, courseCode])
+  @@index([tenantId, programId, semesterNo])
+  @@map("curriculum_courses")
+}
+
+model StudentCourseRegistration {
+  id             String            @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String            @db.ObjectId
+  tenant         Tenant            @relation(fields: [tenantId], references: [id])
+
+  // Plain scalar reference to Student — verified tenant-owned in service.
+  studentId      String            @db.ObjectId
+  courseId       String            @db.ObjectId
+  course         CurriculumCourse  @relation(fields: [courseId], references: [id])
+  academicYearId String            @db.ObjectId
+  semesterNo     Int
+  attemptType    String            @default("REGULAR") // REGULAR | BACKLOG | IMPROVEMENT
+  gradeLetter    String?
+  gradePoint     Float?
+  creditsEarned  Float?
+  status         String            @default("REGISTERED") // REGISTERED | PASSED | ATKT | DEBARRED
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, studentId, courseId, academicYearId, attemptType])
+  @@index([tenantId, studentId, semesterNo])
+  @@map("student_course_registrations")
+}
+
+model CoPoMapping {
+  id         String           @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId   String           @db.ObjectId
+  tenant     Tenant           @relation(fields: [tenantId], references: [id])
+
+  courseId   String           @db.ObjectId
+  course     CurriculumCourse @relation(fields: [courseId], references: [id])
+
+  coCode     String           // CO1, CO2...
+  poCode     String           // PO1..PO12 / PSO1..PSO3
+  level      Int              // 1 (Low) | 2 (Medium) | 3 (High)
+  attainment Float?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, courseId, coCode, poCode])
+  @@map("co_po_mappings")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 2 — College Suite Semester Exams (Implementation Blueprint v1.0
+// §2.3/§6). CIA/mid-sem/practical/viva/external marks, SGPA/CGPA,
+// backlog/ATKT, revaluation, hall ticket. No schema was given in
+// blueprint §5.2 for this one — designed here to build on top of the
+// EXISTING `StudentCourseRegistration` (its gradeLetter/gradePoint/
+// creditsEarned/status fields) rather than duplicating that data.
+// Entirely separate from the EXISTING School Exam/AdmitCard/ExamResult
+// models — zero shared tables, zero shared code path, so School's exam
+// flow is completely unaffected.
+// ═══════════════════════════════════════════════════════════════════════
+
+model SemesterExamSession {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String   @db.ObjectId
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+
+  academicYearId String   @db.ObjectId
+  semesterNo     Int
+  examName       String   // e.g. "End Semester Nov 2026"
+  startDate      DateTime
+  endDate        DateTime
+  status         String   @default("SCHEDULED") // SCHEDULED | ONGOING | COMPLETED | RESULT_DECLARED
+
+  marksEntries SemesterMarksEntry[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, academicYearId, semesterNo])
+  @@map("semester_exam_sessions")
+}
+
+model SemesterMarksEntry {
+  id             String               @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String               @db.ObjectId
+  tenant         Tenant               @relation(fields: [tenantId], references: [id])
+
+  examSessionId  String               @db.ObjectId
+  examSession    SemesterExamSession  @relation(fields: [examSessionId], references: [id])
+
+  // Plain scalar references to Student/CurriculumCourse/
+  // StudentCourseRegistration — verified tenant-owned in the service layer.
+  studentId      String               @db.ObjectId
+  courseId       String               @db.ObjectId
+  registrationId String?              @db.ObjectId
+
+  ciaMarks       Float?
+  midSemMarks    Float?
+  practicalMarks Float?
+  vivaMarks      Float?
+  externalMarks  Float?
+  totalMarks     Float?
+  maxMarks       Float                @default(100)
+  status         String               @default("PENDING") // PENDING | ENTERED | REVALUATION_REQUESTED | REVALUATED
+
+  revaluations RevaluationRequest[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, examSessionId, studentId, courseId])
+  @@index([tenantId, examSessionId, studentId])
+  @@map("semester_marks_entries")
+}
+
+model RevaluationRequest {
+  id            String             @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId      String             @db.ObjectId
+  tenant        Tenant             @relation(fields: [tenantId], references: [id])
+
+  marksEntryId  String             @db.ObjectId
+  marksEntry    SemesterMarksEntry @relation(fields: [marksEntryId], references: [id])
+
+  // Plain scalar reference — verified tenant-owned in the service layer.
+  studentId     String             @db.ObjectId
+  originalTotal Float
+  revisedTotal  Float?
+  status        String             @default("PENDING") // PENDING | COMPLETED | REJECTED
+  requestedAt   DateTime           @default(now())
+  resolvedAt    DateTime?
+
+  @@index([tenantId, marksEntryId])
+  @@map("revaluation_requests")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 2 — College Suite Accreditation (Implementation Blueprint v1.0
+// §2.3/§6). CO-PO-PSO attainment reuses the EXISTING `CoPoMapping` model
+// (from cbcs-curriculum) rather than duplicating it — nothing new is
+// added for attainment data itself, only an evidence vault + statutory
+// committee registry, which NAAC/NBA/NIRF submissions also need.
+// ═══════════════════════════════════════════════════════════════════════
+
+model EvidenceDocument {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String   @db.ObjectId
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+
+  category       String   // NAAC | NBA | NIRF | IQAC
+  criteriaCode   String?  // e.g. "1.1.1" (NAAC), left blank for NIRF/IQAC if not applicable
+  title          String
+  fileUrl        String?
+  academicYearId String?  @db.ObjectId
+  // Plain scalar reference to the uploading User.
+  uploadedBy     String?  @db.ObjectId
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, category, criteriaCode])
+  @@map("evidence_documents")
+}
+
+model StatutoryCommittee {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId         String    @db.ObjectId
+  tenant           Tenant    @relation(fields: [tenantId], references: [id])
+
+  name             String    // e.g. "ICC", "Anti-Ragging Committee", "IQAC"
+  membersJson      Json      // [{ name, role, designation }]
+  constitutedDate  DateTime?
+  isActive         Boolean   @default(true)
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, isActive])
+  @@map("statutory_committees")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 2 — College Suite Attendance Eligibility Gate (Implementation
+// Blueprint v1.0 §2.3). College/University ONLY — per explicit user
+// confirmation (28 Dec 2026), School must never be affected by this.
+//
+// CRITICAL SAFETY CONTRACT: this module NEVER writes to the EXISTING
+// `Attendance` model — not one field. Every lookup is READ-ONLY (see
+// attendance-eligibility.repository.ts's `countAttendanceForStudent`),
+// used only to compute a percentage that gets recorded on the NEW
+// `ExamEligibilityRecord` model below. School's attendance data and
+// behavior are completely untouched, and School never even has this
+// module (gated by moduleGate("attendance-eligibility"), which is
+// College/University-only by default template, so the gate's own
+// check function fails open — never locks anyone — for every School
+// student automatically, since they'll simply have zero records here).
+// ═══════════════════════════════════════════════════════════════════════
+
+model AttendanceEligibilityRule {
+  id                String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId          String    @db.ObjectId
+  tenant            Tenant    @relation(fields: [tenantId], references: [id])
+
+  minAttendancePct  Float     @default(75)
+  // Null = applies to every academic year for this tenant until a
+  // year-specific rule is added.
+  academicYearId    String?   @db.ObjectId
+  isActive          Boolean   @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, academicYearId, isActive])
+  @@map("attendance_eligibility_rules")
+}
+
+model ExamEligibilityRecord {
+  id                 String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId           String    @db.ObjectId
+  tenant             Tenant    @relation(fields: [tenantId], references: [id])
+
+  // Plain scalar references — verified tenant-owned in the service layer.
+  studentId          String    @db.ObjectId
+  classId            String    @db.ObjectId
+  academicYearId     String    @db.ObjectId
+  semesterNo         Int
+  attendancePct      Float
+  isEligible         Boolean
+  // Medical/OD condonation workflow (blueprint §2.3).
+  condonationStatus  String    @default("NONE") // NONE | REQUESTED | APPROVED | REJECTED
+  condonationReason  String?
+
+  evaluatedAt DateTime  @default(now())
+  resolvedAt  DateTime?
+
+  @@unique([tenantId, studentId, academicYearId, semesterNo])
+  @@index([tenantId, classId, academicYearId, semesterNo])
+  @@map("exam_eligibility_records")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 3 — University Suite Governance (Implementation Blueprint v1.0
+// §2.4/§5.3/§6). University -> Campus -> Faculty/School -> Department;
+// BoS, Academic Council, Senate/Syndicate agendas & resolutions.
+// University-only by default template. `Campus` (above, in the Master
+// Tables section) is a pre-existing model reused as-is.
+// ═══════════════════════════════════════════════════════════════════════
+
+model UniversityFaculty {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId  String   @db.ObjectId
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+
+  // Plain scalar reference to the EXISTING Campus model — verified
+  // tenant-owned in the service layer.
+  campusId  String?  @db.ObjectId
+  name      String   // e.g. "Faculty of Engineering"
+  code      String?
+  isActive  Boolean  @default(true)
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, campusId, isDeleted])
+  @@map("university_faculties")
+}
+
+model GovernanceResolution {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId    String   @db.ObjectId
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+
+  bodyType    String   // BOS | ACADEMIC_COUNCIL | SENATE | SYNDICATE
+  meetingNo   String
+  meetingDate DateTime
+  title       String
+  summary     String?
+  documentUrl String?
+  status      String   @default("APPROVED")
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, bodyType, meetingDate])
+  @@map("governance_resolutions")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 3 — University Suite CoE Confidential Suite (Implementation
+// Blueprint v1.0 §2.4/§5.3/§6/§8). Exam center allocation, QP setter/
+// moderator panel, encrypted QP delivery, dummy-coded ("masked") answer
+// bundles, on-screen evaluation, grace marks, UFM, convocation & QR
+// degrees. University-only by default template.
+//
+// SECURITY CONTRACT (per blueprint §8 "CoE Confidentiality Controls"):
+//  - Question paper content is stored ENCRYPTED at rest (AES-256-GCM via
+//    backend/src/utils/coeEncryption.ts) — never plaintext in the DB.
+//  - A bundle's student identity lives ONLY in `CoeBundleStudentMap`,
+//    a separate model an evaluator-facing endpoint never reads. The
+//    evaluator only ever sees `CoeExamPaperBundle.bundleCode` (masked).
+//  - Reopening a MODERATED/LOCKED bundle requires explicit dual-approval
+//    at the service layer (two different approver ids).
+// ═══════════════════════════════════════════════════════════════════════
+
+model CoeExamCenter {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId  String   @db.ObjectId
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+
+  name      String
+  code      String?
+  location  String?
+  capacity  Int?
+  isActive  Boolean  @default(true)
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, isActive])
+  @@map("coe_exam_centers")
+}
+
+model CoeQuestionPaper {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId         String   @db.ObjectId
+  tenant           Tenant   @relation(fields: [tenantId], references: [id])
+
+  // Plain scalar references — verified tenant-owned in the service layer.
+  examSessionId    String   @db.ObjectId
+  courseId         String   @db.ObjectId
+  setterId         String   @db.ObjectId
+  moderatorId      String?  @db.ObjectId
+
+  title            String
+  // AES-256-GCM encrypted (ciphertext + iv + authTag, base64-joined) —
+  // never plaintext. Decrypted only by the service layer, only for
+  // ADMIN/moderator-role requests.
+  encryptedContent String
+  status           String   @default("DRAFT") // DRAFT | SET | MODERATED | RELEASED
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, examSessionId, courseId])
+  @@map("coe_question_papers")
+}
+
+model CoeExamPaperBundle {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId      String   @db.ObjectId
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+
+  examSessionId String   @db.ObjectId
+  courseId      String   @db.ObjectId
+  centerId      String?  @db.ObjectId
+  bundleCode    String   // masked/coded identifier — the ONLY thing an evaluator sees
+  scriptCount   Int
+  // Plain scalar reference to the evaluator User — set only via
+  // /bundles/assign-evaluator, AFTER the student map is sealed away.
+  evaluatorId   String?  @db.ObjectId
+  status        String   @default("SEALED") // SEALED | CODED | UNDER_EVAL | MODERATED | LOCKED
+
+  studentMap CoeBundleStudentMap[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, bundleCode])
+  @@index([tenantId, examSessionId, courseId, status])
+  @@map("coe_exam_paper_bundles")
+}
+
+// The ONLY place a bundle's real student identity is recorded. An
+// evaluator-facing endpoint must NEVER query this model — only
+// ADMIN-role routes (bundle creation, result publishing) do.
+model CoeBundleStudentMap {
+  id          String             @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId    String             @db.ObjectId
+  tenant      Tenant             @relation(fields: [tenantId], references: [id])
+
+  bundleId    String             @db.ObjectId
+  bundle      CoeExamPaperBundle @relation(fields: [bundleId], references: [id])
+
+  // Plain scalar reference to Student — verified tenant-owned in service.
+  studentId   String             @db.ObjectId
+  marksAwarded      Float?
+  graceMarks        Float        @default(0)
+  ufmFlag           Boolean      @default(false) // Unfair Means flag
+  ufmNotes          String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, bundleId, studentId])
+  @@map("coe_bundle_student_maps")
+}
+
+model CoeDegree {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId         String    @db.ObjectId
+  tenant           Tenant    @relation(fields: [tenantId], references: [id])
+
+  // Plain scalar reference to Student — verified tenant-owned in service.
+  studentId        String    @db.ObjectId
+  programCode      String
+  convocationDate  DateTime?
+  // QR/verification code — a random, unguessable token, never a
+  // sequential id, so a degree can be publicly verified without
+  // exposing any other degree's code.
+  degreeCode       String    @unique
+  status           String    @default("PENDING") // PENDING | ISSUED | REVOKED
+  issuedAt         DateTime?
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, studentId])
+  @@map("coe_degrees")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 3 — University Suite Research & PhD (Implementation Blueprint
+// v1.0 §2.4/§5.3/§6). PhD admissions, guide quota allocation, coursework,
+// RAC/DRC reviews, synopsis/thesis, plagiarism check, sponsored grants.
+// University-only by default template.
+// ═══════════════════════════════════════════════════════════════════════
+
+model PhdScholar {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId      String    @db.ObjectId
+  tenant        Tenant    @relation(fields: [tenantId], references: [id])
+
+  // Plain scalar references to Student/Teacher — verified tenant-owned
+  // in the service layer.
+  studentId     String    @db.ObjectId
+  supervisorId  String    @db.ObjectId
+  researchArea  String
+  stage         String    @default("COURSEWORK") // COURSEWORK | SYNOPSIS | RESEARCH | THESIS | VIVA | AWARDED
+  plagiarismPct Float?
+  admittedAt    DateTime
+  awardedAt     DateTime?
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, supervisorId, stage])
+  @@map("phd_scholars")
+}
+
+model ResearchGrant {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId      String   @db.ObjectId
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+
+  agency        String   // UGC | DST | ICMR | CSR | INDUSTRY
+  projectTitle  String
+  // Plain scalar reference to Teacher (Principal Investigator) —
+  // verified tenant-owned in the service layer.
+  piTeacherId   String   @db.ObjectId
+  sanctionedAmt Float
+  utilizedAmt   Float    @default(0)
+  status        String   @default("ACTIVE") // ACTIVE | CLOSED | SUSPENDED
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, agency, status])
+  @@map("research_grants")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 3 — University Suite Affiliation (Implementation Blueprint v1.0
+// §2.4/§5.3/§6). College onboarding, inspection reports, affiliation
+// renewal, intake capacity approvals, bulk exam form verification,
+// center fee settlement. University-ONLY by default template (per
+// blueprint §3 matrix — OFF even for College).
+// ═══════════════════════════════════════════════════════════════════════
+
+model AffiliatedCollege {
+  id               String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId         String    @db.ObjectId
+  tenant           Tenant    @relation(fields: [tenantId], references: [id])
+
+  aisheCode        String?
+  name             String
+  approvedIntake   Int       @default(0)
+  affiliationValid DateTime?
+  status           String    @default("ACTIVE") // PENDING | ACTIVE | SUSPENDED | EXPIRED
+
+  inspections     AffiliationInspection[]
+  examFormBatches AffiliationExamFormBatch[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, status])
+  @@map("affiliated_colleges")
+}
+
+model AffiliationInspection {
+  id              String            @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId        String            @db.ObjectId
+  tenant          Tenant            @relation(fields: [tenantId], references: [id])
+
+  collegeId       String            @db.ObjectId
+  college         AffiliatedCollege @relation(fields: [collegeId], references: [id])
+
+  inspectionDate  DateTime
+  inspectorName   String
+  findings        String?
+  recommendation  String            @default("CONDITIONAL") // APPROVE | REJECT | CONDITIONAL
+  reportUrl       String?
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, collegeId, inspectionDate])
+  @@map("affiliation_inspections")
+}
+
+model AffiliationExamFormBatch {
+  id              String            @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId        String            @db.ObjectId
+  tenant          Tenant            @relation(fields: [tenantId], references: [id])
+
+  collegeId       String            @db.ObjectId
+  college         AffiliatedCollege @relation(fields: [collegeId], references: [id])
+
+  examSessionLabel String           // free text, e.g. "Nov 2026 End-Sem"
+  studentCount     Int
+  status           String           @default("SUBMITTED") // SUBMITTED | APPROVED | REJECTED
+  // Plain scalar reference to the approving User.
+  approvedBy       String?          @db.ObjectId
+  submittedAt      DateTime         @default(now())
+  approvedAt       DateTime?
+
+  @@index([tenantId, collegeId, status])
+  @@map("affiliation_exam_form_batches")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 3 — University Suite Fund Accounting (Implementation Blueprint
+// v1.0 §2.4/§5.3/§6). Grant-based ledgers (UGC/DST/CSR), Utilization
+// Certificates, multi-campus chart of accounts, e-tendering/PR/PO/GRN,
+// JRF/SRF stipends. University-only by default template. `grantId` and
+// `scholarId` below are plain scalar references to the EXISTING
+// `ResearchGrant`/`PhdScholar` models (research-phd module) — nothing
+// duplicated.
+// ═══════════════════════════════════════════════════════════════════════
+
+model FundLedgerEntry {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId    String   @db.ObjectId
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+
+  // Plain scalar references — a ledger entry is tied to EITHER a
+  // specific grant OR a campus-level chart-of-accounts bucket (or
+  // neither, for a general university fund entry). Verified
+  // tenant-owned in the service layer when provided.
+  grantId     String?  @db.ObjectId
+  campusId    String?  @db.ObjectId
+  entryType   String   // INCOME | EXPENSE
+  category    String   // e.g. "Equipment", "Travel", "Contingency", "Stipend"
+  amount      Float
+  description String?
+  entryDate   DateTime
+  documentUrl String?
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, grantId, entryDate])
+  @@index([tenantId, campusId, entryDate])
+  @@map("fund_ledger_entries")
+}
+
+model UtilizationCertificate {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId      String   @db.ObjectId
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+
+  grantId       String   @db.ObjectId
+  periodStart   DateTime
+  periodEnd     DateTime
+  totalUtilized Float
+  status        String   @default("DRAFT") // DRAFT | SUBMITTED | APPROVED
+  generatedAt   DateTime @default(now())
+
+  @@index([tenantId, grantId, status])
+  @@map("utilization_certificates")
+}
+
+model Tender {
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId       String    @db.ObjectId
+  tenant         Tenant    @relation(fields: [tenantId], references: [id])
+
+  title          String
+  estimatedValue Float
+  status         String    @default("DRAFT") // DRAFT | PUBLISHED | AWARDED | CLOSED
+  publishedAt    DateTime?
+
+  purchaseOrders PurchaseOrder[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, status])
+  @@map("tenders")
+}
+
+model PurchaseOrder {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId   String   @db.ObjectId
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+
+  tenderId   String?  @db.ObjectId
+  tender     Tender?  @relation(fields: [tenderId], references: [id])
+
+  vendorName String
+  amount     Float
+  status     String   @default("ISSUED") // ISSUED | GRN_PENDING | GRN_RECEIVED | CLOSED
+  poDate     DateTime @default(now())
+  grnDate    DateTime?
+  grnNotes   String?
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, status])
+  @@map("purchase_orders")
+}
+
+model StipendPayment {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId    String   @db.ObjectId
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+
+  scholarId   String   @db.ObjectId
+  stipendType String   // JRF | SRF
+  amount      Float
+  month       String   // "YYYY-MM"
+  status      String   @default("PENDING") // PENDING | PAID
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, scholarId, month])
+  @@map("stipend_payments")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 3 — University Suite Digital Repository (Implementation
+// Blueprint v1.0 §2.4/§5.3/§6). Multi-campus union catalog, inter-
+// library loan, thesis repository (Shodhganga-style). University-only
+// by default template. Named distinctly from the pre-existing `library`
+// module (physical books) to avoid any confusion/collision — this is a
+// digital/thesis catalog, a different concept.
+// ═══════════════════════════════════════════════════════════════════════
+
+model DigitalRepositoryItem {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId      String   @db.ObjectId
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+
+  title         String
+  author        String
+  itemType      String   // THESIS | BOOK | JOURNAL | E_RESOURCE
+  // Plain scalar reference — which campus "owns" the physical/digital
+  // copy in the union catalog. Null means university-wide/central.
+  campusId      String?  @db.ObjectId
+  isbnOrDoi     String?
+  fileUrl       String?
+  abstractText  String?
+  // Thesis-specific, optional for other item types.
+  plagiarismPct Float?
+  visibility    String   @default("RESTRICTED") // PUBLIC | RESTRICTED
+
+  loans InterLibraryLoan[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, itemType, campusId])
+  @@map("digital_repository_items")
+}
+
+model InterLibraryLoan {
+  id                  String                 @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId            String                 @db.ObjectId
+  tenant              Tenant                 @relation(fields: [tenantId], references: [id])
+
+  itemId              String                 @db.ObjectId
+  item                DigitalRepositoryItem  @relation(fields: [itemId], references: [id])
+
+  // Plain scalar reference to the borrowing campus (Campus model).
+  requestingCampusId  String                 @db.ObjectId
+  status              String                 @default("REQUESTED") // REQUESTED | APPROVED | DISPATCHED | RETURNED | REJECTED
+  requestedAt         DateTime               @default(now())
+  dueDate             DateTime?
+  returnedAt          DateTime?
+
+  @@index([tenantId, itemId, status])
+  @@index([tenantId, requestingCampusId, status])
+  @@map("inter_library_loans")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Phase 3 — University Suite International Office (Implementation
+// Blueprint v1.0 §2.4/§5.3/§6). International admissions, visa/FRRO
+// compliance tracking, exchange programs. University-only by default
+// template. FINAL module of the University Suite (blueprint §9 Phase 3
+// — completes 7/7).
+// ═══════════════════════════════════════════════════════════════════════
+
+model InternationalStudent {
+  id                    String    @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId              String    @db.ObjectId
+  tenant                Tenant    @relation(fields: [tenantId], references: [id])
+
+  // Plain scalar reference to the existing Student model — verified
+  // tenant-owned in the service layer. No duplication of student data.
+  studentId             String    @db.ObjectId
+  passportNumber        String
+  nationality           String
+  visaType              String?   // e.g. "Student Visa", "Dependent Visa"
+  visaExpiryDate        DateTime?
+  frroRegistrationNumber String?
+  frroStatus            String    @default("PENDING") // PENDING | REGISTERED | EXPIRED
+
+  exchangeApplications ExchangeApplication[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, studentId])
+  @@index([tenantId, frroStatus])
+  @@map("international_students")
+}
+
+model ExchangeProgram {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId         String   @db.ObjectId
+  tenant           Tenant   @relation(fields: [tenantId], references: [id])
+
+  partnerUniversity String
+  country          String
+  programName      String
+  startDate        DateTime
+  endDate          DateTime
+  seatsAvailable   Int      @default(0)
+  status           String   @default("ACTIVE") // ACTIVE | CLOSED
+
+  applications ExchangeApplication[]
+
+  isDeleted Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, status])
+  @@map("exchange_programs")
+}
+
+model ExchangeApplication {
+  id                      String                @id @default(auto()) @map("_id") @db.ObjectId
+  tenantId                String                @db.ObjectId
+  tenant                  Tenant                @relation(fields: [tenantId], references: [id])
+
+  programId               String                @db.ObjectId
+  program                 ExchangeProgram       @relation(fields: [programId], references: [id])
+
+  // Plain scalar reference — most applicants are domestic students going
+  // OUTBOUND on exchange, so this points at the Student model directly,
+  // NOT at InternationalStudent (which models INBOUND foreign students
+  // already studying here on a visa).
+  studentId               String                @db.ObjectId
+  status                  String                @default("APPLIED") // APPLIED | SELECTED | REJECTED | COMPLETED
+  appliedAt               DateTime              @default(now())
+
+  // Set only when an INBOUND foreign student record already exists for
+  // this applicant (e.g. a partner-university student coming here).
+  // Optional — most applications are outbound and never set this.
+  internationalStudentId  String?               @db.ObjectId
+  internationalStudent    InternationalStudent? @relation(fields: [internationalStudentId], references: [id])
+
+  @@unique([tenantId, programId, studentId])
+  @@index([tenantId, status])
+  @@map("exchange_applications")
 }
 
 model Section {
@@ -4906,6 +6885,26 @@ model TenantModule {
   @@map("tenant_modules")
 }
 
+// ─────────────────────────────────────────────────────────────────────────
+// Institution-Type default module template (Multi-Tenant Multi-SaaS Phase T1)
+// Additive only — does NOT change Tenant/ErpModule/TenantModule shape.
+// One row per tenant.type ("school" | "coaching" | "college" | "university").
+// Used ONLY to auto-assign modules to a BRAND NEW tenant that has zero
+// TenantModule rows yet. Existing tenants (School included) are never
+// touched by this table.
+// ─────────────────────────────────────────────────────────────────────────
+model InstitutionTypeModuleTemplate {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  // `@unique` already creates the index Prisma needs — no separate @@index(type).
+  type        String   @unique // school | coaching | college | university
+  moduleSlugs String[] @default([])
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("institution_type_module_templates")
+}
+
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 20: CONFIGURATION MASTER TABLES
@@ -5195,6 +7194,13 @@ model Scholarship {
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  // Multi-Tenant Multi-SaaS Phase T4 (28 Dec 2026) — reused this
+  // pre-existing (previously unused by any backend code) model for the
+  // College/University Scholarship Management feature, instead of
+  // creating a duplicate. Tracks individual student awards against this
+  // scholarship program.
+  awards ScholarshipAward[]
 
   @@index([tenantId])
   @@map("scholarships")

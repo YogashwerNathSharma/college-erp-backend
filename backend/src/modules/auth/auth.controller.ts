@@ -4,9 +4,10 @@ import { uploadToCloudinary } from "../../config/cloudinary";
 import prisma from "../../utils/prisma";
 import bcrypt from "bcrypt";
 import { generateSecurePassword } from "../../utils/password";
-import { loginService, registerService } from "./auth.service";
+import { loginService, registerService, googleLoginService, generateMfaSetupService, verifyMfaSetupService, disableMfaService, loginVerifyMfaService } from "./auth.service";
 import { sendEmail } from "../communication/helpers/email.helper";
 import { autoAssignFreePlanService, checkFreePlanAlreadyUsed } from "../subscription/subscription.service";
+import { autoAssignDefaultModulesForNewTenant } from "../modules/tenant-modules.service";
 import { z } from "zod";
 import { auditLogin } from "../../middleware/auditMiddleware";
 import jwt from "jsonwebtoken";
@@ -77,7 +78,7 @@ const clearLoginFailures = (key: string) => loginFailureStates.delete(key);
 /////////////////////////
 export const login = async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, rememberMe } = req.body;
     if (!email || !password) return res.status(400).json({ success: false, message: "Email and password required" });
     const normalizedEmail = String(email).toLowerCase().trim();
     const loginKey = getLoginKey(req, normalizedEmail);
@@ -86,8 +87,14 @@ export const login = async (req: Request, res: Response) => {
     if (isLoginLocked(loginKey, now)) return res.status(429).json({ success: false, message: "Too many login attempts. Please try again later." });
 
     try {
-      const result = await loginService(normalizedEmail, String(password));
+      const result = await loginService(normalizedEmail, String(password), rememberMe !== false);
       clearLoginFailures(loginKey);
+
+      // MFA required — do NOT issue tokens yet. Not an audit-worthy
+      // "successful login" (no session exists until the TOTP step passes).
+      if ((result as any).mfaRequired) {
+        return res.json({ success: true, mfaRequired: true, mfaToken: (result as any).mfaToken });
+      }
 
       // Audit successful login
       const userData = result.user || {};
@@ -116,6 +123,43 @@ export const login = async (req: Request, res: Response) => {
     }
   } catch {
     return res.status(500).json({ success: false, message: "Login failed" });
+  }
+};
+
+/////////////////////////
+// GOOGLE LOGIN — user-requested ("login by gmail" for every tenant type).
+// Signs in an EXISTING user (matched by Google-verified email) without a
+// password. Reuses the same login-failure rate limiting as password
+// login since it's keyed by the same IP+email pair.
+/////////////////////////
+export const googleLogin = async (req: Request, res: Response) => {
+  try {
+    const { idToken, rememberMe } = req.body;
+    if (!idToken) return res.status(400).json({ success: false, message: "Google ID token is required" });
+
+    try {
+      const result = await googleLoginService(String(idToken), rememberMe !== false);
+      if ((result as any).mfaRequired) {
+        return res.json({ success: true, mfaRequired: true, mfaToken: (result as any).mfaToken });
+      }
+      const userData = result.user || {};
+      if (userData.tenantId) {
+        auditLogin(userData.tenantId, userData.id, userData.name || userData.email || "google-user", userData.role || "UNKNOWN", req, true);
+      }
+      return res.json({
+        success: true,
+        token: result.token,
+        refreshToken: result.refreshToken,
+        forcePasswordChange: result.forcePasswordChange,
+        subscriptionExpired: result.subscriptionExpired || false,
+        tenant: (result as any).tenant || null,
+        data: result.user,
+      });
+    } catch (err: any) {
+      return res.status(401).json({ success: false, message: err?.message || "Google sign-in failed" });
+    }
+  } catch {
+    return res.status(500).json({ success: false, message: "Google sign-in failed" });
   }
 };
 
@@ -151,15 +195,20 @@ export const registerTenant = async (req: Request, res: Response) => {
     // Random temp password (Critical fix NC2 — was a hardcoded "123456"
     // shared across every self-registered tenant admin).
     const initialPassword = generateSecurePassword();
-    const result = await prisma.$transaction(async (tx) => {
-      const files = (req as any).files || {};
-      const logoFile = files?.logo?.[0] || null;
-      const bgFile = files?.background?.[0] || null;
-      let logoUrl: string | null = null;
-      let bgUrl: string | null = null;
-      try { if (logoFile) logoUrl = await uploadToCloudinary(logoFile.buffer, "tenants"); } catch (e: any) { console.warn("Logo upload failed (Cloudinary):", e.message); }
-      try { if (bgFile) bgUrl = await uploadToCloudinary(bgFile.buffer, "tenants"); } catch (e: any) { console.warn("Background upload failed (Cloudinary):", e.message); }
 
+    // Do the slow external HTTP upload to Cloudinary BEFORE opening the DB
+    // transaction, not inside it. A $transaction holds a DB connection/lock
+    // for its whole duration — doing network I/O inside it risks the
+    // transaction timing out or starving the connection pool under load.
+    const files = (req as any).files || {};
+    const logoFile = files?.logo?.[0] || null;
+    const bgFile = files?.background?.[0] || null;
+    let logoUrl: string | null = null;
+    let bgUrl: string | null = null;
+    try { if (logoFile) logoUrl = await uploadToCloudinary(logoFile.buffer, "tenants"); } catch (e: any) { console.warn("Logo upload failed (Cloudinary):", e.message); }
+    try { if (bgFile) bgUrl = await uploadToCloudinary(bgFile.buffer, "tenants"); } catch (e: any) { console.warn("Background upload failed (Cloudinary):", e.message); }
+
+    const result = await prisma.$transaction(async (tx) => {
       const tenant = await tx.tenant.create({ data: { name: schoolName, type: "SCHOOL", isDeleted: false, isActive: true, logoUrl, backgroundUrl: bgUrl } });
 
       // Every new tenant must start with an isolated current academic year.
@@ -197,6 +246,13 @@ export const registerTenant = async (req: Request, res: Response) => {
         freeTrialAssigned = true;
       }
     }
+
+    // 🌱 Auto-assign default modules for this institution type (Phase T1).
+    // Self-register always creates type="SCHOOL" today, so this currently
+    // mirrors the Super-Admin-create path — never throws, never blocks
+    // tenant creation, and is a no-op if modules were already assigned.
+    const moduleAutoAssign = await autoAssignDefaultModulesForNewTenant(result.tenant.id, result.tenant.type);
+    console.log(`[TenantSelfRegister] module auto-assign for ${result.tenant.id} (${result.tenant.type}):`, moduleAutoAssign);
 
     const { password: _, ...safeUser } = result.user;
     const agreementToken = process.env.JWT_SECRET
@@ -366,4 +422,57 @@ export const logout = async (req: Request, res: Response) => {
   } catch (error: any) {
     return res.status(200).json({ success: true, message: "Logged out" });
   }
+};
+
+/////////////////////////
+// REAL TOTP MFA
+/////////////////////////
+export const mfaSetup = async (req: Request, res: Response) => {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
+    const data = await generateMfaSetupService(userId);
+    return res.json({ success: true, data });
+  } catch (error: any) { return res.status(400).json({ success: false, message: error.message }); }
+};
+
+export const mfaVerifySetup = async (req: Request, res: Response) => {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
+    const data = await verifyMfaSetupService(userId, req.body?.token);
+    return res.json({ success: true, data });
+  } catch (error: any) { return res.status(400).json({ success: false, message: error.message }); }
+};
+
+export const mfaDisable = async (req: Request, res: Response) => {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
+    const data = await disableMfaService(userId, req.body?.password);
+    return res.json({ success: true, data });
+  } catch (error: any) { return res.status(400).json({ success: false, message: error.message }); }
+};
+
+// Public — the user has no session yet at this point (mfaToken is the
+// only credential, scoped and short-lived).
+export const mfaLoginVerify = async (req: Request, res: Response) => {
+  try {
+    const { mfaToken, totpCode, rememberMe } = req.body;
+    if (!mfaToken || !totpCode) return res.status(400).json({ success: false, message: "mfaToken and totpCode are required" });
+    const result = await loginVerifyMfaService(String(mfaToken), String(totpCode), rememberMe !== false);
+    const userData = (result as any).user || {};
+    if (userData.tenantId) {
+      auditLogin(userData.tenantId, userData.id, userData.name || userData.email || "unknown", userData.role || "UNKNOWN", req, true);
+    }
+    return res.json({
+      success: true,
+      token: (result as any).token,
+      refreshToken: (result as any).refreshToken,
+      forcePasswordChange: (result as any).forcePasswordChange,
+      subscriptionExpired: (result as any).subscriptionExpired || false,
+      tenant: (result as any).tenant || null,
+      data: userData,
+    });
+  } catch (error: any) { return res.status(401).json({ success: false, message: error.message }); }
 };

@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import {
   IndianRupee, CalendarCheck, UserPlus, Receipt, AlertCircle, Megaphone, FileText, Award, RefreshCw, Printer, MessageCircle, ChevronRight, Users, CheckCircle2, Cake, History,
-  LayoutGrid, X, Plus, ArrowUp, ArrowDown, UserCheck, BarChart3, ClipboardList, IdCard, GraduationCap, Clock, UserCog, ScrollText, Bus, BookOpen,
+  LayoutGrid, X, Plus, ArrowUp, ArrowDown, UserCheck, BarChart3, ClipboardList, IdCard, GraduationCap, Clock, UserCog, ScrollText, Bus, BookOpen, Wallet,
 } from "lucide-react";
 import { getMenuIndex } from "../../utils/menuIndex";
 import { API_BASE_URL } from "../../config/api";
@@ -639,10 +639,10 @@ export default function TodayDashboard() {
     .map((a) => ({ ...(a as ActionMeta), ...(live[(a as ActionMeta).id] || {}) })) as (ActionMeta & { alert?: boolean })[];
 
   const kpis = [
-    { id: "kpi_fee", label: "Fee collected today", value: fee ? inr(fee.todayAmount) : "—", sub: fee ? `${fee.todayReceipts} receipts${methodText ? " • " + methodText : ""}${vs(fee.todayAmount, fee.week?.[(fee.week?.length || 0) - 2]?.amount, "yesterday")}` : "", t: "green" as Tone, link: "Receipts", to: receiptsOn(istDay(new Date())) },
-    { id: "kpi_overdue", label: "Overdue fees", value: fee ? compact(fee.overduePending) : "—", sub: fee ? `${fee.overdueStudents} students • due date nikal chuki • kul baaki ${compact(fee.totalPending)} (aage ki dues milakar)` : "", t: "red" as Tone, link: "Who owes", to: "/fees/due" },
-    { id: "kpi_att", label: "Attendance today", value: att ? (att.percent === null ? "Not marked" : `${att.percent}%`) : "—", sub: att ? `${att.present} present, ${att.absent} absent (${att.marked} marked of ${att.totalStudents}) • ${unmarkedCount} sections pending${vsPts(att.percent, att.prevPercent, "yesterday")}` : "", t: "purple" as Tone, link: "Details", to: "/attendance-dashboard" },
-    { id: "kpi_students", label: "Students", value: data ? data.counts.students.toLocaleString("en-IN") : "—", sub: data ? `${data.counts.teachers} teachers • ${data.counts.classes} classes` : "", t: "blue" as Tone, link: "All students", to: "/students" },
+    { id: "kpi_fee", label: "Fee collected today", value: fee ? inr(fee.todayAmount) : "—", sub: fee ? `${fee.todayReceipts} receipts${methodText ? " • " + methodText : ""}${vs(fee.todayAmount, fee.week?.[(fee.week?.length || 0) - 2]?.amount, "yesterday")}` : "", t: "green" as Tone, link: "Receipts", to: receiptsOn(istDay(new Date())), icon: IndianRupee },
+    { id: "kpi_overdue", label: "Overdue fees", value: fee ? compact(fee.overduePending) : "—", sub: fee ? `${fee.overdueStudents} students • due date nikal chuki • kul baaki ${compact(fee.totalPending)} (aage ki dues milakar)` : "", t: "red" as Tone, link: "Who owes", to: "/fees/due", icon: AlertCircle },
+    { id: "kpi_att", label: "Attendance today", value: att ? (att.percent === null ? "Not marked" : `${att.percent}%`) : "—", sub: att ? `${att.present} present, ${att.absent} absent (${att.marked} marked of ${att.totalStudents}) • ${unmarkedCount} sections pending${vsPts(att.percent, att.prevPercent, "yesterday")}` : "", t: "purple" as Tone, link: "Details", to: "/attendance-dashboard", icon: UserCheck },
+    { id: "kpi_students", label: "Students", value: data ? data.counts.students.toLocaleString("en-IN") : "—", sub: data ? `${data.counts.teachers} teachers • ${data.counts.classes} classes` : "", t: "blue" as Tone, link: "All students", to: "/students", icon: Users },
   ];
   const wk: any[] = fee?.week || [];
   const weekTotal = wk.reduce((s2: number, d: any) => s2 + (d.amount || 0), 0);
@@ -652,18 +652,18 @@ export default function TodayDashboard() {
   const yestStr = wk.length >= 2 ? istDay(wk[wk.length - 2].date) : istDay(new Date(Date.now() - 86400000));
   const nowMonth = new Date().toLocaleDateString("en-IN", { month: "long" });
   kpis.push(
-    { id: "kpi_cash", label: "Cash / Online today", value: fee ? inr(cashToday) : "—", sub: fee ? `Cash • Online/other ${inr((fee.todayAmount || 0) - cashToday)}` : "", t: "teal" as Tone, link: "Receipts", to: receiptsOn(todayStr) },
-    { id: "kpi_yesterday", label: "Yesterday collection", value: fee ? inr(yest) : "—", sub: fee ? `Today ${inr(fee.todayAmount)} • ${fee.todayAmount >= yest ? "▲ more" : "▼ less"} than yesterday` : "", t: "cyan" as Tone, link: "Receipts", to: receiptsOn(yestStr) },
-    { id: "kpi_week", label: "Last 7 days total", value: fee ? compact(weekTotal) : "—", sub: fee ? `Avg ${inr(weekTotal / 7)} per day${vs(weekTotal, fee.prevWeekAmount, "previous 7 days")}` : "", t: "green" as Tone, link: "Report", to: "/fees/reports" },
-    { id: "kpi_month", label: `${nowMonth} collection`, value: fee ? compact(fee.monthAmount || 0) : "—", sub: fee ? `${fee.monthPayments || 0} payments this month${vs(fee.monthAmount, fee.prevMonthSameAmount, "same days last month")}` : "", t: "indigo" as Tone, link: "Report", to: "/fees/reports" },
-    { id: "kpi_pending", label: "Total pending fees", value: fee ? compact(fee.totalPending) : "—", sub: fee ? `${compact(fee.overduePending)} already overdue` : "", t: "amber" as Tone, link: "Due list", to: "/fees/due" },
-    { id: "kpi_longdue", label: "Overdue 3+ alag mahine", value: fee ? `${fee.longOverdueStudents ?? 0} students` : "—", sub: fee ? `Total ${compact(fee.longOverdueAmount || 0)}` : "", t: "red" as Tone, link: "Who owes", to: "/fees/due" },
-    { id: "kpi_absent", label: "Absent today", value: att ? String(att.absent) : "—", sub: att ? `${att.present} present • ${att.marked} marked` : "", t: "pink" as Tone, link: "Details", to: "/attendance-dashboard" },
-    { id: "kpi_unmarked", label: "Attendance pending", value: att ? `${unmarkedCount} sections` : "—", sub: att ? (unmarkedCount ? "Abhi tak mark nahi hui" : "Sab sections mark ho gaye") : "", t: "amber" as Tone, link: "Mark now", to: "/attendance" },
-    { id: "kpi_teachers", label: "Teachers", value: data ? String(data.counts.teachers) : "—", sub: data ? `${data.counts.classes} classes` : "", t: "blue" as Tone, link: "Teachers", to: "/teachers" },
-    { id: "kpi_leaves", label: "Pending leave requests", value: data ? String(data.counts.pendingLeaves ?? 0) : "—", sub: data ? "Staff / teacher leave" : "", t: "purple" as Tone, link: "Review", to: "/hr/leave" },
-    { id: "kpi_admissions", label: "New admissions", value: data ? String(data.counts.newAdmissionsMonth ?? 0) : "—", sub: data ? `in ${nowMonth} (this session)${vs(data.counts.newAdmissionsMonth, data.counts.prevMonthAdmissions, "last month")}` : "", t: "blue" as Tone, link: "Students", to: "/students" },
-    { id: "kpi_birthdays", label: "Birthdays today", value: data ? String(data.birthdays?.length || 0) : "—", sub: data ? (data.birthdays?.slice(0, 2).map((b: any) => b.name).join(", ") || "Aaj koi nahi") : "", t: "pink" as Tone, link: "Wish", to: "/communication/sms" },
+    { id: "kpi_cash", label: "Cash / Online today", value: fee ? inr(cashToday) : "—", sub: fee ? `Cash • Online/other ${inr((fee.todayAmount || 0) - cashToday)}` : "", t: "teal" as Tone, link: "Receipts", to: receiptsOn(todayStr), icon: Wallet },
+    { id: "kpi_yesterday", label: "Yesterday collection", value: fee ? inr(yest) : "—", sub: fee ? `Today ${inr(fee.todayAmount)} • ${fee.todayAmount >= yest ? "▲ more" : "▼ less"} than yesterday` : "", t: "cyan" as Tone, link: "Receipts", to: receiptsOn(yestStr), icon: History },
+    { id: "kpi_week", label: "Last 7 days total", value: fee ? compact(weekTotal) : "—", sub: fee ? `Avg ${inr(weekTotal / 7)} per day${vs(weekTotal, fee.prevWeekAmount, "previous 7 days")}` : "", t: "green" as Tone, link: "Report", to: "/fees/reports", icon: BarChart3 },
+    { id: "kpi_month", label: `${nowMonth} collection`, value: fee ? compact(fee.monthAmount || 0) : "—", sub: fee ? `${fee.monthPayments || 0} payments this month${vs(fee.monthAmount, fee.prevMonthSameAmount, "same days last month")}` : "", t: "indigo" as Tone, link: "Report", to: "/fees/reports", icon: BarChart3 },
+    { id: "kpi_pending", label: "Total pending fees", value: fee ? compact(fee.totalPending) : "—", sub: fee ? `${compact(fee.overduePending)} already overdue` : "", t: "amber" as Tone, link: "Due list", to: "/fees/due", icon: ClipboardList },
+    { id: "kpi_longdue", label: "Overdue 3+ alag mahine", value: fee ? `${fee.longOverdueStudents ?? 0} students` : "—", sub: fee ? `Total ${compact(fee.longOverdueAmount || 0)}` : "", t: "red" as Tone, link: "Who owes", to: "/fees/due", icon: AlertCircle },
+    { id: "kpi_absent", label: "Absent today", value: att ? String(att.absent) : "—", sub: att ? `${att.present} present • ${att.marked} marked` : "", t: "pink" as Tone, link: "Details", to: "/attendance-dashboard", icon: UserCheck },
+    { id: "kpi_unmarked", label: "Attendance pending", value: att ? `${unmarkedCount} sections` : "—", sub: att ? (unmarkedCount ? "Abhi tak mark nahi hui" : "Sab sections mark ho gaye") : "", t: "amber" as Tone, link: "Mark now", to: "/attendance", icon: ClipboardList },
+    { id: "kpi_teachers", label: "Teachers", value: data ? String(data.counts.teachers) : "—", sub: data ? `${data.counts.classes} classes` : "", t: "blue" as Tone, link: "Teachers", to: "/teachers", icon: UserCog },
+    { id: "kpi_leaves", label: "Pending leave requests", value: data ? String(data.counts.pendingLeaves ?? 0) : "—", sub: data ? "Staff / teacher leave" : "", t: "purple" as Tone, link: "Review", to: "/hr/leave", icon: Clock },
+    { id: "kpi_admissions", label: "New admissions", value: data ? String(data.counts.newAdmissionsMonth ?? 0) : "—", sub: data ? `in ${nowMonth} (this session)${vs(data.counts.newAdmissionsMonth, data.counts.prevMonthAdmissions, "last month")}` : "", t: "blue" as Tone, link: "Students", to: "/students", icon: UserPlus },
+    { id: "kpi_birthdays", label: "Birthdays today", value: data ? String(data.birthdays?.length || 0) : "—", sub: data ? (data.birthdays?.slice(0, 2).map((b: any) => b.name).join(", ") || "Aaj koi nahi") : "", t: "pink" as Tone, link: "Wish", to: "/communication/sms", icon: Cake },
   );
 
   const visibleKpis = kpis.filter((k) => show(k.id)).slice(0, MAX_KPIS);
@@ -890,9 +890,16 @@ export default function TodayDashboard() {
         {visibleKpis.map((k) => (
           <button key={k.label} onClick={() => navigate(k.to)} className={`dash-kpi relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
             <span className={`absolute left-0 top-0 bottom-0 w-1 ${tone[k.t].solid.split(" ")[0]}`} />
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate">{k.label}</p>
-              <span className={`text-[13px] font-bold flex items-center ${tone[k.t].text}`}>{k.link}<ChevronRight className="w-3.5 h-3.5" /></span>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="flex items-center gap-2 min-w-0">
+                {k.icon && (
+                  <span className={`dash-kpi-icon w-8 h-8 flex-none rounded-lg flex items-center justify-center shadow-sm ${tileStyle[k.t].chip}`}>
+                    <k.icon className="w-4 h-4 text-white" strokeWidth={2.3} />
+                  </span>
+                )}
+                <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate">{k.label}</p>
+              </div>
+              <span className={`text-[13px] font-bold flex items-center flex-none ${tone[k.t].text}`}>{k.link}<ChevronRight className="w-3.5 h-3.5" /></span>
             </div>
             <p className={`text-2xl font-bold leading-tight ${k.t === "red" ? tone.red.text : "text-gray-900 dark:text-white"}`}>{loading && !data ? <span className="inline-block w-24 h-6 rounded bg-gray-200 dark:bg-slate-700 animate-pulse" /> : k.value}</p>
             <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate" title={k.sub}>{k.sub || "\u00A0"}</p>

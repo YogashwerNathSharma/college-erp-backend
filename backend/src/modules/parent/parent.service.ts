@@ -92,7 +92,7 @@ export async function registerParent(data: {
   }
 
   // 4. Hash password and create user
-  const hashedPassword = await bcrypt.hash(password, 10);
+  const hashedPassword = await bcrypt.hash(password, 12);
 
   const parentUser = await prisma.user.create({
     data: {

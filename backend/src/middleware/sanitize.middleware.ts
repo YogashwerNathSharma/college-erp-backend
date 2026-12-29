@@ -58,7 +58,12 @@ function sanitizeValue(value: any): any {
     }
     const sanitized: any = {};
     for (const key of Object.keys(value)) {
-      sanitized[key] = sanitizeValue(value[key]);
+      // Password fields are never rendered as HTML and are only ever
+      // hashed — running them through the HTML/XSS sanitizer just silently
+      // mangles whatever the user typed (e.g. "<" / ">" / "onClick=" style
+      // substrings get stripped), weakening it without their knowledge.
+      // Pass these straight through untouched.
+      sanitized[key] = /password/i.test(key) ? value[key] : sanitizeValue(value[key]);
     }
     return sanitized;
   }

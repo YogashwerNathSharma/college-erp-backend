@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import axios from "axios";
 import toast from "react-hot-toast";
 import { Palette, Check } from "lucide-react";
 import { API_BASE_URL } from "../config/api";
 import { DASH_STYLES } from "../utils/dashboardStyleList";
-import { DASH_STYLE_TO_SIDEBAR_THEME } from "../utils/dashStyleToSidebarTheme";
 import { useThemeContext } from "../context/ThemeContext";
+import { applyUnifiedThemeFromDashStyle, persistDashStyleToServer } from "../utils/unifiedAdminTheme";
 
 // Quick desktop-style switcher for the navbar (next to dark mode). Same save path as Settings → Desktop Style.
-const API = `${API_BASE_URL}/api`;
 const STYLES: [string, string][] = DASH_STYLES.map((x) => [x.id, x.name]);
 
 export default function DesktopStyleMenu() {
@@ -26,19 +24,12 @@ export default function DesktopStyleMenu() {
   const apply = async (id: string) => {
     setOpen(false);
     setCurrent(id);
-    try { localStorage.setItem("todayDash:styleId", id); } catch {}
-    // instant: set it straight on the dashboard element, no waiting for React or the server
-    document.querySelectorAll("[data-dash-root]").forEach((el) => el.setAttribute("data-dash-style", id));
-    window.dispatchEvent(new Event("dashStyleChanged"));
-    // keep the sidebar's color theme matching the chosen desktop style, same as the
-    // Teacher/Student/Founder/Transport-Manager portals already do with their own theme picker.
-    const sidebarThemeId = DASH_STYLE_TO_SIDEBAR_THEME[id]; if (sidebarThemeId) setTheme(sidebarThemeId);
-    try {
-      // keep every other dashboard preference exactly as it is
-      const r = await axios.get(`${API}/dashboard/prefs`, { timeout: 15000 });
-      const base = r.data?.data;
-      if (base && Array.isArray(base.actions) && Array.isArray(base.widgets)) await axios.put(`${API}/dashboard/prefs`, { ...base, style: id });
-    } catch { toast.error("Style changed here, but could not be saved to the server"); }
+    // Same shared helper ThemePage.tsx and DesktopStylePage.tsx use — keeps
+    // dashboard card style AND sidebar color theme exactly in sync, from
+    // whichever entry point the user picks.
+    applyUnifiedThemeFromDashStyle(id, setTheme);
+    try { await persistDashStyleToServer(id, API_BASE_URL); }
+    catch { toast.error("Style changed here, but could not be saved to the server"); }
   };
 
   return (

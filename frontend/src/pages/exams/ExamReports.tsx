@@ -624,6 +624,10 @@ const ExamReports = () => {
 
     const columns = getActiveColumns(data);
     const signatureHTML = await getPrintSignatureHTML();
+    // All of logoUrl/schoolName/address/userName/examLine/className/
+    // sectionName and every cell value below is tenant/student-entered data
+    // destined for document.write — escape it so it can't inject HTML/JS.
+    const esc = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     const logoUrl = tenant.logoUrl || "";
     const schoolName = tenant.name || "School Name";
     const address = tenant.address || "";
@@ -666,15 +670,15 @@ const ExamReports = () => {
       <div class="ph">
         ${logoUrl ? `<img src="${logoUrl}" class="logo" />` : ""}
         <div class="meta">Printed by: ${userName}<br/>Date: ${dateStr}<br/>Time: ${timeStr}</div>
-        <div class="school">${schoolName}</div>
-        ${address ? `<div class="addr">${address}</div>` : ""}
-        <div class="exam">${examLine}</div>
-        <div class="cls">Class: ${className || "—"} &nbsp;|&nbsp; Section: ${sectionName} &nbsp;|&nbsp; Total Students: ${data.length}</div>
+        <div class="school">${esc(schoolName)}</div>
+        ${address ? `<div class="addr">${esc(address)}</div>` : ""}
+        <div class="exam">${esc(examLine)}</div>
+        <div class="cls">Class: ${esc(className || "—")} &nbsp;|&nbsp; Section: ${esc(sectionName)} &nbsp;|&nbsp; Total Students: ${data.length}</div>
       </div>
       <table>
-        <thead><tr><th>S.No</th>${columns.map((c) => `<th>${prettyCol(c)}</th>`).join("")}</tr></thead>
+        <thead><tr><th>S.No</th>${columns.map((c) => `<th>${esc(prettyCol(c))}</th>`).join("")}</tr></thead>
         <tbody>${data.map((row: any, idx: number) =>
-          `<tr><td>${idx + 1}</td>${columns.map((c) => `<td>${row[c] ?? "-"}</td>`).join("")}</tr>`
+          `<tr><td>${idx + 1}</td>${columns.map((c) => `<td>${esc(row[c] ?? "-")}</td>`).join("")}</tr>`
         ).join("")}</tbody>
       </table>
       ${signatureHTML || ""}

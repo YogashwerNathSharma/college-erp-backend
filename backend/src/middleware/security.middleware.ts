@@ -51,7 +51,13 @@ export const corsConfig = cors({
     // is explicitly configured — the old behaviour required an extra opt-in
     // (CORS_STRICT=true) that was never set on Render, so every *.onrender.com
     // site could call the API. Set CORS_STRICT=false only for a temporary rollback.
-    const strict = !!process.env.CORS_ORIGIN && String(process.env.CORS_STRICT || "").toLowerCase() !== "false";
+    // H5 follow-up: a production deploy that simply forgot to set
+    // CORS_ORIGIN previously fell straight through to the permissive
+    // *.onrender.com wildcard below WITH credentials:true — i.e. it failed
+    // OPEN on a missing env var. Force strict mode whenever NODE_ENV is
+    // production too, not only when CORS_ORIGIN happens to be set.
+    const isProd = process.env.NODE_ENV === "production";
+    const strict = (isProd || !!process.env.CORS_ORIGIN) && String(process.env.CORS_STRICT || "").toLowerCase() !== "false";
     const isRenderOrigin = !strict && /^https:\/\/([a-z0-9-]+)\.onrender\.com$/i.test(origin);
 
     if (isConfigured || isRenderOrigin) {

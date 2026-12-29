@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import { Loader2, Save } from "lucide-react";
 import { getFullUrl } from "../../utils/url";
 import { useBeforeUnloadWarning } from "../../hooks/useUrlFilters";
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 
 //////////////////////////////////////////////////////
 // Class Teacher Evaluation card (same format as admin Life Skills & Health)
@@ -96,6 +97,7 @@ export interface ClassTeacherSkillsProps {
 }
 
 export default function ClassTeacherSkills({ classId, academicYearId, students, studentId: controlledStudentId, onDirtyChange }: ClassTeacherSkillsProps) {
+  const term = useInstitutionTerminology();
   // Unsaved-changes tracking (audit rule 4).
   const [isDirty, setIsDirtyState] = useState(false);
   const setIsDirty = (v: boolean) => {
@@ -237,7 +239,7 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
         { academicYearId, health },
         { headers }
       );
-      toast.success("Class Teacher Evaluation saved");
+      toast.success(`${term.classTeacher} Evaluation saved`);
       setIsDirty(false);
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Save failed");
@@ -248,7 +250,7 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
 
   return (
     <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-5">
-      <h2 className="text-sm font-semibold text-gray-700">Class Teacher Evaluation</h2>
+      <h2 className="text-sm font-semibold text-gray-700">{term.classTeacher} Evaluation</h2>
 
       {showDropdown && (
         <div>
@@ -369,7 +371,7 @@ export default function ClassTeacherSkills({ classId, academicYearId, students, 
 
           {/* Class Teacher's Remark — admin master, teacher picks one */}
           <div>
-            <h3 className="text-sm font-semibold text-gray-700 mb-2">Class Teacher's Remark</h3>
+            <h3 className="text-sm font-semibold text-gray-700 mb-2">{term.classTeacher}'s Remark</h3>
             <select
               className={selectClass}
               value={health.classTeacherRemark}

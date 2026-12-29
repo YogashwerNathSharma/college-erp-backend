@@ -18,6 +18,7 @@ import { performLogout } from "../../utils/logout";
 import { printDocument } from "../../utils/print";
 import { useAcademicYear } from "../../context/AcademicYearContext";
 import { useThemeContext } from "../../context/ThemeContext";
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 
 // Rupee icon: same size/colour behaviour as react-icons (currentColor, 1em)
 const RupeeIcon = ({ className = "", size = "1em", strokeWidth = 2 }: { className?: string; size?: string | number; strokeWidth?: number }) => (
@@ -423,7 +424,11 @@ function InfoTab({ url, title, hint, examSchedule }: { url: string; title: strin
 }
 
 // ───────────────────────── Dashboard
-const STAT_GO: Record<string, TabId> = { "Students": "students", "Teachers": "teachers", "Classes / Sections": "students", "Sections with Class Teacher": "teachers", "Today Present / Absent": "attendance", "Pending Leave": "leaves" };
+  const term = useInstitutionTerminology();
+  // Keyed by the SAME label text the stat card displays below, so the
+  // classTeacher terminology swap (School/College/University/Coaching)
+  // never breaks the click-to-navigate lookup.
+  const STAT_GO: Record<string, TabId> = { "Students": "students", "Teachers": "teachers", "Classes / Sections": "students", [`Sections with ${term.classTeacher}`]: "teachers", "Today Present / Absent": "attendance", "Pending Leave": "leaves" };
 function DashboardTab({ perms, name, role, tabs, onGo }: { perms: Perms; name: string; role: string; tabs: typeof TABS; onGo: (id: TabId) => void }) {
   const api = useApi();
   const [d, setD] = useState<any>(null);
@@ -432,7 +437,7 @@ function DashboardTab({ perms, name, role, tabs, onGo }: { perms: Perms; name: s
     { label: "Students", value: d.students, color: "bg-blue-500" },
     { label: "Teachers", value: d.teachers, color: "bg-green-500" },
     { label: "Classes / Sections", value: `${d.classes} / ${d.sections}`, color: "bg-purple-500" },
-    { label: "Sections with Class Teacher", value: `${d.sectionsWithClassTeacher} / ${d.sections}`, color: "bg-indigo-500" },
+    { label: `Sections with ${term.classTeacher}`, value: `${d.sectionsWithClassTeacher} / ${d.sections}`, color: "bg-indigo-500" },
     ...(perms.canViewAttendance ? [{ label: "Today Present / Absent", value: `${d.attendanceToday.present} / ${d.attendanceToday.absent}`, color: "bg-teal-500" }] : []),
     ...(perms.canViewLeave ? [{ label: "Pending Leave", value: d.pendingLeaves, color: "bg-amber-500" }] : []),
   ] : [];
@@ -575,6 +580,7 @@ function StudentsTab({ canEdit }: { canEdit: boolean }) {
 // ───────────────────────── Teachers
 function TeachersTab() {
   const api = useApi();
+  const term = useInstitutionTerminology();
   const [rows, setRows] = useState<any[] | null>(null); const [q, setQ] = useState("");
   useEffect(() => { api.get("/api/principal/teachers").then(setRows).catch((e) => { toast.error(errMsg(e)); setRows([]); }); }, [api]);
   const ql = q.trim().toLowerCase();
@@ -595,7 +601,7 @@ function TeachersTab() {
         <div className="hidden md:block overflow-x-auto"><table className="w-full text-sm">
           <thead className="bg-gray-50 text-gray-500 text-xs uppercase"><tr>
             <th className="px-3 py-2 text-left">#</th><th className="px-3 py-2 text-left">Name</th><th className="px-3 py-2 text-left">Login ID</th>
-            <th className="px-3 py-2 text-left">Phone</th><th className="px-3 py-2 text-left">Classes</th><th className="px-3 py-2 text-left">Class Teacher of</th>
+            <th className="px-3 py-2 text-left">Phone</th><th className="px-3 py-2 text-left">Classes</th><th className="px-3 py-2 text-left">{term.classTeacher} of</th>
           </tr></thead>
           <tbody>{list.map((t, i) => (
             <tr key={t.id} className="border-t border-gray-100">

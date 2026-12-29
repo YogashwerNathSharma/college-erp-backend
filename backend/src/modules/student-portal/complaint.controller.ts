@@ -47,9 +47,15 @@ export const raiseTeacherComplaintController = async (req: any, res: Response) =
 
 export const updateComplaintController = async (req: any, res: Response) => {
   try {
-    const data = await updateComplaintService(req.params.id, req.tenantId, req.body);
+    const data = await updateComplaintService(
+      req.params.id,
+      req.tenantId,
+      req.body,
+      req.user?.userId || req.user?.id,
+      req.academicYearId
+    );
     res.json({ success: true, data });
   } catch (error: any) {
-    res.status(400).json({ success: false, message: error.message });
+    res.status(error.message?.includes("not the assigned") ? 403 : 400).json({ success: false, message: error.message });
   }
 };

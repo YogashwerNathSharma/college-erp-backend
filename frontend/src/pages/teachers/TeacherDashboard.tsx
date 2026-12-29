@@ -8,6 +8,7 @@ import {
   BellRing, UserX, Repeat, Lightbulb,
 } from "lucide-react";
 import { getFullUrl } from "../../utils/url";
+import { DashRoot } from "../../components/dashboard-kit/DashboardKit";
 import { getMenuIndex } from "../../utils/menuIndex";
 import { useAcademicYear } from "../../context/AcademicYearContext";
 
@@ -55,7 +56,7 @@ const tileStyle: Record<Tone, { card: string; chip: string }> = {
   cyan: { card: "bg-gradient-to-br from-cyan-100 via-cyan-50 to-sky-50 border-cyan-200 hover:border-cyan-400 dark:from-cyan-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-cyan-500/40", chip: "bg-gradient-to-br from-cyan-500 to-sky-600 shadow-cyan-500/40" },
 };
 
-const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0";
+const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0 dash-panel";
 const num = (n: any) => Number(n || 0).toLocaleString("en-IN");
 const inr = (n: any) => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
 const dShort = (d: any) => {
@@ -197,13 +198,13 @@ export default function TeacherDashboard() {
     { label: "ID Card", hint: "Print ID cards", icon: IdCard, t: "red", to: "/teacher-id-card" },
   ].filter((x) => canOpen(x.to));
 
-  const kpis: { label: string; value: any; sub: string; t: Tone; link: string; to: string }[] = [
-    { label: "Total teachers", value: v(num(c.total)), sub: `${num(c.male)} male • ${num(c.female)} female${c.other ? ` • ${c.other} not set` : ""}`, t: "blue", link: "All", to: "/teachers" },
-    { label: "In school today", value: v(num(c.presentToday)), sub: c.teachingToday ? `${c.teachingToday} have classes • ${c.periodsToday} periods` : "No timetable for today", t: "green", link: "Attendance", to: "/teacher-attendance" },
-    { label: "On leave today", value: v(num(c.onLeaveToday)), sub: c.needSubstitute ? `${c.needSubstitute} need a substitute` : "No class is left empty", t: c.needSubstitute ? "red" : "amber", link: "Leave", to: "/teacher-leave" },
-    { label: "Leave requests", value: v(num(c.pendingLeaves)), sub: c.pendingLeaves ? "Waiting for your approval" : "Nothing to approve", t: c.pendingLeaves ? "red" : "teal", link: "Review", to: "/teacher-leave" },
-    { label: "Without subject", value: v(num(c.withoutSubject)), sub: c.withoutSubject ? "Assign subjects to them" : "Everyone has a subject", t: c.withoutSubject ? "red" : "indigo", link: "Assign", to: "/assign-subject" },
-    { label: `Salary — ${monthName}`, value: v(`${num(c.salaryPaid)} / ${num(salaryTotal)}`), sub: c.salaryPending ? `paid • ${inr(c.salaryPendingAmount)} still to pay` : c.salaryNotGenerated ? `paid • ${c.salaryNotGenerated} not generated yet` : "paid • all done", t: "purple", link: "Salary", to: "/teacher-salary" },
+  const kpis: { label: string; value: any; sub: string; t: Tone; link: string; to: string; icon: any }[] = [
+    { label: "Total teachers", value: v(num(c.total)), sub: `${num(c.male)} male • ${num(c.female)} female${c.other ? ` • ${c.other} not set` : ""}`, t: "blue", link: "All", to: "/teachers", icon: Users },
+    { label: "In school today", value: v(num(c.presentToday)), sub: c.teachingToday ? `${c.teachingToday} have classes • ${c.periodsToday} periods` : "No timetable for today", t: "green", link: "Attendance", to: "/teacher-attendance", icon: ClipboardCheck },
+    { label: "On leave today", value: v(num(c.onLeaveToday)), sub: c.needSubstitute ? `${c.needSubstitute} need a substitute` : "No class is left empty", t: c.needSubstitute ? "red" : "amber", link: "Leave", to: "/teacher-leave", icon: Clock },
+    { label: "Leave requests", value: v(num(c.pendingLeaves)), sub: c.pendingLeaves ? "Waiting for your approval" : "Nothing to approve", t: c.pendingLeaves ? "red" : "teal", link: "Review", to: "/teacher-leave", icon: AlertCircle },
+    { label: "Without subject", value: v(num(c.withoutSubject)), sub: c.withoutSubject ? "Assign subjects to them" : "Everyone has a subject", t: c.withoutSubject ? "red" : "indigo", link: "Assign", to: "/assign-subject", icon: BookOpen },
+    { label: `Salary — ${monthName}`, value: v(`${num(c.salaryPaid)} / ${num(salaryTotal)}`), sub: c.salaryPending ? `paid • ${inr(c.salaryPendingAmount)} still to pay` : c.salaryNotGenerated ? `paid • ${c.salaryNotGenerated} not generated yet` : "paid • all done", t: "purple", link: "Salary", to: "/teacher-salary", icon: Wallet },
   ];
 
   // Plain-language "to do today" line for untrained users
@@ -229,7 +230,7 @@ export default function TeacherDashboard() {
   );
 
   return (
-    <div className="flex flex-col gap-3 text-gray-900 dark:text-gray-100 lg:h-[calc(100dvh-7.5rem)] lg:overflow-hidden">
+    <DashRoot className="flex flex-col gap-3 text-gray-900 dark:text-gray-100 lg:h-[calc(100dvh-7.5rem)] lg:overflow-hidden">
       {navSlot && createPortal(bar, navSlot)}
       <div className={`${navSlot ? "md:hidden" : ""} flex items-center justify-between gap-2 flex-wrap`}>
         <h1 className="text-lg font-bold">Teacher Dashboard</h1>
@@ -240,7 +241,7 @@ export default function TeacherDashboard() {
       <section className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-11 gap-2 flex-none">
         {tiles.map((a) => (
           <button key={a.label} onClick={() => navigate(a.to)} title={`${a.label} — ${a.hint}`}
-            className={`group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${tileStyle[a.t].card}`}>
+            className={`dash-tile group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${tileStyle[a.t].card}`}>
             <div className="flex items-center gap-2 xl:flex-col xl:gap-1 xl:text-center">
               <span className={`w-9 h-9 flex-none rounded-xl flex items-center justify-center shadow-md group-hover:scale-110 transition-transform ${tileStyle[a.t].chip}`}><a.icon className="w-5 h-5 text-white" strokeWidth={2.3} /></span>
               <div className="min-w-0 xl:w-full">
@@ -277,11 +278,18 @@ export default function TeacherDashboard() {
       {/* ═════ KPIs ═════ */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2 flex-none">
         {kpis.map((k) => (
-          <button key={k.label} onClick={() => navigate(k.to)} className={`relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
+          <button key={k.label} onClick={() => navigate(k.to)} className={`dash-kpi relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
             <span className={`absolute left-0 top-0 bottom-0 w-1 ${tone[k.t].bar}`} />
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate" title={k.label}>{k.label}</p>
-              <span className={`text-[13px] font-bold flex items-center whitespace-nowrap ${tone[k.t].text}`}>{k.link}<ChevronRight className="w-3.5 h-3.5" /></span>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="flex items-center gap-2 min-w-0">
+                {k.icon && (
+                  <span className={`w-8 h-8 flex-none rounded-lg flex items-center justify-center shadow-sm ${tileStyle[k.t].chip}`}>
+                    <k.icon className="w-4 h-4 text-white" strokeWidth={2.3} />
+                  </span>
+                )}
+                <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate" title={k.label}>{k.label}</p>
+              </div>
+              <span className={`text-[13px] font-bold flex items-center whitespace-nowrap flex-none ${tone[k.t].text}`}>{k.link}<ChevronRight className="w-3.5 h-3.5" /></span>
             </div>
             <p className={`text-2xl font-bold leading-tight ${k.t === "red" ? tone.red.text : "text-gray-900 dark:text-white"}`}>{k.value}</p>
             <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate" title={k.sub}>{k.sub || "\u00A0"}</p>
@@ -415,6 +423,6 @@ export default function TeacherDashboard() {
           )}
         </div>
       </section>
-    </div>
+    </DashRoot>
   );
 }

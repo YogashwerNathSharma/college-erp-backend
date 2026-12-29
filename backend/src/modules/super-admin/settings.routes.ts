@@ -122,7 +122,7 @@ router.put("/profile", async (req: any, res: Response) => {
       const isValid = await bcrypt.compare(currentPassword, user.password);
       if (!isValid) throw new Error("Current password is incorrect");
 
-      updateData.password = await bcrypt.hash(newPassword, 10);
+      updateData.password = await bcrypt.hash(newPassword, 12);
     }
 
     const updated = await prisma.user.update({

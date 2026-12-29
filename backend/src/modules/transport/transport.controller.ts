@@ -179,7 +179,7 @@ class TransportController {
   try {
     const tenantId = req.user.tenantId;
     const routeId = req.params.routeId;
-    console.log("Adding stop for route:", routeId, req.body);  // Debug
+    console.log("Adding stop for route:", routeId);  // Debug
     const result = await transportService.addStop(tenantId, routeId, req.body);
     if (!result) {
       return res.status(404).json({ success: false, message: "Route not found" });

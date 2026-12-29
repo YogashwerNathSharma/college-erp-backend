@@ -270,7 +270,7 @@ export const generateLogin = async (
   // bcrypt hash differed). Mix in a random/time component so every
   // generate/regenerate call actually produces a new password.
   const rawPassword = `${student.firstName.slice(0, 4)}@${Date.now().toString().slice(-6)}`;
-  const passwordHash = await bcrypt.hash(rawPassword, 10);
+  const passwordHash = await bcrypt.hash(rawPassword, 12);
 
   // Never take over a User that belongs to another school or is not a STUDENT account
   const existingUser = await prisma.user.findUnique({ where: { email: username }, select: { tenantId: true, role: true } });
@@ -364,7 +364,7 @@ export const resetPassword = async (
 
   // Generate new password
   const newPassword = `${student.firstName.slice(0, 3)}#${Date.now().toString().slice(-5)}`;
-  const passwordHash = await bcrypt.hash(newPassword, 10);
+  const passwordHash = await bcrypt.hash(newPassword, 12);
 
   await prisma.studentCredential.update({
     where: { studentId, tenantId },

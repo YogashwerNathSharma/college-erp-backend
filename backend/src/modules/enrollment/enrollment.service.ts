@@ -55,16 +55,9 @@ export const createEnrollment = async (body: any, user: any) => {
   // DEBUG LOGS 🔥
   /////////////////////////
   console.log("===== DEBUG START =====");
-  console.log("studentId:", studentId);
-  console.log("classId:", classId);
-  console.log("sectionId:", sectionId);
-  console.log("academicYearId:", academicYearId);
-  console.log("tenantId:", tenantId);
-
-  console.log("student:", student);
-  console.log("class:", classData);
-  console.log("section:", section);
-  console.log("year:", year);
+  // (debug logging that dumped studentId/classId/tenantId + full student/
+  // class/section records on every call removed — PII/internal-id noise
+  // in production logs, not gated behind any debug flag)
 
   /////////////////////////
   // VALIDATION WITH CLEAR ERRORS
@@ -92,7 +85,6 @@ export const createEnrollment = async (body: any, user: any) => {
   });
 
   if (existing) {
-    console.log("existing enrollment:", existing);
     throw new Error("❌ Student already enrolled in this academic year");
   }
 
@@ -108,8 +100,6 @@ export const createEnrollment = async (body: any, user: any) => {
     },
   });
 
-  console.log("feeStructure:", feeStructure);
-
   if (!feeStructure) {
     throw new Error(
       "❌ Fee structure not found → check classId + academicYearId + tenantId"
@@ -119,43 +109,50 @@ export const createEnrollment = async (body: any, user: any) => {
   /////////////////////////
   // TRANSACTION
   /////////////////////////
-  return await prisma.$transaction(async (tx) => {
-    const enrollment = await tx.enrollment.create({
-      data: {
-        student: { connect: { id: studentId } },
-        class: { connect: { id: classId } },
-        section: { connect: { id: sectionId } },
-        academicYear: { connect: { id: academicYearId } },
-        tenant: { connect: { id: tenantId } },
-      },
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const enrollment = await tx.enrollment.create({
+        data: {
+          student: { connect: { id: studentId } },
+          class: { connect: { id: classId } },
+          section: { connect: { id: sectionId } },
+          academicYear: { connect: { id: academicYearId } },
+          tenant: { connect: { id: tenantId } },
+        },
+      });
+
+      const totalAmount = Number(feeStructure.totalAmount);
+
+      const studentFee = await tx.studentFee.create({
+        data: {
+          tenantId,
+
+          enrollmentId: enrollment.id,
+          feeStructureId: feeStructure.id,
+
+          totalAmount,
+          netAmount: totalAmount,
+
+          paidAmount: 0,
+          balanceAmount: totalAmount,
+
+          installmentNo: 1,
+
+          status: "PENDING",
+          dueDate: new Date(),
+        }
+      });
+
+      return { enrollment, studentFee };
     });
-
-    const totalAmount = Number(feeStructure.totalAmount);
-
-    const studentFee = await tx.studentFee.create({
-      data: {
-        tenantId,
-
-        enrollmentId: enrollment.id,
-        feeStructureId: feeStructure.id,
-
-        totalAmount,
-        netAmount: totalAmount,
-
-        paidAmount: 0,
-        balanceAmount: totalAmount,
-
-        installmentNo: 1,
-
-        status: "PENDING",
-        dueDate: new Date(),
-      }
-    });
-
-    console.log("✅ Enrollment + StudentFee created");
-
-    return { enrollment, studentFee };
-  });
+  } catch (err: any) {
+    // A concurrent duplicate-enrollment request can lose the race against
+    // the pre-check above and hit the @@unique([studentId, academicYearId])
+    // constraint here instead — translate that into the same friendly
+    // message instead of a raw Prisma P2002 error.
+    if (err?.code === "P2002") throw new Error("❌ Student already enrolled in this academic year");
+    throw err;
+  }
 };
 
 

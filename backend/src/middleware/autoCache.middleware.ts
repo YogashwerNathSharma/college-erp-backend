@@ -92,14 +92,18 @@ const INVALIDATION_PREFIXES = [
 
 /**
  * Generate cache key from request.
- * Includes tenantId AND academicYearId for proper isolation:
- *   "tenantId:academicYearId:originalUrl"
+ * Includes tenantId, userId AND role (plus academicYearId) for proper isolation:
+ *   "tenantId:userId:role:academicYearId:originalUrl"
  * This prevents data from one academic year bleeding into another year's cache.
+ * It also prevents one user's cached dashboard/permission response from being
+ * served to a different user (or a different role) in the same tenant.
  */
 function getCacheKey(req: Request): string {
   const tenantId = (req as any).tenantId || (req as any).user?.tenantId || "global";
+  const userId = (req as any).user?.id || (req as any).user?.userId || "anon";
+  const role = (req as any).user?.role || "norole";
   const academicYearId = (req as any).academicYearId || (req.headers["x-academic-year-id"] as string) || "default";
-  return `${tenantId}:${academicYearId}:${req.originalUrl}`;
+  return `${tenantId}:${userId}:${role}:${academicYearId}:${req.originalUrl}`;
 }
 
 /**

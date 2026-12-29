@@ -8,6 +8,7 @@ import {
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { API_BASE_URL } from "../../config/api";
 import { useAcademicYear } from "../../context/AcademicYearContext";
+import { DashRoot } from "../../components/dashboard-kit/DashboardKit";
 import { useUrlFilters } from "../../hooks/useUrlFilters";
 import { getMenuIndex } from "../../utils/menuIndex";
 
@@ -87,7 +88,7 @@ const canOpen = (to: string) => {
   return menu.includes(to) || menu.some((m: string) => seg(m) === seg(to));
 };
 
-const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0";
+const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0 dash-panel";
 const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : "—");
 const dateRange = (a?: string | null, b?: string | null) => (!a ? "No date set" : !b || fmtDate(a) === fmtDate(b) ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`);
 const whenText = (days: number | null) => (days === null ? "" : days <= 0 ? "Today / ongoing" : days === 1 ? "Tomorrow" : `In ${days} days`);
@@ -218,17 +219,17 @@ export default function ExamDashboard() {
   const next = upcoming[0];
   const sk = <span className="inline-block w-20 h-6 rounded bg-gray-200 dark:bg-slate-700 animate-pulse" />;
   const v = (x: any) => (loading && !data ? sk : x);
-  const kpis: { label: string; value: any; sub: string; t: Tone; link: string; onClick: () => void }[] = [
-    { label: "Total exams", value: v(st.totalExams ?? 0), sub: `${st.publishedResults ?? 0} published • ${st.upcomingExams ?? 0} upcoming`, t: "blue", link: "All exams", onClick: () => navigate("/exams") },
-    { label: "Upcoming / ongoing", value: v((st.upcomingExams ?? 0) + (st.ongoingExams ?? 0)), sub: next ? `Next: ${next.name} · ${classLabel(next)} · ${whenText(next.daysLeft)}` : "No upcoming exams", t: "indigo", link: "View", onClick: () => setFilter("upcoming") },
-    { label: "Marks / result pending", value: v(st.marksPending ?? 0), sub: (st.marksPending ?? 0) ? "Exams over — marks or result pending" : "All marks are entered", t: (st.marksPending ?? 0) ? "red" : "green", link: "Fix now", onClick: () => setFilter("todo") },
-    { label: "Pending publish", value: v(st.readyToPublish ?? 0), sub: (st.readyToPublish ?? 0) ? "Results ready — publish them" : "Nothing pending", t: "amber", link: "Review", onClick: () => setFilter("todo") },
-    { label: "Pass %", value: v(st.averagePassPercent === null || st.averagePassPercent === undefined ? "—" : `${st.averagePassPercent}%`), sub: st.passCount || st.failCount ? `${st.passCount} pass • ${st.failCount} fail${st.pendingCount ? ` • ${st.pendingCount} incomplete (not counted)` : ""}` : "No complete results yet", t: "green", link: "Reports", onClick: () => navigate("/exam-reports") },
-    { label: "Top scorer", value: v(st.topScorer ? `${st.topScorer.percentage}%` : "—"), sub: st.topScorer ? `${st.topScorer.name} · ${st.topScorer.className}${st.topScorer.examName ? " · " + st.topScorer.examName : ""}` : "No complete results yet", t: "purple", link: "Report card", onClick: () => navigate("/report-card-select") },
+  const kpis: { label: string; value: any; sub: string; t: Tone; link: string; onClick: () => void; icon: any }[] = [
+    { label: "Total exams", value: v(st.totalExams ?? 0), sub: `${st.publishedResults ?? 0} published • ${st.upcomingExams ?? 0} upcoming`, t: "blue", link: "All exams", onClick: () => navigate("/exams"), icon: FileText },
+    { label: "Upcoming / ongoing", value: v((st.upcomingExams ?? 0) + (st.ongoingExams ?? 0)), sub: next ? `Next: ${next.name} · ${classLabel(next)} · ${whenText(next.daysLeft)}` : "No upcoming exams", t: "indigo", link: "View", onClick: () => setFilter("upcoming"), icon: CalendarClock },
+    { label: "Marks / result pending", value: v(st.marksPending ?? 0), sub: (st.marksPending ?? 0) ? "Exams over — marks or result pending" : "All marks are entered", t: (st.marksPending ?? 0) ? "red" : "green", link: "Fix now", onClick: () => setFilter("todo"), icon: PencilLine },
+    { label: "Pending publish", value: v(st.readyToPublish ?? 0), sub: (st.readyToPublish ?? 0) ? "Results ready — publish them" : "Nothing pending", t: "amber", link: "Review", onClick: () => setFilter("todo"), icon: Send },
+    { label: "Pass %", value: v(st.averagePassPercent === null || st.averagePassPercent === undefined ? "—" : `${st.averagePassPercent}%`), sub: st.passCount || st.failCount ? `${st.passCount} pass • ${st.failCount} fail${st.pendingCount ? ` • ${st.pendingCount} incomplete (not counted)` : ""}` : "No complete results yet", t: "green", link: "Reports", onClick: () => navigate("/exam-reports"), icon: CheckCircle2 },
+    { label: "Top scorer", value: v(st.topScorer ? `${st.topScorer.percentage}%` : "—"), sub: st.topScorer ? `${st.topScorer.name} · ${st.topScorer.className}${st.topScorer.examName ? " · " + st.topScorer.examName : ""}` : "No complete results yet", t: "purple", link: "Report card", onClick: () => navigate("/report-card-select"), icon: Trophy },
   ];
 
   return (
-    <div className="flex flex-col gap-3 text-gray-900 dark:text-gray-100 p-3 sm:p-4 max-w-[1600px] mx-auto">
+    <DashRoot className="flex flex-col gap-3 text-gray-900 dark:text-gray-100 p-3 sm:p-4 max-w-[1600px] mx-auto">
       {/* ═════ Header ═════ */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
         <div className="min-w-0">
@@ -270,7 +271,7 @@ export default function ExamDashboard() {
           const ts = tileStyle[a.t] || tileStyle.blue!;
           return (
             <button key={a.label} onClick={() => navigate(a.to)} title={`${a.label} — ${a.hint}`}
-              className={`group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${ts.card}`}>
+              className={`dash-tile group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${ts.card}`}>
               <div className="flex items-center gap-2 xl:flex-col xl:gap-1 xl:text-center">
                 <span className={`w-9 h-9 flex-none rounded-xl flex items-center justify-center shadow-md group-hover:scale-110 transition-transform ${ts.chip}`}><a.icon className="w-5 h-5 text-white" strokeWidth={2.3} /></span>
                 <div className="min-w-0 xl:w-full">
@@ -293,11 +294,18 @@ export default function ExamDashboard() {
       {/* ═════ KPIs ═════ */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2">
         {kpis.map((k) => (
-          <button key={k.label} onClick={k.onClick} className={`relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t] || kpiTint.blue}`}>
+          <button key={k.label} onClick={k.onClick} className={`dash-kpi relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t] || kpiTint.blue}`}>
             <span className={`absolute left-0 top-0 bottom-0 w-1 ${kpiBar[k.t] || "bg-blue-600"}`} />
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate">{k.label}</p>
-              <span className={`text-[13px] font-bold flex items-center whitespace-nowrap ${tone[k.t].text}`}>{k.link}<ChevronRight className="w-3.5 h-3.5" /></span>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <div className="flex items-center gap-2 min-w-0">
+                {k.icon && (
+                  <span className={`w-8 h-8 flex-none rounded-lg flex items-center justify-center shadow-sm ${(tileStyle[k.t] || tileStyle.blue).chip}`}>
+                    <k.icon className="w-4 h-4 text-white" strokeWidth={2.3} />
+                  </span>
+                )}
+                <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate">{k.label}</p>
+              </div>
+              <span className={`text-[13px] font-bold flex items-center whitespace-nowrap flex-none ${tone[k.t].text}`}>{k.link}<ChevronRight className="w-3.5 h-3.5" /></span>
             </div>
             <p className={`text-2xl font-bold leading-tight ${k.t === "red" ? tone.red.text : "text-gray-900 dark:text-white"}`}>{k.value}</p>
             <p className="text-[13px] text-gray-500 dark:text-gray-400 truncate" title={k.sub}>{k.sub || "\u00A0"}</p>
@@ -523,6 +531,6 @@ export default function ExamDashboard() {
           </div>
         )}
       </section>
-    </div>
+    </DashRoot>
   );
 }

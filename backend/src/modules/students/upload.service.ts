@@ -54,8 +54,14 @@ export const uploadStudentPhoto = async (
       .catch((err) => { console.error("[Photo Upload] Cloudinary error:", err.message); throw err; });
     console.log("[Photo Upload] Cloudinary URL:", photoUrl);
   } else {
-    // Local fallback — save to /uploads/students/photos/
-    const uploadsDir = path.resolve(process.cwd(), "uploads/students/photos");
+    // Local fallback — save to /uploads/students/photos/<tenantId>/
+    // Phase 4 Hardening follow-up: tenant-prefixed going forward, matching
+    // the file-manager module's convention. Not a migration of old files —
+    // any already-saved `/uploads/students/photos/<file>` URL (no tenant
+    // subfolder) keeps resolving exactly as before via the same static
+    // mount; this only changes where NEW uploads land.
+    const safeTenant = String(tenantId || "unknown").replace(/[^a-zA-Z0-9_-]/g, "");
+    const uploadsDir = path.resolve(process.cwd(), "uploads/students/photos", safeTenant);
     console.log("[Photo Upload] Using local storage:", uploadsDir);
     if (!fs.existsSync(uploadsDir)) {
       fs.mkdirSync(uploadsDir, { recursive: true });
@@ -65,7 +71,7 @@ export const uploadStudentPhoto = async (
     const filePath = path.join(uploadsDir, filename);
     fs.writeFileSync(filePath, file.buffer);
     // Serve via /uploads/ static route
-    photoUrl = `/uploads/students/photos/${filename}`;
+    photoUrl = `/uploads/students/photos/${safeTenant}/${filename}`;
   }
 
   // Update student record

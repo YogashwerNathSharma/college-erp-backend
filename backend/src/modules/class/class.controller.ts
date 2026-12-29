@@ -27,7 +27,8 @@ export const createClass = async (req: Request, res: Response) => {
       });
     }
 
-    const newClass = await createClassService({ name, level, academicYearId }, tenantId);
+    // departmentId is optional (College/University only) — undefined for School/Coaching.
+    const newClass = await createClassService({ name, level, academicYearId, departmentId: req.body.departmentId }, tenantId);
 
     return res.status(201).json({
       success: true,

@@ -70,7 +70,17 @@ if (!fs.existsSync(uploadsDir)) { fs.mkdirSync(uploadsDir, { recursive: true });
 
 const storage = multer.diskStorage({
 
-  destination: (_req, _file, cb) => cb(null, path.join(__dirname, "../../../uploads/imports")),
+  // Phase 4 Hardening follow-up: tenant-prefixed subfolder going forward
+  // (these are transient processing files read back once during the same
+  // import request, so this is organizational/defense-in-depth, not a fix
+  // for an exploitable leak — but matches the file-manager module's
+  // already-tenant-prefixed convention).
+  destination: (req: any, _file, cb) => {
+    const safeTenant = String(req.tenantId || req.user?.tenantId || "unknown").replace(/[^a-zA-Z0-9_-]/g, "");
+    const dir = path.join(__dirname, "../../../uploads/imports", safeTenant);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    cb(null, dir);
+  },
 
   filename: (_req, file, cb) => {
 

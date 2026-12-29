@@ -11,6 +11,7 @@ import {
 } from "react-icons/fa";
 import { getFullUrl } from "../../utils/url";
 import { useTeacherSection } from "../../context/TeacherSectionContext";
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 
 // Icon-only menu: gradient icon badge per item (no card box)
 const MENU_ICONS: Record<string, { Icon: any; grad: string }> = {
@@ -227,6 +228,7 @@ function ListModal({ state, onClose }: { state: ListModalState; onClose: () => v
 }
 
 export default function TeacherDashboardPage() {
+  const term = useInstitutionTerminology();
   const token = localStorage.getItem("token");
   const headers = useMemo(() => ({ Authorization: `Bearer ${token}` }), [token]);
   const user = useMemo(() => {
@@ -357,7 +359,7 @@ export default function TeacherDashboardPage() {
         <div className="rounded-2xl bg-white border border-indigo-100 shadow-sm px-4 py-3 flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center text-lg">🏫</div>
           <div>
-            <p className="text-xs text-gray-500">Class Teacher of</p>
+            <p className="text-xs text-gray-500">{term.classTeacher} of</p>
             <p className="text-base font-bold text-indigo-700">{section.label}</p>
           </div>
         </div>

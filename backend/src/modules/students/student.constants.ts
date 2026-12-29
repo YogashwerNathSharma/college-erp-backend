@@ -23,6 +23,14 @@ export const VALID_STATUS_TRANSITIONS: Record<string, string[]> = {
   dropped: ["active"],
   suspended: ["active", "inactive", "dropped"],
   alumni: [],
+  // New-admission states (also reachable via the dedicated admission
+  // approve/reject flow in student-operations.routes.ts) — added here too
+  // so the generic changeStatus()/bulkStatusChange() endpoints can also
+  // move a student out of "pending"/"verified" instead of only throwing
+  // "Allowed transitions from 'pending': none".
+  pending: ["verified", "active", "rejected", "inactive"],
+  verified: ["active", "pending", "rejected", "inactive"],
+  rejected: ["pending"],
 };
 
 // ─── ADMISSION ───────────────────────────────────────────────────

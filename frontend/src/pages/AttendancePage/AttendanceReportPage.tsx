@@ -1,3 +1,4 @@
+import { escapeHtml as esc } from "../../utils/printHelper";
 
 import { useState, useEffect, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -505,7 +506,7 @@ const AttendanceReportPage = () => {
           const style = d === "P" ? "color:green;font-weight:bold;" : d === "A" ? "color:red;font-weight:bold;" : "color:#ccc;";
           return `<td style="text-align:center;padding:1px;font-size:8px;${style}">${d || "\u2014"}</td>`;
         }).join("");
-        return `<tr><td style="text-align:center;">${i + 1}</td><td>${s.name}</td><td>${s.fatherName || ""}</td><td style="text-align:center;">${s.rollNumber || i + 1}</td>${dayCells}<td style="text-align:center;font-weight:bold;background:#d4edda;">${s.presentDays}</td><td style="text-align:center;font-weight:bold;background:#f8d7da;">${s.absentDays}</td><td style="text-align:center;font-weight:bold;background:#cce5ff;">${s.percentage}%</td></tr>`;
+        return `<tr><td style="text-align:center;">${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.fatherName || "")}</td><td style="text-align:center;">${esc(s.rollNumber || i + 1)}</td>${dayCells}<td style="text-align:center;font-weight:bold;background:#d4edda;">${s.presentDays}</td><td style="text-align:center;font-weight:bold;background:#f8d7da;">${s.absentDays}</td><td style="text-align:center;font-weight:bold;background:#cce5ff;">${s.percentage}%</td></tr>`;
       }).join("");
 
       const totalRow = dailyTotals ? `<tr style="background:#f0f0f0;font-weight:bold;"><td colspan="4" style="text-align:right;padding:3px 6px;">Total Present</td>${dailyTotals.map((t: number) => `<td style="text-align:center;font-size:8px;">${t || ""}</td>`).join("")}<td colspan="3"></td></tr>` : "";
@@ -515,7 +516,7 @@ const AttendanceReportPage = () => {
       if (!Array.isArray(data) || data.length === 0) { toast.error("No data to print"); return; }
       const columns = Object.keys(data[0] || {}).filter(k => !["id", "_id", "studentId", "enrollmentId", "createdAt", "updatedAt", "isDeleted", "days"].includes(k));
       const headerRow = `<tr><th>S.No</th>${columns.map(c => `<th>${c.replace(/([A-Z])/g, " $1").replace(/_/g, " ").trim()}</th>`).join("")}</tr>`;
-      const bodyRows = data.map((row: any, i: number) => `<tr><td>${i + 1}</td>${columns.map(c => `<td>${row[c] ?? "\u2014"}</td>`).join("")}</tr>`).join("");
+      const bodyRows = data.map((row: any, i: number) => `<tr><td>${i + 1}</td>${columns.map(c => `<td>${esc(row[c] ?? "\u2014")}</td>`).join("")}</tr>`).join("");
       tableHTML = `<table><thead>${headerRow}</thead><tbody>${bodyRows}</tbody></table>`;
     }
 
@@ -539,13 +540,13 @@ const AttendanceReportPage = () => {
         .signature { margin-top: 30px; }
       </style></head><body>
       <div class="header">
-        ${logoUrl ? `<img src="${logoUrl}" class="logo" />` : ""}
+        ${logoUrl ? `<img src="${esc(logoUrl)}" class="logo" />` : ""}
         <div class="school-info">
-          <div class="school-name">${schoolName}</div>
-          <div class="school-addr">${address}${phone ? " | " + phone : ""}</div>
+          <div class="school-name">${esc(schoolName)}</div>
+          <div class="school-addr">${esc(address)}${phone ? " | " + esc(phone) : ""}</div>
         </div>
         <div class="print-info">
-          Printed by: ${userName}<br/>Date: ${dateStr}<br/>Time: ${timeStr}
+          Printed by: ${esc(userName)}<br/>Date: ${dateStr}<br/>Time: ${timeStr}
         </div>
       </div>
       <div class="report-title">${getReportTitle()}</div>

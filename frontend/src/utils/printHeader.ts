@@ -11,7 +11,7 @@
  * └─────────────────────────────────────────────────────────────┘
  */
 
-import { getCopyrightFooterHTML } from "./printHelper";
+import { getCopyrightFooterHTML, escapeHtml as esc } from "./printHelper";
 
 export const getPrintHeaderHTML = (reportLine?: string): string => {
   const tenant = JSON.parse(localStorage.getItem("tenant") || "{}");
@@ -35,18 +35,18 @@ export const getPrintHeaderHTML = (reportLine?: string): string => {
     <div style="display:flex;align-items:flex-start;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:8px;">
       <!-- LEFT: Logo -->
       <div style="flex-shrink:0;width:60px;">
-        ${logoUrl ? `<img src="${logoUrl}" style="width:55px;height:55px;object-fit:contain;border-radius:4px;" crossorigin="anonymous" />` : `<div style="width:55px;height:55px;background:#4f46e5;border-radius:8px;display:flex;align-items:center;justify-content:center;color:white;font-weight:bold;font-size:20px;">${schoolName.charAt(0)}</div>`}
+        ${logoUrl ? `<img src="${esc(logoUrl)}" style="width:55px;height:55px;object-fit:contain;border-radius:4px;" crossorigin="anonymous" />` : `<div style="width:55px;height:55px;background:#4f46e5;border-radius:8px;display:flex;align-items:center;justify-content:center;color:white;font-weight:bold;font-size:20px;">${esc(schoolName.charAt(0))}</div>`}
       </div>
       <!-- CENTER: School Name + Address -->
       <div style="flex:1;text-align:center;padding:0 15px;">
-        <h1 style="margin:0;font-size:22px;font-weight:bold;letter-spacing:0.5px;text-transform:uppercase;">${schoolName}</h1>
-        ${address ? `<p style="margin:2px 0 0;font-size:11px;color:#444;">${address}</p>` : ""}
-        ${affiliationNo ? `<p style="margin:2px 0 0;font-size:10px;color:#555;">Affiliation No: ${affiliationNo}</p>` : ""}
-        ${reportLine ? `<p style="margin:4px 0 0;font-size:12px;font-weight:bold;color:#111;">${reportLine}</p>` : ""}
+        <h1 style="margin:0;font-size:22px;font-weight:bold;letter-spacing:0.5px;text-transform:uppercase;">${esc(schoolName)}</h1>
+        ${address ? `<p style="margin:2px 0 0;font-size:11px;color:#444;">${esc(address)}</p>` : ""}
+        ${affiliationNo ? `<p style="margin:2px 0 0;font-size:10px;color:#555;">Affiliation No: ${esc(affiliationNo)}</p>` : ""}
+        ${reportLine ? `<p style="margin:4px 0 0;font-size:12px;font-weight:bold;color:#111;">${esc(reportLine)}</p>` : ""}
       </div>
       <!-- RIGHT: Printed by + Date/Time -->
       <div style="flex-shrink:0;text-align:right;font-size:10px;color:#555;min-width:130px;">
-        <p style="margin:0;"><strong>Printed by:</strong> ${adminName}</p>
+        <p style="margin:0;"><strong>Printed by:</strong> ${esc(adminName)}</p>
         <p style="margin:3px 0 0;"><strong>Date:</strong> ${date}</p>
         <p style="margin:3px 0 0;"><strong>Time:</strong> ${time}</p>
       </div>
@@ -63,6 +63,9 @@ export const getPrintHeaderHTML = (reportLine?: string): string => {
  * cannot be removed by the browser's print "Headers and footers" toggle.
  */
 export const wrapWithPrintHeader = (title: string, bodyHTML: string, totalRecords?: number, subtitle?: string): string => {
+  // NOTE: do NOT esc() here — getPrintHeaderHTML() already escapes the
+  // reportLine it's given (it's reused by callers that pass raw text too).
+  // Escaping twice would double-encode (e.g. "&" -> "&amp;" -> "&amp;amp;").
   const reportLine = `${title}${subtitle ? ` | ${subtitle}` : ""}${totalRecords !== undefined ? ` | Total Records: ${totalRecords}` : ""}`;
   const header = getPrintHeaderHTML(reportLine);
   const footer = getCopyrightFooterHTML();
@@ -70,7 +73,7 @@ export const wrapWithPrintHeader = (title: string, bodyHTML: string, totalRecord
   return `<!DOCTYPE html>
 <html>
 <head>
-  <title>${title}</title>
+  <title>${esc(title)}</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: 'Segoe UI', Arial, sans-serif; padding: 15mm; padding-bottom: 20mm; font-size: 12px; color: #222; }

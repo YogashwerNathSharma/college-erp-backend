@@ -49,8 +49,16 @@ export const moduleGate = (moduleSlug: string) => {
       next();
     } catch (error) {
       console.error("Module gate error:", error);
-      // Fail-open to not break existing functionality
-      next();
+      // Fail-CLOSED: a DB/lookup error must never be treated as "module
+      // allowed". Fail-open here let an unassigned or unpaid module be
+      // reached simply by making the allow-check throw (e.g. a transient DB
+      // blip), which defeats the whole point of this gate.
+      return res.status(503).json({
+        success: false,
+        moduleBlocked: true,
+        module: moduleSlug,
+        message: `Could not verify access to the "${moduleSlug}" module right now. Please try again.`,
+      });
     }
   };
 };

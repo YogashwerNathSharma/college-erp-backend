@@ -16,6 +16,7 @@ import TimetableForm from "./TimetableForm";
 import TimetablePrint from "./TimetablePrint";
 
 import { getFullUrl } from "../../utils/url";
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 
 const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
 const DAY_LABELS: Record<string, string> = {
@@ -42,6 +43,7 @@ interface ClassItem { id: string; name: string; }
 interface SectionItem { id: string; name: string; classId?: string; }
 
 const TimetablePage = () => {
+  const term = useInstitutionTerminology();
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [sections, setSections] = useState<SectionItem[]>([]);
   const [selectedClass, setSelectedClass] = useState("");
@@ -246,7 +248,7 @@ const TimetablePage = () => {
         '<p style="font-size:11px;font-weight:bold;margin-top:4px;">Weekly Timetable</p></div>' +
         '<div style="font-size:9px;color:#555;text-align:right;">Date: ' + new Date().toLocaleDateString("en-IN") + '</div></div>';
 
-      const footerHTML = '<div style="margin-top:20px;display:flex;justify-content:space-between;"><div style="border-top:1px solid #333;padding-top:4px;min-width:130px;text-align:center;font-size:10px;">Class Teacher</div><div style="border-top:1px solid #333;padding-top:4px;min-width:130px;text-align:center;font-size:10px;">Principal</div></div>';
+      const footerHTML = `<div style="margin-top:20px;display:flex;justify-content:space-between;"><div style="border-top:1px solid #333;padding-top:4px;min-width:130px;text-align:center;font-size:10px;">${term.classTeacher}</div><div style="border-top:1px solid #333;padding-top:4px;min-width:130px;text-align:center;font-size:10px;">Principal</div></div>`;
 
       const printWindow = window.open("", "_blank");
       if (!printWindow) return;

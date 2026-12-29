@@ -1565,14 +1565,37 @@ export const bulkCertificateHandler = async (req: any, res: Response) => {
       return res.status(400).json({ success: false, message: "Certificate type is required" });
     }
 
-    const results: { studentId: string; name: string; certificateNo: string; status: string }[] = [];
+    // Was: 1 getStudentForCertificate() + 1 generateCertificateNo() (count query)
+    // + 2 writes, ALL awaited one student at a time (N+1, 4N queries in series).
+    // Fix: batch-fetch all students in ONE query, reserve certificate numbers
+    // from a SINGLE count query (assigned sequentially in memory so parallel
+    // writes below can't race on the same number), then run the per-student
+    // writes concurrently.
+    const students = await prisma.student.findMany({
+      where: { id: { in: studentIds }, tenantId },
+      select: { id: true, fullName: true, firstName: true, lastName: true, admissionNo: true },
+    });
+    const studentMap = new Map<string, (typeof students)[number]>(
+      students.map((s) => [s.id, s])
+    );
+
+    const existingCount = await (prisma.certificate as any)
+      .count({ where: { tenantId, type } })
+      .catch(() => 0);
+    const prefix = type.substring(0, 3).toUpperCase();
+    const yearSuffix = new Date().getFullYear().toString().slice(-2);
+
     const errors: { studentId: string; error: string }[] = [];
 
-    for (const studentId of studentIds) {
-      try {
-        const student = await getStudentForCertificate(studentId, tenantId);
-        const certificateNo = await generateCertificateNo(tenantId, type);
+    const tasks = studentIds.map((studentId: string, idx: number) => {
+      const student = studentMap.get(studentId);
+      if (!student) {
+        errors.push({ studentId, error: "Student not found" });
+        return Promise.resolve(null);
+      }
+      const certificateNo = `${prefix}/${yearSuffix}/${(existingCount + idx + 1).toString().padStart(5, "0")}`;
 
+      return (async () => {
         await saveCertificateRecord(tenantId, studentId, type, certificateNo, req.user?.name || "Admin", options);
 
         await prisma.studentTimelineEntry.create({
@@ -1584,16 +1607,20 @@ export const bulkCertificateHandler = async (req: any, res: Response) => {
           },
         }).catch(() => null);
 
-        results.push({
+        return {
           studentId,
           name: student.fullName || `${student.firstName} ${student.lastName}`,
           certificateNo,
           status: "ISSUED",
-        });
-      } catch (e: any) {
+        };
+      })().catch((e: any) => {
         errors.push({ studentId, error: e.message });
-      }
-    }
+        return null;
+      });
+    });
+
+    const settled = await Promise.all(tasks);
+    const results = settled.filter(Boolean) as { studentId: string; name: string; certificateNo: string; status: string }[];
 
     res.json({
       success: true,

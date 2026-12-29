@@ -1,5 +1,6 @@
 import PrintLayout from './PrintLayout';
 import { formatIndianDate } from '../../utils/printHelper';
+import { useInstitutionTerminology } from '../../hooks/useInstitutionTerminology';
 
 //////////////////////////////////////////////////////
 // 🎫 ADMIT CARD PRINT — Exam Admit Card
@@ -50,6 +51,7 @@ export default function AdmitCardPrint({
   mode = 'preview',
   templateId,
 }: AdmitCardPrintProps) {
+  const term = useInstitutionTerminology();
   // Prepare data for YN-UDP template merge
   const templateData = {
     student_name: data.studentName,
@@ -230,7 +232,7 @@ export default function AdmitCardPrint({
         }}>
           <div style={{ textAlign: 'center' }}>
             <div style={{ borderTop: '1pt solid #333', width: '35mm', margin: '0 auto 3pt' }}></div>
-            <div style={{ fontSize: '9pt', fontWeight: 500 }}>Class Teacher</div>
+            <div style={{ fontSize: '9pt', fontWeight: 500 }}>{term.classTeacher}</div>
           </div>
           <div style={{ textAlign: 'center' }}>
             <div style={{ borderTop: '1pt solid #333', width: '35mm', margin: '0 auto 3pt' }}></div>

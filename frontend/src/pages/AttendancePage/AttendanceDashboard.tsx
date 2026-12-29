@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { API_BASE_URL } from "../../config/api";
+import { DashRoot } from "../../components/dashboard-kit/DashboardKit";
 import { useUrlFilters } from "../../hooks/useUrlFilters";
 import {
   Users, UserCheck, UserX, Clock, TrendingUp, ClipboardCheck,
@@ -50,14 +51,14 @@ const STAT_TONE: Record<string, { card: string; chip: string; num: string }> = {
 
 function MiniStat({ label, value, sub, icon, tone, onClick, hint }: { label: string; value: string | number; sub?: string; icon: React.ReactNode; tone: string; onClick?: () => void; hint?: string }) {
   const t = STAT_TONE[tone] || STAT_TONE.blue;
-  return <button type="button" onClick={onClick} title={hint} className={`text-left rounded-xl border bg-gradient-to-br p-2.5 sm:p-3 shadow-sm min-w-0 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all ${t.card}`}>
+  return <button type="button" onClick={onClick} title={hint} className={`dash-kpi text-left rounded-xl border bg-gradient-to-br p-2.5 sm:p-3 shadow-sm min-w-0 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all ${t.card}`}>
     <div className="flex items-center gap-2"><span className={`w-8 h-8 flex-none rounded-lg flex items-center justify-center ${t.chip}`}>{icon}</span><span className="text-[13px] font-semibold text-slate-700 dark:text-slate-200 leading-tight">{label}</span></div>
     <p className={`text-xl sm:text-2xl font-bold mt-1 leading-tight ${t.num}`}>{value}</p>
     {sub && <p className="text-xs text-slate-600 dark:text-slate-300 truncate" title={sub}>{sub}</p>}
   </button>;
 }
 
-const panel = "bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col min-h-0 min-w-0";
+const panel = "bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col min-h-0 min-w-0 dash-panel";
 const head = "flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-200 dark:border-slate-700 flex-none";
 const waLink = (phone: string, text: string) => {
   const p = (phone || "").replace(/\D/g, "");
@@ -157,7 +158,7 @@ export default function AttendanceDashboard() {
   ];
 
   return <>
-    <div className="flex flex-col gap-3 p-1 sm:p-2 max-w-[1600px] mx-auto text-slate-900 dark:text-slate-100 pb-24 sm:pb-2 lg:h-[calc(100dvh-7.5rem)] lg:overflow-hidden">
+    <DashRoot className="flex flex-col gap-3 p-1 sm:p-2 max-w-[1600px] mx-auto text-slate-900 dark:text-slate-100 pb-24 sm:pb-2 lg:h-[calc(100dvh-7.5rem)] lg:overflow-hidden">
       {/* Header: title + actions + session */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 flex-none">
         <div className="min-w-0">
@@ -236,6 +237,6 @@ export default function AttendanceDashboard() {
           </div>
         </div>
       </div>
-    </div>
+    </DashRoot>
   </>;
 }

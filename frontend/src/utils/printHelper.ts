@@ -5,6 +5,23 @@
 //////////////////////////////////////////////////////
 
 /**
+ * Escape a value for safe interpolation into an HTML string before it is
+ * handed to document.write()/innerHTML for printing. Every print/report
+ * builder that interpolates student/school/user-entered data into an HTML
+ * template MUST run that data through this first — otherwise a name, note,
+ * or any other field containing `<script>`/`<img onerror=...>` etc. runs as
+ * real HTML/JS in the print window (stored/reflected XSS).
+ */
+export function escapeHtml(v: unknown): string {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
  * Base print CSS that ensures proper A4 rendering,
  * page breaks, and professional output.
  */

@@ -65,32 +65,46 @@ export const calculatePayroll = (staff: any, month: number, year: number): Payro
   };
 };
 
+// Run a bounded number of staff payrolls concurrently instead of one at a
+// time (was a sequential per-staff await loop — O(N) round-trips in series).
+async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      results[i] = await fn(items[i]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 export const generateBulkPayroll = async (tenantId: string, month: number, year: number) => {
   const allStaff = await prisma.staff.findMany({
     where: { tenantId, isDeleted: false, status: "active" },
   });
 
-  const results = [];
-  for (const staff of allStaff) {
+  const created = await mapWithConcurrency(allStaff, 10, async (staff) => {
     const existing = await prisma.payroll.findFirst({
       where: { staffId: staff.id, month, year, tenantId },
     });
+    if (existing) return null;
 
-    if (!existing) {
-      const payrollData = calculatePayroll(staff, month, year);
-      const payroll = await prisma.payroll.create({
-        data: {
-          ...payrollData,
-          staffId: staff.id,
-          month,
-          year,
-          tenantId,
-          status: "GENERATED",
-        },
-      });
-      results.push(payroll);
-    }
-  }
+    const payrollData = calculatePayroll(staff, month, year);
+    return prisma.payroll.create({
+      data: {
+        ...payrollData,
+        staffId: staff.id,
+        month,
+        year,
+        tenantId,
+        status: "GENERATED",
+      },
+    });
+  });
 
+  const results = created.filter(Boolean);
   return { generated: results.length, total: allStaff.length };
 };

@@ -47,6 +47,7 @@ import { moduleGate } from "./middleware/moduleGate.middleware";
 import tenantModuleRoutes from "./modules/modules/tenant-modules.routes";
 import { auditMiddleware } from "./middleware/auditMiddleware";
 import { enforceTenantIsolation } from "./middleware/tenant.middleware";
+import { verifyToken } from "./utils/jwt";
 
 //////////////////////////////////////////////////////
 // ROUTES
@@ -64,6 +65,36 @@ import dashboardRoutes from "./modules/dashboard/dashboard.routes";
 // ACADEMIC
 import classRoutes from "./modules/class/class.routes";
 import sectionRoutes from "./modules/Section/section.routes";
+// Multi-Tenant Multi-SaaS Phase T3 — optional Department/Faculty grouping (College/University).
+import departmentRoutes from "./modules/department/department.routes";
+// Multi-Tenant Multi-SaaS Phase T4 — College/University advanced modules (28 Dec 2026).
+import alumniRoutes from "./modules/alumni/alumni.routes";
+import researchRoutes from "./modules/research/research.routes";
+import placementRoutes from "./modules/placement/placement.routes";
+import courseRegistrationRoutes from "./modules/course-registration/course-registration.routes";
+import scholarshipRoutes from "./modules/scholarship/scholarship.routes";
+// Multi-Tenant Multi-SaaS Phase 1 — Coaching Suite (Implementation Blueprint v1.0, §5.1).
+import leadCrmRoutes from "./modules/lead-crm/lead-crm.routes";
+import batchesRoutes from "./modules/batches/batches.routes";
+import lmsRoutes from "./modules/lms/lms.routes";
+import cbtOmrRoutes from "./modules/cbt-omr/cbt-omr.routes";
+import facultyPayoutsRoutes from "./modules/faculty-payouts/faculty-payouts.routes";
+import studyMaterialsRoutes from "./modules/study-materials/study-materials.routes";
+// EMI/PDC Fee Engine — standalone module, never touches ./modules/fees/.
+import feeEmiRoutes from "./modules/fee-emi/fee-emi.routes";
+import meritAdmissionsRoutes from "./modules/merit-admissions/merit-admissions.routes";
+import cbcsCurriculumRoutes from "./modules/cbcs-curriculum/cbcs-curriculum.routes";
+import semesterExamsRoutes from "./modules/semester-exams/semester-exams.routes";
+import accreditationRoutes from "./modules/accreditation/accreditation.routes";
+import attendanceEligibilityRoutes from "./modules/attendance-eligibility/attendance-eligibility.routes";
+// Phase 3 — University Suite.
+import governanceRoutes from "./modules/governance/governance.routes";
+import coeSuiteRoutes from "./modules/coe-suite/coe-suite.routes";
+import researchPhdRoutes from "./modules/research-phd/research-phd.routes";
+import affiliationRoutes from "./modules/affiliation/affiliation.routes";
+import fundAccountingRoutes from "./modules/fund-accounting/fund-accounting.routes";
+import digitalRepositoryRoutes from "./modules/digital-repository/digital-repository.routes";
+import internationalOfficeRoutes from "./modules/international-office/international-office.routes";
 import studentRoutes from "./modules/students/student.routes";
 import studentHouseRoutes from "./modules/students/student-house.routes";
 import teacherRoutes from "./modules/teacher/teacher.routes";
@@ -241,7 +272,9 @@ app.use(
 app.use("/api", healthRoutes);
 app.use("/api", siteRoutes);
 // Strict limiter only on credential endpoints (not portal-config / refresh / logout)
-app.use(["/api/auth/login", "/api/auth/forgot-password", "/api/auth/reset-password"], authLimiter);
+// register-tenant is public (no auth) and creates a tenant + admin user —
+// without a limiter it's abusable for spam tenant/account creation.
+app.use(["/api/auth/login", "/api/auth/google", "/api/auth/mfa/verify", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/register-tenant"], authLimiter);
 app.use("/api/auth", authRoutes);
 app.use("/api/tenant", tenantRoutes);
 app.use("/api/super-admin", authMiddleware, allowRoles("SUPER_ADMIN"), verifySuperAdmin, superAdminIpAllowlist, superAdminAudit, superAdminRoutes);
@@ -310,6 +343,37 @@ app.use("/api/settings", authMiddleware, allowRoles("SUPER_ADMIN", "ADMIN", "TEN
 app.use("/api/academic", academicRoutes);
 app.use("/api/class", classRoutes);
 app.use("/api/section", sectionRoutes);
+// master-data is default-ON for all 4 institution types already, so no new module assignment is needed.
+app.use("/api/departments", moduleGate("master-data"), departmentRoutes);
+// Multi-Tenant Multi-SaaS Phase T4 — College/University advanced modules.
+// Each is default-OFF for School/Coaching (not in their module template —
+// see institution-type.config.ts) and default-ON for College/University.
+app.use("/api/alumni", moduleGate("alumni"), alumniRoutes);
+app.use("/api/research-publications", moduleGate("research-publications"), researchRoutes);
+app.use("/api/placements", moduleGate("placement"), placementRoutes);
+app.use("/api/course-registrations", moduleGate("course-registration"), courseRegistrationRoutes);
+app.use("/api/scholarships", moduleGate("scholarship"), scholarshipRoutes);
+// Coaching Suite Phase 1 — default-ON for Coaching, optional for the other 3 types.
+app.use("/api/leads", moduleGate("lead-crm"), leadCrmRoutes);
+app.use("/api/batches", moduleGate("batches"), batchesRoutes);
+app.use("/api/lms", moduleGate("lms"), lmsRoutes);
+app.use("/api/cbt", moduleGate("cbt-omr"), cbtOmrRoutes);
+app.use("/api/faculty-payouts", moduleGate("faculty-payouts"), facultyPayoutsRoutes);
+app.use("/api/materials", moduleGate("study-materials"), studyMaterialsRoutes);
+app.use("/api/fee-emi", moduleGate("fee-emi"), feeEmiRoutes);
+// Phase 2 — College Suite.
+app.use("/api/merit", moduleGate("merit-admissions"), meritAdmissionsRoutes);
+app.use("/api/curriculum", moduleGate("cbcs-curriculum"), cbcsCurriculumRoutes);
+app.use("/api/semester-exams", moduleGate("semester-exams"), semesterExamsRoutes);
+app.use("/api/accreditation", moduleGate("accreditation"), accreditationRoutes);
+app.use("/api/attendance-eligibility", moduleGate("attendance-eligibility"), attendanceEligibilityRoutes);
+app.use("/api/governance", moduleGate("governance"), governanceRoutes);
+app.use("/api/coe", moduleGate("coe-suite"), coeSuiteRoutes);
+app.use("/api/research", moduleGate("research-phd"), researchPhdRoutes);
+app.use("/api/affiliation", moduleGate("affiliation"), affiliationRoutes);
+app.use("/api/fund-accounting", moduleGate("fund-accounting"), fundAccountingRoutes);
+app.use("/api/digital-repository", moduleGate("digital-repository"), digitalRepositoryRoutes);
+app.use("/api/international-office", moduleGate("international-office"), internationalOfficeRoutes);
 // Register under both singular and plural — different frontend pages use
 // "/api/subject" (teachers, masters) and "/api/subjects" (SubjectsPage, timetable, exams).
 app.use("/api/subject", subjectRoutes);
@@ -350,7 +414,10 @@ app.use("/api/students", moduleGate("students"), studentExtraRoutes);
 app.use("/api/students/certificates", moduleGate("students"), (req: any, res: any, next: any) => {
   const h = String(req.headers.authorization || "");
   try {
-    const role = h.startsWith("Bearer ") ? String((JSON.parse(Buffer.from(h.split(".")[1] || "", "base64url").toString("utf8")) || {}).role || "").toUpperCase() : "";
+    // Verify the token's SIGNATURE here too (not just base64-decode the
+    // payload) — an unverified decode would trust a role claim nobody
+    // actually signed, which an attacker could tamper with.
+    const role = h.startsWith("Bearer ") ? String((verifyToken(h.slice(7)) as any)?.role || "").toUpperCase() : "";
     if (role === "STUDENT" || role === "PARENT") return res.status(403).json({ success: false, message: "Not allowed" });
   } catch { /* unreadable token: the router's own authMiddleware rejects it */ }
   next();
@@ -523,7 +590,12 @@ app.use("/api/queue", queueRoutes);
 //////////////////////////////////////////////////////
 // SWAGGER
 //////////////////////////////////////////////////////
-app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+// Publicly exposing the API explorer in production has no upside (it's
+// nearly empty anyway per the audit) and a little downside (route/schema
+// discovery for an attacker) — only mount it outside production.
+if (process.env.NODE_ENV !== "production") {
+  app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+}
 
 //////////////////////////////////////////////////////
 // ERROR HANDLING

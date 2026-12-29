@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import prisma from ".././utils/prisma";
+import { requestContext } from ".././utils/requestContext";
 
 // C2: a deactivated / deleted user must not keep working until the token expires.
 // Result is cached 45s per user so this adds ~no DB load. Fail-CLOSED: if the
@@ -71,9 +72,19 @@ export const authMiddleware = async (
     if (blocked) {
       return res.status(401).json({ message: "Account is deactivated or no longer exists." });
     }
-
     req.user = decoded;
-    
+
+    // Phase 4 Hardening, Implementation Blueprint v1.0 §9 — stash tenantId/role
+    // into the SAME AsyncLocalStorage store timingMiddleware already opened for
+    // every request (diagnostics). Purely additive: if the store is somehow
+    // absent (shouldn't happen — timingMiddleware is the very first global
+    // middleware), this silently does nothing, same as today. Read by the
+    // tenant-scoping guard extension in utils/prisma.ts.
+    const store = requestContext.getStore();
+    if (store) {
+      store.tenantId = decoded.tenantId || null;
+      store.role = decoded.role || null;
+    }
 
     next();
   } catch (error) {
@@ -159,7 +170,10 @@ export const subscriptionCheckMiddleware = async (
 
     // ═══ Check active subscription ═══
     // Skip for print/report routes (needed for offline access)
-    const reqPath = req.originalUrl || req.path || "";
+    // IMPORTANT: check only the URL PATH, not the full originalUrl (which
+    // includes the query string) — otherwise any route could bypass the
+    // subscription check simply by appending e.g. "?x=/print" to its URL.
+    const reqPath = ((req.originalUrl || req.path || "").split("?")[0]) || "";
     if (reqPath.includes("/report-card") || reqPath.includes("/consolidated") || reqPath.includes("/print")) {
       return next();
     }

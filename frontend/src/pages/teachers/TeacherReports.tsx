@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { getPrintSignatureHTML } from "../../components/PrintSignature";
 import { API_BASE_URL } from "../../config/api";
 import { useUrlFilters } from "../../hooks/useUrlFilters";
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 import {
   Users, UserCheck, UserX, GraduationCap, ClipboardList, BarChart3, BookOpen,
   Search, Printer, Download, Calendar, Cake, Phone, Building2, Shield, FileText,
@@ -185,6 +186,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 export default function TeacherReports() {
   const navigate = useNavigate();
+  const term = useInstitutionTerminology();
   const now = new Date();
 
   // Report + filters live in the URL — refresh / Back keep them
@@ -357,12 +359,12 @@ export default function TeacherReports() {
       case "classes-taught":
         return { columns: [...nameCols, { key: "department", label: "Department" }, { key: "classes", label: "Classes" }, { key: "subjects", label: "Subjects" }], rows: withSno(T.filter((t) => t.classes || t.subjects)) };
       case "class-teacher":
-        return { columns: [...nameCols, { key: "classTeacherOf", label: "Class Teacher Of" }, { key: "department", label: "Department" }, { key: "phone", label: "Phone" }], rows: withSno(T.filter((t) => t.classTeacherOf)) };
+        return { columns: [...nameCols, { key: "classTeacherOf", label: `${term.classTeacher} Of` }, { key: "department", label: "Department" }, { key: "phone", label: "Phone" }], rows: withSno(T.filter((t) => t.classTeacherOf)) };
       case "active-teachers":
       case "inactive-teachers": {
         const want = report.id === "active-teachers" ? "active" : "inactive";
         return {
-          columns: [...nameCols, { key: "gender", label: "Gender" }, { key: "department", label: "Department" }, { key: "designation", label: "Designation" }, { key: "subjects", label: "Subjects" }, { key: "classes", label: "Assigned Classes" }, { key: "classTeacherOf", label: "Class Teacher Of" }, { key: "phone", label: "Phone" }, { key: "status", label: "Status", type: "status" }],
+          columns: [...nameCols, { key: "gender", label: "Gender" }, { key: "department", label: "Department" }, { key: "designation", label: "Designation" }, { key: "subjects", label: "Subjects" }, { key: "classes", label: "Assigned Classes" }, { key: "classTeacherOf", label: `${term.classTeacher} Of` }, { key: "phone", label: "Phone" }, { key: "status", label: "Status", type: "status" }],
           rows: withSno(T.filter((t) => t.status === want)),
         };
       }

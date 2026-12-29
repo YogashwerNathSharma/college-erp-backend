@@ -489,19 +489,22 @@ export default function TCGenerate() {
                     <td className="px-4 py-3 text-center">
                       <button
                         onClick={() => {
+                          // tc.* fields (studentName, reason, etc.) are
+                          // user-entered data — escape before document.write.
+                          const e = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
                           const printContent = `
-                            <html><head><title>Transfer Certificate - ${tc.serialNumber}</title>
+                            <html><head><title>Transfer Certificate - ${e(tc.serialNumber)}</title>
                             <style>body{font-family:serif;padding:40px;} table{width:100%;border-collapse:collapse;} td{padding:8px;border:1px solid #333;} h2{text-align:center;}</style></head>
                             <body>
                               <h2>TRANSFER CERTIFICATE</h2>
-                              <p style="text-align:center;font-size:14px;">TC No: <strong>${tc.serialNumber}</strong></p>
+                              <p style="text-align:center;font-size:14px;">TC No: <strong>${e(tc.serialNumber)}</strong></p>
                               <table>
-                                <tr><td><strong>Student Name</strong></td><td>${tc.studentName}</td></tr>
-                                <tr><td><strong>Admission No</strong></td><td>${tc.admissionNo}</td></tr>
-                                <tr><td><strong>Class</strong></td><td>${tc.className}</td></tr>
+                                <tr><td><strong>Student Name</strong></td><td>${e(tc.studentName)}</td></tr>
+                                <tr><td><strong>Admission No</strong></td><td>${e(tc.admissionNo)}</td></tr>
+                                <tr><td><strong>Class</strong></td><td>${e(tc.className)}</td></tr>
                                 <tr><td><strong>Date of Leaving</strong></td><td>${formatDate(tc.leavingDate)}</td></tr>
-                                <tr><td><strong>Reason</strong></td><td>${tc.reason}</td></tr>
-                                <tr><td><strong>Status</strong></td><td>${tc.status}</td></tr>
+                                <tr><td><strong>Reason</strong></td><td>${e(tc.reason)}</td></tr>
+                                <tr><td><strong>Status</strong></td><td>${e(tc.status)}</td></tr>
                               </table>
                               <br/><p style="text-align:right;margin-top:40px;"><strong>Principal</strong></p>
                             </body></html>`;

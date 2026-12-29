@@ -24,11 +24,13 @@ import { Request, Response, NextFunction } from "express";
 
 const LOCALHOST_IPS = new Set(["::1", "127.0.0.1", "::ffff:127.0.0.1"]);
 
+// NOTE: app.ts sets `app.set("trust proxy", 1)`, so Express itself resolves
+// `req.ip` from X-Forwarded-For using only the ONE hop closest to our own
+// reverse proxy, stripping any attacker-supplied extra hops. Reading the
+// header directly here (leftmost entry) is attacker-controlled and was the
+// bypass — an attacker can simply send `X-Forwarded-For: 127.0.0.1` (or any
+// allowlisted IP) and get waved through. Always use req.ip instead.
 function getClientIP(req: Request): string {
-  const fwd = req.headers["x-forwarded-for"];
-  if (fwd) {
-    return (typeof fwd === "string" ? fwd : fwd[0]).split(",")[0].trim();
-  }
   return (req.ip || req.socket.remoteAddress || "").trim();
 }
 
@@ -60,8 +62,11 @@ export const superAdminIpAllowlist = (
       return next();
     }
 
-    // (4) Enforce: block if not in the allowlist.
-    const allowed = allowlist.some((entry) => ip === entry || ip.endsWith(entry));
+    // (4) Enforce: block if not in the allowlist. Exact match only —
+    // `ip.endsWith(entry)` previously let a short/partial entry (e.g. ".4")
+    // match unrelated IPs, or let an attacker-crafted IP matching the
+    // allowlisted IP's suffix sneak through.
+    const allowed = allowlist.some((entry) => ip === entry);
     if (!allowed) {
       console.warn(`[GOD-MODE IP BLOCK] Super Admin access denied from IP: ${ip}`);
       return res.status(403).json({

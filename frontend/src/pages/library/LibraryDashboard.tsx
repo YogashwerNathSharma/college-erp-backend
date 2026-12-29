@@ -7,6 +7,7 @@ import {
   Search, X, Pencil, Trash2, Clock, IndianRupee, Library, Settings, History, TrendingUp, Phone, RotateCcw, Ban, Lightbulb, Layers,
 } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
+import { DashRoot } from "../../components/dashboard-kit/DashboardKit";
 
 //////////////////////////////////////////////////////
 // 📚 LIBRARY — one page: Overview dashboard + Issue & Return + Books + Members
@@ -61,7 +62,7 @@ const tileStyle: Record<Tone, { card: string; chip: string }> = {
   indigo: { card: "bg-gradient-to-br from-indigo-100 via-indigo-50 to-violet-50 border-indigo-200 hover:border-indigo-400 dark:from-indigo-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-indigo-500/40", chip: "bg-gradient-to-br from-indigo-500 to-violet-600" },
   cyan: { card: "bg-gradient-to-br from-cyan-100 via-cyan-50 to-sky-50 border-cyan-200 hover:border-cyan-400 dark:from-cyan-500/25 dark:via-slate-800 dark:to-slate-800 dark:border-cyan-500/40", chip: "bg-gradient-to-br from-cyan-500 to-sky-600" },
 };
-const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0";
+const panel = "bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl min-w-0 dash-panel";
 const inputCls = "w-full h-10 px-3 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-[15px] text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-400";
 const labelCls = "block text-[13px] font-semibold text-gray-600 dark:text-gray-300 mb-1";
 const btnPrimary = "inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[15px] font-semibold disabled:opacity-50";
@@ -168,7 +169,7 @@ export default function LibraryDashboard() {
   ];
 
   return (
-    <div className="flex flex-col gap-3 text-gray-900 dark:text-gray-100">
+    <DashRoot className="flex flex-col gap-3 text-gray-900 dark:text-gray-100">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -212,7 +213,7 @@ export default function LibraryDashboard() {
       {bookForm && <BookModal book={bookForm} categories={categories} reloadCats={loadCats} onClose={() => setBookForm(null)} onDone={() => { setBookForm(null); changed(); }} />}
       {memberForm && <MemberModal member={memberForm} onClose={() => setMemberForm(null)} onDone={() => { setMemberForm(null); changed(); }} />}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} onDone={() => { setSettingsOpen(false); loadOv(); }} />}
-    </div>
+    </DashRoot>
   );
 }
 
@@ -269,7 +270,7 @@ function Overview({ ov, c, v, loading, panelTab, setPanelTab, onTab, onIssue, on
     <div className="flex flex-col gap-3">
       <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
         {tiles.map((a) => (
-          <button key={a.label} onClick={a.go} title={`${a.label} — ${a.hint}`} className={`group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${tileStyle[a.t].card}`}>
+          <button key={a.label} onClick={a.go} title={`${a.label} — ${a.hint}`} className={`dash-tile group min-w-0 text-left p-2.5 rounded-xl border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${tileStyle[a.t].card}`}>
             <div className="flex items-center gap-2 lg:flex-col lg:gap-1 lg:text-center">
               <span className={`w-9 h-9 flex-none rounded-xl flex items-center justify-center shadow-md group-hover:scale-110 transition-transform ${tileStyle[a.t].chip}`}><a.icon className="w-5 h-5 text-white" strokeWidth={2.3} /></span>
               <div className="min-w-0 lg:w-full">
@@ -291,7 +292,7 @@ function Overview({ ov, c, v, loading, panelTab, setPanelTab, onTab, onIssue, on
 
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2">
         {kpis.map((k) => (
-          <button key={k.label} onClick={k.go} className={`relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
+          <button key={k.label} onClick={k.go} className={`dash-kpi relative min-w-0 text-left px-3 py-2.5 rounded-xl border overflow-hidden bg-gradient-to-br hover:shadow-md hover:-translate-y-px transition ${kpiTint[k.t]}`}>
             <span className={`absolute left-0 top-0 bottom-0 w-1 ${tone[k.t].bar}`} />
             <div className="flex items-center justify-between gap-2">
               <p className="text-[15px] font-semibold text-gray-600 dark:text-gray-300 truncate">{k.label}</p>

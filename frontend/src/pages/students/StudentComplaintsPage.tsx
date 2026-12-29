@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import { ArrowLeft, Loader2, Plus, X } from "lucide-react";
 import { getFullUrl } from "../../utils/url";
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 
 //////////////////////////////////////////////////////
 // Student/Parent "Complaints" page.
@@ -34,6 +35,7 @@ function statusColor(status: string) {
 }
 
 export default function StudentComplaintsPage() {
+  const term = useInstitutionTerminology();
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -144,7 +146,7 @@ export default function StudentComplaintsPage() {
                 </span>
               </div>
               <p className="text-xs text-gray-400 mb-2">
-                {c.raisedBy === "TEACHER" ? "From Class Teacher" : "Raised by you"} ·{" "}
+                {c.raisedBy === "TEACHER" ? `From ${term.classTeacher}` : "Raised by you"} ·{" "}
                 {new Date(c.createdAt).toLocaleDateString("en-IN")}
               </p>
               <p className="text-sm text-gray-600">{c.description}</p>

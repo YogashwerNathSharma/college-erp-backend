@@ -14,6 +14,7 @@ import StudentNavBar, { NavStudent } from "../../components/common/StudentNavBar
 import { useSmartBack } from "../../hooks/useUrlFilters";
 import { useLogoSize, usePhotoSize, useWatermarkOpacity, useNameOffset, useLogoOffset, usePhotoOffset, useSaved, stickyParam, ReportCardAppearanceControls, ToolboxPanel, ToolGroup, ToolRow, PHOTO_BOX_H } from "./LogoSizeControl";
 import { getYnUdpTemplate } from "../../utils/ynudp";
+import { useInstitutionTerminology } from "../../hooks/useInstitutionTerminology";
 
 interface SubjectResult {
   subjectName: string;
@@ -68,6 +69,7 @@ interface ReportCardData {
 }
 
 const ReportCard: React.FC = () => {
+  const term = useInstitutionTerminology();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const template = stickyParam(searchParams, "template", "regular") || "annual-grade";
@@ -856,7 +858,7 @@ const ReportCard: React.FC = () => {
             <div style={{ marginTop: "50px", display: "flex", justifyContent: "space-between", padding: "0 20px", alignItems: "flex-end" }}>
               <div style={{ textAlign: "center" }}>
                 <div style={{ borderTop: "1.5px solid #222", paddingTop: "6px", width: "130px" }}>
-                  <p style={{ fontSize: "11px", fontWeight: "bold", textTransform: "uppercase", margin: 0 }}>Class Teacher</p>
+                  <p style={{ fontSize: "11px", fontWeight: "bold", textTransform: "uppercase", margin: 0 }}>{term.classTeacher}</p>
                 </div>
               </div>
               <div style={{ textAlign: "center" }}>

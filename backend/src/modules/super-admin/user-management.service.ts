@@ -45,17 +45,40 @@ export interface AdminUserFilters {
 // GET ALL ADMIN USERS
 // ══════════════════════════════════════════════════════
 
+const ALLOWED_SORT_FIELDS = new Set([
+  "id",
+  "name",
+  "email",
+  "role",
+  "status",
+  "twoFactorEnabled",
+  "lastLoginAt",
+  "lastLogoutAt",
+  "updatedAt",
+]);
+
 export const getAdminUsersService = async (filters: AdminUserFilters) => {
   const {
     search,
     role,
     status,
-    department,
     page = 1,
     limit = 20,
-    sortBy = "createdAt",
+    sortBy = "id",
     sortOrder = "desc",
   } = filters;
+
+  const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 1000);
+  const safePage = Math.max(Number(page) || 1, 1);
+  const normalizedSortBy =
+    sortBy === "createdAt"
+      ? "id"
+      : sortBy === "lastLogin"
+        ? "lastLoginAt"
+        : ALLOWED_SORT_FIELDS.has(sortBy)
+          ? sortBy
+          : "id";
+  const normalizedSortOrder = sortOrder === "asc" ? "asc" : "desc";
 
   // Recycle-bin ko alag rakhne ke liye: default list sirf non-deleted users dikhaye.
   const where: any = { isDeleted: false };
@@ -69,7 +92,6 @@ export const getAdminUsersService = async (filters: AdminUserFilters) => {
 
   if (role) where.role = role;
   if (status) where.status = status;
-  if (department) where.department = department;
 
   const [users, total] = await Promise.all([
     prisma.user.findMany({
@@ -81,14 +103,16 @@ export const getAdminUsersService = async (filters: AdminUserFilters) => {
         role: true,
         phone: true,
         status: true,
+        isActive: true,
+        tenantId: true,
         twoFactorEnabled: true,
         lastLoginAt: true,
         lastLogoutAt: true,
-        createdAt: true,
+        updatedAt: true,
       },
-      orderBy: { [sortBy]: sortOrder },
-      skip: (page - 1) * limit,
-      take: limit,
+      orderBy: { [normalizedSortBy]: normalizedSortOrder },
+      skip: (safePage - 1) * safeLimit,
+      take: safeLimit,
     }),
     prisma.user.count({ where }),
   ]);
@@ -111,6 +135,7 @@ export const getAdminUsersService = async (filters: AdminUserFilters) => {
 
   const usersWithSessions = users.map((u: any) => ({
     ...u,
+    lastLogin: u.lastLoginAt || null,
     activeSessions: sessionCounts[u.id] || 0,
   }));
 
@@ -118,9 +143,9 @@ export const getAdminUsersService = async (filters: AdminUserFilters) => {
     users: usersWithSessions,
     pagination: {
       total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / limit),
+      page: safePage,
+      limit: safeLimit,
+      totalPages: Math.ceil(total / safeLimit),
     },
   };
 };
@@ -138,13 +163,12 @@ export const getAdminUserByIdService = async (id: string) => {
       email: true,
       role: true,
       phone: true,
-      department: true,
-      avatar: true,
       status: true,
+      isActive: true,
+      tenantId: true,
       twoFactorEnabled: true,
       lastLoginAt: true,
       lastLogoutAt: true,
-      createdAt: true,
       updatedAt: true,
     },
   });
@@ -170,10 +194,8 @@ export const createAdminUserService = async (data: CreateAdminUserDTO) => {
       password: hashedPassword,
       role: data.role,
       phone: data.phone || null,
-      department: data.department || null,
-      avatar: data.avatar || null,
       twoFactorEnabled: data.twoFactorEnabled || false,
-      status: data.status || "ACTIVE",
+      status: (data.status || "ACTIVE").toUpperCase(),
     },
     select: {
       id: true,
@@ -181,11 +203,11 @@ export const createAdminUserService = async (data: CreateAdminUserDTO) => {
       email: true,
       role: true,
       phone: true,
-      department: true,
-      avatar: true,
       status: true,
+      isActive: true,
+      tenantId: true,
       twoFactorEnabled: true,
-      createdAt: true,
+      updatedAt: true,
     },
   });
 
@@ -196,8 +218,8 @@ export const createAdminUserService = async (data: CreateAdminUserDTO) => {
       entity: "User",
       entityType: "User",
       entityId: user.id,
-      tenantId: (user as any).tenantId || '',
-      details: { name: user.name, email: user.email, role: user.role },
+      tenantId: (user as any).tenantId || "",
+      metadata: { name: user.name, email: user.email, role: user.role },
     },
   }).catch(() => {}); // Non-critical
 
@@ -224,9 +246,7 @@ export const updateAdminUserService = async (id: string, data: UpdateAdminUserDT
       ...(data.email && { email: data.email }),
       ...(data.phone !== undefined && { phone: data.phone }),
       ...(data.role && { role: data.role }),
-      ...(data.department !== undefined && { department: data.department }),
-      ...(data.avatar !== undefined && { avatar: data.avatar }),
-      ...(data.status && { status: data.status }),
+      ...(data.status && { status: data.status.toUpperCase(), isActive: data.status.toUpperCase() === "ACTIVE" }),
       ...(data.twoFactorEnabled !== undefined && { twoFactorEnabled: data.twoFactorEnabled }),
     },
     select: {
@@ -235,9 +255,9 @@ export const updateAdminUserService = async (id: string, data: UpdateAdminUserDT
       email: true,
       role: true,
       phone: true,
-      department: true,
-      avatar: true,
       status: true,
+      isActive: true,
+      tenantId: true,
       twoFactorEnabled: true,
       updatedAt: true,
     },
@@ -286,7 +306,7 @@ export const getDeletedUsersService = async () => {
     where: { isDeleted: true },
     select: {
       id: true, name: true, email: true, role: true, phone: true,
-      status: true, deletedAt: true, createdAt: true,
+      status: true, deletedAt: true, updatedAt: true,
     },
     orderBy: { deletedAt: "desc" },
   });
@@ -345,9 +365,10 @@ export const bulkDeleteAdminUsersService = async (ids: string[]) => {
 // ══════════════════════════════════════════════════════
 
 export const bulkUpdateStatusService = async (ids: string[], status: string) => {
+  const normalizedStatus = status.toUpperCase();
   const result = await prisma.user.updateMany({
     where: { id: { in: ids } },
-    data: { status },
+    data: { status: normalizedStatus, isActive: normalizedStatus === "ACTIVE" },
   });
   return { updatedCount: result.count };
 };
@@ -404,16 +425,21 @@ export const resetPasswordService = async (
 // TOGGLE 2FA
 // ══════════════════════════════════════════════════════
 
-export const toggle2FAService = async (id: string, enabled: boolean) => {
+export const toggle2FAService = async (id: string, enabled?: boolean) => {
   const user = await prisma.user.findUnique({ where: { id } });
   if (!user) throw new Error("User not found");
 
+  const nextValue = typeof enabled === "boolean" ? enabled : !user.twoFactorEnabled;
+
   await prisma.user.update({
     where: { id },
-    data: { twoFactorEnabled: enabled },
+    data: { twoFactorEnabled: nextValue },
   });
 
-  return { message: `2FA ${enabled ? "enabled" : "disabled"} successfully` };
+  return {
+    message: `2FA ${nextValue ? "enabled" : "disabled"} successfully`,
+    twoFactorEnabled: nextValue,
+  };
 };
 
 // ══════════════════════════════════════════════════════
@@ -421,18 +447,27 @@ export const toggle2FAService = async (id: string, enabled: boolean) => {
 // ══════════════════════════════════════════════════════
 
 export const getLoginHistoryService = async (userId?: string, limit = 50) => {
-  const where: any = { action: "LOGIN" };
+  const where: any = {};
   if (userId) where.userId = userId;
 
-  const history = await prisma.auditLog.findMany({
+  const history = await prisma.loginHistory.findMany({
     where,
-    orderBy: { createdAt: "desc" },
+    orderBy: { loginAt: "desc" },
     take: limit,
     select: {
       id: true,
       userId: true,
       action: true,
-      details: true,
+      ipAddress: true,
+      userAgent: true,
+      browser: true,
+      device: true,
+      os: true,
+      location: true,
+      isSuccessful: true,
+      failReason: true,
+      loginAt: true,
+      logoutAt: true,
       createdAt: true,
     },
   }).catch(() => []);
@@ -445,17 +480,22 @@ export const getLoginHistoryService = async (userId?: string, limit = 50) => {
 // ══════════════════════════════════════════════════════
 
 export const getActiveSessionsService = async (userId?: string) => {
-  const where: any = { expiresAt: { gt: new Date() } };
+  const where: any = { isActive: true, expiresAt: { gt: new Date() } };
   if (userId) where.userId = userId;
 
   const sessions = await prisma.session.findMany({
     where,
-    orderBy: { createdAt: "desc" },
+    orderBy: { lastActivity: "desc" },
     select: {
       id: true,
       userId: true,
       ipAddress: true,
       userAgent: true,
+      device: true,
+      browser: true,
+      os: true,
+      location: true,
+      isActive: true,
       createdAt: true,
       expiresAt: true,
       lastActivity: true,
@@ -498,9 +538,13 @@ export const getUserActivityService = async (userId: string, limit = 50) => {
     select: {
       id: true,
       action: true,
+      entity: true,
       entityType: true,
       entityId: true,
-      details: true,
+      ipAddress: true,
+      module: true,
+      severity: true,
+      metadata: true,
       createdAt: true,
     },
   }).catch(() => []);
@@ -513,20 +557,40 @@ export const getUserActivityService = async (userId: string, limit = 50) => {
 // ══════════════════════════════════════════════════════
 
 export const getUserManagementStatsService = async () => {
-  const [totalUsers, activeNow, lockedAccounts, superAdmins, admins] =
+  const [nonDeletedUsers, lockedAccounts, twoFactorEnabled, activeSessions] =
     await Promise.all([
-      prisma.user.count({ where: { isDeleted: false } }),
-      prisma.user.count({ where: { status: "ACTIVE", isDeleted: false } }),
+      prisma.user.findMany({
+        where: { isDeleted: false },
+        select: { id: true, role: true, status: true },
+      }),
       prisma.user.count({ where: { status: "LOCKED", isDeleted: false } }),
-      prisma.user.count({ where: { role: "SUPER_ADMIN", isDeleted: false } }),
-      prisma.user.count({ where: { role: "ADMIN", isDeleted: false } }),
+      prisma.user.count({ where: { twoFactorEnabled: true, isDeleted: false } }),
+      prisma.session.findMany({
+        where: { isActive: true, expiresAt: { gt: new Date() } },
+        select: { userId: true },
+      }).catch(() => []),
     ]);
 
+  const nonDeletedIds = new Set(nonDeletedUsers.map((u: any) => u.id));
+  const loggedInUserIds = new Set<string>();
+  for (const s of activeSessions) {
+    if (s.userId && nonDeletedIds.has(s.userId)) loggedInUserIds.add(s.userId);
+  }
+
+  const roleCounts: Record<string, number> = {};
+  for (const u of nonDeletedUsers) {
+    roleCounts[u.role] = (roleCounts[u.role] || 0) + 1;
+  }
+
   return {
-    totalUsers,
-    activeNow,
-    twoFactorEnabled: 0,
+    totalUsers: nonDeletedUsers.length,
+    activeNow: loggedInUserIds.size,
+    twoFactorEnabled,
     lockedAccounts,
-    byRole: { superAdmins, admins },
+    byRole: {
+      superAdmins: roleCounts.SUPER_ADMIN || 0,
+      admins: roleCounts.ADMIN || 0,
+      ...roleCounts,
+    },
   };
 };

@@ -22,7 +22,13 @@ export async function uploadToCloudinary(
   // When true (default), the image is resized + compressed on upload so only a
   // small optimized copy is stored — keeps Cloudinary storage usage low. Pass
   // false for non-image files (e.g. PDFs/documents) that must stay original.
-  optimizeImage: boolean = true
+  optimizeImage: boolean = true,
+  // Cloudinary resource type for the upload. "auto" (default) lets Cloudinary
+  // detect it, which puts PDFs under the "image" delivery type — Cloudinary's
+  // security policy blocks PUBLIC delivery of PDFs uploaded that way (401
+  // Unauthorized on the stored URL). Pass "raw" for PDFs/documents so they
+  // upload under the "raw" delivery type instead, which has no such block.
+  resourceType: "auto" | "raw" | "image" = "auto"
 ): Promise<string> {
   return new Promise<string>((resolve, reject) => {
     // Timeout to prevent hanging forever
@@ -33,7 +39,7 @@ export async function uploadToCloudinary(
     const uploadStream = cloudinary.uploader.upload_stream(
       {
         folder: `college-erp/${folder}`,
-        resource_type: "auto",
+        resource_type: resourceType,
         // Image optimization — only applied to images (resource_type auto
         // detects). Caps dimensions and auto-compresses so each photo is only
         // a few tens of KB instead of multiple MB.
@@ -114,12 +120,14 @@ export async function saveAsset(
   buffer: Buffer,
   cloudFolder: string,
   fileName: string,
-  optimizeImage: boolean = false
+  optimizeImage: boolean = false,
+  // See uploadToCloudinary — pass "raw" for PDFs/documents.
+  resourceType: "auto" | "raw" | "image" = "auto"
 ): Promise<string> {
   // Try Cloudinary first when configured
   if (isCloudinaryConfigured()) {
     try {
-      return await uploadToCloudinary(buffer, cloudFolder, optimizeImage);
+      return await uploadToCloudinary(buffer, cloudFolder, optimizeImage, resourceType);
     } catch (err: any) {
       console.error(
         `[saveAsset] Cloudinary upload failed for ${cloudFolder}/${fileName}, falling back to local disk:`,

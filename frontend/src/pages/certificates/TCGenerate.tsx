@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
 import { getFullUrl } from "../../utils/url";
+import { printTCCertificate } from "../../utils/tcPrintTemplate";
 import {
   FileText,
   Search,
@@ -14,7 +15,6 @@ import {
   Loader2,
   Clock,
   GraduationCap,
-  Download,
 } from "lucide-react";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -52,6 +52,16 @@ const formatDate = (dateStr: string) => {
   return d.toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric" });
 };
 
+const REASON_LABELS: Record<string, string> = {
+  TRANSFER: "Transfer to another school",
+  LEAVING: "Leaving the area",
+  PASSED_OUT: "Passed out (completed)",
+  MIGRATION: "Migration",
+  WITHDRAWAL: "Voluntary withdrawal",
+  OTHER: "Other",
+};
+const titleCaseWord = (v: string) => (v ? v.charAt(0).toUpperCase() + v.slice(1).toLowerCase() : v);
+
 // ─── Toast Component ─────────────────────────────────────────────────────────
 function Toast({ message, type, onClose }: { message: string; type: "success" | "error"; onClose: () => void }) {
   useEffect(() => {
@@ -86,7 +96,6 @@ export default function TCGenerate() {
   const [tcHistory, setTcHistory] = useState<TCRecord[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
-  const [showPrintPreview, setShowPrintPreview] = useState(false);
 
   const [form, setForm] = useState({
     leavingDate: new Date().toISOString().split("T")[0],
@@ -213,8 +222,26 @@ export default function TCGenerate() {
         examPassed: form.examPassed,
       });
 
-      setToast({ message: `TC Generated! Serial No: ${res.data.data?.tcNumber || "N/A"}`, type: "success" });
-      setShowPrintPreview(true);
+      const tcNumber = res.data.data?.tcNumber || "N/A";
+      setToast({ message: `TC Generated! Serial No: ${tcNumber}`, type: "success" });
+
+      // Open the print dialog immediately, using the same certificate
+      // format as the rest of the ERP (header, numbered fields, etc.)
+      printTCCertificate({
+        tcNo: tcNumber,
+        date: new Date().toISOString().split("T")[0],
+        studentName: `${selectedStudent.firstName} ${selectedStudent.lastName}`,
+        fatherName: selectedStudent.fatherName,
+        motherName: selectedStudent.motherName,
+        dob: selectedStudent.dateOfBirth,
+        dobInWords: form.dobInWords,
+        admissionNo: selectedStudent.admissionNo,
+        admissionDate: selectedStudent.admissionDate,
+        class: `${selectedStudent.class?.name || ""}${selectedStudent.section?.name ? " - " + selectedStudent.section.name : ""}`,
+        conduct: titleCaseWord(form.conduct),
+        lastAttendance: form.leavingDate,
+        reason: REASON_LABELS[form.reason] || form.reason,
+      });
       fetchHistory();
     } catch {
       setToast({ message: "Failed to generate TC", type: "error" });
@@ -489,31 +516,24 @@ export default function TCGenerate() {
                     <td className="px-4 py-3 text-center">
                       <button
                         onClick={() => {
-                          // tc.* fields (studentName, reason, etc.) are
-                          // user-entered data — escape before document.write.
-                          const e = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-                          const printContent = `
-                            <html><head><title>Transfer Certificate - ${e(tc.serialNumber)}</title>
-                            <style>body{font-family:serif;padding:40px;} table{width:100%;border-collapse:collapse;} td{padding:8px;border:1px solid #333;} h2{text-align:center;}</style></head>
-                            <body>
-                              <h2>TRANSFER CERTIFICATE</h2>
-                              <p style="text-align:center;font-size:14px;">TC No: <strong>${e(tc.serialNumber)}</strong></p>
-                              <table>
-                                <tr><td><strong>Student Name</strong></td><td>${e(tc.studentName)}</td></tr>
-                                <tr><td><strong>Admission No</strong></td><td>${e(tc.admissionNo)}</td></tr>
-                                <tr><td><strong>Class</strong></td><td>${e(tc.className)}</td></tr>
-                                <tr><td><strong>Date of Leaving</strong></td><td>${formatDate(tc.leavingDate)}</td></tr>
-                                <tr><td><strong>Reason</strong></td><td>${e(tc.reason)}</td></tr>
-                                <tr><td><strong>Status</strong></td><td>${e(tc.status)}</td></tr>
-                              </table>
-                              <br/><p style="text-align:right;margin-top:40px;"><strong>Principal</strong></p>
-                            </body></html>`;
-                          const w = window.open('', '_blank');
-                          if (w) { w.document.write(printContent); w.document.close(); setTimeout(() => w.print(), 300); }
+                          // Re-print from history using the same certificate
+                          // format as a fresh generation — the history row
+                          // only carries a few fields, the rest print blank.
+                          printTCCertificate({
+                            tcNo: tc.serialNumber,
+                            date: tc.generatedAt || tc.leavingDate,
+                            studentName: tc.studentName,
+                            fatherName: "",
+                            motherName: "",
+                            admissionNo: tc.admissionNo,
+                            class: tc.className,
+                            lastAttendance: tc.leavingDate,
+                            reason: REASON_LABELS[tc.reason] || tc.reason,
+                          });
                         }}
                         className="p-1.5 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition" title="Print TC"
                       >
-                        <Download size={16} />
+                        <Printer size={16} />
                       </button>
                     </td>
                   </tr>
@@ -524,54 +544,6 @@ export default function TCGenerate() {
         )}
       </div>
 
-      {/* Print Preview Modal */}
-      {showPrintPreview && selectedStudent && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between px-6 py-4 border-b">
-              <h3 className="font-semibold text-gray-900">TC Print Preview</h3>
-              <button onClick={() => setShowPrintPreview(false)} className="p-1 hover:bg-gray-100 rounded-lg">
-                <X size={20} className="text-gray-500" />
-              </button>
-            </div>
-            <div className="p-8 space-y-4 text-sm">
-              <div className="text-center border-b pb-4">
-                <h2 className="text-lg font-bold">TRANSFER CERTIFICATE</h2>
-                <p className="text-gray-500">TC Serial No: AUTO-GENERATED</p>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <p><strong>Student Name:</strong> {selectedStudent.firstName} {selectedStudent.lastName}</p>
-                <p><strong>Admission No:</strong> {selectedStudent.admissionNo}</p>
-                <p><strong>Father's Name:</strong> {selectedStudent.fatherName || "—"}</p>
-                <p><strong>Class:</strong> {selectedStudent.class?.name} - {selectedStudent.section?.name}</p>
-                <p><strong>Date of Birth:</strong> {form.dobInWords}</p>
-                <p><strong>Date of Admission:</strong> {formatDate(selectedStudent.admissionDate)}</p>
-                <p><strong>Date of Leaving:</strong> {formatDate(form.leavingDate)}</p>
-                <p><strong>Reason:</strong> {form.reason}</p>
-                <p><strong>Character:</strong> {form.character}</p>
-                <p><strong>Conduct:</strong> {form.conduct}</p>
-                <p><strong>Exam Passed:</strong> {form.examPassed || "—"}</p>
-              </div>
-              {form.remarks && <p><strong>Remarks:</strong> {form.remarks}</p>}
-            </div>
-            <div className="flex justify-end gap-3 px-6 py-4 border-t">
-              <button
-                onClick={() => setShowPrintPreview(false)}
-                className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition"
-              >
-                Close
-              </button>
-              <button
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-amber-600 rounded-lg hover:bg-amber-700 transition"
-              >
-                <Printer size={16} />
-                Print
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

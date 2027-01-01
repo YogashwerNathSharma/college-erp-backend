@@ -17,6 +17,45 @@ function fillCertPlaceholders(template: string, data: Record<string, any>): stri
   return out;
 }
 
+// Simple date-in-words converter for the TC's "Date of Birth (in words)" field.
+const _ONES = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+const _TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+function numberInWords(num: number): string {
+  if (num < 20) return _ONES[num];
+  if (num < 100) return `${_TENS[Math.floor(num / 10)]} ${_ONES[num % 10]}`.trim();
+  if (num < 1000) return `${_ONES[Math.floor(num / 100)]} Hundred ${numberInWords(num % 100)}`.trim();
+  return `${numberInWords(Math.floor(num / 1000))} Thousand ${numberInWords(num % 1000)}`.trim();
+}
+function dateInWords(date: Date | string): string {
+  const d = new Date(date);
+  if (isNaN(d.getTime())) return "—";
+  const day = numberInWords(d.getDate());
+  const month = d.toLocaleString("en-IN", { month: "long" });
+  const year = numberInWords(d.getFullYear());
+  return `${day} ${month} ${year}`.replace(/\s+/g, " ");
+}
+
+// ─── Certificate font selector ─────────────────────────────────────────────
+// Lets the certificate generation form pick a font style for the whole
+// document — built-in "Helvetica" (default) and "Times New Roman" use
+// PDFKit's standard fonts; "Mangal" registers a bundled Devanagari font
+// (for certificates that include Hindi text) from backend/assets/fonts.
+const FONTS_DIR = path.resolve(__dirname, "../../../assets/fonts");
+function getCertFonts(doc: PDFKit.PDFDocument, fontFamily?: string): { reg: string; bold: string } {
+  const key = String(fontFamily || "helvetica").toLowerCase();
+  if (key === "times" || key === "times new roman") return { reg: "Times-Roman", bold: "Times-Bold" };
+  if (key === "mangal") {
+    // registerFont is per-document — must be (re-)registered on every new doc instance.
+    try {
+      doc.registerFont("Mangal", path.join(FONTS_DIR, "Mangal.ttf"));
+    } catch {
+      return { reg: "Helvetica", bold: "Helvetica-Bold" };
+    }
+    return { reg: "Mangal", bold: "Mangal" }; // single-weight font — no distinct bold face
+  }
+  return { reg: "Helvetica", bold: "Helvetica-Bold" };
+}
+
 // ══════════════════════════════════════════════════════════════════
 // CERTIFICATE VISUAL STYLES — 10 selectable looks (Settings > Certificates)
 // Pure PDFKit primitives (colors + border/corner drawing) — no external
@@ -73,6 +112,20 @@ const UPLOADS_ROOT = path.resolve(__dirname, "../../../uploads");
 const imageBufferCache = new Map<string, { buf: Buffer | null; expiry: number }>();
 const TRUSTED_IMAGE_HOSTS = new Set(["res.cloudinary.com"]);
 
+// Inserts a size/quality-capping Cloudinary transformation right after
+// "/upload/" in a Cloudinary delivery URL, so images embedded into a
+// generated certificate PDF are fetched already small instead of at their
+// original (often much larger) stored resolution. This is what keeps the
+// final certificate PDF small — PDFKit embeds whatever bytes it is given,
+// at full size, regardless of how small it is drawn on the page.
+function cloudinaryThumbUrl(url: string, maxDim: number): string {
+  const marker = "/upload/";
+  const idx = url.indexOf(marker);
+  if (idx === -1) return url;
+  const insertAt = idx + marker.length;
+  return `${url.slice(0, insertAt)}w_${maxDim},h_${maxDim},c_limit,q_auto:low/${url.slice(insertAt)}`;
+}
+
 async function fetchRemoteImageBuffer(url: string): Promise<Buffer | null> {
   try {
     const resp = await axios.get(url, {
@@ -86,11 +139,18 @@ async function fetchRemoteImageBuffer(url: string): Promise<Buffer | null> {
   }
 }
 
-async function getImageBuffer(imageUrl?: string | null): Promise<Buffer | null> {
+async function getImageBuffer(
+  imageUrl?: string | null,
+  // Cap the fetched image to roughly this many pixels on its longer side —
+  // keeps every image embedded in the certificate PDF small. Omit for assets
+  // that must stay crisp/uncompressed (none currently need that for certs).
+  maxDim: number = 160
+): Promise<Buffer | null> {
   if (!imageUrl || typeof imageUrl !== "string") return null;
   const raw = imageUrl.trim();
 
-  const cached = imageBufferCache.get(raw);
+  const cacheKey = `${raw}::${maxDim}`;
+  const cached = imageBufferCache.get(cacheKey);
   if (cached && cached.expiry > Date.now()) return cached.buf;
 
   let buf: Buffer | null = null;
@@ -102,7 +162,8 @@ async function getImageBuffer(imageUrl?: string | null): Promise<Buffer | null> 
       host = "";
     }
     if (TRUSTED_IMAGE_HOSTS.has(host)) {
-      buf = await fetchRemoteImageBuffer(raw);
+      const thumbUrl = cloudinaryThumbUrl(raw, maxDim);
+      buf = await fetchRemoteImageBuffer(thumbUrl);
     }
     // Any other remote host: leave buf as null (never fetched).
   } else {
@@ -120,7 +181,7 @@ async function getImageBuffer(imageUrl?: string | null): Promise<Buffer | null> 
   }
 
   if (imageBufferCache.size > 100) imageBufferCache.clear();
-  imageBufferCache.set(raw, { buf, expiry: Date.now() + 5 * 60_000 });
+  imageBufferCache.set(cacheKey, { buf, expiry: Date.now() + 5 * 60_000 });
   return buf;
 }
 
@@ -225,10 +286,13 @@ function drawCertHeader(
   tenant: any,
   logoBuffer: Buffer | null,
   style: CertStyle,
-  photoBuffer?: Buffer | null
+  photoBuffer?: Buffer | null,
+  fonts?: { reg: string; bold: string },
+  logoSize = 48,
+  photoSize = 48
 ) {
+  const F = fonts || { reg: "Helvetica", bold: "Helvetica-Bold" };
   const topY = doc.y;
-  const logoSize = 48;
   const tenantLogo = logoBuffer;
   if (tenantLogo) {
     try {
@@ -241,7 +305,6 @@ function drawCertHeader(
   }
 
   // Student photo, top-right — same size as the logo, mirroring it.
-  const photoSize = 48;
   if (photoBuffer) {
     try {
       doc.rect(545 - photoSize, topY, photoSize, photoSize).lineWidth(0.75).stroke(style.secondary);
@@ -253,13 +316,15 @@ function drawCertHeader(
 
   const centerX = 50 + logoSize + 10;
   const centerW = 545 - 50 - logoSize - 10 - (photoBuffer ? photoSize + 10 : 0);
-  doc.fontSize(16).font("Helvetica-Bold").fillColor(style.primary).text((tenant?.name || "School Name").toUpperCase(), centerX, topY, {
+  // Bigger, more prominent school name — the name itself still comes from the
+  // tenant record (DB), only the print font size is increased here.
+  doc.fontSize(20).font(F.bold).fillColor(style.primary).text((tenant?.name || "School Name").toUpperCase(), centerX, topY, {
     width: centerW,
     align: "center",
   });
   let y = doc.y;
   if (tenant?.address) {
-    doc.fontSize(9).font("Helvetica").fillColor(style.secondary).text(tenant.address, centerX, y + 1, { width: centerW, align: "center" });
+    doc.fontSize(9).font(F.reg).fillColor(style.secondary).text(tenant.address, centerX, y + 1, { width: centerW, align: "center" });
     y = doc.y;
   }
   const contactLine = [
@@ -268,7 +333,7 @@ function drawCertHeader(
     tenant?.email || "",
   ].filter(Boolean).join("  |  ");
   if (contactLine) {
-    doc.fontSize(8).font("Helvetica").fillColor(style.secondary).text(contactLine, centerX, y + 1, { width: centerW, align: "center" });
+    doc.fontSize(8).font(F.reg).fillColor(style.secondary).text(contactLine, centerX, y + 1, { width: centerW, align: "center" });
     y = doc.y;
   }
 
@@ -281,7 +346,8 @@ function drawCertHeader(
 
 // ─── Certificate title — plain centered text, or on a colored banner bar
 // when the style calls for one (style.banner). ───
-function drawCertTitle(doc: PDFKit.PDFDocument, title: string, style: CertStyle) {
+function drawCertTitle(doc: PDFKit.PDFDocument, title: string, style: CertStyle, fonts?: { reg: string; bold: string }) {
+  const F = fonts || { reg: "Helvetica", bold: "Helvetica-Bold" };
   if (style.banner && style.ribbon) {
     // A true ribbon shape: a flat center bar with notched/pointed ends,
     // instead of a plain rectangle — this is the visual difference between
@@ -295,16 +361,16 @@ function drawCertTitle(doc: PDFKit.PDFDocument, title: string, style: CertStyle)
       `M ${left} ${barY} L ${right} ${barY} L ${right - notch} ${barY + barH / 2} L ${right} ${barY + barH} L ${left} ${barY + barH} L ${left + notch} ${barY + barH / 2} Z`
     ).fill(style.primary);
     doc.restore();
-    doc.fillColor("#FFFFFF").fontSize(15).font("Helvetica-Bold").text(title.toUpperCase(), left, barY + 7, { width: right - left, align: "center" });
+    doc.fillColor("#FFFFFF").fontSize(15).font(F.bold).text(title.toUpperCase(), left, barY + 7, { width: right - left, align: "center" });
     doc.y = barY + barH + 6;
   } else if (style.banner) {
     const barY = doc.y - 2;
     const barH = 26;
     doc.rect(50, barY, 495, barH).fill(style.primary);
-    doc.fillColor("#FFFFFF").fontSize(15).font("Helvetica-Bold").text(title.toUpperCase(), 50, barY + 7, { width: 495, align: "center" });
+    doc.fillColor("#FFFFFF").fontSize(15).font(F.bold).text(title.toUpperCase(), 50, barY + 7, { width: 495, align: "center" });
     doc.y = barY + barH + 6;
   } else {
-    doc.fontSize(16).font("Helvetica-Bold").fillColor(style.primary).text(title.toUpperCase(), { align: "center" });
+    doc.fontSize(16).font(F.bold).fillColor(style.primary).text(title.toUpperCase(), { align: "center" });
     doc.moveDown(0.3);
   }
   doc.fillColor("#000000");
@@ -317,17 +383,20 @@ function drawCertTitle(doc: PDFKit.PDFDocument, title: string, style: CertStyle)
 function drawCertInfoStrip(
   doc: PDFKit.PDFDocument,
   style: CertStyle,
-  fields: Array<[string, string]>
+  fields: Array<[string, string]>,
+  fonts?: { reg: string; bold: string }
 ) {
+  const F = fonts || { reg: "Helvetica", bold: "Helvetica-Bold" };
   const y = doc.y;
-  const h = 22;
+  const h = 28;
   doc.rect(50, y, 495, h).lineWidth(0.75).stroke(style.secondary);
   const colW = 495 / fields.length;
   fields.forEach(([label, value], i) => {
     const x = 50 + i * colW;
     if (i > 0) doc.moveTo(x, y).lineTo(x, y + h).lineWidth(0.5).strokeColor(style.secondary).stroke();
-    doc.fontSize(7).font("Helvetica").fillColor(style.secondary).text(label, x + 4, y + 3, { width: colW - 8, align: "left" });
-    doc.fontSize(8.5).font("Helvetica-Bold").fillColor("#000000").text(value, x + 4, y + 11, { width: colW - 8, align: "left" });
+    // Label and value on the SAME line, bigger size — requested layout.
+    doc.fontSize(10).font(F.reg).fillColor(style.secondary).text(label, x + 8, y + 9, { continued: true, lineBreak: false });
+    doc.fontSize(12).font(F.bold).fillColor("#000000").text("   " + value, { lineBreak: false });
   });
   doc.fillColor("#000000").strokeColor("#000000");
   doc.x = 50;
@@ -556,11 +625,18 @@ async function saveCertificateRecord(
       type,
       certificateNo,
       generatedBy,
-      generatedAt: new Date(),
+      issueDate: new Date(),
       status: "ISSUED",
       metadata: metadata || {},
     },
-  }).catch(() => null);
+  }).catch((err: any) => {
+    // This was failing SILENTLY before (certificate PDF still generated and
+    // sent to the browser, but nothing ever landed in the DB, so history
+    // stayed empty no matter how many times a certificate was "generated").
+    // Log it loudly now so a real failure is visible instead of swallowed.
+    console.error("[saveCertificateRecord] failed to save certificate record:", err?.message || err);
+    return null;
+  });
 }
 
 // Saves the generated PDF itself (Cloudinary, falling back to local disk —
@@ -571,7 +647,9 @@ async function saveCertificatePdf(pdfBuffer: Buffer, studentId: string, type: st
   try {
     const safeNo = String(certificateNo).replace(/[^a-zA-Z0-9_-]/g, "_");
     const fileName = `${type}_${studentId}_${safeNo}.pdf`;
-    return await saveAsset(pdfBuffer, "certificates", fileName, false);
+    // resourceType "raw" — Cloudinary blocks public delivery of PDFs uploaded
+    // under the default "auto"/"image" resource type (401 on the stored URL).
+    return await saveAsset(pdfBuffer, "certificates", fileName, false, "raw");
   } catch {
     // Saving the file is a nice-to-have on top of certificate generation —
     // never fail the certificate itself because storage hiccupped.
@@ -663,7 +741,7 @@ export const generateBonafideHandler = async (req: any, res: Response) => {
     const fileUrl = await saveCertificatePdf(pdfBuffer, studentId, "bonafide", certificateNo);
 
     // Save record
-    await saveCertificateRecord(tenantId, studentId, "bonafide", certificateNo, req.user?.name || "Admin", { purpose, fileUrl });
+    await saveCertificateRecord(tenantId, studentId, "BONAFIDE", certificateNo, req.user?.userId, { purpose, fileUrl });
 
     // Add to timeline
     await prisma.studentTimelineEntry.create({
@@ -761,7 +839,7 @@ export const generateCharacterHandler = async (req: any, res: Response) => {
     const pdfBuffer = await pdfPromise;
     const fileUrl = await saveCertificatePdf(pdfBuffer, studentId, "character", certificateNo);
 
-    await saveCertificateRecord(tenantId, studentId, "character", certificateNo, req.user?.name || "Admin", { conductRating: rating, fileUrl });
+    await saveCertificateRecord(tenantId, studentId, "CHARACTER", certificateNo, req.user?.userId, { conductRating: rating, fileUrl });
 
     await prisma.studentTimelineEntry.create({
       data: {
@@ -788,7 +866,19 @@ export const generateLeavingHandler = async (req: any, res: Response) => {
   try {
     const tenantId = req.tenantId;
     const studentId = req.params.id;
-    const { reason, date, conductRating, customText } = req.body;
+    const {
+      reason, date, conductRating, customText,
+      pen, belongsToSCST, dateOfFirstAdmission, promotedTo, promotedToClass,
+      totalWorkingDays, totalPresent, dateOfApplication,
+      fontFamily, fontSize, logoSize, photoSize, includeSignature,
+    } = req.body;
+
+    const includeSig = includeSignature !== false && includeSignature !== "false";
+    const sizeKey = String(fontSize || "medium").toLowerCase();
+    const baseFontSize = sizeKey === "small" ? 9.5 : sizeKey === "large" ? 12 : 10.5;
+    const lineGapStep = sizeKey === "small" ? 0.3 : sizeKey === "large" ? 0.55 : 0.42;
+    const logoSz = Number(logoSize) || 48;
+    const photoSz = Number(photoSize) || 48;
 
     const student = await getStudentForCertificate(studentId, tenantId);
     const tenant = await getTenantInfo(tenantId);
@@ -798,6 +888,12 @@ export const generateLeavingHandler = async (req: any, res: Response) => {
       getActiveSignature(tenantId),
       getCertStyleForTenant(tenantId),
     ]);
+    // First-generated copy of this certificate for this student is the
+    // "First Copy"; every later generation/print is a "Duplicate Copy".
+    const priorCount = await (prisma.certificate as any)
+      .count({ where: { tenantId, studentId, type: "LEAVING" } })
+      .catch(() => 0);
+    const copyLabel = priorCount === 0 ? "First Copy" : "Duplicate Copy";
     const certificateNo = await generateCertificateNo(tenantId, "leaving");
     const issueDate = date ? new Date(date) : new Date();
 
@@ -807,64 +903,140 @@ export const generateLeavingHandler = async (req: any, res: Response) => {
     const pdfPromise = new Promise<Buffer>((resolve) => {
       doc.on("end", () => resolve(Buffer.concat(buffers)));
     });
+    const F = getCertFonts(doc, fontFamily);
 
+    // Keep the border + watermark on EVERY page, not just the first — if the
+    // field list ever overflows onto a second page, it must not look blank.
+    doc.on("pageAdded", () => {
+      drawCertBorder(doc, style);
+      if (logoBuffer) {
+        try {
+          doc.save();
+          doc.opacity(0.17);
+          const wmSize = 400;
+          doc.image(logoBuffer, (doc.page.width - wmSize) / 2, (doc.page.height - wmSize) / 2, { fit: [wmSize, wmSize], align: "center", valign: "center" });
+          doc.restore();
+        } catch { /* cosmetic only */ }
+      }
+    });
     drawCertBorder(doc, style);
-    drawCertHeader(doc, tenant, logoBuffer, style, photoBuffer);
+    // Faded school-logo watermark, centered behind the whole page —
+    // matches the school's official printed TC layout.
+    if (logoBuffer) {
+      try {
+        doc.save();
+        doc.opacity(0.17);
+        const wmSize = 400;
+        doc.image(logoBuffer, (doc.page.width - wmSize) / 2, (doc.page.height - wmSize) / 2, { fit: [wmSize, wmSize], align: "center", valign: "center" });
+        doc.restore();
+      } catch { /* watermark is cosmetic — certificate still prints fine without it */ }
+    }
+    drawCertHeader(doc, tenant, logoBuffer, style, photoBuffer, F, logoSz, photoSz);
 
-    drawCertTitle(doc, "LEAVING CERTIFICATE / TRANSFER CERTIFICATE", style);
+    // Certificate No. (left) + Title (center) + Date / copy label (right) —
+    // all on ONE row, matching the requested layout (not drawCertTitle's
+    // own centered line with everything else stacked below it).
+    {
+      const rowY = doc.y;
+      const sideW = 170;
+      doc.fontSize(10).font(F.reg).fillColor("#000000").text(
+        `Certificate No: ${certificateNo}`,
+        50, rowY + 5,
+        { width: sideW, align: "left", lineBreak: false }
+      );
+      doc.fontSize(15).font(F.bold).fillColor(style.primary).text(
+        "TRANSFER CERTIFICATE",
+        50, rowY,
+        { width: 495, align: "center", lineBreak: false }
+      );
+      doc.fontSize(10).font(F.reg).fillColor("#000000").text(
+        `Date: ${issueDate.toLocaleDateString("en-IN")}`,
+        doc.page.width - 50 - sideW, rowY + 5,
+        { width: sideW, align: "right", lineBreak: false }
+      );
+      doc.fontSize(9).font(F.bold).fillColor("#b45309").text(
+        copyLabel.toUpperCase(),
+        doc.page.width - 50 - sideW, rowY + 18,
+        { width: sideW, align: "right", lineBreak: false }
+      );
+      doc.fillColor("#000000");
+      doc.x = 50;
+      doc.y = rowY + 30;
+    }
     doc.moveDown(0.5);
-    doc.fontSize(10).font("Helvetica").text(`Certificate No: ${certificateNo}`, { align: "right" });
-    doc.text(`Date: ${issueDate.toLocaleDateString("en-IN")}`, { align: "right" });
-    doc.moveDown(1);
 
+    const fmtIN = (v?: string) => {
+      if (!v) return "";
+      const d = new Date(v);
+      return isNaN(d.getTime()) ? v : d.toLocaleDateString("en-IN");
+    };
     const studentName = student.fullName || `${student.firstName} ${student.lastName}`;
     const dob = new Date(student.dob).toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" });
     const admDate = new Date(student.admissionDate).toLocaleDateString("en-IN");
 
-    // Boxed info strip (Book No. / Sr. No. / Admission No. / PEN-SR No.) —
-    // a genuine layout feature of the "boxed" styles, not just a color.
-    if (style.boxed) {
-      const serialMatch = certificateNo.match(/(\d+)$/);
-      drawCertInfoStrip(doc, style, [
-        ["Book No.", "-"],
-        ["Sr. No.", serialMatch ? serialMatch[1] : "-"],
-        ["Admission No.", student.admissionNo || "-"],
-        ["PEN / SR No.", (student as any).srNo || "N/A"],
-      ]);
-    }
+    // Info strip (Affiliation No. / Admission No. / PEN) — always shown,
+    // regardless of the selected visual style — matches the school's
+    // official printed TC layout.
+    drawCertInfoStrip(doc, style, [
+      ["Admission No.", student.admissionNo || "-"],
+      ["PEN", pen || (student as any).srNo || "-"],
+    ], F);
 
-    // Numbered field list (1. Name of Pupil, 2. Father's Name, ... — the
-    // standard TC layout) instead of a plain two-column table.
-    doc.fontSize(10.5).font("Helvetica");
+    // Numbered field list — mirrors the school's official printed TC layout.
+    doc.fontSize(baseFontSize).font(F.reg);
     const fields = [
-      ["Name of Pupil", studentName],
-      ["Father's Name", student.fatherName],
+      ["Name of Student", studentName],
+      ["Father's / Guardian's Name", student.fatherName],
       ["Mother's Name", student.motherName],
-      ["Date of Birth", dob],
-      ["Admission No", student.admissionNo],
-      ["Date of Admission", admDate],
-      ["Class at Admission", student.previousClass || student.className],
-      ["Class at Leaving", student.className],
-      ["Academic Year", student.academicYearName],
       ["Nationality", student.nationality || "Indian"],
-      ["Category", student.category || "General"],
+      ["Whether the candidate belongs to Scheduled Caste or Scheduled Tribe", belongsToSCST || "No"],
+      ["Date of First Admission in the school", `${fmtIN(dateOfFirstAdmission) || admDate}   Class: ${student.previousClass || student.className}`],
+      ["Date of Birth (in figures)", dob],
+      ["( in words )", dateInWords(student.dob)],
+      ["Class in which the student last studied", student.className],
+      ["Whether qualified for promotion to the higher class", promotedTo || "Yes"],
+      ["If so, to which class", promotedToClass || "—"],
+      ["Total no. of working days", totalWorkingDays || "—"],
+      ["Total no. of days student attended", totalPresent || "—"],
+      ["General Conduct", conductRating || "Good"],
+      ["Last date of school attend", issueDate.toLocaleDateString("en-IN")],
+      ["Date of application for certificate", fmtIN(dateOfApplication) || issueDate.toLocaleDateString("en-IN")],
+      ["Date of issue of certificate", issueDate.toLocaleDateString("en-IN")],
       ["Reason for Leaving", reason || "As per parents' request"],
-      ["Character & Conduct", conductRating || "Good"],
-      ["Date of Leaving", issueDate.toLocaleDateString("en-IN")],
-      ["Fees Paid Up To", issueDate.toLocaleDateString("en-IN", { month: "long", year: "numeric" })],
     ];
 
-    let y = doc.y;
     fields.forEach(([label, value], idx) => {
-      const numLabel = `${idx + 1}. ${label}:`;
-      doc.font("Helvetica-Bold").text(numLabel, 50, y, { width: 230, continued: false });
-      doc.font("Helvetica").text(String(value), 285, y, { width: 210 });
-      y = Math.max(y + 18, doc.y);
+      doc.x = 50;
+      const valText = String(value || "").trim();
+      // Left-aligned flow, label then value then a SHORT dotted fill.
+      // Every segment uses lineBreak:false and the dotted fill is
+      // capped to the width still left on the line, so a row never
+      // wraps to a 2nd visual line — that wrapping was what pushed
+      // the certify text / QR / signature onto an unwanted page 2.
+      doc.font(F.reg).fontSize(baseFontSize).fillColor("#000000");
+      const labelStr = `${idx + 1}. ${label} :`;
+      doc.text(labelStr, { continued: true, width: 495, lineBreak: false });
+      const gapStr = "      ";
+      doc.text(gapStr, { continued: true, lineBreak: false });
+      let usedWidth = doc.widthOfString(labelStr) + doc.widthOfString(gapStr);
+      if (valText) {
+        doc.font(F.bold);
+        const valStr = valText + "   ";
+        doc.text(valStr, { continued: true, lineBreak: false, underline: false });
+        usedWidth += doc.widthOfString(valStr);
+      }
+      const maxDotsWidth = Math.max(0, Math.min(70, 495 - usedWidth));
+      let dotStr = "";
+      doc.font(F.reg);
+      while (doc.widthOfString(dotStr + ".") < maxDotsWidth) dotStr += ".";
+      doc.fillColor("#b0b0b0").text(dotStr, { continued: false, lineBreak: false, underline: false });
+      doc.fillColor("#000000");
+      doc.moveDown(lineGapStep);
     });
+    doc.x = 50;
 
-    doc.y = y + 14;
-    const leavingDefaultText = "This certificate is issued on the request of the parent/guardian. No fee dues are pending.";
-    doc.font("Helvetica").text(
+    const leavingDefaultText = "This is certify that above information is given as per the Admission Register.";
+    doc.font(F.reg).text(
       fillCertPlaceholders(customText && customText.trim() ? customText : leavingDefaultText, {
         student_name: studentName, father_name: student.fatherName, admission_no: student.admissionNo,
         class_name: student.className, academic_year: student.academicYearName,
@@ -872,41 +1044,56 @@ export const generateLeavingHandler = async (req: any, res: Response) => {
       }),
       { align: "justify" }
     );
-    doc.moveDown(2);
+    doc.moveDown(1);
 
-    // QR code (bottom-left) encoding the certificate details, for a quick
-    // visual/manual verification check alongside the certificate number.
-    const qrY = doc.y;
+    // QR code (bottom-left) + Principal signature (bottom-right) — same
+    // row — pinned near the page bottom (clear of the watermark/content
+    // above) instead of hugging whatever content came right before it.
+    const rowY = Math.max(doc.y + 14, doc.page.height - 170);
     try {
       const qrBuffer = await QRCode.toBuffer(
         `Certificate No: ${certificateNo}\nStudent: ${studentName}\nAdmission No: ${student.admissionNo}\nSchool: ${tenant?.name || ""}`,
         { width: 70, margin: 1 }
       );
-      doc.image(qrBuffer, 50, qrY, { fit: [70, 70] });
-      doc.fontSize(7).font("Helvetica").fillColor("#94a3b8").text("Scan to verify", 50, qrY + 72, { width: 70, align: "center" });
+      doc.image(qrBuffer, 50, rowY, { fit: [70, 70] });
+      doc.fontSize(7).font("Helvetica").fillColor("#94a3b8").text("Scan to verify", 50, rowY + 72, { width: 70, align: "center" });
       doc.fillColor("#000000");
     } catch {
       /* QR generation failed — certificate still prints fine without it */
     }
-    doc.y = Math.max(qrY, doc.y) + 10;
 
-    // Three sign-off columns, as on a standard Transfer Certificate.
-    const [classTeacherSig, clerkSig] = await Promise.all([
-      getActiveSignatureByRole(tenantId, /class.?teacher|teacher/i),
-      getActiveSignatureByRole(tenantId, /clerk|office|admin/i),
-    ]);
-    drawSignatureRow(doc, [
-      { label: "Class Teacher", sig: classTeacherSig },
-      { label: "Checked By", sig: clerkSig },
-      { label: "Principal/Head of Institution", sig: signature },
-    ], style);
+    // Single sign-off — "Principal (with seal impression)" — bottom-right
+    // corner, same line as the QR code.
+    {
+      const blockW = 160;
+      const x = doc.page.width - 50 - blockW;
+      let sy = rowY;
+      if (includeSig && signature?.buf) {
+        try {
+          doc.image(signature.buf, x, sy, { fit: [blockW, 40], align: "center", valign: "center" });
+          sy += 42;
+        } catch { /* fall through to text-only */ }
+      }
+      doc.fontSize(10).font(F.bold).fillColor("#000000").text("Principal", x, sy, { width: blockW, align: "center" });
+      sy = doc.y;
+      doc.fontSize(9).font(F.reg).fillColor("#475569").text("(with seal impression)", x, sy + 1, { width: blockW, align: "center" });
+      doc.fillColor("#000000");
+      doc.x = 50;
+      doc.y = Math.max(rowY + 80, doc.y) + 4;
+    }
 
     drawCertFooter(doc);
     doc.end();
     const pdfBuffer = await pdfPromise;
     const fileUrl = await saveCertificatePdf(pdfBuffer, studentId, "leaving", certificateNo);
 
-    await saveCertificateRecord(tenantId, studentId, "leaving", certificateNo, req.user?.name || "Admin", { reason, conductRating, fileUrl });
+    await saveCertificateRecord(tenantId, studentId, "LEAVING", certificateNo, req.user?.userId, {
+      reason, conductRating, fileUrl, copyLabel,
+      pen, belongsToSCST, dateOfFirstAdmission, promotedTo, promotedToClass,
+      totalWorkingDays, totalPresent, dateOfApplication,
+      fontFamily: fontFamily || "helvetica", fontSize: sizeKey,
+      logoSize: logoSz, photoSize: photoSz, includeSignature: includeSig,
+    });
 
     await prisma.studentTimelineEntry.create({
       data: {
@@ -998,7 +1185,7 @@ export const generateMigrationHandler = async (req: any, res: Response) => {
     const pdfBuffer = await pdfPromise;
     const fileUrl = await saveCertificatePdf(pdfBuffer, studentId, "migration", certificateNo);
 
-    await saveCertificateRecord(tenantId, studentId, "migration", certificateNo, req.user?.name || "Admin", { destinationBoard, fileUrl });
+    await saveCertificateRecord(tenantId, studentId, "MIGRATION", certificateNo, req.user?.userId, { destinationBoard, fileUrl });
 
     await prisma.studentTimelineEntry.create({
       data: {
@@ -1091,7 +1278,7 @@ export const generateStudyHandler = async (req: any, res: Response) => {
     const pdfBuffer = await pdfPromise;
     const fileUrl = await saveCertificatePdf(pdfBuffer, studentId, "study", certificateNo);
 
-    await saveCertificateRecord(tenantId, studentId, "study", certificateNo, req.user?.name || "Admin", { purpose, fileUrl });
+    await saveCertificateRecord(tenantId, studentId, "STUDY", certificateNo, req.user?.userId, { purpose, fileUrl });
 
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `inline; filename="study_cert_${student.admissionNo}.pdf"`);
@@ -1170,7 +1357,7 @@ export const generateCustomCertificateHandler = async (req: any, res: Response) 
     const pdfBuffer = await pdfPromise;
     const fileUrl = await saveCertificatePdf(pdfBuffer, studentId, "custom", certificateNo);
 
-    await saveCertificateRecord(tenantId, studentId, "custom", certificateNo, req.user?.name || "Admin", { title, variables, fileUrl });
+    await saveCertificateRecord(tenantId, studentId, "CUSTOM", certificateNo, req.user?.userId, { title, variables, fileUrl });
 
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `inline; filename="certificate_${student.admissionNo}.pdf"`);
@@ -1188,16 +1375,22 @@ export const getCertificateHistoryHandler = async (req: any, res: Response) => {
     const tenantId = req.tenantId;
     const studentId = req.params.id;
 
+    // The Certificate model has no "generatedAt" field (that was the
+    // other half of this bug — both the write above AND this read were
+    // using a field that does not exist, so even a successful save would
+    // never have shown up here). Use "createdAt" and alias it back to
+    // "generatedAt" in the response so the frontend needs no changes.
     const certificates = await (prisma.certificate as any).findMany({
       where: { tenantId, studentId },
-      orderBy: { generatedAt: "desc" },
+      orderBy: { createdAt: "desc" },
       select: {
         id: true, type: true, certificateNo: true,
-        generatedBy: true, generatedAt: true, status: true, metadata: true,
+        generatedBy: true, createdAt: true, status: true, metadata: true,
       },
     }).catch(() => []);
 
-    res.json({ success: true, data: certificates });
+    const data = (certificates || []).map((c: any) => ({ ...c, generatedAt: c.createdAt }));
+    res.json({ success: true, data });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -1535,7 +1728,7 @@ export const generateFromDesignTemplateHandler = async (req: any, res: Response)
     const certNo = `CD-${Date.now()}`;
     const fileUrl = await saveCertificatePdf(pdfBuffer, studentId, "custom-design", certNo);
 
-    await saveCertificateRecord(tenantId, studentId, "CUSTOM", certNo, req.user?.name || "Admin", {
+    await saveCertificateRecord(tenantId, studentId, "CUSTOM", certNo, req.user?.userId, {
       templateId,
       templateName,
       fileUrl,
@@ -1596,7 +1789,7 @@ export const bulkCertificateHandler = async (req: any, res: Response) => {
       const certificateNo = `${prefix}/${yearSuffix}/${(existingCount + idx + 1).toString().padStart(5, "0")}`;
 
       return (async () => {
-        await saveCertificateRecord(tenantId, studentId, type, certificateNo, req.user?.name || "Admin", options);
+        await saveCertificateRecord(tenantId, studentId, String(type).toUpperCase(), certificateNo, req.user?.userId, options);
 
         await prisma.studentTimelineEntry.create({
           data: {

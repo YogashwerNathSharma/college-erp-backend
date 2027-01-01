@@ -67,6 +67,7 @@ export const createTeacher = async (data: any, tenantId: string) => {
       firstName: data.firstName, lastName: String(data.lastName || "").trim(), name: `${String(data.firstName || "").trim()} ${String(data.lastName || "").trim()}`.trim(),
       email: teacherEmail, phone: data.phone, gender: data.gender || null, dob: data.dob ? new Date(data.dob) : null,
       employeeId: data.employeeId || null, maritalStatus: data.maritalStatus || null, photoUrl: data.photoUrl || null,
+      address: data.address || null, bankAccountNumber: data.bankAccountNumber || null, bankIFSC: data.bankIFSC || null, bankName: data.bankName || null,
       tenantId, academicYearId: data.academicYearId,
     } });
     if (subjectIds.length) {
@@ -193,6 +194,10 @@ export const updateTeacher = async (id: string, data: any, tenantId: string) => 
       gender: data.gender !== undefined ? data.gender : existing.gender, dob: data.dob ? new Date(data.dob) : existing.dob,
       employeeId: data.employeeId !== undefined ? data.employeeId : existing.employeeId,
       maritalStatus: data.maritalStatus !== undefined ? data.maritalStatus : existing.maritalStatus,
+      address: data.address !== undefined ? data.address : existing.address,
+      bankAccountNumber: data.bankAccountNumber !== undefined ? data.bankAccountNumber : existing.bankAccountNumber,
+      bankIFSC: data.bankIFSC !== undefined ? data.bankIFSC : existing.bankIFSC,
+      bankName: data.bankName !== undefined ? data.bankName : existing.bankName,
       photoUrl: data.photoUrl !== undefined ? data.photoUrl : existing.photoUrl, academicYearId: yearId,
     } });
     if (hasExactAssignments || data.subjectIds !== undefined) {

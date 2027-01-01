@@ -43,6 +43,7 @@ const TeacherSalary = () => {
   const setSelectedYear = (v: number) => setUrlFilter("year", String(v));
   const [salary, setSalary] = useState<SalaryRecord | null>(null);
   const [loading, setLoading] = useState(false);
+  const [bankFormatLoading, setBankFormatLoading] = useState(false);
 
   const token = localStorage.getItem("token");
 
@@ -87,9 +88,96 @@ const TeacherSalary = () => {
     window.print();
   };
 
+  // Bank Transfer (NEFT/RTGS) printable format — one printable sheet
+  // listing every teacher's salary for the selected month/year, ready
+  // to hand to the bank or upload via the bank's NEFT portal.
+  const handleBankFormat = async () => {
+    setBankFormatLoading(true);
+    try {
+      const res = await axios.get(`${API}/teacher-salary/bank-format`, {
+        headers: { Authorization: `Bearer ${token}` },
+        params: { month: selectedMonth, year: selectedYear },
+      });
+      if (!res.data.success) throw new Error("Failed to load bank format");
+      const { rows, monthAbbr, totalAmount, incompleteCount } = res.data.data;
+
+      const schoolAccount = window.prompt(
+        "School's debit / source Account Number (printed in the Account Number column):",
+        localStorage.getItem("schoolDebitAccountNo") || ""
+      );
+      if (schoolAccount === null) { setBankFormatLoading(false); return; }
+      localStorage.setItem("schoolDebitAccountNo", schoolAccount);
+
+      if (incompleteCount > 0) {
+        toast.error(`${incompleteCount} teacher(s) are missing bank account/IFSC details — update their profile first`);
+      }
+
+      const rowsHtml = rows
+        .map(
+          (r: any, i: number) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td>${schoolAccount || ""}</td>
+          <td class="num">${(r.amount || 0).toFixed(2)}</td>
+          <td>${r.tranParticulars}</td>
+          <td>${r.ifscCode || "—"}</td>
+          <td>${r.beneficiaryAccount || "—"}</td>
+          <td>${r.beneficiaryName}</td>
+          <td>${r.address || "—"}</td>
+        </tr>`
+        )
+        .join("");
+
+      const html = `<!DOCTYPE html><html><head><title>Teacher Salary Bank Transfer Format - ${monthAbbr} ${selectedYear}</title>
+      <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{font-family:'Segoe UI',Arial,sans-serif;padding:10mm;font-size:11px;color:#1a1a1a}
+        h1{font-size:15px;margin-bottom:2px}
+        .sub{font-size:11px;color:#555;margin-bottom:10px}
+        table{width:100%;border-collapse:collapse}
+        th,td{border:1px solid #333;padding:5px 6px;text-align:left;font-size:10px}
+        th{background:#dbeafe;font-weight:700;text-transform:uppercase}
+        td.num{text-align:right}
+        tfoot td{font-weight:700;background:#f3f4f6}
+        @media print{@page{size:A4 landscape;margin:8mm} -webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+      </style></head><body>
+      <h1>Teacher Salary — Bank Transfer (NEFT/RTGS) Format</h1>
+      <div class="sub">Salary Month: ${monthAbbr} ${selectedYear} &nbsp;|&nbsp; Total Teachers: ${rows.length} &nbsp;|&nbsp; Total Amount: ₹${totalAmount.toLocaleString("en-IN")}</div>
+      <table>
+        <thead><tr>
+          <th>S.No.</th><th>Account Number*</th><th>Amount*</th><th>Tran Particulars*</th>
+          <th>IFSC Code*</th><th>Beneficiary Account*</th><th>Beneficiary Name*</th><th>Address*</th>
+        </tr></thead>
+        <tbody>${rowsHtml}</tbody>
+        <tfoot><tr><td colspan="2">TOTAL</td><td class="num">${totalAmount.toFixed(2)}</td><td colspan="5"></td></tr></tfoot>
+      </table>
+      <script>window.onload = function(){ window.print(); };</script>
+      </body></html>`;
+
+      const printWindow = window.open("", "_blank");
+      if (printWindow) {
+        printWindow.document.write(html);
+        printWindow.document.close();
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err.message || "Failed to generate bank format");
+    } finally {
+      setBankFormatLoading(false);
+    }
+  };
+
   return (
     <div className="p-6">
       <h1 className="text-2xl font-bold text-gray-800 mb-6">Payroll / Salary</h1>
+      <div className="flex justify-end mb-4 print:hidden">
+        <button
+          onClick={handleBankFormat}
+          disabled={bankFormatLoading}
+          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-60"
+        >
+          <FiDownload size={16} /> {bankFormatLoading ? "Preparing…" : `Bank Transfer Format (${MONTHS[selectedMonth - 1]} ${selectedYear})`}
+        </button>
+      </div>
 
       {teachers.length > 1 && selectedTeacher && (
         <StudentNavBar

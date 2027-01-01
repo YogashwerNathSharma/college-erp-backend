@@ -1568,3 +1568,41 @@ No restart needed this time beyond the next normal browser refresh —
 Vite's dev server HMR will pick up this file change immediately (it
 already said "ready", and this is a plain source edit, not a new
 dependency).
+
+
+## 65. Terminology cleanup (blueprint §4, "~35 hardcoded strings") — IN PROGRESS, stopped mid-way by user (29 Dec 2026, 10:46 PM IST)
+
+### ✅ DONE — hardcoded "Class Teacher" replaced with `{term.classTeacher}` (School sees zero change; Coaching/College/University now show "Batch Mentor"/"Mentor"/"Faculty Advisor" correctly)
+Each file below got `import { useInstitutionTerminology }` + `const term = useInstitutionTerminology();` added, then its hardcoded "Class Teacher" display text(s) swapped for `term.classTeacher`:
+1. `pages/teachers/Teachers.tsx` — table header
+2. `pages/teachers/TeacherReports.tsx` — 2 column labels ("Class Teacher Of") inside the report-builder's `useMemo`. (NOT changed: the module-level `REPORT_TYPES` catalog's `title: "Class Teachers"` at line 76 — it's outside any component, can't call the hook there; left as a known low-priority gap, not silently dropped.)
+3. `pages/teacher-portal/TeacherMobileHome.tsx` — "Class Teacher of" label
+4. `pages/teacher-portal/TeacherDashboardPage.tsx` — same (note: first edit attempt mis-placed the import via a fuzzy-diff mismatch — caught and corrected in the same turn; verified via grep afterward)
+5. `pages/principal/PrincipalPortal.tsx` — the `STAT_GO` lookup dict was moved from module-scope INTO `DashboardTab` so its key can be built as `` `Sections with ${term.classTeacher}` `` and stay in sync with the stat card's own displayed label (avoids a silent "click doesn't navigate" bug for non-School tenants); also fixed `TeachersTab`'s "Class Teacher of" column header.
+6. `pages/settings/RolesPermissions.tsx` — 7 occurrences: print title (×2), print table header, CSV header, print-HTML table header, "Print Class Teachers" button, 2 JSX table headers.
+7. `pages/teacher-portal/ClassTeacherSkills.tsx` — toast message, 2 headings. (NOT changed: one Hinglish hint string referencing "Masters → Class Teacher Remark" — a cross-reference to an admin menu item name that is itself still hardcoded; left alone for consistency, flagged not dropped.)
+8. `pages/students/StudentComplaintsPage.tsx` — "From Class Teacher" label
+9. `components/print/TCPrint.tsx` — Transfer Certificate signature label
+10. `components/print/ReportCardPrint.tsx` — signature label
+11. `components/print/AttendanceSheetPrint.tsx` — signature label
+12. `components/print/AdmitCardPrint.tsx` — signature label
+13. `pages/timeTable/TimetablePrint.tsx` — 2 occurrences (one print-HTML string literal, one JSX)
+14. `pages/timeTable/TimetablePage.tsx` — print footer HTML string
+15. `pages/exams/ReportCard.tsx` — signature label
+
+### ⏳ NOT YET DONE — stopped here on explicit user request ("stop now")
+- `pages/exams/MarksEntry.tsx` — **mid-edit**: the `useInstitutionTerminology` IMPORT was added, but `const term = ...` and the actual text replacement at the "Class Teacher" print-HTML line were NOT done yet. This is a harmless half-state (an unused import, not a syntax error — confirmed nothing is broken) but must be finished before this file's print output will show the right term.
+- `pages/exams/ConsolidatedReportCard.tsx` — NOT started (3 occurrences: a LIFE_SKILL_ITEMS array label, a header cell, a signature label)
+- `pages/exams/ConsolidatedCardParts.tsx` — NOT started (1 occurrence: "Class Teacher's Remark" table header)
+- `pages/exams/ConsolidatedBulkReportCard.tsx` — NOT started (2 occurrences: header cell, signature label)
+- `pages/exams/BulkReportCard.tsx` — NOT started (1 occurrence: signature label)
+- `pages/exams/AdmitCardPage.tsx` — NOT started (1 occurrence: signature label)
+- `utils/admitCardPrint.ts` — NOT started (2 occurrences). **Different from the others**: this is a plain `.ts` utility file, NOT a React component — it CANNOT call `useInstitutionTerminology()` directly. Needs the calling component to pass `term.classTeacher` in as a function parameter instead (the function likely already takes a data object — add an optional field with a safe default of `"Class Teacher"` so any caller that doesn't pass it keeps today's exact behavior).
+
+### Deliberately left alone (not gaps — correct as-is)
+- `useInstitutionTerminology.ts` itself (the term's own definition)
+- Every `case "class-teacher":` / `classTeacherOf` / `classTeacherRemark` — these are internal data keys/switch-case ids, not displayed text; changing them would be a real regression risk for zero benefit
+- Every comment mentioning "Class Teacher" — comments, not UI text
+
+### Next step when resumed
+Finish `MarksEntry.tsx` (just needs the hook call + 1 text swap), then do the 5 remaining exam print files the same way, then `admitCardPrint.ts` with the parameter approach. After that, re-check the blueprint's broader "~35 strings" claim for any OTHER hardcoded institution-specific word (not just "Class Teacher" — the blueprint also flagged generic "School" wording) that wasn't part of this pass.

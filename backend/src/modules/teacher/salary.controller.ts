@@ -5,6 +5,7 @@ import {
   createSalary,
   getSalaries,
   getPayslip,
+  getBankTransferFormat,
   updateSalary,
 } from "./salary.service";
 import logger from "../../config/logger";
@@ -78,6 +79,28 @@ export const update = async (req: any, res: Response) => {
     return res.json({ success: true, data });
   } catch (e: any) {
     logger.error("UPDATE SALARY ERROR:", e);
+    return res.status(400).json({ success: false, message: e.message });
+  }
+};
+
+// ✅ GET BANK TRANSFER (NEFT/RTGS) FORMAT FOR SALARY MONTH
+export const bankFormat = async (req: any, res: Response) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    const { month, year } = req.query;
+
+    if (!tenantId) {
+      return res.status(401).json({ success: false, message: "Unauthorized" });
+    }
+
+    if (!month || !year) {
+      return res.status(400).json({ success: false, message: "Month and year required" });
+    }
+
+    const data = await getBankTransferFormat(parseInt(month), parseInt(year), tenantId, (req as any).academicYearId);
+    return res.json({ success: true, data });
+  } catch (e: any) {
+    logger.error("GET BANK FORMAT ERROR:", e);
     return res.status(400).json({ success: false, message: e.message });
   }
 };

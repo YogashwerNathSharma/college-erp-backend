@@ -1,8 +1,11 @@
 /**
  * 📜 Transfer Certificate — HTML Template
  *
- * Professional A4 layout with school header, student details,
- * TC fields, and signature blocks.
+ * Matches the school's official printed TC layout: letterhead, numbered
+ * fields with underlined blanks, certification line and Principal
+ * signature block with seal. Used by certificate.service.ts to render
+ * the printable/PDF Transfer Certificate for the "TC / Leaving
+ * Certificate" section.
  */
 
 export interface TCTemplateData {
@@ -11,63 +14,68 @@ export interface TCTemplateData {
   schoolLogo?: string;
   affiliationNo?: string;
   tcNumber: string;
+  admissionNo: string;
+  /** Permanent Education Number */
+  pen?: string;
   studentName: string;
   fatherName: string;
   motherName: string;
-  dob: string;
-  admissionNo: string;
-  admissionDate: string;
+  nationality?: string;
+  /** Whether the candidate belongs to Scheduled Caste / Scheduled Tribe */
+  belongsToSCST?: string;
+  dateOfFirstAdmission?: string;
   classAtAdmission?: string;
+  dob: string;
+  dobInWords?: string;
   classAtLeaving: string;
-  dateOfLeaving: string;
-  lastAttendanceDate: string;
-  reason: string;
-  conduct: string;
-  character: string;
-  remarks?: string;
-  issueDate: string;
   qualifiedForPromotion?: string;
-  feesPaidUpTo?: string;
-  totalWorkingDays?: number;
-  totalPresent?: number;
-  whetherFailed?: string;
-  subjectsStudied?: string;
-  gamesPlayed?: string;
-  extraCurricular?: string;
+  promotedToClass?: string;
+  totalWorkingDays?: number | string;
+  totalPresent?: number | string;
+  conduct?: string;
+  lastAttendanceDate: string;
+  dateOfApplication?: string;
+  issueDate: string;
+  reason: string;
+  admissionDate?: string;
 }
 
 export function generateTCHTML(data: TCTemplateData): string {
-  const rows = [
-    ["1.", "Name of the Pupil", data.studentName],
-    ["2.", "Father's Name", data.fatherName],
-    ["3.", "Mother's Name", data.motherName],
-    ["4.", "Date of Birth (in figures & words)", data.dob],
-    ["5.", "Admission No.", data.admissionNo],
-    ["6.", "Date of Admission", data.admissionDate],
-    ["7.", "Class in which admitted", data.classAtAdmission || "—"],
-    ["8.", "Class in which studying at the time of leaving", data.classAtLeaving],
-    ["9.", "Whether qualified for promotion to higher class", data.qualifiedForPromotion || "Yes"],
-    ["10.", "Whether the pupil has paid all fees due", data.feesPaidUpTo || "Yes"],
-    ["11.", "Total working days", data.totalWorkingDays != null ? String(data.totalWorkingDays) : "—"],
-    ["12.", "Total days present", data.totalPresent != null ? String(data.totalPresent) : "—"],
-    ["13.", "Whether failed, if so in which class", data.whetherFailed || "No"],
-    ["14.", "Subjects studied", data.subjectsStudied || "—"],
-    ["15.", "Games played / Extra-curricular activities", [data.gamesPlayed, data.extraCurricular].filter(Boolean).join(", ") || "—"],
-    ["16.", "Date of leaving the school", data.dateOfLeaving],
-    ["17.", "Date of last attendance", data.lastAttendanceDate],
-    ["18.", "Reason for leaving", data.reason],
-    ["19.", "Conduct and Character", `${data.conduct} / ${data.character}`],
-    ["20.", "General Remarks", data.remarks || "—"],
+  const dash = (v?: string | number) => (v === undefined || v === null || v === "" ? "……………………" : String(v));
+
+  const rows: Array<[string, string, boolean?]> = [
+    ["Name of Student", dash(data.studentName)],
+    ["Father's / Guardian's Name", dash(data.fatherName)],
+    ["Mother's Name", dash(data.motherName)],
+    ["Nationality", dash(data.nationality || "Indian")],
+    ["Whether the candidate belongs to Scheduled Caste or Scheduled Tribe", dash(data.belongsToSCST || "No")],
+    ["Date of First Admission in the school", `${dash(data.dateOfFirstAdmission || data.admissionDate)}&nbsp;&nbsp;&nbsp;Class: ${dash(data.classAtAdmission)}`],
+    ["Date of Birth according to Admission Register (in figures)", dash(data.dob)],
+    ["( in words )", dash(data.dobInWords), true],
+    ["Class in which the student last studied (in figures)", dash(data.classAtLeaving)],
+    ["Whether qualified for promotion to the higher class", dash(data.qualifiedForPromotion || "Yes")],
+    ["If so, to which class (in figures)", dash(data.promotedToClass), true],
+    ["Total no. of working days", dash(data.totalWorkingDays)],
+    ["Total no. of days student attended", dash(data.totalPresent)],
+    ["General Conduct", dash(data.conduct || "Good")],
+    ["Last date of school attend", dash(data.lastAttendanceDate)],
+    ["Date of application for certificate", dash(data.dateOfApplication)],
+    ["Date of issue of certificate", dash(data.issueDate)],
+    ["Reason for leaving the school", dash(data.reason)],
   ];
 
-  const tableRows = rows
+  let rowNum = 0;
+  const rowsHtml = rows
     .map(
-      ([num, label, value]) => `
-      <tr>
-        <td style="width:30px;text-align:center;padding:6px 4px;border:1px solid #333;font-size:10px;">${num}</td>
-        <td style="padding:6px 8px;border:1px solid #333;font-size:10px;font-weight:600;">${label}</td>
-        <td style="padding:6px 8px;border:1px solid #333;font-size:10px;">${value}</td>
-      </tr>`
+      ([label, value, sub]) => {
+        if (!sub) rowNum += 1;
+        return `
+      <div class="field-row${sub ? " sub" : ""}">
+        <span class="field-num">${sub ? "" : `${rowNum}.`}</span>
+        <span class="field-label">${label}</span>
+        <span class="field-value">${value}</span>
+      </div>`;
+      }
     )
     .join("\n");
 
@@ -78,74 +86,57 @@ export function generateTCHTML(data: TCTemplateData): string {
   <style>
     @page { size: A4; margin: 15mm; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Times New Roman', serif; color: #000; background: #fff; }
-    .tc-page {
-      width: 210mm; min-height: 297mm; padding: 12mm;
-      border: 3px double #333; position: relative;
-    }
-    .tc-page::before {
-      content: ''; position: absolute; inset: 4px;
-      border: 1px solid #666;
-    }
-    .header { text-align: center; margin-bottom: 10px; position: relative; z-index: 1; }
-    .school-name { font-size: 22px; font-weight: 700; text-transform: uppercase; color: #1a365d; letter-spacing: 1px; }
-    .school-addr { font-size: 10px; color: #555; margin-top: 2px; }
-    .affiliation { font-size: 9px; color: #777; }
-    .tc-title {
-      font-size: 18px; font-weight: 700; text-align: center;
-      margin: 12px 0; text-decoration: underline; letter-spacing: 2px;
-    }
-    .tc-meta { display: flex; justify-content: space-between; font-size: 10px; margin: 8px 0 12px; }
-    table { width: 100%; border-collapse: collapse; position: relative; z-index: 1; }
-    .sig-section {
-      display: flex; justify-content: space-between; margin-top: 40px;
-      padding: 0 20px; position: relative; z-index: 1;
-    }
-    .sig-block { text-align: center; font-size: 10px; }
-    .sig-line { border-top: 1px solid #000; width: 120px; margin: 0 auto 4px; }
-    .footer-note { text-align: center; font-size: 8px; color: #888; margin-top: 20px; position: relative; z-index: 1; }
+    body { font-family: Calibri, Arial, sans-serif; color: #111; background: #fff; }
+    .tc-page { width: 210mm; min-height: 297mm; padding: 10mm 14mm; }
+    .header { text-align: center; margin-bottom: 4px; }
+    .header img.logo { width: 54px; height: 54px; object-fit: contain; margin-bottom: 4px; }
+    .school-name { font-size: 26px; font-weight: 800; letter-spacing: 1px; color: #1F3864; }
+    .school-addr { font-size: 11px; letter-spacing: 1px; color: #1F3864; margin-top: 2px; }
+    .rule { border-top: 2px solid #1F3864; border-bottom: 1px solid #1F3864; height: 3px; margin: 6px 0 14px; }
+    .tc-title { font-size: 15px; font-weight: 700; text-align: center; text-decoration: underline; margin-bottom: 14px; }
+    .meta-row { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 8px; }
+    .pen-row { font-size: 12px; font-weight: 700; margin-bottom: 14px; }
+    .field-row { display: flex; font-size: 11.5px; margin-bottom: 11px; line-height: 1.5; }
+    .field-row.sub { margin-left: 22px; }
+    .field-num { width: 22px; flex-shrink: 0; }
+    .field-label { flex-shrink: 0; }
+    .field-value { flex: 1; border-bottom: 1px solid #000; font-weight: 700; margin-left: 6px; padding-left: 6px; }
+    .certify-note { font-size: 11.5px; margin-top: 10px; }
+    .sig-section { display: flex; justify-content: flex-end; margin-top: 46px; }
+    .sig-block { text-align: center; font-size: 11px; }
+    .sig-block .role { margin-top: 2px; }
+    .sig-block .seal { font-size: 9.5px; color: #666; margin-top: 2px; }
     @media print {
       body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .tc-page { border: 3px double #333; }
     }
   </style>
 </head>
 <body>
   <div class="tc-page">
     <div class="header">
-      ${data.schoolLogo ? `<img src="${data.schoolLogo}" alt="Logo" style="width:60px;height:60px;object-fit:contain;margin-bottom:4px;">` : ""}
+      ${data.schoolLogo ? `<img class="logo" src="${data.schoolLogo}" alt="Logo">` : ""}
       <div class="school-name">${data.schoolName}</div>
       ${data.schoolAddress ? `<div class="school-addr">${data.schoolAddress}</div>` : ""}
-      ${data.affiliationNo ? `<div class="affiliation">Affiliation No: ${data.affiliationNo}</div>` : ""}
     </div>
+    <div class="rule"></div>
 
-    <div class="tc-title">TRANSFER CERTIFICATE</div>
+    <div class="tc-title">Transfer Certificate</div>
 
-    <div class="tc-meta">
-      <span><strong>TC No:</strong> ${data.tcNumber}</span>
-      <span><strong>Date of Issue:</strong> ${data.issueDate}</span>
+    <div class="meta-row">
+      <span><strong>Affiliation No.</strong> ${dash(data.affiliationNo)}</span>
+      <span><strong>Admission No.</strong> ${dash(data.admissionNo)}</span>
     </div>
+    <div class="pen-row">PEN:- ${data.pen ? data.pen : ""}</div>
 
-    <table>${tableRows}</table>
+    ${rowsHtml}
+
+    <div class="certify-note">This is certify that above information is given as per the Admission Register.</div>
 
     <div class="sig-section">
       <div class="sig-block">
-        <div class="sig-line"></div>
-        Class Teacher
+        <div class="role"><strong>Principal</strong></div>
+        <div class="seal">(with seal impression)</div>
       </div>
-      <div class="sig-block">
-        <div class="sig-line"></div>
-        Office Superintendent
-      </div>
-      <div class="sig-block">
-        <div class="sig-line"></div>
-        Principal
-      </div>
-    </div>
-
-    <div class="footer-note">
-      This certificate is issued on the request of the parent/guardian.<br>
-      No correction/alteration is valid unless authenticated by the Principal.
     </div>
   </div>
 </body>

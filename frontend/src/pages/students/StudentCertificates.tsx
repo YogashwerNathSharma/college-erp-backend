@@ -23,6 +23,8 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
 import { getFullUrl } from "../../utils/url";
@@ -140,7 +142,7 @@ const DEFAULT_CERT_TEXT: Record<string, string> = {
     "has been studying in this institution from {{from_date}} to {{to_date}}. " +
     "The student is currently enrolled in Class {{class_name}}, Section {{section_name}} " +
     "for the Academic Year {{academic_year}}.",
-  leaving: "This certificate is issued on the request of the parent/guardian. No fee dues are pending.",
+  leaving: "This is certify that above information is given as per the Admission Register.",
 };
 
 const CERTIFICATE_TYPES: {
@@ -181,6 +183,7 @@ export default function StudentCertificates() {
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(false);
 
   // ─── Certificate design/style (Settings > Certificates — Admin only) ───
   const [templateOptions, setTemplateOptions] = useState<{ id: string; label: string }[]>([]);
@@ -300,6 +303,20 @@ export default function StudentCertificates() {
     conduct: "good",
     remarks: "",
     customText: "",
+    reason: "",
+    pen: "",
+    belongsToSCST: "No",
+    dateOfFirstAdmission: "",
+    promotedTo: "Yes",
+    promotedToClass: "",
+    totalWorkingDays: "",
+    totalPresent: "",
+    dateOfApplication: "",
+    fontFamily: "helvetica",
+    fontSize: "medium",
+    logoSize: "48",
+    photoSize: "48",
+    includeSignature: true,
   });
 
   // ─── Pre-select student from URL params ────────────────────
@@ -379,6 +396,20 @@ export default function StudentCertificates() {
           remarks: options.remarks,
           date: options.issueDate,
           customText: options.customText,
+          fontFamily: options.fontFamily,
+          fontSize: options.fontSize,
+          logoSize: options.logoSize,
+          photoSize: options.photoSize,
+          includeSignature: options.includeSignature,
+          reason: options.reason,
+          pen: options.pen,
+          belongsToSCST: options.belongsToSCST,
+          dateOfFirstAdmission: options.dateOfFirstAdmission,
+          promotedTo: options.promotedTo,
+          promotedToClass: options.promotedToClass,
+          totalWorkingDays: options.totalWorkingDays,
+          totalPresent: options.totalPresent,
+          dateOfApplication: options.dateOfApplication,
         },
         { ...authHeaders(), responseType: "blob" }
       );
@@ -435,43 +466,109 @@ export default function StudentCertificates() {
 
   // ─── Render ────────────────────────────────────────────────
   return (
-    <div className="p-4 md:p-6 max-w-5xl mx-auto">
+    <div className="p-3 md:p-5 max-w-6xl mx-auto">
       <PageHeader
-        title="Certificate Generation"
-        subtitle="Generate official certificates for students"
-        icon={<Award className="w-6 h-6" />}
+        title=""
+        hideTitle
         breadcrumbs={[{ label: "Students", path: "/students" }, { label: "Certificates" }]}
       />
 
-      {/* Certificate design picker — only shown when the backend lets this
-          user manage it (ADMIN role); the fetch above silently fails and
-          leaves templateOptions empty for everyone else. */}
-      {templateOptions.length > 0 && (
-        <div className="mt-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4 flex flex-col sm:flex-row sm:items-center gap-3">
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-              <Palette className="w-4 h-4" />
-            </div>
-            <label htmlFor="cert-template-select" className="text-sm font-medium text-slate-700 dark:text-slate-200">
-              Certificate Design
-            </label>
+      {/* Big, centered page title (requested) */}
+      <div className="text-center mb-4">
+        <div className="inline-flex items-center justify-center gap-3">
+          <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-900/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+            <Award className="w-7 h-7" />
           </div>
-          <select
-            id="cert-template-select"
-            value={selectedTemplate}
-            disabled={savingTemplate}
-            onChange={(e) => handleTemplateChange(e.target.value)}
-            className="input sm:max-w-xs"
-          >
-            {templateOptions.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs text-slate-400 sm:ml-auto">Applies to every certificate type for your school</span>
+          <h1 className="text-3xl md:text-4xl font-bold text-slate-900 dark:text-white">Certificate Generation</h1>
         </div>
-      )}
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Generate official certificates for students</p>
+      </div>
+
+      {/* Row 1: Student search + Certificate design, side by side */}
+      <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Student Selection */}
+        <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4">
+          <h3 className="font-semibold text-slate-900 dark:text-white mb-2.5 flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+              <User className="w-4 h-4" />
+            </div>
+            Select Student
+          </h3>
+
+          {selectedStudent ? (
+            <div className="flex items-center justify-between p-3 bg-indigo-50 dark:bg-indigo-900/20 rounded-xl">
+              <div>
+                <p className="font-medium text-slate-900 dark:text-white">
+                  {selectedStudent.firstName} {selectedStudent.lastName}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {selectedStudent.admissionNo} | {selectedStudent.enrollments?.[0]?.class?.name || ""} - {selectedStudent.enrollments?.[0]?.section?.name || ""}
+                </p>
+              </div>
+              <button onClick={() => setSelectedStudent(null)} className="p-1.5 rounded hover:bg-indigo-100 dark:hover:bg-indigo-800/50">
+                <X className="w-4 h-4 text-slate-500" />
+              </button>
+            </div>
+          ) : (
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search student..."
+                className="w-full pl-10 pr-4 py-2.5 border border-slate-200 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+              />
+              {searchResults.length > 0 && (
+                <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-10 max-h-48 overflow-y-auto">
+                  {searchResults.map((s) => (
+                    <button
+                      key={s.id}
+                      onClick={() => { setSelectedStudent(s); setSearchQuery(""); setSearchResults([]); }}
+                      className="w-full text-left px-2.5 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-700 text-sm border-b last:border-b-0 border-slate-100 dark:border-slate-700"
+                    >
+                      <span className="font-medium text-slate-900 dark:text-white">{s.firstName} {s.lastName}</span>
+                      <span className="text-slate-400 ml-2">({s.admissionNo})</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Certificate design picker — only shown when the backend lets this
+            user manage it (ADMIN role); the fetch above silently fails and
+            leaves templateOptions empty for everyone else. */}
+        {templateOptions.length > 0 ? (
+          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4 flex flex-col justify-center">
+            <div className="flex items-center gap-2.5 mb-2.5">
+              <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                <Palette className="w-4 h-4" />
+              </div>
+              <label htmlFor="cert-template-select" className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                Certificate Design
+              </label>
+            </div>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <select
+                id="cert-template-select"
+                value={selectedTemplate}
+                disabled={savingTemplate}
+                onChange={(e) => handleTemplateChange(e.target.value)}
+                className="input sm:max-w-xs"
+              >
+                {templateOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs text-slate-400">Applies to every certificate type for your school</span>
+            </div>
+          </div>
+        ) : null}
+      </div>
 
       {/* YN-UDP: user's own custom-designed certificates */}
       {customTemplatesAvailable && (
@@ -557,250 +654,347 @@ export default function StudentCertificates() {
         </div>
       )}
 
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Form */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Student Selection */}
-          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6">
-            <h3 className="font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
-                <User className="w-4 h-4" />
+      {/* Certificate Type Selection — all 6 types in one row on larger screens */}
+      <div className="mt-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4">
+        <h3 className="font-semibold text-slate-900 dark:text-white mb-2.5 flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+            <FileText className="w-4 h-4" />
+          </div>
+          Certificate Type
+        </h3>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          {CERTIFICATE_TYPES.map((type) => {
+            const Icon = type.icon;
+            const isSelected = selectedType === type.value;
+            return (
+            <button
+              key={type.value}
+              onClick={() => setSelectedType(type.value)}
+              className={`flex flex-col items-center text-center gap-1.5 p-2.5 rounded-xl border-2 transition-all ${
+                isSelected
+                  ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20 shadow-sm"
+                  : "border-slate-200 dark:border-slate-600 hover:border-indigo-300 dark:hover:border-slate-500 hover:shadow-sm"
+              }`}
+            >
+              <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${type.color}`}>
+                <Icon className="w-4.5 h-4.5" />
               </div>
-              Select Student
-            </h3>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-900 dark:text-white leading-tight">{type.label}</p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight">{type.description}</p>
+              </div>
+            </button>
+            );
+          })}
+        </div>
+      </div>
 
-            {selectedStudent ? (
-              <div className="flex items-center justify-between p-3 bg-indigo-50 dark:bg-indigo-900/20 rounded-xl">
-                <div>
-                  <p className="font-medium text-slate-900 dark:text-white">
-                    {selectedStudent.firstName} {selectedStudent.lastName}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {selectedStudent.admissionNo} | {selectedStudent.enrollments?.[0]?.class?.name || ""} - {selectedStudent.enrollments?.[0]?.section?.name || ""}
-                  </p>
-                </div>
-                <button onClick={() => setSelectedStudent(null)} className="p-1.5 rounded hover:bg-indigo-100 dark:hover:bg-indigo-800/50">
-                  <X className="w-4 h-4 text-slate-500" />
-                </button>
-              </div>
-            ) : (
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+      {/* Certificate Options — entry form as a 4-column row grid */}
+      {selectedType && (
+        <div className="mt-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4">
+          <h3 className="font-semibold text-slate-900 dark:text-white mb-2.5 flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+              <Calendar className="w-4 h-4" />
+            </div>
+            Options
+          </h3>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">Purpose</label>
+              <input
+                type="text"
+                value={options.purpose}
+                onChange={(e) => setOptions((prev) => ({ ...prev, purpose: e.target.value }))}
+                placeholder="e.g., Bank Account Opening"
+                className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">Font Style</label>
+              <select
+                value={options.fontFamily}
+                onChange={(e) => setOptions((prev) => ({ ...prev, fontFamily: e.target.value }))}
+                className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="helvetica">Helvetica (Default)</option>
+                <option value="times">Times New Roman</option>
+                <option value="mangal">Mangal (Hindi)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">Text Size</label>
+              <select
+                value={options.fontSize}
+                onChange={(e) => setOptions((prev) => ({ ...prev, fontSize: e.target.value }))}
+                className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="small">Small (fits more)</option>
+                <option value="medium">Medium (Default)</option>
+                <option value="large">Large (easier to read)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">Logo Size (px)</label>
+              <input
+                type="number" min={24} max={100}
+                value={options.logoSize}
+                onChange={(e) => setOptions((prev) => ({ ...prev, logoSize: e.target.value }))}
+                className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">Student Photo Size (px)</label>
+              <input
+                type="number" min={24} max={100}
+                value={options.photoSize}
+                onChange={(e) => setOptions((prev) => ({ ...prev, photoSize: e.target.value }))}
+                className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">Issue Date</label>
+              <input
+                type="date"
+                value={options.issueDate}
+                onChange={(e) => setOptions((prev) => ({ ...prev, issueDate: e.target.value }))}
+                className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+            {selectedType === "leaving" && (
+              <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-6">
                 <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search student..."
-                  className="w-full pl-10 pr-4 py-2.5 border border-slate-200 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                  type="checkbox"
+                  id="includeSignature"
+                  checked={options.includeSignature}
+                  onChange={(e) => setOptions((prev) => ({ ...prev, includeSignature: e.target.checked }))}
+                  className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                 />
-                {searchResults.length > 0 && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg z-10 max-h-48 overflow-y-auto">
-                    {searchResults.map((s) => (
-                      <button
-                        key={s.id}
-                        onClick={() => { setSelectedStudent(s); setSearchQuery(""); setSearchResults([]); }}
-                        className="w-full text-left px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-700 text-sm border-b last:border-b-0 border-slate-100 dark:border-slate-700"
-                      >
-                        <span className="font-medium text-slate-900 dark:text-white">{s.firstName} {s.lastName}</span>
-                        <span className="text-slate-400 ml-2">({s.admissionNo})</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <label htmlFor="includeSignature" className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Include digital Principal signature image
+                </label>
               </div>
             )}
-          </div>
-
-          {/* Certificate Type Selection */}
-          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6">
-            <h3 className="font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
-                <FileText className="w-4 h-4" />
-              </div>
-              Certificate Type
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {CERTIFICATE_TYPES.map((type) => {
-                const Icon = type.icon;
-                const isSelected = selectedType === type.value;
-                return (
-                <button
-                  key={type.value}
-                  onClick={() => setSelectedType(type.value)}
-                  className={`flex items-start gap-3 p-3.5 rounded-xl border-2 transition-all text-left ${
-                    isSelected
-                      ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20 shadow-sm"
-                      : "border-slate-200 dark:border-slate-600 hover:border-indigo-300 dark:hover:border-slate-500 hover:shadow-sm"
-                  }`}
-                >
-                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${type.color}`}>
-                    <Icon className="w-4.5 h-4.5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-white">{type.label}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{type.description}</p>
-                  </div>
-                </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Certificate Options */}
-          {selectedType && (
-            <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6">
-              <h3 className="font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
-                  <Calendar className="w-4 h-4" />
+            {selectedType !== "custom" && (
+              <div className="sm:col-span-2 lg:col-span-6">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                    Certificate Text <span className="text-slate-400 font-normal">(optional — write your own custom text{selectedType === "leaving" ? "; this applies only to the closing declaration line" : ""})</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setOptions((prev) => ({ ...prev, customText: DEFAULT_CERT_TEXT[selectedType] || "" }))}
+                    className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+                  >
+                    Load default text to edit
+                  </button>
                 </div>
-                Options
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <textarea
+                  value={options.customText}
+                  onChange={(e) => setOptions((prev) => ({ ...prev, customText: e.target.value }))}
+                  rows={2}
+                  placeholder="Leave empty to use the default (English) text. Type your own text here — fields like {{student_name}}, {{father_name}}, {{class_name}}, {{section_name}}, {{academic_year}}, {{admission_no}} will be filled in automatically."
+                  className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            )}
+            {(selectedType === "character" || selectedType === "leaving") && (
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">Conduct</label>
+                <select
+                  value={options.conduct}
+                  onChange={(e) => setOptions((prev) => ({ ...prev, conduct: e.target.value }))}
+                  className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="excellent">Excellent</option>
+                  <option value="very good">Very Good</option>
+                  <option value="good">Good</option>
+                  <option value="satisfactory">Satisfactory</option>
+                </select>
+              </div>
+            )}
+            {selectedType === "leaving" && (
+              <>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Purpose</label>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">PEN</label>
                   <input
                     type="text"
-                    value={options.purpose}
-                    onChange={(e) => setOptions((prev) => ({ ...prev, purpose: e.target.value }))}
-                    placeholder="e.g., Bank Account Opening"
-                    className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-4 py-2.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                    value={options.pen}
+                    onChange={(e) => setOptions((prev) => ({ ...prev, pen: e.target.value }))}
+                    placeholder="Permanent Education Number"
+                    className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Issue Date</label>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">Belongs to SC/ST?</label>
+                  <select
+                    value={options.belongsToSCST}
+                    onChange={(e) => setOptions((prev) => ({ ...prev, belongsToSCST: e.target.value }))}
+                    className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="No">No</option>
+                    <option value="Yes">Yes</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2 lg:col-span-2">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5 whitespace-nowrap">Date of First Admission</label>
                   <input
                     type="date"
-                    value={options.issueDate}
-                    onChange={(e) => setOptions((prev) => ({ ...prev, issueDate: e.target.value }))}
-                    className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-4 py-2.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                    value={options.dateOfFirstAdmission}
+                    onChange={(e) => setOptions((prev) => ({ ...prev, dateOfFirstAdmission: e.target.value }))}
+                    className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
-                {selectedType !== "custom" && (
-                  <div className="sm:col-span-2">
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                        Certificate Text <span className="text-slate-400 font-normal">(optional — apni marzi ka text/language likhein{selectedType === "leaving" ? "; yeh sirf closing declaration line par lagu hoga" : ""})</span>
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => setOptions((prev) => ({ ...prev, customText: DEFAULT_CERT_TEXT[selectedType] || "" }))}
-                        className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
-                      >
-                        Load default text to edit
-                      </button>
-                    </div>
-                    <textarea
-                      value={options.customText}
-                      onChange={(e) => setOptions((prev) => ({ ...prev, customText: e.target.value }))}
-                      rows={4}
-                      placeholder="Khaali chhodein toh default (English) text use hoga. Yahan apna text likhein — {{student_name}}, {{father_name}}, {{class_name}}, {{section_name}}, {{academic_year}}, {{admission_no}} jaise fields apne aap bhar jaayenge."
-                      className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-4 py-2.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
-                )}
-                {(selectedType === "character" || selectedType === "leaving") && (
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Conduct</label>
-                    <select
-                      value={options.conduct}
-                      onChange={(e) => setOptions((prev) => ({ ...prev, conduct: e.target.value }))}
-                      className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-4 py-2.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
-                    >
-                      <option value="excellent">Excellent</option>
-                      <option value="very good">Very Good</option>
-                      <option value="good">Good</option>
-                      <option value="satisfactory">Satisfactory</option>
-                    </select>
-                  </div>
-                )}
-                <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Remarks</label>
-                  <textarea
-                    value={options.remarks}
-                    onChange={(e) => setOptions((prev) => ({ ...prev, remarks: e.target.value }))}
-                    placeholder="Additional remarks..."
-                    rows={2}
-                    className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-4 py-2.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 resize-none"
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">Reason for Leaving</label>
+                  <input
+                    type="text"
+                    value={options.reason}
+                    onChange={(e) => setOptions((prev) => ({ ...prev, reason: e.target.value }))}
+                    placeholder="e.g., Parent's wish"
+                    className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
-              </div>
-
-              {/* Generate Button */}
-              <button
-                onClick={handleGenerate}
-                disabled={!selectedStudent || !selectedType || generating}
-                className="mt-4 w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-semibold rounded-xl px-6 py-3 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {generating ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    Generating...
-                  </>
-                ) : (
-                  <>
-                    <Award className="w-5 h-5" />
-                    Generate Certificate
-                  </>
-                )}
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Right Column: History */}
-        <div className="space-y-6">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-6 lg:sticky lg:top-4">
-            <h3 className="font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
-                <Clock className="w-4 h-4" />
-              </div>
-              Certificate History
-            </h3>
-
-            {loadingHistory ? (
-              <LoadingSkeleton variant="list" count={4} />
-            ) : history.length === 0 ? (
-              <p className="text-sm text-slate-400 text-center py-8">
-                {selectedStudent ? "No certificates generated yet" : "Select a student to view history"}
-              </p>
-            ) : (
-              <div className="space-y-3 max-h-96 overflow-y-auto">
-                {history.map((cert) => (
-                  <div
-                    key={cert.id}
-                    className="p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl border border-slate-100 dark:border-slate-600 border-l-[3px] border-l-indigo-400 dark:border-l-indigo-500"
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">Qualified for Promotion?</label>
+                  <select
+                    value={options.promotedTo}
+                    onChange={(e) => setOptions((prev) => ({ ...prev, promotedTo: e.target.value }))}
+                    className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
                   >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-sm font-medium text-slate-900 dark:text-white capitalize">{cert.type}</span>
-                      <span className="text-xs text-slate-400">{new Date(cert.generatedAt).toLocaleDateString("en-IN")}</span>
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">No: {cert.certificateNo}</p>
-                    {cert.purpose && <p className="text-xs text-slate-400 mt-0.5">Purpose: {cert.purpose}</p>}
-                    {cert.metadata?.fileUrl && (
-                      <a
-                        href={getFullUrl(cert.metadata.fileUrl)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-block text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline mt-1.5"
-                      >
-                        View this certificate (as issued on {new Date(cert.generatedAt).toLocaleDateString("en-IN")}) ↗
-                      </a>
-                    )}
-                  </div>
-                ))}
-              </div>
+                    <option value="Yes">Yes</option>
+                    <option value="No">No</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">If so, to which Class</label>
+                  <input
+                    type="text"
+                    value={options.promotedToClass}
+                    onChange={(e) => setOptions((prev) => ({ ...prev, promotedToClass: e.target.value }))}
+                    placeholder="e.g., IV"
+                    className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">Total Working Days</label>
+                  <input
+                    type="number"
+                    value={options.totalWorkingDays}
+                    onChange={(e) => setOptions((prev) => ({ ...prev, totalWorkingDays: e.target.value }))}
+                    className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">Total Days Attended</label>
+                  <input
+                    type="number"
+                    value={options.totalPresent}
+                    onChange={(e) => setOptions((prev) => ({ ...prev, totalPresent: e.target.value }))}
+                    className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div className="sm:col-span-2 lg:col-span-2">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5 whitespace-nowrap">Date of Application for Certificate</label>
+                  <input
+                    type="date"
+                    value={options.dateOfApplication}
+                    onChange={(e) => setOptions((prev) => ({ ...prev, dateOfApplication: e.target.value }))}
+                    className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </>
             )}
+            <div className="sm:col-span-2 lg:col-span-6">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-0.5">Remarks</label>
+              <textarea
+                value={options.remarks}
+                onChange={(e) => setOptions((prev) => ({ ...prev, remarks: e.target.value }))}
+                placeholder="Additional remarks..."
+                rows={1}
+                className="w-full border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 resize-none"
+              />
+            </div>
           </div>
+
+          {/* Generate Button */}
+          <button
+            onClick={handleGenerate}
+            disabled={!selectedStudent || !selectedType || generating}
+            className="mt-3 w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-semibold rounded-xl px-6 py-2.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          >
+            {generating ? (
+              <>
+                <Loader2 className="w-5 h-5 animate-spin" />
+                Generating...
+              </>
+            ) : (
+              <>
+                <Award className="w-5 h-5" />
+                Generate Certificate
+              </>
+            )}
+          </button>
         </div>
+      )}
+
+      {/* Certificate History — moved to the very bottom, full width */}
+      <div className="mt-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4">
+        <h3 className="font-semibold text-slate-900 dark:text-white mb-2.5 flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+            <Clock className="w-4 h-4" />
+          </div>
+          Certificate History
+        </h3>
+
+        {loadingHistory ? (
+          <LoadingSkeleton variant="list" count={4} />
+        ) : history.length === 0 ? (
+          <p className="text-sm text-slate-400 text-center py-8">
+            {selectedStudent ? "No certificates generated yet" : "Select a student to view history"}
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {history.map((cert) => (
+              <div
+                key={cert.id}
+                className="p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl border border-slate-100 dark:border-slate-600 border-l-[3px] border-l-indigo-400 dark:border-l-indigo-500"
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-sm font-medium text-slate-900 dark:text-white capitalize">{cert.type}</span>
+                  <span className="text-xs text-slate-400">{new Date(cert.generatedAt).toLocaleDateString("en-IN")}</span>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">No: {cert.certificateNo}</p>
+                {cert.purpose && <p className="text-xs text-slate-400 mt-0.5">Purpose: {cert.purpose}</p>}
+                {cert.metadata?.fileUrl && (
+                  <a
+                    href={getFullUrl(cert.metadata.fileUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline mt-1.5"
+                  >
+                    View this certificate (as issued on {new Date(cert.generatedAt).toLocaleDateString("en-IN")}) ↗
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Preview Modal */}
       {previewOpen && previewUrl && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-4xl mx-4 h-[85vh] flex flex-col">
+          <div className={`bg-white dark:bg-slate-800 shadow-2xl flex flex-col ${isMaximized ? "w-screen h-screen rounded-none" : "rounded-2xl w-full max-w-4xl mx-4 h-[85vh]"}`}>
             <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-700">
               <h3 className="font-semibold text-slate-900 dark:text-white">Certificate Preview</h3>
               <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setIsMaximized((prev) => !prev)}
+                  title={isMaximized ? "Restore" : "Maximize"}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-medium hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors"
+                >
+                  {isMaximized ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                </button>
                 <button
                   onClick={handleDownload}
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 rounded-lg text-sm font-medium hover:bg-indigo-200 transition-colors"

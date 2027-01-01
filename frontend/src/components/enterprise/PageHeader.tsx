@@ -17,9 +17,11 @@ type PageHeaderProps = {
   actions?: React.ReactNode;
   icon?: React.ReactNode;
   badge?: { label: string; color?: "green" | "amber" | "red" | "blue" | "purple" };
+  /** Hides the icon/title/subtitle row — e.g. when a page renders its own custom title elsewhere. Breadcrumbs still show. */
+  hideTitle?: boolean;
 };
 
-export default function PageHeader({ title, subtitle, breadcrumbs = [], actions, icon, badge }: PageHeaderProps) {
+export default function PageHeader({ title, subtitle, breadcrumbs = [], actions, icon, badge, hideTitle = false }: PageHeaderProps) {
   const badgeColors = {
     green: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300",
     amber: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300",
@@ -29,7 +31,7 @@ export default function PageHeader({ title, subtitle, breadcrumbs = [], actions,
   };
 
   return (
-    <div className="mb-6">
+    <div className={breadcrumbs.length > 0 && hideTitle ? "mb-3" : "mb-6"}>
       {/* Breadcrumbs */}
       {breadcrumbs.length > 0 && (
         <nav className="flex items-center gap-1.5 text-sm mb-3">
@@ -55,6 +57,7 @@ export default function PageHeader({ title, subtitle, breadcrumbs = [], actions,
       )}
 
       {/* Title Row */}
+      {!hideTitle && (
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-center gap-3">
           {icon && (
@@ -76,6 +79,7 @@ export default function PageHeader({ title, subtitle, breadcrumbs = [], actions,
         </div>
         {actions && <div className="flex items-center gap-2 flex-wrap">{actions}</div>}
       </div>
+      )}
     </div>
   );
 }

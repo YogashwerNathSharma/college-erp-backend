@@ -3828,6 +3828,11 @@ model Teacher {
   employeeId    String?
   maritalStatus String?
   photoUrl      String?
+  address       String?
+  // Bank details for salary NEFT/RTGS transfer
+  bankAccountNumber String?
+  bankIFSC          String?
+  bankName          String?
 
   tenantId       String       @db.ObjectId
   academicYearId String       @db.ObjectId

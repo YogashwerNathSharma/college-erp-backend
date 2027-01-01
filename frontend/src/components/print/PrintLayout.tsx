@@ -35,6 +35,8 @@ export interface PrintLayoutProps {
   mode?: 'preview' | 'print';
   /** Show print controls (print/preview/PDF buttons) */
   showControls?: boolean;
+  /** Casing applied to the title banner. Defaults to 'uppercase'; pass 'none' to print the title exactly as given (e.g. "Transfer Certificate"). */
+  titleCase?: 'uppercase' | 'none';
   /** Additional CSS for print */
   additionalCSS?: string;
   /** School override (defaults to tenant from localStorage) */
@@ -62,6 +64,7 @@ export default function PrintLayout({
   qrData,
   mode = 'preview',
   showControls = true,
+  titleCase = 'uppercase',
   additionalCSS = '',
   schoolName,
   schoolLogo,
@@ -357,7 +360,7 @@ export default function PrintLayout({
                 fontSize: '14pt',
                 fontWeight: 700,
                 marginTop: '8pt',
-                textTransform: 'uppercase',
+                textTransform: titleCase === 'none' ? 'none' : 'uppercase',
                 textDecoration: 'underline',
                 letterSpacing: '1pt',
                 color: '#1a1a1a',

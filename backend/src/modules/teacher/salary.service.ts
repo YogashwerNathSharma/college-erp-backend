@@ -175,3 +175,63 @@ export const updateSalary = async (id: string, data: any, tenantId: string, acad
   return updated;
 };
 
+//////////////////////////////////////////////////////
+// BANK TRANSFER (NEFT/RTGS) FORMAT — for crediting
+// teacher salaries directly into their bank accounts.
+// Returns one row per teacher who has a salary record
+// for the given month/year and has bank details on file.
+//////////////////////////////////////////////////////
+export const getBankTransferFormat = async (
+  month: number,
+  year: number,
+  tenantId: string,
+  academicYearId?: string
+) => {
+  const salaries = await prisma.teacherSalary.findMany({
+    where: {
+      month,
+      year,
+      tenantId,
+      isDeleted: false,
+      ...(academicYearId ? { academicYearId } : {}),
+    },
+    include: {
+      teacher: {
+        select: {
+          name: true,
+          employeeId: true,
+          address: true,
+          bankAccountNumber: true,
+          bankIFSC: true,
+          bankName: true,
+        },
+      },
+    },
+    orderBy: { teacher: { name: "asc" } },
+  });
+
+  const monthAbbr = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][month - 1] || "";
+
+  const rows = salaries.map((s) => ({
+    teacherName: s.teacher?.name || "",
+    employeeId: s.teacher?.employeeId || "",
+    amount: s.netSalary,
+    tranParticulars: `${monthAbbr}.SALARY`,
+    ifscCode: s.teacher?.bankIFSC || "",
+    beneficiaryAccount: s.teacher?.bankAccountNumber || "",
+    beneficiaryName: s.teacher?.name || "",
+    address: s.teacher?.address || "",
+    bankName: s.teacher?.bankName || "",
+    missingBankDetails: !s.teacher?.bankAccountNumber || !s.teacher?.bankIFSC,
+  }));
+
+  return {
+    month,
+    year,
+    monthAbbr,
+    rows,
+    totalAmount: rows.reduce((sum, r) => sum + (r.amount || 0), 0),
+    incompleteCount: rows.filter((r) => r.missingBankDetails).length,
+  };
+};
+

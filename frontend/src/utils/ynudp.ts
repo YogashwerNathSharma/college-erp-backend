@@ -22,7 +22,7 @@ function authHeaders() {
 // Dev mode -> local yn-udp dev server; a real build (Render) -> the deployed yn-udp service.
 export const getYnUdpDesignerUrl = (): string =>
   (import.meta as any).env?.VITE_YN_UDP_URL ||
-  ((import.meta as any).env?.DEV ? "http://localhost:5173" : "https://yn-udp.onrender.com");
+  ((import.meta as any).env?.DEV ? "http://localhost:5173" : "https://college-erp-backend-gdyz.onrender.com");
 
 // Fetches a fresh one-time token and opens the designer (optionally a
 // specific template's editor) in a new tab, properly authenticated.

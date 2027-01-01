@@ -4,8 +4,9 @@ import { useInstitutionTerminology } from '../../hooks/useInstitutionTerminology
 
 //////////////////////////////////////////////////////
 // 📜 TRANSFER CERTIFICATE PRINT
-// Government-prescribed TC format (UP Board / CBSE).
-// Serial number, full student history, principal signature.
+// Matches the school's official printed TC layout:
+// letterhead, numbered fields with underlined blanks,
+// certification line and Principal signature with seal.
 // YN-UDP template slot: "transfer-certificate"
 //////////////////////////////////////////////////////
 
@@ -30,20 +31,29 @@ export interface TCData {
   religion?: string;
   caste?: string;
   category?: string;
+  /** Whether the candidate belongs to Scheduled Caste / Scheduled Tribe */
+  belongsToSCST?: string;
   /** Aadhar number (optional) */
   aadharNo?: string;
+  /** Permanent Education Number */
+  pen?: string;
   /** Admission details */
   admissionNo: string;
   admissionDate: string;
   admissionClass?: string;
+  dateOfFirstAdmission?: string;
   /** Class at time of leaving */
   class: string;
   /** Whether promoted to next class */
   promotedTo?: string;
+  promotedToClass?: string;
   /** Academic info */
   academicYear?: string;
   lastExamPassed?: string;
   examYear?: string;
+  /** Attendance */
+  totalWorkingDays?: number | string;
+  totalPresent?: number | string;
   /** Attendance dates */
   lastAttendance: string;
   /** Behavior */
@@ -65,6 +75,8 @@ export interface TCData {
   bpl?: string;
   /** Migration status */
   migrationCert?: string;
+  /** Date of application for the certificate */
+  dateOfApplication?: string;
 }
 
 interface TCPrintProps {
@@ -84,10 +96,11 @@ export default function TCPrint({
   mode = 'preview',
   templateId,
   affiliationNo,
-  boardName = 'CBSE',
+  boardName,
 }: TCPrintProps) {
   const term = useInstitutionTerminology();
   const dobWords = data.dobInWords || dateToWords(data.dob);
+  const blank = () => '……………………';
 
   const templateData = {
     tc_no: data.tcNo,
@@ -104,30 +117,26 @@ export default function TCPrint({
     date: data.date,
   };
 
-  // Numbered rows data
-  const tcRows: Array<{ label: string; value: string }> = [
-    { label: 'Name of the Student (In full)', value: data.studentName },
-    { label: "Father's Name / Guardian's Name", value: data.fatherName },
-    { label: "Mother's Name", value: data.motherName },
+  // Numbered fields — mirrors the school's official printed TC layout
+  const tcRows: Array<{ label: string; value: string; sub?: boolean }> = [
+    { label: 'Name of Student', value: data.studentName || blank() },
+    { label: "Father's / Guardian's Name", value: data.fatherName || blank() },
+    { label: "Mother's Name", value: data.motherName || blank() },
     { label: 'Nationality', value: data.nationality || 'Indian' },
-    { label: 'Religion / Caste / Category', value: [data.religion, data.caste, data.category].filter(Boolean).join(' / ') || '—' },
-    { label: 'Date of Birth (in figures)', value: formatIndianDate(data.dob) },
-    { label: 'Date of Birth (in words)', value: dobWords },
-    { label: 'Admission No. & Date', value: `${data.admissionNo} / ${formatIndianDate(data.admissionDate)}` },
-    { label: 'Class in which admitted', value: data.admissionClass || '—' },
-    { label: 'Class studying at time of leaving', value: data.class },
-    { label: 'Whether promoted to higher class', value: data.promotedTo || '—' },
-    { label: 'Last examination passed with year', value: data.lastExamPassed ? `${data.lastExamPassed} (${data.examYear || ''})` : '—' },
-    { label: 'Whether qualified for promotion', value: data.promotedTo ? 'Yes' : '—' },
-    { label: 'Subject studied (last exam)', value: '—' },
-    { label: 'Date of last attendance in the school', value: formatIndianDate(data.lastAttendance) },
-    { label: 'Whether school leaving certificate fee paid', value: data.feePaidTill ? `Yes (Up to: ${data.feePaidTill})` : 'Yes' },
-    { label: 'Any concession / scholarship', value: data.concession || 'Nil' },
-    { label: 'Character & Conduct', value: `${data.character || data.conduct}` },
-    { label: 'Games played / Extra-curricular activities', value: data.games || '—' },
-    { label: 'NCC / Scout / Guide', value: data.ncc || '—' },
-    { label: 'Reason for leaving the school', value: data.reason },
-    { label: 'General Remarks', value: data.remarks || 'None' },
+    { label: 'Whether the candidate belongs to Scheduled Caste or Scheduled Tribe', value: data.belongsToSCST || 'No' },
+    { label: 'Date of First Admission in the school', value: `${formatIndianDate(data.dateOfFirstAdmission || data.admissionDate) || blank()}    Class: ${data.admissionClass || blank()}` },
+    { label: 'Date of Birth according to Admission Register (in figures)', value: formatIndianDate(data.dob) || blank() },
+    { label: '( in words )', value: dobWords || blank(), sub: true },
+    { label: 'Class in which the student last studied (in figures)', value: data.class || blank() },
+    { label: 'Whether qualified for promotion to the higher class', value: data.promotedTo || 'Yes' },
+    { label: 'If so, to which class (in figures)', value: data.promotedToClass || blank(), sub: true },
+    { label: 'Total no. of working days', value: data.totalWorkingDays != null ? String(data.totalWorkingDays) : blank() },
+    { label: 'Total no. of days student attended', value: data.totalPresent != null ? String(data.totalPresent) : blank() },
+    { label: 'General Conduct', value: data.character || data.conduct || 'Good' },
+    { label: 'Last date of school attend', value: formatIndianDate(data.lastAttendance) || blank() },
+    { label: 'Date of application for certificate', value: formatIndianDate(data.dateOfApplication) || blank() },
+    { label: 'Date of issue of certificate', value: formatIndianDate(data.date) || blank() },
+    { label: 'Reason for leaving the school', value: data.reason || blank() },
   ];
 
   return (
@@ -141,106 +150,66 @@ export default function TCPrint({
       showControls={showControls}
       mode={mode}
       showFooter={true}
+      titleCase="none"
       affiliationNo={affiliationNo}
       qrData={`TC:${data.tcNo}|${data.studentName}|${data.admissionNo}`}
     >
-      <div style={{ fontFamily: "'Times New Roman', Georgia, serif", fontSize: '10.5pt', lineHeight: 1.5 }}>
+      <div style={{ fontFamily: "Calibri, Arial, sans-serif", fontSize: '11.5px', lineHeight: 1.5 }}>
+        {/* Affiliation / Admission No. row */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '8px' }}>
+          <div><strong>Affiliation No.</strong> {affiliationNo || blank()}</div>
+          <div><strong>Admission No.</strong> {data.admissionNo || blank()}</div>
+        </div>
+
+        {/* PEN */}
+        <div style={{ fontSize: '12px', fontWeight: 700, marginBottom: '14px' }}>
+          PEN:- {data.pen || ''}
+        </div>
+
         {/* TC & Book Numbers */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4mm', fontSize: '9.5pt' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px', fontSize: '9.5px', color: '#555' }}>
           <div><strong>TC No.:</strong> {data.tcNo}</div>
           {data.bookNo && <div><strong>Book No.:</strong> {data.bookNo}</div>}
           <div><strong>Date:</strong> {formatIndianDateLong(data.date)}</div>
         </div>
 
-        {/* Admission Number Highlight */}
-        <div style={{
-          textAlign: 'center',
-          marginBottom: '4mm',
-          fontSize: '10pt',
-          fontWeight: 600,
-        }}>
-          Admission No.: {data.admissionNo}
-        </div>
-
-        {/* TC Details — Numbered Rows */}
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10pt' }}>
-          <tbody>
-            {tcRows.map((row, idx) => (
-              <tr key={idx} style={{ pageBreakInside: 'avoid' }}>
-                <td style={{
-                  border: '0.5pt solid #666',
-                  padding: '3pt 6pt',
-                  width: '6%',
-                  textAlign: 'center',
-                  verticalAlign: 'top',
-                  fontSize: '9pt',
-                }}>
-                  {idx + 1}.
-                </td>
-                <td style={{
-                  border: '0.5pt solid #666',
-                  padding: '3pt 6pt',
-                  width: '44%',
-                  fontWeight: 500,
-                  verticalAlign: 'top',
-                }}>
-                  {row.label}
-                </td>
-                <td style={{
-                  border: '0.5pt solid #666',
-                  padding: '3pt 6pt',
-                  width: '50%',
-                  verticalAlign: 'top',
+        {/* Numbered field rows with underlined blanks */}
+        {(() => {
+          let n = 0;
+          return tcRows.map((row, idx) => {
+            if (!row.sub) n += 1;
+            return (
+              <div key={idx} style={{ display: 'flex', marginBottom: '11px', marginLeft: row.sub ? '22px' : 0, pageBreakInside: 'avoid' }}>
+                <span style={{ width: '22px', flexShrink: 0 }}>{row.sub ? '' : `${n}.`}</span>
+                <span style={{ flexShrink: 0 }}>{row.label}</span>
+                <span style={{
+                  flex: 1,
+                  borderBottom: '1px solid #000',
+                  fontWeight: 700,
+                  marginLeft: '6px',
+                  paddingLeft: '6px',
                 }}>
                   {row.value}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                </span>
+              </div>
+            );
+          });
+        })()}
 
         {/* Certification */}
-        <div style={{
-          marginTop: '6mm',
-          padding: '3mm',
-          fontSize: '9.5pt',
-          fontStyle: 'italic',
-          borderTop: '0.5pt solid #999',
-        }}>
-          Certified that the above information is in accordance with the School Register and the student
-          bears a good moral character as per our records. This certificate is being issued on the
-          request of the {data.reason ? 'student/parent' : 'parent/guardian'} for the purpose of{' '}
-          {data.reason || 'further studies'}.
+        <div style={{ marginTop: '10px', fontSize: '11.5px' }}>
+          This is certify that above information is given as per the Admission Register.
         </div>
 
-        {/* Note */}
-        <div style={{ marginTop: '3mm', fontSize: '8.5pt', color: '#555' }}>
-          <strong>Note:</strong> This TC is valid for two years from the date of issue. Any correction/overwriting will render it invalid.
-        </div>
-
-        {/* Signatures */}
+        {/* Signature */}
         <div style={{
           display: 'flex',
-          justifyContent: 'space-between',
-          marginTop: '20mm',
-          alignItems: 'flex-end',
+          justifyContent: 'flex-end',
+          marginTop: '46px',
         }}>
           <div style={{ textAlign: 'center' }}>
-            <div style={{ borderTop: '1pt solid #333', width: '40mm', margin: '0 auto 3pt' }}></div>
-            <div style={{ fontSize: '9.5pt', fontWeight: 600 }}>{term.classTeacher}</div>
-          </div>
-          <div style={{ textAlign: 'center' }}>
-            <div style={{
-              width: '22mm', height: '22mm',
-              border: '1pt dashed #999',
-              margin: '0 auto 2pt',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: '7pt', color: '#999',
-            }}>
-              School<br/>Seal
-            </div>
-            <div style={{ borderTop: '1pt solid #333', width: '40mm', margin: '0 auto 3pt' }}></div>
-            <div style={{ fontSize: '9.5pt', fontWeight: 600 }}>Principal</div>
+            <div style={{ fontSize: '11px', fontWeight: 700 }}>Principal</div>
+            <div style={{ fontSize: '9.5px', color: '#666', marginTop: '2px' }}>(with seal impression)</div>
           </div>
         </div>
       </div>

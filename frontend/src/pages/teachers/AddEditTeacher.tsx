@@ -29,6 +29,10 @@ const AddEditTeacher = () => {
   const [firstName, setFirstName] = useState(""); const [lastName, setLastName] = useState(""); const [employeeId, setEmployeeId] = useState("");
   const [email, setEmail] = useState(""); const [phone, setPhone] = useState(""); const [gender, setGender] = useState(""); const [dob, setDob] = useState(""); const [maritalStatus, setMaritalStatus] = useState("");
   const [photo, setPhoto] = useState<File | null>(null); const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [address, setAddress] = useState("");
+  const [bankAccountNumber, setBankAccountNumber] = useState("");
+  const [bankIFSC, setBankIFSC] = useState("");
+  const [bankName, setBankName] = useState("");
   const [academicYearId, setAcademicYearId] = useState(""); const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]); const [selectedClasses, setSelectedClasses] = useState<string[]>([]);
   const [allSubjects, setAllSubjects] = useState<SubjectOption[]>([]); const [filteredSubjects, setFilteredSubjects] = useState<SubjectOption[]>([]); const [classes, setClasses] = useState<ClassOption[]>([]); const [academicYears, setAcademicYears] = useState<AcademicYearOption[]>([]);
   const [sections, setSections] = useState<SectionOption[]>([]); const [classSections, setClassSections] = useState<Record<string, string[]>>({});
@@ -123,6 +127,7 @@ const AddEditTeacher = () => {
       const teacherClasses = (t.classes || []).map((c: any) => c.id || c.classId || c.class?.id).filter(Boolean);
       const mergedClasses = [...new Set([...teacherClasses, ...subjectClassIds])];
       setFirstName(t.firstName || ""); setLastName(t.lastName || ""); setEmployeeId(t.employeeId || ""); setEmail(t.email || ""); setPhone(t.phone || ""); setGender(t.gender || ""); setDob(t.dob ? t.dob.split("T")[0] : ""); setMaritalStatus(t.maritalStatus || ""); setPhotoPreview(t.photoUrl || null);
+      setAddress(t.address || ""); setBankAccountNumber(t.bankAccountNumber || ""); setBankIFSC(t.bankIFSC || ""); setBankName(t.bankName || "");
       setAcademicYearId(yearId);
       await fetchOptions(yearId);
       setSelectedClasses(mergedClasses);
@@ -178,6 +183,7 @@ const AddEditTeacher = () => {
         const formData = new FormData();
         formData.append("firstName", firstName.trim()); formData.append("lastName", lastName.trim()); formData.append("name", `${firstName.trim()} ${lastName.trim()}`.trim()); formData.append("phone", phone.trim()); formData.append("gender", gender); formData.append("dob", dob); formData.append("maritalStatus", maritalStatus); formData.append("academicYearId", academicYearId);
         if (employeeId.trim()) formData.append("employeeId", employeeId.trim());
+        formData.append("address", address.trim()); formData.append("bankAccountNumber", bankAccountNumber.trim()); formData.append("bankIFSC", bankIFSC.trim().toUpperCase()); formData.append("bankName", bankName.trim());
         if (photo) formData.append("photo", photo);
         const profileRes = await axios.put(getFullUrl(`/api/teacher/${id}`), formData, getAuthConfig());
         if (!profileRes.data?.success) throw new Error(profileRes.data?.message || "Teacher profile could not be updated");
@@ -190,6 +196,7 @@ const AddEditTeacher = () => {
       const formData = new FormData();
       formData.append("firstName", firstName.trim()); formData.append("lastName", lastName.trim()); formData.append("name", `${firstName.trim()} ${lastName.trim()}`.trim()); formData.append("phone", phone.trim()); formData.append("gender", gender); formData.append("dob", dob); formData.append("maritalStatus", maritalStatus); formData.append("academicYearId", academicYearId);
       if (employeeId.trim()) formData.append("employeeId", employeeId.trim());
+      formData.append("address", address.trim()); formData.append("bankAccountNumber", bankAccountNumber.trim()); formData.append("bankIFSC", bankIFSC.trim().toUpperCase()); formData.append("bankName", bankName.trim());
       selectedSubjects.forEach((subjectId) => formData.append("subjectIds[]", subjectId)); selectedClasses.forEach((classId) => formData.append("classIds[]", classId));
       formData.append("assignments", JSON.stringify(assignmentPairs));
       formData.append("classSections", JSON.stringify(classSections));
@@ -224,6 +231,13 @@ const AddEditTeacher = () => {
         <div><label className="block text-sm font-medium text-gray-700 mb-1">Mobile No. <span className="text-red-500">*</span></label><input type="text" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Enter mobile number" className="w-full px-4 py-2 border border-gray-300 rounded-lg" /></div>
         <div><label className="block text-sm font-medium text-gray-700 mb-1">Email ID (Login ID)</label><input type="email" value={isEdit ? email : teacherEmailPreview(firstName, lastName, (academicYears as any[]).find((y: any) => y.id === academicYearId))} readOnly disabled placeholder="First + Last name bharne par apne aap banegi" className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-100 text-gray-600 cursor-not-allowed" /><p className="text-xs text-gray-500 mt-1">{isEdit ? "Login ID badli nahi ja sakti." : "Save karne par apne aap banegi (same naam ho to _2, _3 lagega)."}</p></div>
         <div><label className="block text-sm font-medium text-gray-700 mb-1">Marital Status</label><select value={maritalStatus} onChange={(e) => setMaritalStatus(e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg"><option value="">Select Status</option><option value="Single">Single</option><option value="Married">Married</option><option value="Divorced">Divorced</option><option value="Widowed">Widowed</option></select></div>
+      </div></div>
+      <div><h2 className="text-lg font-semibold text-gray-800 mb-4 pb-2 border-b">Bank Details (for Salary Transfer)</h2><div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="md:col-span-3"><label className="block text-sm font-medium text-gray-700 mb-1">Address</label><input type="text" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Enter residential address" className="w-full px-4 py-2 border border-gray-300 rounded-lg" /></div>
+        <div><label className="block text-sm font-medium text-gray-700 mb-1">Bank Name</label><input type="text" value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="e.g. State Bank of India" className="w-full px-4 py-2 border border-gray-300 rounded-lg" /></div>
+        <div><label className="block text-sm font-medium text-gray-700 mb-1">Bank Account Number</label><input type="text" value={bankAccountNumber} onChange={(e) => setBankAccountNumber(e.target.value)} placeholder="Enter account number" className="w-full px-4 py-2 border border-gray-300 rounded-lg" /></div>
+        <div><label className="block text-sm font-medium text-gray-700 mb-1">IFSC Code</label><input type="text" value={bankIFSC} onChange={(e) => setBankIFSC(e.target.value.toUpperCase())} placeholder="e.g. SBIN0010872" className="w-full px-4 py-2 border border-gray-300 rounded-lg uppercase" /></div>
+        <p className="md:col-span-3 text-xs text-gray-500">Used to generate the printable Bank Transfer (NEFT/RTGS) format from the Teacher Salary page.</p>
       </div></div>
       <div><h2 className="text-lg font-semibold text-gray-800 mb-4 pb-2 border-b">Academic Information</h2>
         <div className="mb-4"><label className="block text-sm font-medium text-gray-700 mb-1">Academic Year <span className="text-red-500">*</span></label><select value={academicYearId} onChange={(e) => { const value = e.target.value; setAcademicYearId(value); const year = academicYears.find((y) => y.id === value); if (year) setSelectedAcademicYear(year as any); }} className="w-full max-w-sm px-4 py-2 border border-gray-300 rounded-lg"><option value="">{academicYears.length === 0 ? "Loading Academic Years..." : "Select Academic Year"}</option>{academicYears.map((year) => <option key={year.id} value={year.id}>{year.name}</option>)}</select></div>

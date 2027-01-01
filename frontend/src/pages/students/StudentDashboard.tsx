@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
+import FeeCardPrint from '../../components/print/FeeCardPrint';
 import {
   FiHome,
   FiUser,
@@ -479,6 +480,7 @@ const StudentDashboard: React.FC = () => {
   const [library, setLibrary] = useState<LibraryData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [sectionLoading, setSectionLoading] = useState<boolean>(false);
+  const [showFeeCard, setShowFeeCard] = useState<boolean>(false);
 
   // ─────────────────────────────────────────
   // Greeting
@@ -947,7 +949,41 @@ const StudentDashboard: React.FC = () => {
 
     return (
       <div className="space-y-6">
-        <h2 className="text-xl font-bold text-gray-800 dark:text-white">My Fees</h2>
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <h2 className="text-xl font-bold text-gray-800 dark:text-white">My Fees</h2>
+          <button
+            onClick={() => setShowFeeCard((v) => !v)}
+            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold"
+          >
+            🖨️ {showFeeCard ? 'Hide' : 'View / Print'} Fee Card
+          </button>
+        </div>
+
+        {showFeeCard && feeSummary && (
+          <FeeCardPrint
+            data={{
+              studentName: `${dashboardData?.student?.firstName || ''} ${dashboardData?.student?.lastName || ''}`.trim(),
+              admissionNo: profile?.admissionNo || '',
+              fatherName: profile?.fatherName || '',
+              class: dashboardData?.student?.className || '',
+              section: dashboardData?.student?.sectionName || '',
+              session: dashboardData?.student?.academicYear || '',
+              asOnDate: new Date().toISOString(),
+              totalFee: feeSummary.totalAmount,
+              totalPaid: feeSummary.totalPaid,
+              totalDiscount: feeSummary.totalDiscount,
+              balance: feeSummary.totalBalance,
+              installments: feeDetails.map((f) => ({
+                installmentNo: f.installmentNo,
+                dueDate: f.dueDate,
+                netAmount: f.netAmount,
+                paidAmount: f.paidAmount,
+                balanceAmount: f.balanceAmount,
+                status: f.status,
+              })),
+            }}
+          />
+        )}
 
         {/* Fee Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

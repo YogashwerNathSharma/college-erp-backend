@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
+import FeeCardView from "../../components/fees/FeeCardView";
 import { Trash2 } from "lucide-react";
 import { getFullUrl } from "../../utils/url";
 import { useAcademicYear } from "../../context/AcademicYearContext";
@@ -72,6 +73,7 @@ export default function FounderInsights() {
   const [err, setErr] = useState("");
   const [sectionId, setSectionId] = useState("");
   const [openId, setOpenId] = useState("");
+  const [showFeeCardFor, setShowFeeCardFor] = useState("");
   const params: any = selectedAcademicYearId ? { academicYearId: selectedAcademicYearId } : {};
 
   const load = useCallback(async () => {
@@ -283,8 +285,12 @@ export default function FounderInsights() {
             <div className={`${card} space-y-3`}>
               <div className="flex items-start justify-between gap-2">
                 <div><p className="text-base font-bold text-gray-900">{s.name}</p><p className="text-xs text-gray-500">Roll {s.roll || "—"} • SR {s.admissionNo || "—"} • Attendance {s.attendancePercent === null ? "—" : `${s.attendancePercent}%`} • Marks {s.avgPercent === null ? "—" : `${s.avgPercent}%`}</p></div>
-                <button className="text-xs text-gray-500 underline" onClick={() => setOpenId("")}>Close</button>
+                <div className="flex items-center gap-3">
+                  <button className="text-xs text-emerald-600 font-semibold" onClick={() => setShowFeeCardFor(showFeeCardFor === s.id ? "" : s.id)}>💰 {showFeeCardFor === s.id ? "Hide" : "View"} Fee Card</button>
+                  <button className="text-xs text-gray-500 underline" onClick={() => setOpenId("")}>Close</button>
+                </div>
               </div>
+              {showFeeCardFor === s.id && <FeeCardView enrollmentId={s.id} />}
               {!v ? <p className="text-sm text-gray-500">The class teacher has not filled this student's performance card yet.</p> : (<>
                 <p className="text-xs text-gray-400">Updated {c2.updatedAt ? new Date(c2.updatedAt).toLocaleString("en-IN") : "—"}</p>
                 <div className="flex items-center gap-2 text-sm"><span className="text-gray-600">Overall</span>{lvl(v.overall)}</div>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
+import FeeCardView from "../../components/fees/FeeCardView";
 import { getFullUrl } from "../../utils/url";
 import { useUrlFilters } from "../../hooks/useUrlFilters";
 import { useAcademicYear } from "../../context/AcademicYearContext";
@@ -1017,6 +1018,7 @@ function MarksSection() {
 function StudentRecordsSection() {
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
+  const [feeCardStudent, setFeeCardStudent] = useState<Student | null>(null);
   const [urlFilters, setUrlFilter] = useUrlFilters({ srClass: "", srQ: "" });
   const selectedClass = urlFilters.srClass;
   const setSelectedClass = (v: string) => setUrlFilter("srClass", v);
@@ -1175,6 +1177,12 @@ function StudentRecordsSection() {
                       </td>
                       <td className="px-5 py-3 text-right">
                         <button
+                          onClick={() => setFeeCardStudent(student)}
+                          className="text-xs px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-lg hover:bg-emerald-100 font-medium mr-2"
+                        >
+                          💰 Fee Card
+                        </button>
+                        <button
                           onClick={() => openEdit(student)}
                           className="text-xs px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100 font-medium"
                         >
@@ -1197,6 +1205,27 @@ function StudentRecordsSection() {
         <div className="text-center py-12 text-gray-500 bg-white rounded-xl border border-gray-200">
           <FiSearch className="mx-auto text-4xl mb-3 text-gray-300" />
           <p>Select a class to view students.</p>
+        </div>
+      )}
+
+      {/* Fee Card Modal — read-only, permission-gated by "fees.view" on the backend */}
+      {feeCardStudent && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl w-full max-w-2xl my-8 p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-gray-800">
+                Fee Card: {feeCardStudent.firstName} {feeCardStudent.lastName}
+              </h3>
+              <button onClick={() => setFeeCardStudent(null)} className="text-gray-500 text-xl leading-none px-2">×</button>
+            </div>
+            <FeeCardView
+              enrollmentId={
+                (feeCardStudent as any).enrollments?.[0]?.id ||
+                (feeCardStudent as any).enrollmentId ||
+                normalizeId(feeCardStudent)
+              }
+            />
+          </div>
         </div>
       )}
 

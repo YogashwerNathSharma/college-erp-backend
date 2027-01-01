@@ -229,13 +229,13 @@ html, body, #root {
     top: 0;
     left: 0;
     bottom: 0;
-    width: 260px;
+    width: 72px;
     z-index: 100;
     overflow-y: auto;
   }
 
   .main-content-wrapper {
-    margin-left: 260px;
+    margin-left: 72px;
   }
 
   .modal-drag-handle {

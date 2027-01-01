@@ -319,47 +319,46 @@ export default function PrintLayout({
         {showHeader && (
           <div style={{
             textAlign: 'center',
-            borderBottom: `2pt solid ${primaryColor}`,
-            paddingBottom: '8pt',
             marginBottom: '12pt',
             position: 'relative',
             zIndex: 1,
+            minHeight: logo ? '20mm' : undefined,
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: '12pt' }}>
-              {logo && (
-                <img
-                  src={logo}
-                  alt="Logo"
-                  style={{ width: '20mm', height: '20mm', objectFit: 'contain' }}
-                />
-              )}
-              <div style={{ flex: 1, textAlign: 'center' }}>
-                <div style={{
-                  fontSize: '18pt',
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  color: primaryColor,
-                  letterSpacing: '0.5pt',
-                }}>
-                  {name}
-                </div>
-                {address && (
-                  <div style={{ fontSize: '9pt', color: '#444', marginTop: '2pt' }}>
-                    {address}
-                  </div>
-                )}
-                {affiliation && (
-                  <div style={{ fontSize: '8pt', color: '#666', marginTop: '1pt' }}>
-                    Affiliation No: {affiliation}
-                  </div>
-                )}
-              </div>
+            {/* Logo sits to one side (absolute, left), independent of the text below —
+                so it never affects the centering of the name/address/title column.
+                No border anywhere; each line is centered on the full width with a
+                small, even gap between them. */}
+            {logo && (
+              <img
+                src={logo}
+                alt="Logo"
+                style={{ width: '20mm', height: '20mm', objectFit: 'contain', position: 'absolute', left: 0, top: 0 }}
+              />
+            )}
+            <div style={{
+              fontSize: '22pt',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              color: primaryColor,
+              letterSpacing: '0.5pt',
+            }}>
+              {name}
             </div>
+            {address && (
+              <div style={{ fontSize: '9pt', color: '#444', marginTop: '2pt' }}>
+                {address}
+              </div>
+            )}
+            {affiliation && (
+              <div style={{ fontSize: '8pt', color: '#666', marginTop: '1pt' }}>
+                Affiliation No: {affiliation}
+              </div>
+            )}
             {title && (
               <div style={{
                 fontSize: '14pt',
                 fontWeight: 700,
-                marginTop: '8pt',
+                marginTop: '4pt',
                 textTransform: titleCase === 'none' ? 'none' : 'uppercase',
                 textDecoration: 'underline',
                 letterSpacing: '1pt',
@@ -368,6 +367,8 @@ export default function PrintLayout({
                 {title}
               </div>
             )}
+            {/* Green accent line, small gap below the title */}
+            <div style={{ borderBottom: `2pt solid ${primaryColor}`, marginTop: '6pt' }} />
             {subtitle && (
               <div style={{ fontSize: '10pt', marginTop: '3pt', color: '#555' }}>
                 {subtitle}

@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect } from "react";
+import FeeCardPrint from "../../components/print/FeeCardPrint";
 import { API_BASE_URL } from "../../config/api";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -55,6 +56,7 @@ const StudentLedgerPage: React.FC = () => {
   const [ledgerData, setLedgerData] = useState<LedgerData | null>(null);
   const [loading, setLoading] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [showFeeCard, setShowFeeCard] = useState(false);
 
   // ─── Class / Section filter state ───
   const [academicYearId, setAcademicYearId] = useState("");
@@ -188,6 +190,20 @@ const StudentLedgerPage: React.FC = () => {
     return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 0 }).format(amount);
   };
 
+  // Display-only helper: a negative balance just means the student has paid in advance
+  // of the next installment's due date — show that as "Advance" instead of a confusing
+  // negative number. Does NOT change any stored value or calculation.
+  const renderBalance = (amount: number) => {
+    if (amount < 0) {
+      return (
+        <span className="text-emerald-600 dark:text-emerald-400">
+          Advance {formatCurrency(Math.abs(amount))}
+        </span>
+      );
+    }
+    return <span>{formatCurrency(amount)}</span>;
+  };
+
   const formatDate = (date: string) => {
     return new Date(date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
   };
@@ -210,15 +226,48 @@ const StudentLedgerPage: React.FC = () => {
           </div>
         </div>
         {ledgerData && (
-          <button
-            onClick={handlePrint}
-            className="px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-xl hover:from-indigo-700 hover:to-violet-700 text-sm font-semibold flex items-center gap-2 shadow-lg shadow-indigo-500/25 transition-all hover:shadow-indigo-500/40 active:scale-95 no-print"
-          >
-            <Printer size={16} />
-            Print Ledger
-          </button>
+          <div className="flex items-center gap-2 no-print">
+            <button
+              onClick={handlePrint}
+              className="px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white rounded-xl hover:from-indigo-700 hover:to-violet-700 text-sm font-semibold flex items-center gap-2 shadow-lg shadow-indigo-500/25 transition-all hover:shadow-indigo-500/40 active:scale-95"
+            >
+              <Printer size={16} />
+              Print Ledger
+            </button>
+            <button
+              onClick={() => setShowFeeCard((v) => !v)}
+              className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold flex items-center gap-2 shadow-lg shadow-emerald-500/25 transition-all active:scale-95"
+            >
+              💰 {showFeeCard ? "Hide" : "View / Print"} Fee Card
+            </button>
+          </div>
         )}
       </div>
+      {ledgerData && showFeeCard && (
+        <FeeCardPrint
+          data={{
+            studentName: ledgerData.student.name,
+            admissionNo: ledgerData.student.admissionNo,
+            fatherName: ledgerData.student.fatherName,
+            class: ledgerData.student.class,
+            section: ledgerData.student.section,
+            session: ledgerData.student.session,
+            asOnDate: new Date().toISOString(),
+            totalFee: ledgerData.summary.totalFee,
+            totalPaid: ledgerData.summary.totalPaid,
+            totalDiscount: ledgerData.summary.totalDiscount,
+            balance: ledgerData.summary.balance,
+            installments: ((ledgerData as any).installmentStatus || []).map((f: any) => ({
+              installmentNo: f.installmentNo,
+              dueDate: f.dueDate,
+              netAmount: f.netAmount,
+              paidAmount: f.paidAmount,
+              balanceAmount: f.balanceAmount,
+              status: f.status,
+            })),
+          }}
+        />
+      )}
 
       {/* ═══ Search Bar ═══ */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-4 mb-6 relative no-print">
@@ -444,7 +493,7 @@ const StudentLedgerPage: React.FC = () => {
                 <AlertCircle size={18} className="text-rose-600 dark:text-rose-400" />
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Balance</p>
-              <p className="text-xl font-bold text-rose-700 dark:text-rose-300 mt-1">{formatCurrency(ledgerData.summary.balance)}</p>
+              <p className="text-xl font-bold text-rose-700 dark:text-rose-300 mt-1">{renderBalance(ledgerData.summary.balance)}</p>
             </div>
           </div>
 
@@ -491,7 +540,7 @@ const StudentLedgerPage: React.FC = () => {
                         {entry.credit > 0 ? formatCurrency(entry.credit) : <span className="text-slate-300 dark:text-slate-600">—</span>}
                       </td>
                       <td className="px-4 py-3 text-sm text-right font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                        {formatCurrency(entry.balance)}
+                        {renderBalance(entry.balance)}
                       </td>
                     </tr>
                   ))}
@@ -513,7 +562,7 @@ const StudentLedgerPage: React.FC = () => {
                         {formatCurrency(ledgerData.entries.reduce((s, e) => s + e.credit, 0))}
                       </td>
                       <td className="px-4 py-3.5 text-sm text-right font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                        {formatCurrency(ledgerData.summary.balance)}
+                        {renderBalance(ledgerData.summary.balance)}
                       </td>
                     </tr>
                   </tfoot>

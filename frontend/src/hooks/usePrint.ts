@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef } from 'react';
-import { printViaIframe, generatePDF, getBasePrintCSS, getSchoolHeader, getCopyrightFooterHTML } from '../utils/printHelper';
+import { printViaIframe, generatePDF, getBasePrintCSS, getCopyrightFooterHTML } from '../utils/printHelper';
 import { ynudpService, TemplateSlotType } from '../services/ynudp.service';
 
 //////////////////////////////////////////////////////
@@ -73,7 +73,6 @@ export function usePrint(options: UsePrintOptions = {}): UsePrintReturn {
    * Wrap content with school header, watermark, and footer.
    */
   const wrapContent = useCallback((htmlContent: string): string => {
-    const tenant = JSON.parse(localStorage.getItem('tenant') || '{}');
     let wrapped = '';
 
     if (watermark) {
@@ -81,10 +80,11 @@ export function usePrint(options: UsePrintOptions = {}): UsePrintReturn {
     }
 
     wrapped += '<div class="print-page">';
-    
-    if (showHeader) {
-      wrapped += getSchoolHeader(tenant, { title });
-    }
+
+    // NOTE: no school header is added here. The content passed in (captured from
+    // PrintLayout's own contentRef) already contains its own school header/title
+    // block — adding another one here used to duplicate it (logo+name+address+title
+    // appearing twice) on every Preview/Print/PDF across the app.
 
     wrapped += `<div class="print-body">${htmlContent}</div>`;
     

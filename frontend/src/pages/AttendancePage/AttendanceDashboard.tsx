@@ -180,13 +180,13 @@ export default function AttendanceDashboard() {
 
       {/* KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2 flex-none">
-        <MiniStat label="Total Students" onClick={() => navigate("/students")} hint="All students list kholein" value={stats.totalStudents.toLocaleString("en-IN")} sub="Active, this session" icon={<Users size={16} />} tone="blue" />
-        <MiniStat label="Marked Today" onClick={() => markClass()} hint="Baaki classes ki attendance mark karein" value={stats.markedToday ?? 0} sub={`of ${stats.totalStudents} students`} icon={<ClipboardCheck size={16} />} tone="indigo" />
-        <MiniStat label="Present" onClick={() => report("daily-attendance")} hint="Aaj ki daily attendance report (class chunein)" value={stats.presentToday} sub="Aaj present" icon={<UserCheck size={16} />} tone="green" />
-        <MiniStat label="Absent" onClick={() => report("absent-students")} hint="Aaj ke absent students ki report" value={stats.absentToday} sub="Aaj absent" icon={<UserX size={16} />} tone="red" />
-        <MiniStat label="Late" onClick={() => report("late-students")} hint="Aaj late aaye students" value={stats.lateToday} sub={`Leave: ${stats.onLeave}`} icon={<Clock size={16} />} tone="amber" />
-        <MiniStat label="Today %" onClick={() => report("school-summary")} hint="Poore school ki summary" value={stats.todayPercentage == null ? "Not marked" : `${stats.todayPercentage}%`} sub="Marked students me se" icon={<TrendingUp size={16} />} tone="purple" />
-        <MiniStat label="Session %" onClick={() => report("annual-summary")} hint="Poore saal ki summary (class chunein)" value={`${percentage.toFixed(1)}%`} sub="Poore saal ka" icon={<TrendingUp size={16} />} tone="teal" />
+        <MiniStat label="Total Students" onClick={() => navigate("/students")} hint="Open the full students list" value={stats.totalStudents.toLocaleString("en-IN")} sub="Active, this session" icon={<Users size={16} />} tone="blue" />
+        <MiniStat label="Marked Today" onClick={() => markClass()} hint="Mark attendance for the remaining classes" value={stats.markedToday ?? 0} sub={`of ${stats.totalStudents} students`} icon={<ClipboardCheck size={16} />} tone="indigo" />
+        <MiniStat label="Present" onClick={() => report("daily-attendance")} hint="Today's daily attendance report (select a class)" value={stats.presentToday} sub="Present today" icon={<UserCheck size={16} />} tone="green" />
+        <MiniStat label="Absent" onClick={() => report("absent-students")} hint="Report of today's absent students" value={stats.absentToday} sub="Absent today" icon={<UserX size={16} />} tone="red" />
+        <MiniStat label="Late" onClick={() => report("late-students")} hint="Students who arrived late today" value={stats.lateToday} sub={`Leave: ${stats.onLeave}`} icon={<Clock size={16} />} tone="amber" />
+        <MiniStat label="Today %" onClick={() => report("school-summary")} hint="Summary for the whole school" value={stats.todayPercentage == null ? "Not marked" : `${stats.todayPercentage}%`} sub="Out of marked students" icon={<TrendingUp size={16} />} tone="purple" />
+        <MiniStat label="Session %" onClick={() => report("annual-summary")} hint="Summary for the whole year (select a class)" value={`${percentage.toFixed(1)}%`} sub="For the whole session" icon={<TrendingUp size={16} />} tone="teal" />
       </div>
 
       {/* Panels fill remaining height */}
@@ -202,7 +202,7 @@ export default function AttendanceDashboard() {
           <div className={`${panel} lg:max-h-[45%]`}>
             <div className={head}><span className="text-[15px] font-bold">Heatmap</span><span className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 dark:bg-slate-700 inline-block" /> = not marked</span></div>
             <div className="overflow-auto p-2">
-              {hasHeatmap ? <table className="w-full"><thead><tr><th className="w-14" />{["M","T","W","T","F","S"].map((d,i)=><th key={i} className="text-xs text-slate-500 text-center">{d}</th>)}</tr></thead><tbody>{stats.heatmapData.map((row,ri)=><tr key={`${row.className}-${ri}`} onClick={() => report("daily-attendance", row.classId ? { classId: row.classId } : {})} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700/50" title={`${row.className} ki daily report`}><td className="text-xs font-semibold text-slate-700 dark:text-slate-200 py-0.5 pr-1 truncate max-w-[56px]">{row.className}</td>{row.days.map((cell,ci)=><td key={ci} className="py-0.5 px-0.5"><div className={`w-6 h-5 rounded mx-auto ${heatmapClass(cell.percentage, cell.marked ?? true)}`} title={(cell.marked ?? true) ? `${cell.percentage}%` : "Not marked"} /></td>)}</tr>)}</tbody></table> : <div className="py-6 text-center text-sm text-slate-500">No weekly data.</div>}
+              {hasHeatmap ? <table className="w-full"><thead><tr><th className="w-14" />{["M","T","W","T","F","S"].map((d,i)=><th key={i} className="text-xs text-slate-500 text-center">{d}</th>)}</tr></thead><tbody>{stats.heatmapData.map((row,ri)=><tr key={`${row.className}-${ri}`} onClick={() => report("daily-attendance", row.classId ? { classId: row.classId } : {})} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700/50" title={`${row.className}'s daily report`}><td className="text-xs font-semibold text-slate-700 dark:text-slate-200 py-0.5 pr-1 truncate max-w-[56px]">{row.className}</td>{row.days.map((cell,ci)=><td key={ci} className="py-0.5 px-0.5"><div className={`w-6 h-5 rounded mx-auto ${heatmapClass(cell.percentage, cell.marked ?? true)}`} title={(cell.marked ?? true) ? `${cell.percentage}%` : "Not marked"} /></td>)}</tr>)}</tbody></table> : <div className="py-6 text-center text-sm text-slate-500">No weekly data.</div>}
             </div>
           </div>
         </div>
@@ -213,7 +213,7 @@ export default function AttendanceDashboard() {
           <div className="overflow-auto max-h-[60vh] lg:max-h-none lg:flex-1 lg:min-h-0 px-2 py-2 space-y-1">
             {hasClasses ? stats.classWise.map((cls, i) => {
               const marked = (cls.marked ?? (cls.present + cls.absent)) > 0;
-              return <button type="button" key={`${cls.className}-${i}`} onClick={() => marked ? report("daily-attendance", cls.classId ? { classId: cls.classId } : {}) : markClass(cls.classId)} title={marked ? `${cls.className} ki aaj ki report` : `${cls.className} ki attendance mark karein`} className="w-full flex items-center gap-2 rounded-md px-1 py-1 hover:bg-slate-50 dark:hover:bg-slate-700/50">
+              return <button type="button" key={`${cls.className}-${i}`} onClick={() => marked ? report("daily-attendance", cls.classId ? { classId: cls.classId } : {}) : markClass(cls.classId)} title={marked ? `${cls.className}'s report for today` : `Mark attendance for ${cls.className}`} className="w-full flex items-center gap-2 rounded-md px-1 py-1 hover:bg-slate-50 dark:hover:bg-slate-700/50">
                 <span className="text-sm font-semibold text-slate-700 dark:text-slate-200 w-14 shrink-0 truncate text-left">{cls.className}</span>
                 <div className="flex-1 h-3 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">{marked && <div className={`h-full rounded-full ${cls.percentage < 75 ? "bg-amber-400" : "bg-emerald-500"}`} style={{ width: `${Math.max(0, Math.min(100, cls.percentage))}%` }} />}</div>
                 <span className={`text-sm w-24 text-right ${marked ? "font-bold text-slate-800 dark:text-slate-100" : "text-slate-500 dark:text-slate-400"}`}>{marked ? `${cls.percentage}% · ${cls.present}/${cls.total}` : "Mark →"}</span>
@@ -229,11 +229,11 @@ export default function AttendanceDashboard() {
           <div className="overflow-auto max-h-[60vh] lg:max-h-none lg:flex-1 lg:min-h-0 divide-y divide-slate-100 dark:divide-slate-700">
             {hasAbsent ? stats.absentStudents.map(st => <div key={st.id} className="flex items-center gap-2 px-3 py-2">
               <span className="w-8 h-8 flex-none rounded-full bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300 text-sm font-bold flex items-center justify-center">{st.name.charAt(0)}</span>
-              <button type="button" onClick={() => navigate(`/students/${st.id}/profile`)} className="min-w-0 flex-1 text-left" title="Student profile kholein"><p className="text-sm font-semibold truncate hover:underline">{st.name}</p><p className="text-xs text-slate-600 dark:text-slate-300">{st.className} {st.section} · {st.daysAbsent} din absent (is hafte)</p></button>
+              <button type="button" onClick={() => navigate(`/students/${st.id}/profile`)} className="min-w-0 flex-1 text-left" title="Open student profile"><p className="text-sm font-semibold truncate hover:underline">{st.name}</p><p className="text-xs text-slate-600 dark:text-slate-300">{st.className} {st.section} · {st.daysAbsent} days absent (this week)</p></button>
               {st.contact
                 ? <a href={waLink(st.contact, `Dear Parent, ${st.name} (${st.className} ${st.section}) is absent today. - School Office`)} target="_blank" rel="noreferrer" className="p-2 rounded-md border border-green-300 dark:border-green-500/40 text-green-600 dark:text-green-400" title="WhatsApp parent"><Phone size={16} /></a>
-                : <span className="text-xs text-slate-400" title="Phone number nahi hai">No phone</span>}
-            </div>) : <div className="py-10 text-center text-sm text-slate-500">Aaj koi student absent mark nahi hua.</div>}
+                : <span className="text-xs text-slate-400" title="No phone number available">No phone</span>}
+            </div>) : <div className="py-10 text-center text-sm text-slate-500">No student has been marked absent today.</div>}
           </div>
         </div>
       </div>

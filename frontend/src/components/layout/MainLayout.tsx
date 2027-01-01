@@ -135,7 +135,7 @@ export default function MainLayout() {
       </button>
 
       {/* ═══════════ Main Content Area ═══════════ */}
-      <div className="flex-1 flex flex-col min-w-0 main-content-wrapper md:ml-[260px]">
+      <div className="flex-1 flex flex-col min-w-0 main-content-wrapper md:ml-[72px]">
         {/* Top Navbar */}
         {!isPrinting && <TopNavbar tenant={tenant} />}
 

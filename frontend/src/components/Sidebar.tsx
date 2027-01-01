@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { setMenuIndex, type MenuEntry } from "../utils/menuIndex";
 import axios from "axios";
 import { NavLink, useLocation } from "react-router-dom";
@@ -565,6 +565,11 @@ export default function Sidebar({ tenant, sidebarOpen = false, onClose }: Sideba
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const localTenant = JSON.parse(localStorage.getItem("tenant") || "{}");
   const [devProfile, setDevProfile] = useState<any>(null);
+  // Auto-hide desktop sidebar: stays minimized (icon-only) until the mouse
+  // hovers over it, then expands; after the mouse leaves it collapses again
+  // after a short delay so it doesn't feel jumpy.
+  const [expanded, setExpanded] = useState(false);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { isModuleAllowed } = useModules();
   const { portal } = usePortal();
 
@@ -660,6 +665,18 @@ export default function Sidebar({ tenant, sidebarOpen = false, onClose }: Sideba
     if (onClose) onClose();
   }, [onClose]);
 
+  // Expand immediately on hover; collapse again ~500ms after the mouse
+  // leaves, so a quick pass-through doesn't flicker it open and shut.
+  const handleSidebarMouseEnter = useCallback(() => {
+    if (hideTimerRef.current) { clearTimeout(hideTimerRef.current); hideTimerRef.current = null; }
+    setExpanded(true);
+  }, []);
+  const handleSidebarMouseLeave = useCallback(() => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    hideTimerRef.current = setTimeout(() => setExpanded(false), 500);
+  }, []);
+  useEffect(() => () => { if (hideTimerRef.current) clearTimeout(hideTimerRef.current); }, []);
+
   const handleLogout = () => {
     // Notify backend (records logout time + closes session), then clear + redirect.
     performLogout();
@@ -667,9 +684,10 @@ export default function Sidebar({ tenant, sidebarOpen = false, onClose }: Sideba
 
   // Shared Nav Menu Rendering block to avoid duplicate code blocks
   const renderMenuItems = (isMobileLayout: boolean) => {
+    const collapsed = !isMobileLayout && !expanded;
     return menu.map((group, gi) => (
       <div key={gi} className="mb-2 space-y-1">
-        {group.section && (
+        {group.section && !collapsed && (
           <p className="text-[10px] text-slate-500 mt-4 mb-1.5 px-3 uppercase tracking-[1.2px] font-bold select-none">
             {group.section}
           </p>
@@ -679,7 +697,7 @@ export default function Sidebar({ tenant, sidebarOpen = false, onClose }: Sideba
             <ParentNavItem 
               key={i} 
               item={item} 
-              collapsed={false} 
+              collapsed={collapsed} 
               isMobile={isMobileLayout} 
               toggleSubMenu={isMobileLayout ? handleMobileNavClick : undefined} 
             />
@@ -690,7 +708,7 @@ export default function Sidebar({ tenant, sidebarOpen = false, onClose }: Sideba
               icon={item.icon} 
               label={item.name} 
               badge={item.badge} 
-              collapsed={false} 
+              collapsed={collapsed} 
               onClick={isMobileLayout ? handleMobileNavClick : undefined}
             />
           )
@@ -705,9 +723,13 @@ export default function Sidebar({ tenant, sidebarOpen = false, onClose }: Sideba
       {/* DESKTOP SIDEBAR */}
       {/* ════════════════════════════════════════════════════════════════ */}
       <aside
-        className="sidebar-desktop hidden md:flex fixed left-0 top-0 h-screen z-40 flex-col print:hidden w-[260px]"
+        className="sidebar-desktop hidden md:flex fixed left-0 top-0 h-screen z-40 flex-col print:hidden overflow-hidden"
+        onMouseEnter={handleSidebarMouseEnter}
+        onMouseLeave={handleSidebarMouseLeave}
         style={{
           background: "var(--sidebar-gradient, linear-gradient(180deg, #1e2a4a 0%, #152038 50%, #0f1729 100%))",
+          width: expanded ? 260 : 72,
+          transition: "width 0.2s ease-in-out",
         }}
       >
         <div className="relative flex-shrink-0 border-b border-white/10">
@@ -735,14 +757,14 @@ export default function Sidebar({ tenant, sidebarOpen = false, onClose }: Sideba
                 {isSuperAdmin ? "S" : safeTenant?.name?.charAt(0) || "T"}
               </div>
             )}
-            <div className="min-w-0 flex-1">
+            {expanded && <div className="min-w-0 flex-1">
               <h1 className="text-sm font-bold text-white leading-tight truncate">
                 {sidebarTitle}
               </h1>
               <p style={{ color: "var(--sidebar-accent-text, #fbbf24)" }} className="text-[10px] font-medium mt-0.5 truncate opacity-80">
                 {isSuperAdmin ? "System Control" : sidebarSubtitle}
               </p>
-            </div>
+            </div>}
           </div>
         </div>
 
@@ -760,10 +782,10 @@ export default function Sidebar({ tenant, sidebarOpen = false, onClose }: Sideba
         <div className="p-3 border-t border-white/10 mt-auto">
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 rounded-xl transition-all"
+            className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 rounded-xl transition-all whitespace-nowrap"
           >
             <LogOut size={20} />
-            <span>Logout</span>
+            {expanded && <span>Logout</span>}
           </button>
         </div>
       </aside>

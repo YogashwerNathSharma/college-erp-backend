@@ -8,6 +8,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
+import FeeCardView from "../../components/fees/FeeCardView";
 import {
   FiHome, FiUsers, FiUserCheck, FiCheckSquare, FiInbox,
   FiLogOut, FiMenu, FiBarChart2, FiDownload, FiClock, FiPrinter, FiTruck, FiBookOpen, FiLayers, FiCalendar, FiEdit2, FiCheck, FiX, FiLock, FiSearch, FiRefreshCw, FiAward, FiSun, FiMoon, FiUser, FiBook,
@@ -501,6 +502,7 @@ function StudentsTab({ canEdit }: { canEdit: boolean }) {
   const [search, setSearch] = useState(""); const [applied, setApplied] = useState(""); const [page, setPage] = useState(1);
   const [data, setData] = useState<any>(null); const [tick, setTick] = useState(0);
   const [edit, setEdit] = useState<any>(null); const [saving, setSaving] = useState(false);
+  const [feeCardRow, setFeeCardRow] = useState<any>(null);
   useEffect(() => { api.get("/api/principal/classes").then(setMeta).catch(() => null); }, [api]);
   useEffect(() => {
     setData(null);
@@ -535,6 +537,7 @@ function StudentsTab({ canEdit }: { canEdit: boolean }) {
               <p className="text-xs text-gray-500">Father: {r.student?.fatherName || "-"}</p>
               <div className="flex items-center gap-4 mt-1">
                 {ph && <a href={`tel:${ph}`} className="text-sm text-indigo-600 py-1">📞 {ph}</a>}
+                <button onClick={() => setFeeCardRow(r)} className="text-sm text-emerald-600 inline-flex items-center gap-1 py-1">💰 Fee Card</button>
                 {canEdit && <button onClick={() => open(r)} className="text-sm text-gray-600 inline-flex items-center gap-1 py-1"><FiEdit2 /> Edit</button>}
               </div>
             </div>); })}</div>
@@ -543,6 +546,7 @@ function StudentsTab({ canEdit }: { canEdit: boolean }) {
             <thead className="bg-gray-50 text-gray-500 text-xs uppercase"><tr>
               <th className="px-3 py-2 text-left">#</th><th className="px-3 py-2 text-left">Adm No</th><th className="px-3 py-2 text-left">Name</th>
               <th className="px-3 py-2 text-left">Class</th><th className="px-3 py-2 text-left">Roll</th><th className="px-3 py-2 text-left">Father</th><th className="px-3 py-2 text-left">Phone</th>{canEdit && <th className="px-3 py-2" />}
+              <th className="px-3 py-2" />
             </tr></thead>
             <tbody>{data.rows.map((r: any, i: number) => (
               <tr key={r.id} className="border-t border-gray-100">
@@ -550,6 +554,7 @@ function StudentsTab({ canEdit }: { canEdit: boolean }) {
                 <td className="px-3 py-2">{r.student?.admissionNo}</td><td className="px-3 py-2 font-medium">{nm(r)}</td>
                 <td className="px-3 py-2">{r.class?.name} - {r.section?.name}</td><td className="px-3 py-2">{r.rollNumber || "-"}</td>
                 <td className="px-3 py-2">{r.student?.fatherName || "-"}</td><td className="px-3 py-2">{r.student?.fatherPhone || r.student?.phone || "-"}</td>
+                <td className="px-3 py-2"><button onClick={() => setFeeCardRow(r)} className="text-emerald-600 inline-flex items-center gap-1">💰 Fee Card</button></td>
                 {canEdit && <td className="px-3 py-2"><button onClick={() => open(r)} className="text-indigo-600 inline-flex items-center gap-1"><FiEdit2 /> Edit</button></td>}
               </tr>))}</tbody>
           </table></div>
@@ -571,6 +576,13 @@ function StudentsTab({ canEdit }: { canEdit: boolean }) {
                 <input type={t} inputMode={t === "tel" ? "tel" : undefined} value={edit[k]} onChange={(e) => setEdit({ ...edit, [k]: e.target.value })} className="mt-1 border rounded-lg px-3 py-2.5 text-base w-full" /></label>))}
             <button disabled={saving} onClick={save} className="w-full py-3 rounded-lg bg-indigo-600 text-white font-medium disabled:opacity-50">{saving ? "Saving..." : "Save changes"}</button>
           </div>
+        </Sheet>
+      )}
+      {feeCardRow && (
+        <Sheet title={`Fee Card: ${nm(feeCardRow)}`} onClose={() => setFeeCardRow(null)}>
+          <FeeCardView
+            enrollmentId={feeCardRow.id}
+          />
         </Sheet>
       )}
     </Card>

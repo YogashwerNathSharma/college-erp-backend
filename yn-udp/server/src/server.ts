@@ -6,6 +6,7 @@ import path from "path";
 import { authMiddleware } from "./middleware/auth";
 import templateRoutes from "./routes/template.routes";
 import aiRoutes from "./routes/ai.routes";
+import { startKeepAlive, stopKeepAlive } from "./utils/keep-alive";
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -49,6 +50,19 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 app.listen(PORT, () => {
   console.log(`🎨 YN-UDP Server running on port ${PORT}`);
   console.log(`📡 API: http://localhost:${PORT}/api`);
+
+  // ⚡ Keep-Alive: Self-ping every 12 minutes (only 7 AM–5 PM IST) to
+  // prevent Render free tier sleep during school hours.
+  startKeepAlive();
 });
+
+// Graceful shutdown — stop the keep-alive pinger cleanly.
+const gracefulShutdown = (signal: string) => {
+  console.log(`${signal} received. Shutting down gracefully...`);
+  stopKeepAlive();
+  process.exit(0);
+};
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 
 export default app;

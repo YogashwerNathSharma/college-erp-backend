@@ -30,6 +30,20 @@ const getServerUrl = (): string => {
   return `http://localhost:${port}`;
 };
 
+// ⏰ Active window: only self-ping between 7:00 AM and 5:00 PM IST.
+// Outside this window the service is allowed to spin down naturally,
+// which keeps total usage safely under Render's 750 free-hour/month quota.
+const ACTIVE_START_MINUTES = 7 * 60;   // 7:00 AM IST
+const ACTIVE_END_MINUTES = 17 * 60;    // 5:00 PM IST
+
+const isWithinActiveWindow = (): boolean => {
+  const now = new Date();
+  // Server clock is UTC on Render; IST = UTC + 5:30.
+  let istMinutes = now.getUTCHours() * 60 + now.getUTCMinutes() + 330;
+  if (istMinutes >= 24 * 60) istMinutes -= 24 * 60;
+  return istMinutes >= ACTIVE_START_MINUTES && istMinutes < ACTIVE_END_MINUTES;
+};
+
 let keepAliveInterval: NodeJS.Timeout | null = null;
 let pingCount = 0;
 
@@ -38,6 +52,11 @@ let pingCount = 0;
  * Uses native http/https module — works on ALL Node.js versions
  */
 const pingServer = () => {
+  if (!isWithinActiveWindow()) {
+    logger.debug("🏓 Keep-Alive: Outside active window (7 AM–5 PM IST) — skipping ping");
+    return;
+  }
+
   const url = `${getServerUrl()}/api/ready`;
   const client = url.startsWith("https") ? https : http;
 
@@ -84,7 +103,7 @@ export const startKeepAlive = () => {
     return;
   }
 
-  logger.info(`🏓 Keep-Alive: ACTIVE — pinging ${serverUrl}/api/ready every 12 min`);
+  logger.info(`🏓 Keep-Alive: ACTIVE — pinging ${serverUrl}/api/ready every 12 min, only between 7 AM–5 PM IST`);
   logger.info(`🏓 Server will NOT sleep on Render free tier`);
 
   // First ping after 30 seconds (let server fully initialize)

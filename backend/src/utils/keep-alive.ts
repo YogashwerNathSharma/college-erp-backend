@@ -30,11 +30,11 @@ const getServerUrl = (): string => {
   return `http://localhost:${port}`;
 };
 
-// ⏰ Active window: only self-ping between 7:00 AM and 5:00 PM IST.
+// ⏰ Active window: only self-ping between 6:00 AM and 11:50 PM IST.
 // Outside this window the service is allowed to spin down naturally,
 // which keeps total usage safely under Render's 750 free-hour/month quota.
-const ACTIVE_START_MINUTES = 7 * 60;   // 7:00 AM IST
-const ACTIVE_END_MINUTES = 17 * 60;    // 5:00 PM IST
+const ACTIVE_START_MINUTES = 6 * 60;       // 6:00 AM IST
+const ACTIVE_END_MINUTES = 23 * 60 + 50;   // 11:50 PM IST
 
 const isWithinActiveWindow = (): boolean => {
   const now = new Date();
@@ -53,7 +53,7 @@ let pingCount = 0;
  */
 const pingServer = () => {
   if (!isWithinActiveWindow()) {
-    logger.debug("🏓 Keep-Alive: Outside active window (7 AM–5 PM IST) — skipping ping");
+    logger.debug("🏓 Keep-Alive: Outside active window (6 AM–11:50 PM IST) — skipping ping");
     return;
   }
 
@@ -103,7 +103,7 @@ export const startKeepAlive = () => {
     return;
   }
 
-  logger.info(`🏓 Keep-Alive: ACTIVE — pinging ${serverUrl}/api/ready every 12 min, only between 7 AM–5 PM IST`);
+  logger.info(`🏓 Keep-Alive: ACTIVE — pinging ${serverUrl}/api/ready every 12 min, only between 6 AM–11:50 PM IST`);
   logger.info(`🏓 Server will NOT sleep on Render free tier`);
 
   // First ping after 30 seconds (let server fully initialize)
